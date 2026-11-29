@@ -166,6 +166,18 @@ test("a short follow-up is searched together with the question before it, and on
   assert.equal(sent[sent.length - 1].content, "And the countertops?");
 });
 
+test("a follow-up that points back is searched with the question before it, however long it is", async () => {
+  const AI = fakeAI(() => sse("ok"));
+  const messages = [
+    { role: "user", content: "We want to redo our kitchen and take out the wall to the dining room. Do we need a permit?" },
+    { role: "assistant", content: "Structural changes need a permit." },
+    { role: "user", content: "How long would that take? We hope to start in the spring and have about sixty thousand dollars." },
+  ];
+  await worker.fetch(post("/chat", { messages }), { AI });
+  // Alone, the follow-up names no room; with the question before it, the kitchen timeline is found.
+  assert.match(AI.calls[0].inputs.messages[0].content, /\[Guide: How long a kitchen remodel really takes \//);
+});
+
 test("the next model is used when one is retired or busy, with the parameters its kind expects", async () => {
   const AI = fakeAI((model) => {
     if (model === GEMMA) throw new Error("5028: This model has been deprecated");

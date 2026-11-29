@@ -160,10 +160,15 @@ async function chat(body, env, cors) {
   const messages = readMessages(body);
   const asked = messages.filter((message) => message.role === "user").map((message) => message.content);
   const question = asked[asked.length - 1];
-  // A short follow-up ("and for a condo?") only makes sense with the question before it.
-  const query = question.length < 60 && asked.length > 1 ? `${asked[asked.length - 2]} ${question}` : question;
-  const service = serviceKeys.includes(body.service) ? body.service : detectType(query);
-  const passages = reading(search(index, query, { type: service, limit: 6 }));
+  // A follow-up only makes sense with the question before it: a short one
+  // ("and for a condo?"), one that points back ("how long would that take?"),
+  // or one that no longer names the room.
+  const before = asked[asked.length - 2] || "";
+  const leans = Boolean(before) && (question.length < 60 || /\b(that|this|it|those|them|these)\b/i.test(question) || (!detectType(question) && Boolean(detectType(before))));
+  const context = leans ? before : "";
+  const query = leans ? `${before} ${question}` : question;
+  const service = serviceKeys.includes(body.service) ? body.service : detectType(question) || detectType(context);
+  const passages = reading(search(index, question, { type: service, limit: 6, context }));
 
   const { result, model } = await runModel(env, [{ role: "system", content: chatPrompt(passages, facts) }, ...messages.slice(-8)], { maxTokens: 280, stream: true });
 
@@ -203,7 +208,15 @@ async function draft(body, env, cors) {
   const messages = readMessages(body);
   const said = messages.map((message) => `${message.role === "user" ? "Visitor" : "Assistant"}: ${message.content}`).join("\n");
   const prompt = [
-    { role: "system", content: draftPrompt({ services: copy.services, timelines: copy.match.timelines, budgets: copy.match.budgets.filter(([value]) => value) }) },
+    {
+      role: "system",
+      content: draftPrompt({
+        services: copy.services,
+        timelines: copy.match.timelines,
+        budgets: copy.match.budgets.filter(([value]) => value),
+        today: new Date().toLocaleDateString("en-CA", { day: "numeric", month: "long", year: "numeric", timeZone: "America/Toronto" }),
+      }),
+    },
     { role: "user", content: `CONVERSATION:\n${said}\n\nReturn the JSON object now.` },
   ];
   const { result } = await runModel(env, prompt, { maxTokens: 320, schema: draftSchema({ services: serviceKeys, timelines, budgets }) });

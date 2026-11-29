@@ -5,7 +5,7 @@
 // the language model is given to read.
 
 const stopWords = new Set(
-  "a an and are as at be but by can do does for from have how i if in is it me my of on or our should so that the their there this to was we what when where which who why will with would you your about need want much many get any long take really big best good right make thing way know tell see normal typical usual common okay fine problem issue idea worth deal kind sort mean better also just actually please worry someone something anything has had not all its they them then than been were out off into onto over more most some very too each both may might must one two three four five several few couple".split(
+  "a an and are as at be but by can do does for from have how i if in is it me my of on or our should so that the their there this to was we what when where which who why will with would you your about need want much many get any long take really big best good right make thing way know tell see normal typical usual common okay fine problem issue idea worth deal kind sort mean better also just actually please worry someone something anything has had not all its they them then than been were out off into onto over more most some very too each both may might must one two three four five several few couple start hope".split(
     " ",
   ),
 );
@@ -142,13 +142,17 @@ export function createIndex({ guides, help = {} }) {
  * The passages that best match `query`, best first.
  * `type` is a project type that gets a small preference; `perSource` caps how
  * many passages one guide may contribute, so the result covers more ground.
+ * `context` is what was asked just before, for a follow-up that leans on it
+ * ("how long would that take?"): its words count, but for half as much.
  */
-export function search(index, query, { type = "", limit = 5, perSource = 2, minScore = 2.2 } = {}) {
+export function search(index, query, { type = "", limit = 5, perSource = 2, minScore = 2.2, context = "" } = {}) {
   const lower = String(query).toLowerCase();
   const own = [...new Set(words(lower))];
-  if (!own.length) return [];
-  const other = [...new Set(own.flatMap((token) => synonyms.get(token) || []))].filter((token) => !own.includes(token));
-  const tokens = [...own.map((token) => [token, 1]), ...other.map((token) => [token, 0.6])];
+  const earlier = [...new Set(words(context))].filter((token) => !own.includes(token));
+  if (!own.length && !earlier.length) return [];
+  const said = [...own, ...earlier];
+  const other = [...new Set(said.flatMap((token) => synonyms.get(token) || []))].filter((token) => !said.includes(token));
+  const tokens = [...own.map((token) => [token, 1]), ...earlier.map((token) => [token, 0.5]), ...other.map((token) => [token, 0.5])];
   const hinted = hintsFor(lower);
 
   const scored = index.passages
@@ -163,7 +167,8 @@ export function search(index, query, { type = "", limit = 5, perSource = 2, minS
         if (passage.lead.has(token)) score += value * 0.4;
       });
       if (!score) return null;
-      score += hinted.filter((word) => passage.body.has(word)).length * 0.6;
+      // A follow-up is about its own question first: how long, how much.
+      score += hinted.filter((word) => passage.body.has(word)).length * (context ? 1.2 : 0.6);
       if (type && passage.category === type) score += 0.5;
       return { passage, score };
     })
