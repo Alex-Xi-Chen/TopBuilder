@@ -44,26 +44,26 @@ const list = [
       ["Mei L.", "Clarkson", "kitchen", "2026-01", 5, "They told us not to demolish until the cabinets were confirmed. Our neighbours spent two months without a kitchen with another company. We spent three weeks."],
     ]),
 
-  C("northline", "Northline Build Co.", "Additions and structural renovations", "Toronto", 2008, 18, "within a day", 4.9, 94,
+  C("ninebark", "Ninebark Build Co.", "Additions and structural renovations", "Toronto", 2008, 18, "within a day", 4.9, 94,
     ["addition", "basement", "home"], ["Toronto", "North York", "Scarborough"], ["Permit support", "Structural work", "Project management"],
     [insured, wsib, "Structural engineer on retainer"],
-    ["Northline builds the projects that need an engineer: second storeys, rear additions, underpinned basements, and houses where walls are coming out. The company prepares permit drawings with its own designer and manages the application through to the final inspection.", "Clients get a single schedule that shows every inspection and delivery, updated weekly. The company owns its own shoring and excavation equipment, which keeps structural work from waiting on subcontractors."],
+    ["Ninebark builds the projects that need an engineer: second storeys, rear additions, underpinned basements, and houses where walls are coming out. The company prepares permit drawings with its own designer and manages the application through to the final inspection.", "Clients get a single schedule that shows every inspection and delivery, updated weekly. The company owns its own shoring and excavation equipment, which keeps structural work from waiting on subcontractors."],
     [
       ["Two-storey rear addition", "addition", "Bloor West Village", 30, "Added 620 square feet over two floors behind a detached house, with a minor variance for depth approved at the first hearing.", ["Standing-seam metal", "Triple-pane windows", "Engineered oak"]],
       ["Basement lowered by underpinning", "basement", "The Junction", 16, "Lowered the slab by 22 inches in sections, replaced the drains, and finished the space as a family room and office.", ["Polished concrete", "Birch plywood millwork", "Recessed lighting"]],
       ["Bungalow topped with a second storey", "addition", "Scarborough Village", 34, "Reinforced the existing foundation, framed a new second floor, and reused the original roof trusses over the garage.", ["Fibre-cement siding", "Black window frames", "Maple stair"]],
     ],
     [
-      ["Olivia R.", "Bloor West Village", "addition", "2026-08", 5, "Northline went to the committee hearing with us and had already spoken to both neighbours. The variance took ten minutes."],
+      ["Olivia R.", "Bloor West Village", "addition", "2026-08", 5, "Ninebark went to the committee hearing with us and had already spoken to both neighbours. The variance took ten minutes."],
       ["Devon and Cara", "The Junction", "basement", "2026-05", 5, "Watching them underpin the house in sections was nerve-racking and they explained every stage. Not a single crack upstairs."],
       ["Samuel W.", "Scarborough Village", "addition", "2026-02", 5, "We moved out for five months, as they said we would. The schedule they gave us in week one was right to within eight days."],
       ["Farah N.", "North York", "home", "2025-11", 4, "Solid structural work. Finishing trades were not quite as sharp as the framing crew, though every item on the deficiency list was fixed."],
     ]),
 
-  C("m2-tile", "M2 Tile & Stone", "Tile, stone, and waterproofing specialists", "Markham", 2016, 7, "within 4 hours", 5.0, 128,
+  C("quarterbond", "Quarterbond Tile & Stone", "Tile, stone, and waterproofing specialists", "Markham", 2016, 7, "within 4 hours", 5.0, 128,
     ["bathroom", "kitchen", "commercial"], ["Markham", "Richmond Hill", "Scarborough"], ["Waterproofing", "Large-format tile", "Natural stone"],
     [insured, wsib, "Certified membrane installer"],
-    ["M2 sets tile and stone and nothing else. The crew installs complete waterproofing systems from a single manufacturer, flood-tests every shower for 24 hours, and photographs the membrane before any tile covers it.", "Homeowners hire M2 directly for bathrooms and backsplashes. General contractors bring them in for the showers they do not want to warranty themselves."],
+    ["Quarterbond sets tile and stone and nothing else. The crew installs complete waterproofing systems from a single manufacturer, flood-tests every shower for 24 hours, and photographs the membrane before any tile covers it.", "Homeowners hire Quarterbond directly for bathrooms and backsplashes. General contractors bring them in for the showers they do not want to warranty themselves."],
     [
       ["Steam shower in book-matched marble", "bathroom", "Unionville", 5, "Sloped the ceiling for condensation, sealed the enclosure with a vapour-rated membrane, and matched the veining across four slabs.", ["Calacatta marble", "Mitred edges", "Brushed nickel"]],
       ["Restaurant floor laid overnight", "commercial", "Markham Centre", 2, "Laid 1,900 square feet of slip-rated porcelain over six nights so the restaurant never closed for service.", ["Slip-rated porcelain", "Epoxy grout", "Cove base"]],
@@ -73,7 +73,7 @@ const list = [
       ["Jonathan C.", "Unionville", "bathroom", "2026-09", 5, "They sent photos of the membrane and the flood test before tiling. I have never had a trade prove their work like that."],
       ["Lin H.", "Markham Centre", "commercial", "2026-06", 5, "Six nights, no missed service, and the floor was dry and clean for staff every morning. Exactly what they quoted."],
       ["Rebecca A.", "Cornell", "kitchen", "2026-03", 5, "One slab, no seams, outlets out of sight. The installer spent an hour on the layout before making a single cut."],
-      ["Navid F.", "Thornhill", "bathroom", "2025-12", 5, "Our last shower leaked into the kitchen ceiling within two years. M2 rebuilt it and explained every layer while doing it."],
+      ["Navid F.", "Thornhill", "bathroom", "2025-12", 5, "Our last shower leaked into the kitchen ceiling within two years. Quarterbond rebuilt it and explained every layer while doing it."],
     ]),
 
   C("clearspace", "Clearspace Renovation", "Whole-home renovation with clear budgets", "Richmond Hill", 2013, 12, "the same day", 4.8, 76,
@@ -140,10 +140,10 @@ const list = [
       ["Yasmin K.", "Burlington", "addition", "2025-11", 4, "Beautiful work at a premium price. Worth it for us, though the estimate took nearly a month to arrive."],
     ]),
 
-  C("juniper-row", "Juniper Row Design Build", "Design-led renovations for narrow city houses", "Toronto", 2017, 8, "within a day", 4.9, 41,
+  C("sorrel-row", "Sorrel Row Design Build", "Design-led renovations for narrow city houses", "Toronto", 2017, 8, "within a day", 4.9, 41,
     ["home", "addition", "kitchen"], ["Toronto", "York"], ["Narrow lots", "Daylight design", "Small crews"],
     [insured, wsib, "Architectural technologist on staff"],
-    ["Juniper Row works on the semis and row houses of downtown Toronto, usually under twenty feet wide. The studio specializes in bringing daylight into the middle of deep, narrow floor plans with light wells, glazed stairs, and rear walls of glass.", "The firm takes on six projects a year. The founder, a trained architectural technologist, designs each one and visits every site twice a week."],
+    ["Sorrel Row works on the semis and row houses of downtown Toronto, usually under twenty feet wide. The studio specializes in bringing daylight into the middle of deep, narrow floor plans with light wells, glazed stairs, and rear walls of glass.", "The firm takes on six projects a year. The founder, a trained architectural technologist, designs each one and visits every site twice a week."],
     [
       ["Row house with a central light well", "home", "Trinity Bellwoods", 24, "Cut a skylit opening through two floors beside the stair so daylight reaches the middle of a 15-foot-wide house.", ["Whitewashed ash", "Steel balustrade", "Lime plaster"]],
       ["Rear extension in glass and brick", "addition", "Seaton Village", 18, "Added fourteen feet to the back of a semi, with a glazed end wall facing the garden and a green roof above.", ["Buff brick", "Aluminium sliders", "Concrete floor"]],
@@ -236,10 +236,10 @@ const list = [
       ["Baljit S.", "Richmond Hill", "basement", "2026-01", 4, "Fair price and a decent finish. A couple of paint touch-ups needed a second visit."],
     ]),
 
-  C("stonebridge", "Stonebridge Home Builders", "Custom homes and major additions", "Vaughan", 2004, 24, "within a day", 4.9, 48,
+  C("larchgate", "Larchgate Home Builders", "Custom homes and major additions", "Vaughan", 2004, 24, "within a day", 4.9, 48,
     ["home", "addition"], ["Vaughan", "King", "Caledon"], ["Custom homes", "Large additions", "Two-year workmanship warranty"],
     [insured, wsib, "Registered new home builder"],
-    ["Stonebridge has built custom houses in Vaughan and King Township for two decades and applies the same crews to renovations that approach that scale: houses stripped to the frame, or additions that double the floor area.", "The company employs its own framing, trim, and site supervision staff. Clients get an online schedule and a walk-through at each milestone before the next payment is due."],
+    ["Larchgate has built custom houses in Vaughan and King Township for two decades and applies the same crews to renovations that approach that scale: houses stripped to the frame, or additions that double the floor area.", "The company employs its own framing, trim, and site supervision staff. Clients get an online schedule and a walk-through at each milestone before the next payment is due."],
     [
       ["House stripped to the studs and rebuilt", "home", "Kleinburg", 40, "Kept the foundation and frame of a 1980s house, took out two walls to open the main floor, and rebuilt everything else.", ["Natural stone cladding", "Walnut floors", "Plaster cornices"]],
       ["Addition doubling the floor area", "addition", "Nobleton", 36, "Added a wing with a kitchen, great room, and primary suite, connected to the original house by a glazed link.", ["Timber frame", "Slate roof", "Bluestone terrace"]],
@@ -252,10 +252,10 @@ const list = [
       ["Sophie T.", "Caledon", "home", "2025-10", 4, "Top-quality construction. They are a large company and now and then it felt that way when getting quick answers."],
     ]),
 
-  C("meridian", "Meridian Office Interiors", "Office and clinic interiors", "Mississauga", 2012, 20, "the same day", 4.7, 44,
+  C("tenth-line", "Tenth Line Office Interiors", "Office and clinic interiors", "Mississauga", 2012, 20, "the same day", 4.7, 44,
     ["commercial"], ["Mississauga", "Toronto", "Oakville"], ["Offices", "Medical clinics", "Weekend moves"],
     [insured, wsib, "Health and safety certified"],
-    ["Meridian fits out offices and clinics between 2,000 and 20,000 square feet. The company plans construction around the client's move date and hands over with air-balancing reports, cable test results, and as-built drawings.", "For occupied offices, work is phased floor by floor or done at night. A move coordinator manages furniture, IT, and the weekend relocation."],
+    ["Tenth Line fits out offices and clinics between 2,000 and 20,000 square feet. The company plans construction around the client's move date and hands over with air-balancing reports, cable test results, and as-built drawings.", "For occupied offices, work is phased floor by floor or done at night. A move coordinator manages furniture, IT, and the weekend relocation."],
     [
       ["Law office with a boardroom floor", "commercial", "Meadowvale Business Park", 14, "Built thirty private offices, two boardrooms with sound-rated partitions, and a staff cafe over 9,000 square feet.", ["Acoustic glass", "Wool carpet tile", "Walnut veneer"]],
       ["Physiotherapy clinic", "commercial", "Erin Mills", 8, "Created eight treatment rooms, an open gym, and accessible change rooms in a former bank branch.", ["Rubber sports floor", "Antimicrobial surfaces", "Wide doorways"]],
@@ -339,20 +339,20 @@ const list = [
 const reviewExtras = {
   "harbour-pine": [[4.9, 4.9, 4.7, 4.9, 4.8], [2, "Fair point about the windows. We heard about the delay on a Monday and told you in the Friday update; it should have been a phone call that day. Supplier dates now go to clients as soon as we have them."]],
   "kestrel-kitchens": [[4.9, 4.8, 4.7, 4.8, 4.8], [2, "Three weeks for one door was too long, and we said so to the shop. We now keep a spare door blank for every kitchen in production, so a damaged one can be remade in days."]],
-  northline: [[4.9, 4.9, 4.9, 4.8, 4.7], [3, "Thank you for the candid note on finishing. We have since brought trim and paint in-house, and the supervisor who runs the framing crew now signs off each room."]],
-  "m2-tile": [[5.0, 5.0, 4.9, 5.0, 5.0], [3, "A shower that leaks into a kitchen ceiling is exactly why we photograph the membrane. Yours is on file with the flood-test record if you ever sell the house."]],
+  ninebark: [[4.9, 4.9, 4.9, 4.8, 4.7], [3, "Thank you for the candid note on finishing. We have since brought trim and paint in-house, and the supervisor who runs the framing crew now signs off each room."]],
+  "quarterbond": [[5.0, 5.0, 4.9, 5.0, 5.0], [3, "A shower that leaks into a kitchen ceiling is exactly why we photograph the membrane. Yours is on file with the flood-test record if you ever sell the house."]],
   clearspace: [[4.8, 4.7, 4.8, 4.9, 4.8], [2, "You are right that we went quiet after the handover. Every finished project now gets a call at two weeks and again at three months, whether or not anything is outstanding."]],
   oakridge: [[4.8, 4.7, 4.8, 4.5, 4.6], [2, "Phasing a refit around a store that keeps trading always costs more than closing for three weeks. We priced both at the start so the choice was yours, and we are glad staying open was worth it."]],
   "lower-level": [[4.9, 4.8, 4.6, 4.8, 4.8], [3, "Permit timing is the one date we cannot promise, and three weeks is a long wait when the basement is already cleared out. We now ask clients not to empty the space until the permit is in hand."]],
   fieldstone: [[5.0, 4.8, 4.8, 4.7, 4.9], [3, "A month for an estimate tested your patience, and we know it. Ours include the architect's review and an engineer's allowance, which takes time. We should have said so at the first meeting."]],
-  "juniper-row": [[5.0, 5.0, 4.8, 4.8, 4.9], [3, "Seven months is a long wait and we are grateful you held on. Taking six projects a year is what lets the designer be on your site twice a week."]],
+  "sorrel-row": [[5.0, 5.0, 4.8, 4.8, 4.9], [3, "Seven months is a long wait and we are grateful you held on. Taking six projects a year is what lets the designer be on your site twice a week."]],
   "bright-basin": [[4.7, 4.8, 5.0, 4.7, 4.6], [2, "The short fixture list is how we keep the fifteen-day promise, so thank you for mentioning that we explained it. Anything off the list is possible once the lead time is agreed."]],
   "tall-order": [[5.0, 4.9, 4.9, 4.8, 5.0], [3, "We will never be the lowest quote, because the boxes are plywood and the doors are solid wood. Thank you for saying it was worth it."]],
   "garden-suite-works": [[4.8, 4.9, 4.6, 4.8, 4.7], [2, "The utility's work on your street was outside our control, but the wait was real for your family. We now apply for the service connection the day the permit is issued, not at framing."]],
   "copper-kettle": [[4.9, 4.9, 4.8, 4.5, 4.7], [3, "Exhaust is the number that moves most on a restaurant job, because the duct route is only certain once the ceilings are open. We now quote it as a range with the worst case stated."]],
   redwing: [[4.6, 4.7, 4.6, 4.7, 4.5], [3, "A second visit for paint should not have been needed. Our project managers now walk every room with the client and a roll of tape before the painters leave."]],
-  stonebridge: [[5.0, 4.7, 4.9, 4.8, 4.9], [3, "Understood. Each client now has one named coordinator with a direct line, so a quick question gets a quick answer."]],
-  meridian: [[4.7, 4.8, 4.9, 4.7, 4.6], [2, "Night work in an occupied office means some ceiling tiles get marked, however careful the crew is. We have added an inspection before staff arrive so marked tiles are swapped the same morning."]],
+  larchgate: [[5.0, 4.7, 4.9, 4.8, 4.9], [3, "Understood. Each client now has one named coordinator with a direct line, so a quick question gets a quick answer."]],
+  "tenth-line": [[4.7, 4.8, 4.9, 4.7, 4.6], [2, "Night work in an occupied office means some ceiling tiles get marked, however careful the crew is. We have added an inspection before staff arrive so marked tiles are swapped the same morning."]],
   "willow-wren": [[4.9, 5.0, 4.7, 4.8, 4.9], [3, "Back-orders are the part of a kitchen nobody controls. The loan plate is yours for as long as any appliance is late; we are glad it helped."]],
   underfoot: [[4.8, 4.6, 4.5, 4.8, 4.6], [2, "Excavation stops when the ground is saturated, and that pushed your start. We should have called the evening before, not on the morning."]],
   "plumb-level": [[4.9, 4.9, 4.6, 4.9, 4.8], [3, "With four of us there is always a queue, and we would sooner say two months than promise two weeks and miss it. Thank you for waiting."]],
@@ -396,7 +396,7 @@ const tours = {
       media: ["Media wall", "Shelving and the screen share one built-in wall. Mineral wool behind it keeps the sound out of the bedrooms above."],
     },
   ],
-  "juniper-row": [
+  "sorrel-row": [
     1,
     "addition",
     {
@@ -416,7 +416,7 @@ const tours = {
       sink: ["Hand sink at the bar", "Staff have their own hand sink within reach of the machine, separate from the prep sink in the back room, as the health inspector requires."],
     },
   ],
-  stonebridge: [
+  larchgate: [
     0,
     "home",
     {
