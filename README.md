@@ -99,7 +99,9 @@ Authorized domains: `localhost`, `topbuilderhome.com`, `www.topbuilderhome.com`.
 
 Requests from the "Get matched" form have `contractorId` set to `topbuilder-match`. The chosen timeline and budget are added to the end of `message`.
 
-New requests, applications, and messages do not send a notification on their own. Check the collections in the Firebase console, or add an email notification (for example the "Trigger Email" extension). The site tells people their request will be read, so someone has to read them.
+The Contact page links to `contact@topbuilderhome.com`. A private Google Apps Script forwards new `contactMessages` to that inbox, including the visitor's name, email and message. Staff can reply to the visitor directly. The script checks Firestore every minute and resumes from the last accepted email after an interruption or a daily mail quota limit. Match requests and contractor applications are reviewed in the Firebase console.
+
+The notifier's source and manifest are in `contact-notifications/`. To install it, copy both files into a standalone Apps Script project owned by a Firebase administrator and run `installContactNotifications` once. This starts at installation time. To update it, edit the same project so its delivery cursor and trigger are retained.
 
 ### Deploying the security rules
 

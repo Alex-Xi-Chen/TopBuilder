@@ -422,6 +422,7 @@ export const copy = {
   contact: {
     title: "Contact us",
     lead: "Questions about a request, joining as a contractor, your data, or anything else. We reply by email.",
+    address: "contact@topbuilderhome.com",
     name: "Name",
     email: "Email",
     message: "Message",
