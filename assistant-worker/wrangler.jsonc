@@ -1,0 +1,21 @@
+{
+  // The TopBuilder assistant service. Deployed by .github/workflows/assistant.yml.
+  "name": "topbuilder-assistant",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-28",
+  "workers_dev": true,
+  "preview_urls": false,
+
+  // Workers AI: the model runs on Cloudflare; the Worker needs no API key.
+  "ai": { "binding": "AI", "remote": true },
+
+  // A short-term limit per visitor, so one visitor cannot use up the day's free allowance in a burst.
+  "ratelimits": [{ "name": "CHAT_LIMIT", "namespace_id": "1001", "simple": { "limit": 8, "period": 60 } }],
+
+  "vars": {
+    // Pages allowed to call the service, separated by commas.
+    "ALLOWED_ORIGINS": "https://topbuilderhome.com,https://www.topbuilderhome.com,http://localhost:4173,http://localhost:4180",
+    // Models to try, in order. Cloudflare retires models from time to time; the next one is used when one is gone.
+    "MODELS": "@cf/google/gemma-4-26b-a4b-it,@cf/zai-org/glm-4.7-flash,@cf/ibm-granite/granite-4.0-h-micro"
+  }
+}

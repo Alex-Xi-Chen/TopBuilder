@@ -1,0 +1,228 @@
+// The TopBuilder assistant service: a Cloudflare Worker.
+//
+// The page sends the conversation. The Worker picks the passages of the site's
+// own guides and help answers that bear on the question, tells a model on
+// Workers AI to answer only from them, and passes the model's reply back as it
+// is written. A second route turns a conversation into the fields of a request.
+//
+// Nothing is stored, and the text of a conversation is never logged.
+//
+//   POST /chat   { messages: [{ role, content }], service? }  -> text/event-stream
+//   POST /draft  { messages: [{ role, content }] }            -> { service, postal, timeline, budget, description }
+//   GET  /health                                               -> { ok, guides, models }
+
+import { guides } from "../../src/guides.js";
+import { copy } from "../../src/content.js";
+import { serviceKeys } from "../../src/data.js";
+import { createIndex, search } from "../../src/retrieval.js";
+import { chatPrompt, draftPrompt, draftSchema } from "./prompt.js";
+
+const DEFAULT_MODELS = ["@cf/google/gemma-4-26b-a4b-it", "@cf/zai-org/glm-4.7-flash", "@cf/ibm-granite/granite-4.0-h-micro"];
+const DEFAULT_ORIGINS = ["https://topbuilderhome.com", "https://www.topbuilderhome.com"];
+
+// What one request may carry. The page's own input allows 600 characters a message.
+const LIMITS = { body: 16000, messages: 12, characters: 800, total: 6000 };
+
+// The answer about the assistant itself is written for a site that has none yet, so it is left out.
+const { assistant: unused, ...help } = copy.help.items;
+const index = createIndex({ guides, help });
+
+const timelines = copy.match.timelines.map(([value]) => value);
+const budgets = copy.match.budgets.map(([value]) => value).filter(Boolean);
+
+class Problem extends Error {
+  constructor(status, code) {
+    super(code);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+const list = (value, fallback) => {
+  const items = String(value || "")
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+  return items.length ? items : fallback;
+};
+
+function json(data, status = 200, headers = {}) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff", ...headers },
+  });
+}
+
+function corsHeaders(origin) {
+  return {
+    "access-control-allow-origin": origin,
+    "access-control-allow-methods": "POST, OPTIONS",
+    "access-control-allow-headers": "content-type",
+    "access-control-expose-headers": "x-assistant-sources, x-assistant-model",
+    "access-control-max-age": "86400",
+    vary: "Origin",
+  };
+}
+
+async function readBody(request) {
+  if (Number(request.headers.get("content-length") || 0) > LIMITS.body) throw new Problem(413, "too_large");
+  const raw = await request.text();
+  if (raw.length > LIMITS.body) throw new Problem(413, "too_large");
+  try {
+    const body = JSON.parse(raw);
+    if (body && typeof body === "object" && !Array.isArray(body)) return body;
+  } catch {
+    // Falls through to the same answer as any other malformed body.
+  }
+  throw new Problem(400, "bad_request");
+}
+
+// Keeps only what a conversation can contain: turns by the visitor and the
+// assistant, as plain text, within the limits. The last turn must be the visitor's.
+function readMessages(body) {
+  if (!Array.isArray(body.messages) || !body.messages.length || body.messages.length > LIMITS.messages) throw new Problem(400, "bad_request");
+  let total = 0;
+  const messages = body.messages.map((message) => {
+    const role = message?.role;
+    const content = typeof message?.content === "string" ? message.content.trim() : "";
+    if ((role !== "user" && role !== "assistant") || !content || content.length > LIMITS.characters) throw new Problem(400, "bad_request");
+    total += content.length;
+    return { role, content };
+  });
+  if (total > LIMITS.total || messages[messages.length - 1].role !== "user") throw new Problem(400, "bad_request");
+  return messages;
+}
+
+// Models of the newer generation take the same parameters as OpenAI's chat
+// API; the older ones take Cloudflare's own. Reasoning is switched off: the
+// answers are short and it would spend the daily allowance.
+const olderStyle = (model) => /granite|llama|mistral/.test(model);
+
+function modelInputs(model, messages, { maxTokens, stream = false, schema = null }) {
+  if (olderStyle(model)) {
+    return { messages, stream, max_tokens: maxTokens, temperature: 0.3, ...(schema ? { response_format: { type: "json_schema", json_schema: schema } } : {}) };
+  }
+  return {
+    messages,
+    stream,
+    max_completion_tokens: maxTokens,
+    temperature: 0.3,
+    chat_template_kwargs: { enable_thinking: false },
+    ...(schema ? { response_format: { type: "json_schema", json_schema: { name: "request", strict: true, schema } } } : {}),
+  };
+}
+
+// Why a model call failed: the day's free allowance is used up ("quota"), or
+// this model cannot answer now or any more ("next": try the following one).
+function failure(error) {
+  return /\b3036\b/.test(`${error?.message || error}`) ? "quota" : "next";
+}
+
+async function runModel(env, messages, options) {
+  const models = list(env.MODELS, DEFAULT_MODELS);
+  for (const model of models) {
+    try {
+      const result = await env.AI.run(model, modelInputs(model, messages, options));
+      return { result, model };
+    } catch (error) {
+      const kind = failure(error);
+      // The reason and the model are worth knowing; what was asked is not recorded.
+      console.warn(`assistant: ${model} failed (${kind}): ${String(error?.message || error).slice(0, 160)}`);
+      if (kind === "quota") throw new Problem(429, "quota");
+    }
+  }
+  throw new Problem(503, "unavailable");
+}
+
+// The text of a finished (not streamed) reply, whichever shape the model uses.
+function replyText(result) {
+  const value = result?.choices?.[0]?.message?.content ?? result?.response ?? "";
+  return typeof value === "string" ? value : JSON.stringify(value);
+}
+
+async function chat(body, env, cors) {
+  const messages = readMessages(body);
+  const asked = messages.filter((message) => message.role === "user").map((message) => message.content);
+  const question = asked[asked.length - 1];
+  // A short follow-up ("and for a condo?") only makes sense with the question before it.
+  const query = question.length < 60 && asked.length > 1 ? `${asked[asked.length - 2]} ${question}` : question;
+  const service = serviceKeys.includes(body.service) ? body.service : "";
+  const passages = search(index, query, { type: service, limit: 6 });
+
+  const { result, model } = await runModel(env, [{ role: "system", content: chatPrompt(passages) }, ...messages.slice(-8)], { maxTokens: 280, stream: true });
+
+  // The guides the answer was given to read, for the page to link to.
+  const sources = [...new Set(passages.filter((passage) => passage.kind === "guide").map((passage) => passage.id))].slice(0, 3);
+  return new Response(result, {
+    headers: {
+      ...cors,
+      "content-type": "text/event-stream; charset=utf-8",
+      "cache-control": "no-store",
+      "x-content-type-options": "nosniff",
+      "x-assistant-sources": sources.join(","),
+      "x-assistant-model": model,
+    },
+  });
+}
+
+// Only values the request form itself accepts leave this function.
+export function tidyDraft(value) {
+  const text = (item) => (typeof item === "string" ? item.trim() : "");
+  const postal = text(value?.postal)
+    .toUpperCase()
+    .match(/[ABCEGHJ-NPRSTVXY]\d[ABCEGHJ-NPRSTV-Z](\s?\d[ABCEGHJ-NPRSTV-Z]\d)?/);
+  return {
+    service: serviceKeys.includes(text(value?.service)) ? text(value.service) : "",
+    postal: postal ? postal[0].replace(/^(...)\s?(...)$/, "$1 $2") : "",
+    timeline: timelines.includes(text(value?.timeline)) ? text(value.timeline) : "",
+    budget: budgets.includes(text(value?.budget)) ? text(value.budget) : "",
+    description: text(value?.description).replace(/\s+/g, " ").slice(0, 700),
+  };
+}
+
+async function draft(body, env, cors) {
+  const messages = readMessages(body);
+  const said = messages.map((message) => `${message.role === "user" ? "Visitor" : "Assistant"}: ${message.content}`).join("\n");
+  const prompt = [
+    { role: "system", content: draftPrompt({ services: copy.services, timelines: copy.match.timelines, budgets: copy.match.budgets.filter(([value]) => value) }) },
+    { role: "user", content: `CONVERSATION:\n${said}\n\nReturn the JSON object now.` },
+  ];
+  const { result } = await runModel(env, prompt, { maxTokens: 320, schema: draftSchema({ services: serviceKeys, timelines, budgets }) });
+  const text = replyText(result);
+  // Some models wrap the object in a sentence or a code fence; take the object itself.
+  const found = text.match(/\{[\s\S]*\}/);
+  let parsed = null;
+  try {
+    parsed = JSON.parse(found ? found[0] : text);
+  } catch {
+    throw new Problem(422, "no_draft");
+  }
+  return json(tidyDraft(parsed), 200, cors);
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    const origin = request.headers.get("origin") || "";
+    const allowed = list(env.ALLOWED_ORIGINS, DEFAULT_ORIGINS).includes(origin);
+    const cors = allowed ? corsHeaders(origin) : {};
+
+    if (request.method === "OPTIONS") return new Response(null, { status: allowed ? 204 : 403, headers: cors });
+    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, guides: guides.length, models: list(env.MODELS, DEFAULT_MODELS) }, 200, cors);
+    if (request.method !== "POST" || (url.pathname !== "/chat" && url.pathname !== "/draft")) return json({ error: "not_found" }, 404, cors);
+    if (!allowed) return json({ error: "forbidden" }, 403);
+
+    try {
+      if (env.CHAT_LIMIT) {
+        const { success } = await env.CHAT_LIMIT.limit({ key: request.headers.get("cf-connecting-ip") || "unknown" });
+        if (!success) return json({ error: "rate_limited" }, 429, { ...cors, "retry-after": "60" });
+      }
+      const body = await readBody(request);
+      return url.pathname === "/chat" ? await chat(body, env, cors) : await draft(body, env, cors);
+    } catch (error) {
+      if (error instanceof Problem) return json({ error: error.code }, error.status, cors);
+      console.error(`assistant: unexpected failure: ${String(error?.message || error).slice(0, 160)}`);
+      return json({ error: "unavailable" }, 503, cors);
+    }
+  },
+};

@@ -1,0 +1,110 @@
+name: Deploy the assistant service
+
+# Tests the assistant service (assistant-worker/) and deploys it to Cloudflare
+# Workers. It needs two repository secrets, CLOUDFLARE_API_TOKEN and
+# CLOUDFLARE_ACCOUNT_ID; docs/ai-assistant-setup.zh-CN.md explains how to get
+# them. Without them the tests still run and the deploy is skipped.
+
+on:
+  push:
+    branches:
+      - main
+      - claude/awesome-hawking-n0uh2b
+    paths:
+      - assistant-worker/**
+      - src/guides.js
+      - src/content.js
+      - src/data.js
+      - src/retrieval.js
+      - .github/workflows/assistant.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: assistant-service
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Test
+        working-directory: assistant-worker
+        run: node --test test/*.test.js
+      - name: Check that the Cloudflare secrets are set
+        id: secrets
+        env:
+          TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -n "$TOKEN" ] && [ -n "$ACCOUNT" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID is not set, so the service was not deployed."
+          fi
+      - name: Deploy
+        id: deploy
+        if: steps.secrets.outputs.ready == 'true'
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: assistant-worker
+      - name: Check the deployed service
+        if: steps.secrets.outputs.ready == 'true'
+        env:
+          URL: ${{ steps.deploy.outputs.deployment-url }}
+          # workers.dev turns away clients that do not say who they are.
+          AGENT: topbuilder-ci/1.0 (+https://topbuilderhome.com)
+        run: |
+          if [ -z "$URL" ]; then
+            echo "::warning::The deploy step did not report an address, so the service was not checked."
+            exit 0
+          fi
+          echo "Deployed to: $URL"
+          # A new address can take a moment to answer.
+          for attempt in 1 2 3 4 5 6; do
+            if curl -fsS -m 20 -A "$AGENT" "$URL/health"; then
+              echo
+              break
+            fi
+            if [ "$attempt" = 6 ]; then
+              echo "The service did not answer."
+              exit 1
+            fi
+            sleep 10
+          done
+          # One real question, to see that a model answers. It costs a few of the day's free units.
+          status="$(curl -sS -m 90 -o answer.txt -w '%{http_code}' -A "$AGENT" \
+            -H 'Origin: https://topbuilderhome.com' -H 'Content-Type: application/json' -D headers.txt \
+            -d '{"messages":[{"role":"user","content":"Do I need a permit to remove the wall between my kitchen and dining room?"}]}' \
+            "$URL/chat")"
+          echo "Chat status: $status"
+          grep -i '^x-assistant' headers.txt || true
+          head -c 4000 answer.txt
+          echo
+          if [ "$status" = 429 ]; then
+            echo "::warning::The day's free model allowance is used up; the answer could not be checked."
+          elif [ "$status" != 200 ]; then
+            exit 1
+          fi
+          status="$(curl -sS -m 90 -o draft.txt -w '%{http_code}' -A "$AGENT" \
+            -H 'Origin: https://topbuilderhome.com' -H 'Content-Type: application/json' \
+            -d '{"messages":[{"role":"user","content":"We want to redo our 1990s kitchen and add an island, about 12 by 14 feet. We are in M4K and hope to start in the spring with about $60,000."}]}' \
+            "$URL/draft")"
+          echo "Draft status: $status"
+          head -c 2000 draft.txt
+          echo
+          if [ "$status" != 200 ] && [ "$status" != 429 ]; then
+            echo "::warning::The service could not turn the test conversation into a request (status $status)."
+          fi
