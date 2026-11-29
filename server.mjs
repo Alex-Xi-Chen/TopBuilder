@@ -1,5 +1,6 @@
 // Minimal static server for local development: `npm run dev`.
 import { createServer } from "node:http";
+import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { extname, join, normalize, sep } from "node:path";
 
@@ -18,6 +19,7 @@ const types = {
   ".jpeg": "image/jpeg",
   ".webp": "image/webp",
   ".ico": "image/x-icon",
+  ".woff2": "font/woff2",
   ".txt": "text/plain; charset=utf-8",
 };
 
@@ -30,10 +32,15 @@ const server = createServer(async (request, response) => {
     return;
   }
 
-  const cleanPath = normalize(pathname === "/" ? "/index.html" : pathname);
+  // Folders serve their index.html, as GitHub Pages does (for example /demo/).
+  const cleanPath = normalize(pathname.endsWith("/") ? `${pathname}index.html` : pathname);
   const filePath = join(root, cleanPath);
   if (!filePath.startsWith(root + sep)) {
     response.writeHead(403).end("Forbidden");
+    return;
+  }
+  if (!extname(cleanPath) && existsSync(join(filePath, "index.html"))) {
+    response.writeHead(301, { Location: `${pathname}/` }).end();
     return;
   }
 

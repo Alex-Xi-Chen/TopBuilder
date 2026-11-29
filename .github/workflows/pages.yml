@@ -32,6 +32,8 @@ jobs:
           mkdir _site
           cp index.html favicon.ico firebase-config.js CNAME .nojekyll _site/
           cp -R src _site/src
+          # The demonstration version (made-up contractors, nothing is sent).
+          cp -R demo _site/demo
           # Stamp every asset URL with this commit so browsers never mix a new
           # script with a cached stylesheet or module from the previous deploy.
           build="${GITHUB_SHA::8}"
