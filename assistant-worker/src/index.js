@@ -23,9 +23,21 @@ const DEFAULT_ORIGINS = ["https://topbuilderhome.com", "https://www.topbuilderho
 // What one request may carry. The page's own input allows 600 characters a message.
 const LIMITS = { body: 16000, messages: 12, characters: 800, total: 6000 };
 
-// The answer about the assistant itself is written for a site that has none yet, so it is left out.
-const { assistant: unused, ...help } = copy.help.items;
+const help = copy.help.items;
 const index = createIndex({ guides, help });
+
+// What is always true of TopBuilder, whatever the question: without it the
+// model has nothing to say when a visitor asks how the site itself works and
+// the search finds only guide passages.
+const facts = ["what", "how", "cost", "choose", "area", "reviewsHow"].map((key) => `- ${help[key][0]} ${help[key][1]}`).join("\n");
+
+// What the model is given to read: the passages that match best. One that
+// matches less than half as well as the best is left out; it costs as much to
+// read as a good one and adds little.
+function reading(passages) {
+  const best = passages[0]?.score || 0;
+  return passages.filter((passage) => passage.score >= best * 0.5).slice(0, 4);
+}
 
 const timelines = copy.match.timelines.map(([value]) => value);
 const budgets = copy.match.budgets.map(([value]) => value).filter(Boolean);
@@ -151,9 +163,9 @@ async function chat(body, env, cors) {
   // A short follow-up ("and for a condo?") only makes sense with the question before it.
   const query = question.length < 60 && asked.length > 1 ? `${asked[asked.length - 2]} ${question}` : question;
   const service = serviceKeys.includes(body.service) ? body.service : detectType(query);
-  const passages = search(index, query, { type: service, limit: 6 });
+  const passages = reading(search(index, query, { type: service, limit: 6 }));
 
-  const { result, model } = await runModel(env, [{ role: "system", content: chatPrompt(passages) }, ...messages.slice(-8)], { maxTokens: 280, stream: true });
+  const { result, model } = await runModel(env, [{ role: "system", content: chatPrompt(passages, facts) }, ...messages.slice(-8)], { maxTokens: 280, stream: true });
 
   // The guides the page should link to: those with a passage that answers the
   // question. The rest is background reading for the model, not a recommendation.

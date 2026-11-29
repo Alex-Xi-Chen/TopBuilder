@@ -1,20 +1,20 @@
 # TopBuilder assistant service
 
-A Cloudflare Worker that answers renovation questions from the site's own guides, using a model on Workers AI. The website's assistant panel calls it; the scripted replies in `src/assistant.js` remain the fallback whenever the service cannot answer.
+A Cloudflare Worker that answers renovation questions from the site's own guides, using a model on Workers AI. The assistant panel on the public site calls it (`src/assistant.js`; the address is in `src/assistant-config.js`). Whenever the service cannot answer, the panel replies from the guides in the browser.
 
 It runs on Cloudflare's free plan. There is no API key in the code: the Worker reaches the model through its `AI` binding.
 
 ## What it does
 
 1. The page sends the conversation (`POST /chat`).
-2. The Worker finds the passages of the guides and help answers that bear on the question (`src/retrieval.js` at the repository root, shared with the page).
-3. It tells the model to answer only from those passages (`src/prompt.js`) and passes the reply back as it is written.
+2. The Worker finds the passages of the guides and help answers that bear on the question (`src/retrieval.js` at the repository root, shared with the page). The four best are kept, without any that match less than half as well as the best.
+3. It tells the model to answer only from those passages and from a few lines that are always true of TopBuilder (`src/prompt.js`), and passes the reply back as it is written.
 
 A second route, `POST /draft`, turns a conversation into the fields of a "Get matched" request. Only values the form itself accepts are returned; the visitor still checks and sends the request.
 
 | Route | Body | Answer |
 | --- | --- | --- |
-| `POST /chat` | `{ messages: [{ role, content }], service? }` | `text/event-stream`, the model's own stream. The header `x-assistant-sources` lists the guides the answer was given to read. |
+| `POST /chat` | `{ messages: [{ role, content }], service? }` | `text/event-stream`, the model's own stream. The header `x-assistant-sources` lists the guides, two at most, with a passage that answers the question; the page links to them. |
 | `POST /draft` | `{ messages: [{ role, content }] }` | `{ service, postal, timeline, budget, description }` |
 | `GET /health` | | `{ ok, guides, models }` |
 
@@ -51,11 +51,11 @@ Cloudflare retires models from time to time. When the first model in `MODELS` is
 
 ## The free allowance
 
-Workers AI gives 10,000 Neurons a day at no charge. A question with its excerpts is roughly 1,200 input tokens and 250 output tokens, which on Gemma 4 comes to about 18 Neurons, so a day covers around 500 answers. Without a payment method on the Cloudflare account there is nothing to be charged for: when the allowance is used up, the service answers `quota` until midnight UTC and the page falls back to its scripted replies.
+Workers AI gives 10,000 Neurons a day at no charge. A question with its excerpts is roughly 1,300 input tokens and 150 output tokens, which on Gemma 4 comes to about 16 Neurons, so a day covers around 600 answers. Questions the page answers itself use none. Without a payment method on the Cloudflare account there is nothing to be charged for: when the allowance is used up, the service answers `quota` until midnight UTC and the page falls back to its scripted replies.
 
 ## Deploying
 
-`.github/workflows/assistant.yml` tests and deploys the service when anything it is built from changes. It needs two repository secrets, `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`; `docs/ai-assistant-setup.zh-CN.md` explains how the site owner gets them.
+`.github/workflows/assistant.yml` tests and deploys the service when anything it is built from changes on `main`. It needs two repository secrets, `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`; `docs/ai-assistant-setup.zh-CN.md` explains how the site owner gets them.
 
 After a deploy the workflow asks the service one real question and prints the answer in its log.
 

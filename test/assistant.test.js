@@ -82,6 +82,8 @@ const expected = [
   ["How do I deal with dust?", "guide:living-through-renovation"],
   ["How much does it cost to finish a basement?", "guide:whole-home-budget"],
   ["How long do permits take?", "guide:permit-timeline"],
+  // No guide is about how long a bathroom takes; one that merely says "renovation" is not an answer.
+  ["How long does a bathroom renovation take?", "!guide:living-through-renovation"],
   // Questions that look like one thing and are another.
   ["What is the going rate for a kitchen?", "!help:reviewsHow"],
   ["How do I apply for a permit and what does it cost?", "!help:proFee"],
@@ -134,6 +136,32 @@ test("a guide answer quotes the guide, names it and links to it", () => {
   // What is quoted is in the guide word for word.
   const quoted = reply.text.split("\n\n")[0];
   assert.ok(guide.sections.some(([, body]) => body.includes(quoted)), quoted);
+});
+
+test("what is quoted from a passage is the part that answers", () => {
+  // The holdback comes third in its passage; the opening two sentences do not mention it.
+  assert.match(engine.reply("What is a holdback?").reply.text, /hold back 10 percent/);
+  // Here the opening is the answer.
+  assert.match(engine.reply("How big should a kitchen island be?").reply.text, /^Below about four feet long/);
+});
+
+test("a question a model could answer better is marked, with what to say if there is none", () => {
+  // Certain: recognised by its wording and answered in the site's own words.
+  assert.equal(engine.reply("Do you check contractors?").ask, null);
+  assert.equal(engine.reply("Hello").ask, undefined);
+  // Worth asking a model: a guide question, and one the guides do not answer.
+  assert.deepEqual(engine.reply("How long does a kitchen remodel take?").ask, {});
+  assert.deepEqual(engine.reply("How deep do footings need to be?").ask, {});
+  assert.equal(engine.reply("How deep do footings need to be?").reply.topic, "none");
+  // Starting a request, and answering its steps, never goes to a model.
+  const start = engine.reply("Help me describe my project");
+  assert.equal(start.ask, undefined);
+  const typed = engine.reply("Kitchen", { flow: start.flow, choice: "kitchen" });
+  assert.equal(typed.ask, undefined);
+  // A question in the middle of a request does, and the step is asked again after it.
+  const aside = engine.reply("Do I need a permit to move a sink?", { flow: typed.flow });
+  assert.match(aside.ask.after, /^Back to your request\. Where is the property/);
+  assert.deepEqual(aside.ask.choices, [[copy.assistant.skip, "skip"]]);
 });
 
 test("the request flow asks for what is missing and ends with a draft", () => {

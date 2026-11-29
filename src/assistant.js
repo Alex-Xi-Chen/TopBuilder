@@ -1,10 +1,13 @@
-// The TopBuilder assistant as it runs in the demonstration version: a chat
-// panel whose replies are put together in the browser from the site's own
-// guides and help answers. No language model is involved and nothing is sent
-// anywhere. It shows how the assistant is meant to behave; the public site
-// needs a server-side model behind the same panel (see the README).
+// The TopBuilder assistant: a chat panel that answers questions about
+// renovating and about TopBuilder, and helps a visitor describe a project.
+//
+// On the public site the answers are written by a language model that is given
+// the passages of the site's own guides to read. The model runs in the
+// assistant service (assistant-worker/); the page sends it the conversation.
+// Whenever the service cannot answer, and always in the demonstration version,
+// the replies are put together here in the browser from the same guides.
 
-import { createIndex, detectType, fits, hintsFor, isAddressed, search, subject, words } from "./retrieval.js?v=__BUILD__";
+import { createIndex, detectType, fits, hintsFor, isAddressed, placeWords, search, subject, words } from "./retrieval.js?v=__BUILD__";
 
 const esc = (value) =>
   String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
@@ -39,11 +42,13 @@ function quote(passage, asked) {
     const found = new Set(words(part));
     return asked.filter((word) => found.has(word)).length;
   });
-  // The opening of a passage usually says the most, so a later pair has to share clearly more.
+  // The pair that shares most with the question. When the opening of the
+  // passage shares anything at all it is preferred: it usually says the most.
   let start = 0;
   let best = -1;
   for (let at = 0; at < parts.length - 1; at += 1) {
-    const score = hits[at] + hits[at + 1] + (at === 0 ? 1.5 : 0);
+    const shared = hits[at] + hits[at + 1];
+    const score = shared + (at === 0 && shared ? 0.5 : 0);
     if (score > best) {
       start = at;
       best = score;
@@ -57,6 +62,11 @@ function quote(passage, asked) {
  * Works out a reply. `flow` is the request being put together (or null) and is
  * returned updated. A reply is { text, links, choices, draft, topic }; `topic`
  * says where the answer came from.
+ *
+ * reply() also returns `ask` when the message is a question a language model
+ * could answer better than a quoted passage. The reply is then what to say if
+ * no model is available; `ask.after` and `ask.choices` are what follows the
+ * model's answer when a request is being put together.
  */
 export function createEngine({ copy, guides, serviceKeys, parsePostal, links, places = [] }) {
   const text = copy.assistant;
@@ -74,13 +84,14 @@ export function createEngine({ copy, guides, serviceKeys, parsePostal, links, pl
   function siteAnswer(message, type) {
     const lower = message.toLowerCase();
     const has = (pattern) => pattern.test(lower);
-    const fromHelp = (key, link) => ({ topic: `help:${key}`, text: plain(help[key][1]), links: [link || [copy.home.faqMore, links.help()]] });
+    // `sure`: recognised by its wording and answered in the site's own words. No model is asked.
+    const fromHelp = (key, link) => ({ topic: `help:${key}`, sure: true, text: plain(help[key][1]), links: [link || [copy.home.faqMore, links.help()]] });
     const company = /\b(contractors?|compan(y|ies)|builders?|pros|trades(people)?|firms?|businesses)\b/;
     // "How do I check a contractor?" asks what the visitor should do, not what TopBuilder does.
     const mine = /\b(how|should) (do |can |could |would |should )?(i|we)\b|\bdo (i|we) (need|have)\b|\bcan (i|we) (check|verify|vet|screen)\b/;
 
     if (has(/\b(who|what) are you\b|\bare you (a |an )?(ai|bot|robot|human|person|real|chatbot|machine)\b|\bwhat can you (do|help)\b|\b(talking|chatting|speaking) (to|with) (a |an )?(ai|bot|robot|human|person|machine)\b|\bis this (a |an )?(ai|bot|chatbot|real person|human)\b/)) {
-      return { topic: "about", text: text.about };
+      return { topic: "about", sure: true, text: text.about };
     }
 
     const vetting =
@@ -133,7 +144,7 @@ export function createEngine({ copy, guides, serviceKeys, parsePostal, links, pl
     }
 
     if (has(/\b(find|see|show|browse|recommend|search for)\b.*\b(contractors?|builders?|compan(y|ies))\b/)) {
-      return { topic: "browse", text: text.browse, links: [[type ? text.findContractors(shortLabel(type)) : text.findAll, links.search(type)]] };
+      return { topic: "browse", sure: true, text: text.browse, links: [[type ? text.findContractors(shortLabel(type)) : text.findAll, links.search(type)]] };
     }
     return null;
   }
@@ -146,13 +157,29 @@ export function createEngine({ copy, guides, serviceKeys, parsePostal, links, pl
 
     const asked = subject(message);
     if (!asked.length) return null;
-    const found = search(index, message, { type, limit: 6 }).find((passage) => fits(index, passage, asked, { type, addressed: isAddressed(message) }));
+    const fitting = search(index, message, { type, limit: 8, perSource: 4 }).filter((passage) => fits(index, passage, asked, { type, addressed: isAddressed(message) }));
+    let found = fitting[0];
     if (!found) return null;
+    // "How long" and "how much" are answered by the part of that guide that speaks of time or money.
+    const hinted = hintsFor(message);
+    if (found.kind === "guide" && hinted.length) {
+      const speaks = (passage) => hinted.filter((word) => passage.body.has(word)).length;
+      found = fitting.filter((passage) => passage.kind === "guide" && passage.id === found.id).sort((a, b) => speaks(b) - speaks(a))[0];
+    }
     if (found.kind === "help") return { topic: `help:${found.id}`, text: plain(found.text), links: [[copy.home.faqMore, links.help()]] };
     const listFor = type || found.category;
+    // "How long does a kitchen remodel take?" asks about the whole guide, not
+    // one part of it: its summary answers, with the points that speak of time or money.
+    let quoted = quote(found.text, asked);
+    if (asked.every((word) => placeWords.has(word))) {
+      const guide = guides.find((item) => item.id === found.id);
+      const hinted = hintsFor(message);
+      const points = guide.takeaways.filter((point) => words(point).some((word) => hinted.includes(word)));
+      quoted = [guide.summary, ...(points.length ? points : guide.takeaways).slice(0, 2)].join(" ");
+    }
     return {
       topic: `guide:${found.id}`,
-      text: `${quote(found.text, asked)}\n\n${text.fromGuide(found.title)}`,
+      text: `${quoted}\n\n${text.fromGuide(found.title)}`,
       links: [
         [text.readGuide(found.title), links.guide(found.id)],
         [text.openChecklist(shortLabel(listFor)), links.checklist(listFor)],
@@ -218,10 +245,12 @@ export function createEngine({ copy, guides, serviceKeys, parsePostal, links, pl
       if (next) return nextStep(next);
       // Not an answer to the step. If it is a question we can answer, answer it, then ask the step again.
       const pending = nextStep({ ...flow, ask: undefined }).reply;
-      const aside = isQuestion(message) || words(message).length > 3 ? answer(message) : null;
-      if (aside) return { flow, reply: { ...aside, text: `${aside.text}\n\n${text.backToRequest} ${pending.text}`, choices: pending.choices } };
+      const asking = isQuestion(message) || words(message).length > 3;
+      const aside = asking ? answer(message) : null;
+      const back = { after: `${text.backToRequest} ${pending.text}`, choices: pending.choices };
+      if (aside) return { flow, reply: { ...aside, text: `${aside.text}\n\n${back.after}`, choices: pending.choices }, ask: aside.sure ? null : back };
       const retry = flow.ask === "postal" ? text.postalRetry : flow.ask === "service" ? text.askTypeRetry : pending.text;
-      return { flow, reply: { text: retry, choices: pending.choices } };
+      return { flow, reply: { text: retry, choices: pending.choices }, ask: asking ? back : null };
     }
 
     const type = detectType(message);
@@ -243,31 +272,92 @@ export function createEngine({ copy, guides, serviceKeys, parsePostal, links, pl
     }
 
     const found = answer(message);
-    if (found) return { flow, reply: found };
+    if (found) return { flow, reply: found, ask: found.sure ? null : {} };
     const said = lower.trim();
     if (/^(hi|hello|hey|good (morning|afternoon|evening))\b/.test(said)) return { flow, reply: { topic: "hello", text: text.hello, choices: text.starters.map((label) => [label, ""]) } };
     if (/^(ok(ay)?[,. ]+)?(thanks|thank you|thx|cheers)\b|^(ok|okay|great|perfect|got it|cool|good)[.! ]*$/.test(said)) return { flow, reply: { topic: "thanks", text: text.welcome } };
+    // Anything put as a question, or longer than a word or two, is worth a model's reading.
+    const ask = isQuestion(message) || words(message).length >= 3 ? {} : null;
     // The guides give no price for a job: say why, and what does.
     if (hintsFor(message).includes("cost") && isQuestion(message)) {
-      return { flow, reply: { topic: "cost", text: text.costAnswer(type ? text.place[type] : text.placeAny), choices: [[text.starters[0], "start"]], links: [[text.readGuide(budgetGuide.title), links.guide(budgetGuide.id)]] } };
+      return { flow, ask, reply: { topic: "cost", text: text.costAnswer(type ? text.place[type] : text.placeAny), choices: [[text.starters[0], "start"]], links: [[text.readGuide(budgetGuide.title), links.guide(budgetGuide.id)]] } };
     }
-    if (type) return { flow, reply: { text: text.offerRequest(typeLabel(type)), choices: [[text.starters[0], "start"]], links: [[text.openChecklist(shortLabel(type)), links.checklist(type)]] } };
-    return { flow, reply: { topic: "none", text: text.noAnswer, links: [[text.contact, links.contact()]] } };
+    if (type) return { flow, ask, reply: { text: text.offerRequest(typeLabel(type)), choices: [[text.starters[0], "start"]], links: [[text.openChecklist(shortLabel(type)), links.checklist(type)]] } };
+    return { flow, ask, reply: { topic: "none", text: text.noAnswer, links: [[text.contact, links.contact()]] } };
   }
 
   return { reply, nextStep, answer };
 }
 
+// What a model wrote, as plain text. It is asked for plain text and mostly
+// obliges; whatever Markdown slips through is taken out rather than shown.
+const tidyReply = (reply) =>
+  reply
+    .replace(/\r/g, "")
+    .replace(/\*\*|__|`/g, "")
+    .replace(/^#{1,6}\s+/gm, "")
+    .replace(/^[ \t]*[*•]\s+/gm, "- ")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim()
+    .slice(0, 1800);
+
+// Text as paragraphs and lists. Lines that start with "- " become a list.
+function format(text) {
+  const out = [];
+  let lines = [];
+  let items = [];
+  const flush = () => {
+    if (lines.length) out.push(`<p>${lines.join("<br>")}</p>`);
+    if (items.length) out.push(`<ul>${items.map((item) => `<li>${item}</li>`).join("")}</ul>`);
+    lines = [];
+    items = [];
+  };
+  esc(text)
+    .split("\n")
+    .forEach((raw) => {
+      const line = raw.trim();
+      if (!line) flush();
+      else if (/^-\s+/.test(line)) {
+        if (lines.length) flush();
+        items.push(line.replace(/^-\s+/, ""));
+      } else {
+        if (items.length) flush();
+        lines.push(line);
+      }
+    });
+  flush();
+  return out.join("");
+}
+
+class Problem extends Error {
+  constructor(code) {
+    super(code);
+    this.code = code;
+  }
+}
+
 /**
  * Adds the assistant to `root`: a launcher button and, once opened, the panel.
  * `onUseDraft(draft)` is called when the visitor accepts a drafted request.
+ *
+ * `service` is the address of the assistant service. With it, questions go to
+ * a language model that reads the guides, and a conversation can be turned
+ * into a request. Without it, and whenever the service cannot answer, every
+ * reply is put together in the browser.
  */
-export function mountAssistant({ root, copy, guides, serviceKeys, parsePostal, links, places, icon, onUseDraft, reducedMotion = false }) {
+export function mountAssistant({ root, copy, guides, serviceKeys, parsePostal, links, places, icon, onUseDraft, service = "", reducedMotion = false }) {
   const text = copy.assistant;
   const engine = createEngine({ copy, guides, serviceKeys, parsePostal, links, places });
   const state = { open: false, busy: false, flow: null, messages: [{ from: "bot", text: text.intro, choices: text.starters.map((label) => [label, ""]) }] };
   let timer = 0;
+  let call = null; // the request to the service that is under way
+  let writing = ""; // the model's reply as far as it has been written
+  let quietUntil = 0; // no calls to the service before this time
+  let told = false; // the visitor has been told the model is not available
+  let kept = 0; // where the log was last scrolled to by the page, not by the visitor
+  let gone = false;
 
+  const part = (selector) => root.querySelector(selector);
   const label = (list, value) => list.find(([key]) => key === value)?.[1] || "";
 
   function Draft(draft) {
@@ -289,18 +379,22 @@ export function mountAssistant({ root, copy, guides, serviceKeys, parsePostal, l
   }
 
   function Message(message, last) {
-    const body = esc(message.text)
-      .split("\n\n")
-      .map((part) => `<p>${part}</p>`)
-      .join("");
     return `
       <div class="assistant-message from-${message.from}">
-        <div class="assistant-bubble">${body}</div>
+        <div class="assistant-bubble">${format(message.text)}</div>
+        ${message.note ? `<p class="assistant-aside">${esc(message.note)}</p>` : ""}
         ${message.draft ? Draft(message.draft) : ""}
         ${message.links?.length ? `<ul class="assistant-links">${message.links.map(([name, href]) => `<li><a class="link" href="${esc(href)}">${esc(name)}</a></li>`).join("")}</ul>` : ""}
         ${last && message.choices?.length ? `<div class="assistant-choices">${message.choices.map(([name, value]) => `<button class="chip" type="button" data-assistant="choice" data-value="${esc(value)}" data-label="${esc(name)}">${esc(name)}</button>`).join("")}</div>` : ""}
       </div>`;
   }
+
+  const Typing = () =>
+    `<div class="assistant-message from-bot is-typing"><div class="assistant-bubble"><span class="sr-only">${text.typing}</span><span class="typing-dots" aria-hidden="true"><i></i><i></i><i></i></span></div></div>`;
+
+  // A reply while it is being written. Hidden from screen readers, which are
+  // told once that the assistant is writing and then read the finished reply.
+  const Writing = () => `<div class="assistant-message from-bot is-writing" aria-hidden="true"><div class="assistant-bubble">${format(writing)}</div></div>`;
 
   function Panel() {
     return `
@@ -312,10 +406,7 @@ export function mountAssistant({ root, copy, guides, serviceKeys, parsePostal, l
           </div>
           ${text.note ? `<p class="assistant-note">${esc(text.note)}</p>` : ""}
         </div>
-        <div class="assistant-log" role="log" aria-live="polite" aria-relevant="additions">
-          ${state.messages.map((message, index) => Message(message, index === state.messages.length - 1 && !state.busy)).join("")}
-          ${state.busy ? `<div class="assistant-message from-bot is-typing"><div class="assistant-bubble"><span class="sr-only">${text.typing}</span><span class="typing-dots" aria-hidden="true"><i></i><i></i><i></i></span></div></div>` : ""}
-        </div>
+        <div class="assistant-log" role="log" aria-live="polite" aria-relevant="additions"></div>
         <form class="assistant-form" data-assistant-form>
           <label class="sr-only" for="assistant-input">${text.placeholder}</label>
           <input class="input" id="assistant-input" name="message" autocomplete="off" maxlength="600" placeholder="${text.placeholder}" />
@@ -324,49 +415,302 @@ export function mountAssistant({ root, copy, guides, serviceKeys, parsePostal, l
       </section>`;
   }
 
-  function render({ keepFocus = false } = {}) {
-    const typed = root.querySelector("#assistant-input")?.value || "";
+  // Draws the launcher and, when open, the whole panel. Only opening and
+  // closing do this. While the panel is open, messages are added to the log
+  // one at a time, so a screen reader hears each new one once and what the
+  // visitor is typing is never disturbed.
+  function draw() {
     root.innerHTML = `
       <button class="assistant-launcher" type="button" data-assistant="toggle" aria-expanded="${state.open}">${icon("chat")}<span>${text.launcher}</span></button>
       ${state.open ? Panel() : ""}`;
     root.classList.toggle("is-open", state.open);
-    if (!state.open) return;
-    const log = root.querySelector(".assistant-log");
+    const log = part(".assistant-log");
+    if (!log) return;
+    log.innerHTML = state.messages.map((message, index) => Message(message, index === state.messages.length - 1 && !state.busy)).join("") + (state.busy ? (writing ? Writing() : Typing()) : "");
+    reveal();
+  }
+
+  // Scrolls to the newest message. One that is taller than the log is shown
+  // from its first line, so a long answer is read from the top and not found
+  // scrolled to its end.
+  function reveal() {
+    const log = part(".assistant-log");
+    const newest = log?.lastElementChild;
+    if (!newest) return;
+    const top = newest.getBoundingClientRect().top - log.getBoundingClientRect().top + log.scrollTop;
+    log.scrollTop = Math.min(log.scrollHeight - log.clientHeight, Math.max(0, top - 12));
+    kept = log.scrollTop;
+  }
+
+  function add(message) {
+    state.messages.push(message);
+    const log = part(".assistant-log");
+    if (!log) return;
+    // A visitor who has scrolled back to read is left where they are, unless they have just spoken.
+    const following = message.from === "you" || Math.abs(log.scrollTop - kept) < 4;
+    log.querySelectorAll(".assistant-choices, .is-typing, .is-writing").forEach((element) => element.remove());
+    log.insertAdjacentHTML("beforeend", Message(message, !state.busy));
+    if (following) reveal();
+  }
+
+  function wait() {
+    state.busy = true;
+    writing = "";
+    const log = part(".assistant-log");
+    if (!log) return;
+    log.insertAdjacentHTML("beforeend", Typing());
     log.scrollTop = log.scrollHeight;
-    const input = root.querySelector("#assistant-input");
-    input.value = typed;
-    if (keepFocus) input.focus({ preventScroll: true });
+    kept = log.scrollTop;
+  }
+
+  // Shows the reply as far as it has been written.
+  function show(soFar) {
+    writing = soFar;
+    const log = part(".assistant-log");
+    if (!log || !writing) return;
+    // Follow the text, unless the visitor has scrolled away to read something.
+    const following = Math.abs(log.scrollTop - kept) < 4;
+    const bubble = log.querySelector(".is-writing .assistant-bubble");
+    if (bubble) bubble.innerHTML = format(writing);
+    else {
+      log.querySelector(".is-typing")?.remove();
+      log.insertAdjacentHTML("beforeend", Writing());
+    }
+    if (following) reveal();
+  }
+
+  function finish(flow, reply) {
+    state.flow = flow;
+    state.busy = false;
+    writing = "";
+    add({ from: "bot", ...reply });
+  }
+
+  // ---- the assistant service
+
+  const canCall = () => Boolean(service) && Date.now() >= quietUntil && navigator.onLine !== false;
+
+  // After a failure the service is left alone for a while, and the replies
+  // come from the browser: until the minute's limit has passed, or for longer
+  // when the day's free allowance is used up.
+  function rest(code) {
+    quietUntil = Date.now() + (code === "quota" ? 30 * 60000 : code === "rate_limited" ? 60000 : 45000);
+  }
+
+  // The conversation as the service takes it: turns by the visitor and the
+  // assistant in strict alternation, starting and ending with the visitor,
+  // within the service's limits. The greeting is not part of it.
+  function conversation() {
+    const turns = [];
+    state.messages.slice(1).forEach((message) => {
+      const role = message.from === "you" ? "user" : "assistant";
+      const content = message.text.replace(/\s+/g, " ").trim().slice(0, 780);
+      if (!content) return;
+      const last = turns[turns.length - 1];
+      if (last && last.role === role) last.content = `${last.content} ${content}`.slice(0, 780);
+      else turns.push({ role, content });
+    });
+    let recent = turns.slice(-7);
+    while (recent.length && recent[0].role !== "user") recent = recent.slice(1);
+    while (recent.length > 1 && recent.reduce((sum, turn) => sum + turn.content.length, 0) > 5600) recent = recent.slice(2);
+    return recent;
+  }
+
+  // Sends `body` to the service. Gives up if no answer has begun within `patience` milliseconds.
+  async function send(path, body, patience) {
+    const controller = new AbortController();
+    call = controller;
+    const limit = window.setTimeout(() => controller.abort(), patience);
+    try {
+      const response = await fetch(`${service}${path}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+        signal: controller.signal,
+        credentials: "omit",
+        referrerPolicy: "no-referrer",
+      });
+      if (!response.ok) {
+        const code = await response
+          .json()
+          .then((data) => data?.error)
+          .catch(() => "");
+        throw new Problem(code || "unavailable");
+      }
+      return response;
+    } finally {
+      window.clearTimeout(limit);
+    }
+  }
+
+  // Reads the model's reply as it arrives and passes on each piece of text.
+  // The stream is the model's own: one "data:" line of JSON per piece.
+  async function read(response, onText) {
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    let stall = 0;
+    try {
+      for (;;) {
+        // A reply that stops arriving is given up on.
+        window.clearTimeout(stall);
+        stall = window.setTimeout(() => call?.abort(), 15000);
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, "\n");
+        const events = buffer.split("\n\n");
+        buffer = events.pop();
+        events.forEach((event) => {
+          event.split("\n").forEach((line) => {
+            if (!line.startsWith("data:")) return;
+            const data = line.slice(5).trim();
+            if (!data || data === "[DONE]") return;
+            try {
+              const parsed = JSON.parse(data);
+              const piece = parsed.choices?.[0]?.delta?.content ?? parsed.response ?? "";
+              if (typeof piece === "string" && piece) onText(piece);
+            } catch {
+              // A line that is not JSON carries no text.
+            }
+          });
+        });
+      }
+    } finally {
+      window.clearTimeout(stall);
+    }
+  }
+
+  // Asks the model. `step` is what the browser would have replied: it is used
+  // if the model cannot be reached, and says what follows the model's answer.
+  async function answerWithModel(step) {
+    let written = "";
+    try {
+      const response = await send("/chat", { messages: conversation(), ...(state.flow?.service ? { service: state.flow.service } : {}) }, 15000);
+      const sources = (response.headers.get("x-assistant-sources") || "").split(",").filter(Boolean);
+      try {
+        await read(response, (piece) => {
+          written += piece;
+          show(tidyReply(written));
+        });
+      } catch (error) {
+        // Cut off part-way: what arrived is kept if it reads as an answer, up to its last full sentence.
+        const whole = tidyReply(written).match(/^[\s\S]*[.!?](?=\s|$)/)?.[0] || "";
+        if (whole.length < 80) throw error;
+        written = whole;
+      }
+      const answer = tidyReply(written);
+      if (!answer) throw new Problem("empty");
+      if (gone) return;
+      told = false;
+      const reading = sources
+        .map((id) => guides.find((guide) => guide.id === id))
+        .filter(Boolean)
+        .map((guide) => [text.readGuide(guide.title), links.guide(guide.id)]);
+      const { after, choices } = step.ask;
+      const drafted = state.messages.some((message) => message.draft);
+      finish(step.flow, {
+        topic: "model",
+        text: after ? `${answer}\n\n${after}` : answer,
+        links: reading,
+        choices: choices || (drafted ? [] : [[text.starters[0], "start"]]),
+      });
+    } catch (error) {
+      if (gone) return;
+      rest(error?.code);
+      // Said once, so the visitor knows why the answers have changed.
+      const note = told ? "" : text.offline;
+      told = true;
+      finish(step.flow, { ...step.reply, note });
+    } finally {
+      call = null;
+    }
+  }
+
+  // What the visitor has already said about the project is read out of the
+  // conversation, so the questions that follow are only the ones still open.
+  async function draftWithModel(step) {
+    let { flow, reply } = step;
+    try {
+      const response = await send("/draft", { messages: conversation() }, 12000);
+      const found = await response.json();
+      const known = { ...step.flow };
+      const noted = [];
+      if (!known.service && serviceKeys.includes(found?.service)) {
+        known.service = found.service;
+        noted.push(copy.services[found.service].toLowerCase());
+      }
+      const postal = typeof found?.postal === "string" && found.postal ? parsePostal(found.postal) : null;
+      if (known.postal === undefined && postal?.fsa) {
+        known.postal = postal.value;
+        noted.push(text.notedPostal(postal.value));
+      }
+      const timeline = label(copy.match.timelines, found?.timeline);
+      if (!known.timeline && timeline) {
+        known.timeline = found.timeline;
+        noted.push(text.notedTimeline(timeline));
+      }
+      const budget = found?.budget ? label(copy.match.budgets, found.budget) : "";
+      if (known.budget === undefined && budget) {
+        known.budget = found.budget;
+        noted.push(text.notedBudget(budget));
+      }
+      const description = typeof found?.description === "string" ? found.description.replace(/\s+/g, " ").trim().slice(0, 700) : "";
+      if ((!known.description || known.description.length < 25) && description.length >= 25) {
+        known.description = description;
+        noted.push(text.notedDescription);
+      }
+      if (noted.length) {
+        const next = engine.nextStep({ ...known, ask: undefined });
+        flow = next.flow;
+        // With nothing left to ask, the request itself shows what was understood.
+        reply = { ...next.reply, text: next.reply.draft ? text.draftFromTalk : `${text.noted(noted)}\n\n${next.reply.text}` };
+      }
+    } catch (error) {
+      rest(error?.code);
+    } finally {
+      call = null;
+    }
+    if (!gone) finish(flow, reply);
   }
 
   function say(message, choice = "") {
-    if (state.busy || !message.trim()) return;
-    state.messages.push({ from: "you", text: message.trim() });
-    state.busy = true;
-    render({ keepFocus: true });
-    const input = root.querySelector("#assistant-input");
-    if (input) input.value = "";
-    const { flow, reply } = engine.reply(message, { flow: state.flow, choice });
+    const said = message.trim();
+    if (state.busy || !said) return;
+    const idle = !state.flow?.ask || state.flow.ask === "done";
+    add({ from: "you", text: said });
+    const input = part("#assistant-input");
+    if (input) {
+      input.value = "";
+      input.focus({ preventScroll: true });
+    }
+    const step = engine.reply(said, { flow: state.flow, choice });
+    wait();
+    if (step.ask && canCall()) {
+      answerWithModel(step);
+      return;
+    }
+    // A request has just been started: see what the conversation already holds.
+    // "Start over" means what it says.
+    const starting = idle && step.flow?.ask && step.flow.ask !== "done" && choice !== "restart";
+    const spoken = state.messages.filter((item) => item.from === "you" && !text.starters.includes(item.text)).reduce((sum, item) => sum + item.text.length, 0);
+    if (starting && spoken >= 60 && canCall()) {
+      draftWithModel(step);
+      return;
+    }
     // A short pause so the reply does not appear before the question has been read.
-    timer = window.setTimeout(
-      () => {
-        state.flow = flow;
-        state.messages.push({ from: "bot", ...reply });
-        state.busy = false;
-        render({ keepFocus: true });
-      },
-      reducedMotion ? 0 : 550,
-    );
+    timer = window.setTimeout(() => finish(step.flow, step.reply), reducedMotion ? 0 : 550);
   }
 
   function open() {
     state.open = true;
-    render({ keepFocus: true });
+    draw();
+    part("#assistant-input")?.focus({ preventScroll: true });
   }
 
   function close() {
     state.open = false;
-    render();
-    root.querySelector(".assistant-launcher")?.focus({ preventScroll: true });
+    draw();
+    part(".assistant-launcher")?.focus({ preventScroll: true });
   }
 
   root.addEventListener("click", (event) => {
@@ -405,11 +749,13 @@ export function mountAssistant({ root, copy, guides, serviceKeys, parsePostal, l
     }
   });
 
-  render();
+  draw();
   return {
     open,
     close,
     destroy() {
+      gone = true;
+      call?.abort();
       window.clearTimeout(timer);
       root.innerHTML = "";
       root.classList.remove("is-open");

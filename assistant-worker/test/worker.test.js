@@ -114,6 +114,22 @@ test("an answer is streamed back, grounded in the guides that match the question
   assert.deepEqual(rest, [{ role: "user", content: "Do I need a permit to remove a wall?" }]);
 });
 
+test("the model is always told what is true of TopBuilder, and reads at most four passages", async () => {
+  const AI = fakeAI(() => sse("ok"));
+  await worker.fetch(post("/chat", ask("Do you check contractors?")), { AI });
+  const system = AI.calls[0].inputs.messages[0].content;
+  // The search finds nothing about checking contractors; the facts carry the answer.
+  assert.match(system, /ABOUT TOPBUILDER\n- What is TopBuilder\?/);
+  assert.match(system, /How do you choose contractors\? Before introducing a company we review its business details/);
+  assert.match(system, /Does it cost anything to send a request\? No\./);
+  assert.ok(system.indexOf("\n\nABOUT TOPBUILDER\n") < system.indexOf("\n\nEXCERPTS\n"));
+
+  await worker.fetch(post("/chat", ask("How long does a kitchen remodel take and what does it cost?")), { AI });
+  const excerpts = AI.calls[1].inputs.messages[0].content.split("\n\nEXCERPTS\n")[1];
+  const count = (excerpts.match(/^\[(Guide|TopBuilder help): /gm) || []).length;
+  assert.ok(count >= 1 && count <= 4, `${count} excerpts`);
+});
+
 test("only guides that match the question well are offered as links", async () => {
   const AI = fakeAI(() => sse("ok"));
   const sources = async (question) => (await worker.fetch(post("/chat", ask(question)), { AI })).headers.get("x-assistant-sources");

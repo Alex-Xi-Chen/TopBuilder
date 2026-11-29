@@ -234,6 +234,9 @@ export function fits(index, passage, asked, { type = "", addressed = false } = {
   const known = asked.filter((word) => worth(word) > 0);
   if (!known.length) return false;
   const within = (set, word) => set.has(word) || otherNames(word).some((name) => set.has(name));
+  // Only the room to go on ("How long does a kitchen remodel take?"): the
+  // guide's title has to name all of it, or any guide about a renovation would do.
+  if (asked.every((word) => placeWords.has(word))) return passage.kind === "guide" && asked.every((word) => within(passage.head, word));
   const titled = (word) => within(passage.head, word) || within(passage.topic, word);
   const hit = known.filter((word) => within(passage.body, word) || titled(word));
   const total = known
@@ -249,12 +252,14 @@ export function fits(index, passage, asked, { type = "", addressed = false } = {
   if (known.length === 1) {
     // One word to go on. A guide with the word in its title is about it. A
     // section headed by it counts in the right room, or when the word is rare.
-    // A rare word in the text alone counts unless the question was put to TopBuilder.
+    // A rare word in the text alone counts too. A question put to TopBuilder
+    // ("Do you check contractors?") is not answered by a guide on one common word.
     const rare = worth(known[0]) >= 3.9;
     const rightRoom = !type || passage.category === type || passage.category === "home";
+    if (addressed) return rare && within(passage.head, known[0]);
     if (within(passage.head, known[0])) return true;
     if (within(passage.topic, known[0])) return rare || (Boolean(type) && rightRoom);
-    return rare && rightRoom && !addressed && hit.length === 1;
+    return rare && rightRoom && hit.length === 1;
   }
   // A question put to TopBuilder is mostly not one for the guides: only a
   // passage that covers nearly all of it counts.
@@ -262,5 +267,14 @@ export function fits(index, passage, asked, { type = "", addressed = false } = {
   return (named >= 1 && cover >= 0.55) || (hit.length >= 2 && cover >= 0.7);
 }
 
-/** Whether a question is put to TopBuilder itself rather than asked about renovating. */
-export const isAddressed = (query) => /\b(you|your|yours|topbuilder)\b/i.test(String(query));
+/**
+ * Whether a question is put to TopBuilder itself rather than asked about
+ * renovating. "Can you tell me about permits?" is the second kind.
+ */
+export const isAddressed = (query) =>
+  /\b(you|your|yours|topbuilder)\b/i.test(
+    String(query)
+      .trim()
+      .replace(/^(can|could|would|will) you (please )?(tell me|explain|say|describe|help me( understand| with)?)\b/i, "")
+      .replace(/^do you know\b/i, ""),
+  );

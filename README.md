@@ -31,7 +31,7 @@ The public site lists no contractors, ratings, or reviews, because there are no 
 - Every contractor, review, project, and credential in it is invented (`src/demo-data.js`). Do not copy any of it to the public site.
 - Two-way reviews: profiles show scores for five areas and the contractor's replies; the demo account has a Reviews tab with one review waiting to be written (the contractor's review of the homeowner stays hidden until it is) and two published pairs.
 - 3D tours: six projects, one of each kind of room (kitchen, bathroom, basement, addition, cafe, whole floor), open a 3D model of the finished room. Each has its own notes, written to agree with the project's summary (`tours` in `src/demo-data.js`).
-- The assistant: a chat panel that answers from the guides and help answers and can draft a request. Its replies are put together in the browser by `src/assistant.js`, and the panel says so under its title. There is no language model behind it yet; see "Assistant" below.
+- The assistant: the same panel as on the public site, but scripted. Its replies are put together in the browser by `src/assistant.js` from the guides and help answers, no language model is asked, and the panel says so under its title. See "Assistant" below.
 - It never contacts Firebase. `src/demo-backend.js` stands in for it and keeps everything in the browser tab, so nothing typed into the demo is sent or stored. Confirmation messages say so.
 - Any email and password log in to the demo account.
 - The page is marked `noindex` and its tab title says "TopBuilder demo".
@@ -53,8 +53,10 @@ src/checklists.js     The project checklists
 src/drawing.js        Line drawings: the house on the home page, project-type drawings, material boards
 src/tour.js           The 3D tour viewer, the rooms it can show and their notes (loaded only when a tour is started)
 src/vendor/           three.js r170, the 3D library the viewer uses (MIT licence, file included)
-src/assistant.js      The assistant panel and its scripted replies (demo only)
+src/assistant.js      The assistant panel: asks the assistant service, and answers in the browser when it cannot
+src/assistant-config.js  The address of the assistant service
 src/retrieval.js      Finds the guide passages that bear on a question (shared with assistant-worker/)
+assistant-worker/     The assistant service: a Cloudflare Worker that has a model answer from the guides
 src/data.js           Project types, photo list, postal code lookup
 src/firebase.js       Firebase SDK setup (loaded in the background when a page opens)
 src/demo-data.js      Made-up contractors for the demonstration version
@@ -86,7 +88,7 @@ The server answers this computer only. To reach it from another device on the sa
 npm test
 ```
 
-This runs the checks that need no browser: the assistant's scripted replies (`test/`) and the assistant service (`assistant-worker/test/`).
+This runs the checks that need no browser: the assistant's replies in the browser (`test/`) and the assistant service (`assistant-worker/test/`).
 
 ## Firebase
 
@@ -130,9 +132,20 @@ or paste the file into Firebase console → Firestore Database → Rules → Pub
 
 ## Assistant
 
-The assistant in the demo is scripted: it recognises questions about TopBuilder itself, finds the guide passage that answers anything else (`src/retrieval.js`), and walks through the same questions as the request form. When nothing in the guides answers a question it says so. The panel states under its title what it is.
+The assistant is a chat panel on every page (`src/assistant.js`). It answers questions about renovating and about TopBuilder, and helps a visitor describe a project, then fills in the request form for them to check and send.
 
-A real assistant needs a language model, and the model must not be called from the browser with a key. The service for that is in `assistant-worker/`: a Cloudflare Worker on the free plan that answers from the same guides through a model on Workers AI. It is deployed by `.github/workflows/assistant.yml` and described in `assistant-worker/README.md`; `docs/ai-assistant-setup.zh-CN.md` is the owner's set-up guide. The public site does not call it yet.
+On the public site its answers are written by a language model. The model never runs in the browser and there is no key in the page: the page sends the conversation to the assistant service in `assistant-worker/`, a Cloudflare Worker on the free plan, which picks the passages of the guides that bear on the question (`src/retrieval.js`), has a model on Workers AI answer from them, and passes the reply back as it is written. `assistant-worker/README.md` describes the service and `docs/ai-assistant-setup.zh-CN.md` is the owner's set-up guide.
+
+What stays in the browser:
+
+- Questions about TopBuilder itself that are recognised by their wording ("Do you check contractors?", "Is it free?") are answered in the site's own words from the help page. No model is asked.
+- The questions of a request (project type, postal code, timing, budget, description) and the answers to them.
+- Everything, whenever the service cannot answer: it is unreachable, too many messages were sent in a minute, or the day's free allowance is used up. The reply is then a passage quoted from the guide that answers, or a plain "I could not find that", and the panel says once that the AI model is not available.
+- Everything in the demonstration version, which sends nothing anywhere.
+
+The address of the service is in `src/assistant-config.js`. Emptying it switches the model off and leaves the assistant answering from the guides in the browser.
+
+The panel says under its title that an AI model writes the answers and that they can be wrong. The Privacy Policy says that conversations go to Cloudflare and are not kept.
 
 ## Design
 

@@ -67,7 +67,7 @@ export const copy = {
       ["assistant", "An assistant for the first step", "Describe the job in your own words. It asks what a contractor would ask and fills in your request."],
     ],
     // Where each of the three stands on the public site today: [kind, label].
-    featureStatus: { reviews: ["soon", "Opens as contractors join"], tour: ["open", "Try the example now"], assistant: ["soon", "In development"] },
+    featureStatus: { reviews: ["soon", "Opens as contractors join"], tour: ["open", "Try the example now"], assistant: ["open", "Open now"] },
     featuresLink: { reviews: ["How reviews work", "reviews"], tour: ["Try a 3D tour", "compare"], assistant: ["How the assistant helps", "plan"] },
     guidesTitle: "Read these before you call anyone",
     guidesLead: "Short, practical guides on budgets, permits, layouts, and the questions worth asking.",
@@ -148,9 +148,9 @@ export const copy = {
         short: "Plan",
         body: [
           "Start with the guides and the checklist for your project type. They cover budgets, permits, the order the work happens in, and the questions to ask before anyone quotes.",
-          "If you are not sure how to describe the job, the TopBuilder assistant helps. Tell it what you want to change. It asks what a contractor would ask, points you to the guide that answers your question, and fills in your request for you to check before you send it.",
+          "If you are not sure how to describe the job, the TopBuilder assistant helps. Tell it what you want to change. It asks what a contractor would ask, points you to the guide that answers your question, and fills in your request for you to check before you send it. An AI model writes its answers from our guides, so check anything important with a professional.",
         ],
-        status: [["Guides and checklists", "open"], ["Assistant", "preview"]],
+        status: [["Guides and checklists", "open"], ["Assistant", "open"]],
         actions: [["Read the guides", "guides"], ["Open the checklists", "checklists"]],
       },
       {
@@ -233,10 +233,11 @@ export const copy = {
     placeholder: "Ask about your renovation",
     send: "Send",
     typing: "The assistant is writing",
-    note: "",
+    note: "An AI model writes these answers from our guides. It can be wrong, so check what matters and leave out personal details.",
+    offline: "The AI model is not available right now, so this answer is taken straight from our guides.",
     intro: "Hello. I can answer questions from our renovation guides, or help you describe your project so a contractor can quote it. What are you planning?",
     hello: "Hello. Ask me about budgets, permits, or a particular room, or let me help you describe your project.",
-    about: "I am the TopBuilder assistant. I answer questions from our renovation guides and help pages, and I can help you describe your project so a contractor can quote it.",
+    about: "I am an AI assistant for TopBuilder. I answer questions from our renovation guides and help pages, and I can help you describe your project so a contractor can quote it. I can be wrong, so check anything important with a professional.",
     welcome: "You are welcome. Ask me anything else about your renovation.",
     starters: ["Help me describe my project", "Do I need a permit to finish my basement?", "How do I compare contractor quotes?", "How do reviews work?"],
     askType: "What kind of project is it?",
@@ -249,6 +250,12 @@ export const copy = {
     place: { home: "house", kitchen: "kitchen", bathroom: "bathroom", basement: "basement", addition: "addition", commercial: "space" },
     askDescription: (place) => `Tell me what you want changed in the ${place}, in a sentence or two. Rough sizes help.`,
     draftIntro: "Here is the request as I would send it. Check it over.",
+    draftFromTalk: "From what you have told me, here is the request as I would send it. Check it over.",
+    noted: (items) => `From what you have told me, I have noted: ${items.join("; ")}.`,
+    notedPostal: (postal) => `postal code ${postal}`,
+    notedTimeline: (label) => `start ${label[0].toLowerCase()}${label.slice(1)}`,
+    notedBudget: (label) => `budget ${label[0].toLowerCase()}${label.slice(1)}`,
+    notedDescription: "a description of the work",
     draftLabels: { service: "Project", postal: "Postal code", timeline: "Start", budget: "Budget" },
     notGiven: "Not given",
     useDraft: "Use this request",
@@ -367,7 +374,7 @@ export const copy = {
       reviewsHow: ["How do reviews work?", "After a project, the homeowner and the contractor review each other. Neither review is shown until both are in, or 14 days after the job is finished, so nobody writes theirs in reply to the other. Reviews open together with contractor profiles."],
       reviewsClient: ["Can a contractor review me?", "Yes. Contractors rate how clear the scope was, communication, site access, and payment. Your client rating is shown only to contractors you contact, never on a public page."],
       tour3d: ["What is a 3D tour?", "A 3D model of a finished project that you can turn, step inside, and switch between before and after. You can try one on the How it works page."],
-      assistant: ["Is there an assistant to help me describe my project?", "It is in development. It will ask about your project the way a contractor would, point you to the right guide, and fill in your request for you to check and send. Until then, the request form and the guides cover the same ground."],
+      assistant: ["Is there an assistant to help me describe my project?", "Yes. Choose Ask the assistant on any page. It answers questions from our guides, asks about your project the way a contractor would, and fills in your request for you to check and send. An AI model writes its answers, so check anything important with a professional."],
       proFee: ["Is there a fee to join?", "Applying is free. We will share our pricing with you before your profile goes live, and you can decide then."],
       proCheck: ["What do you review?", "Your company details, the services you offer, your service area, and examples of past projects. We may also ask for proof of insurance and any licence your trade requires."],
       proTrades: ["Which trades can apply?", "General contractors and specialist trades working on homes and commercial interiors: kitchens, bathrooms, basements, additions, and commercial fit-outs."],
@@ -632,6 +639,7 @@ export const copy = {
           "Information you send us: project requests, contractor applications, and messages sent through the contact form, including any phone number or project details you choose to include.",
           "Information stored in your browser: your checklist progress and, if you log in, your sign-in session. The checklist progress stays on your device until you clear your browser data; the session ends when you log out.",
           "When you visit: the site is hosted on GitHub Pages and loads Google's Firebase library, so GitHub and Google receive your IP address and browser details, as with any website. We do not use analytics or advertising cookies.",
+          "If you use the assistant: the questions you type and its answers. They are sent to the assistant service, which runs on Cloudflare, so that an AI model can write a reply; Cloudflare receives your IP address, as any host does. We do not store these conversations, and they are gone from the page when you close or reload it. Please leave personal details out of your questions.",
         ]],
         ["How we use it", [
           "To create and secure your account and let you log in.",
@@ -641,7 +649,7 @@ export const copy = {
         ]],
         ["When we share it", [
           "With a contractor we introduce you to, limited to the details in your request.",
-          "With service providers that run TopBuilder for us: GitHub (website hosting), Google (Firebase sign-in and data storage, and the script that forwards contact messages), and Lark (our email). These providers may process data outside Canada, including in the United States.",
+          "With service providers that run TopBuilder for us: GitHub (website hosting), Google (Firebase sign-in and data storage, and the script that forwards contact messages), Lark (our email), and Cloudflare (the assistant and the AI model that writes its answers). These providers may process data outside Canada, including in the United States.",
           "When required by law. We do not sell your personal information.",
         ]],
         ["How long we keep it", [
@@ -675,7 +683,7 @@ export const copy = {
         ]],
         ["Content and use", [
           "Do not use TopBuilder to send spam, collect data in bulk, or interfere with the site.",
-          "Guides and checklists are general information, not professional, legal, or engineering advice.",
+          "Guides, checklists, and the assistant's answers are general information, not professional, legal, or engineering advice. The assistant's answers are written by an AI model and can be wrong.",
         ]],
         ["Liability", [
           "TopBuilder is provided as is. To the extent permitted by law, we are not liable for work performed by contractors or for losses arising from your use of the site.",

@@ -3762,6 +3762,35 @@ html:has(dialog[open]) {
   color: #fff;
 }
 
+/* A list inside a reply: short lines with a plain dash, as the answer was written. */
+.assistant-bubble ul {
+  display: grid;
+  gap: 4px;
+}
+
+.assistant-bubble li {
+  position: relative;
+  padding-left: 16px;
+}
+
+.assistant-bubble li::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 0.7em;
+  width: 7px;
+  height: 1.5px;
+  background: currentColor;
+}
+
+/* A word about the reply itself, such as where it came from. */
+.assistant-aside {
+  max-width: 92%;
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
 .assistant-links {
   display: grid;
   gap: 6px;
@@ -3880,6 +3909,11 @@ html:has(dialog[open]) {
 
 .assistant-prompt h3 {
   font-size: 1.0625rem;
+}
+
+/* A touch target, wherever the form is used. */
+.assistant-prompt .btn {
+  min-height: 40px;
 }
 
 /* -------------------------------------------------------- responsive */

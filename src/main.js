@@ -1070,11 +1070,7 @@ function MatchPage() {
           <aside class="side-panel">
             <h2>${copy.match.asideTitle}</h2>
             <ol class="mini-steps">${copy.match.aside.map((text) => `<li>${esc(text)}</li>`).join("")}</ol>
-            ${
-              DEMO
-                ? `<div class="assistant-prompt"><h3>${copy.assistant.matchPrompt}</h3><p>${copy.assistant.matchPromptText}</p><button class="btn btn-secondary btn-sm" type="button" data-action="assistant-start">${icon("chat")}${copy.assistant.launcher}</button></div>`
-                : ""
-            }
+            <div class="assistant-prompt"><h3>${copy.assistant.matchPrompt}</h3><p>${copy.assistant.matchPromptText}</p><button class="btn btn-secondary btn-sm" type="button" data-action="assistant-start">${icon("chat")}${copy.assistant.launcher}</button></div>
           </aside>
         </div>
       </div>
@@ -2901,16 +2897,18 @@ window.addEventListener(
 );
 
 // ---------------------------------------------------------------------------
-// Assistant (demo only). The panel lives outside #app so it stays open while
-// pages change. Its replies are put together in the browser; see assistant.js.
+// Assistant. The panel lives outside #app so it stays open while pages change.
+// On the public site its answers come from the assistant service; in the demo
+// they are put together in the browser and nothing is sent. See assistant.js.
 // ---------------------------------------------------------------------------
 
 let assistant = null;
 
-if (DEMO) {
-  import("./assistant.js?v=__BUILD__")
-    .then(({ mountAssistant }) => {
+{
+  Promise.all([import("./assistant.js?v=__BUILD__"), DEMO ? { ASSISTANT_SERVICE: "" } : import("./assistant-config.js?v=__BUILD__")])
+    .then(([{ mountAssistant }, { ASSISTANT_SERVICE }]) => {
       assistant = mountAssistant({
+        service: ASSISTANT_SERVICE,
         root: ensureRoot("assistant-root"),
         copy,
         guides,
