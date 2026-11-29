@@ -2149,7 +2149,7 @@ async function saveUserProfile(user, extra = {}, { strict = false } = {}) {
     await fb.setDoc(ref, payload, { merge: true });
     return { ...(existing.exists() ? existing.data() : {}), ...payload };
   } catch (error) {
-    console.error("Could not save profile", error);
+    if (strict || stillSignedIn(user)) console.error("Could not save profile", error);
     if (strict) throw error;
     return { ...(state.userProfile || {}), ...payload };
   }
@@ -2163,9 +2163,15 @@ async function loadUserProfile(user) {
     const snapshot = await fb.getDoc(fb.doc(fb.db, "users", user.uid));
     return snapshot.exists() ? snapshot.data() : saveUserProfile(user);
   } catch (error) {
-    console.error("Could not load profile", error);
+    if (stillSignedIn(user)) console.error("Could not load profile", error);
     return null;
   }
+}
+
+// Signing out while a profile read or write is on its way ends it with
+// "permission denied". That is expected, not a fault worth reporting.
+function stillSignedIn(user) {
+  return state.authUser?.uid === user.uid;
 }
 
 // Adds or removes ids with array operations so a save from this device can
