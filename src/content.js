@@ -126,7 +126,7 @@ export const copy = {
       "If we do not have one in your area yet, we tell you.",
     ],
     doneTitle: "Request sent",
-    done: (service, email) => `We have your request for a ${service}. We will email ${email} when we have a contractor who fits.`,
+    done: (service, email) => `We have your request for ${/^[aeiou]/i.test(service) ? "an" : "a"} ${service}. We will email ${email} when we have a contractor who fits.`,
     doneNext: "While you wait",
     doneChecklist: (service) => `Open the ${service} checklist`,
     doneGuides: (service) => `Read the ${service} guides`,

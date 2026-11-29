@@ -59,7 +59,7 @@ const state = {
 };
 
 function newMatch(service = "") {
-  return { step: 1, service, postal: "", timeline: "", description: "", budget: "", name: "", email: "", phone: "", errors: {}, done: null };
+  return { step: 1, service, postal: "", timeline: "", description: "", budget: "", name: "", email: "", phone: "", errors: {}, sending: false, done: null };
 }
 
 // ---------------------------------------------------------------------------
@@ -266,6 +266,7 @@ function fieldError(id, message) {
 
 // Old addresses keep working.
 const aliases = {
+  main: "home",
   community: "guides",
   article: "guide",
   join: "pros",
@@ -361,12 +362,19 @@ function applyRoute({ fromLink = false } = {}) {
   // Following a link to the form after sending a request starts a new one;
   // Back and Forward still return to the confirmation.
   if (route === "match" && state.match.done && fromLink) state.match = newMatch();
-  if (route === "match" && service && !state.match.done) {
+  // The project type in the address is taken from a link or on arrival. On
+  // Back and Forward the form keeps whatever the visitor has chosen since.
+  if (route === "match" && service && !state.match.done && (fromLink || lastViewKey === null || !state.match.service)) {
     if (state.match.service !== service) state.match.errors = {};
     state.match.service = service;
+  } else if (route === "match" && service && !state.match.done && service !== state.match.service) {
+    // The address names another type than the form holds: make it tell the truth.
+    replaceRoute("match", state.match.service);
   }
   if (route === "guides") state.guideCategory = service;
-  if (route === "checklists" && service) state.checkService = service;
+  if (route === "checklists") state.checkService = service || serviceKeys[0];
+  // A list of requests that failed to load is fetched again on the next visit.
+  if (route === "account" && state.inquiriesStatus === "error") state.inquiriesStatus = "idle";
   if (route === "search") state.dir.service = service;
   if (route === "profile" && previous !== `${route}/${param}`) state.profileTab = "projects";
   if (route !== "login" && route !== "register") state.passwordVisible = false;
@@ -1052,7 +1060,7 @@ function MatchPage() {
             ${body}
             <div class="form-actions">
               ${match.step > 1 ? `<button class="btn btn-secondary" type="button" data-action="match-back">${copy.match.back}</button>` : "<span></span>"}
-              <button class="btn btn-primary" type="submit">${match.step < 3 ? copy.match.next : copy.match.submit}</button>
+              <button class="btn btn-primary" type="submit"${match.sending ? ' disabled aria-busy="true"' : ""}>${match.sending ? copy.match.sending : match.step < 3 ? copy.match.next : copy.match.submit}</button>
             </div>
           </form>
           <aside class="side-panel">
@@ -1117,6 +1125,7 @@ function matchStepErrors() {
 }
 
 async function submitMatch(form) {
+  if (state.match.sending) return;
   trimFields(form);
   readMatchFields(form);
   const match = state.match;
@@ -1138,6 +1147,7 @@ async function submitMatch(form) {
   const label = (list, value) => list.find(([key]) => key === value)?.[1] || "";
   const details = [`Timeline: ${label(copy.match.timelines, match.timeline || "asap")}`];
   if (match.budget) details.push(`Budget: ${label(copy.match.budgets, match.budget)}`);
+  match.sending = true;
   const sent = await sendDocument(
     form.querySelector('[type="submit"]'),
     "inquiries",
@@ -1154,9 +1164,22 @@ async function submitMatch(form) {
     },
     copy.match.sending,
   );
-  if (!sent) return;
+  match.sending = false;
+  if (!sent) {
+    // The form may have been redrawn while sending; give it a working button again.
+    if (state.route === "match" && state.match === match) render();
+    return;
+  }
   state.match = { ...newMatch(), done: { service: match.service, email: match.email } };
-  if (state.authUser) state.inquiriesStatus = "idle";
+  if (state.authUser) {
+    state.inquiriesStatus = "idle";
+    state.accountTab = "messages";
+  }
+  if (state.route !== "match") {
+    // The visitor moved on while it was sending: tell them where they are instead of redrawing that page.
+    toast(sentMessage(`${copy.match.doneTitle}.`));
+    return;
+  }
   render();
   jumpTo(0);
   document.getElementById("main")?.focus({ preventScroll: true });
@@ -1263,7 +1286,7 @@ function GuidePage() {
         <aside class="guide-aside">
           <nav class="toc" aria-label="${copy.guides.toc}">
             <h2>${copy.guides.toc}</h2>
-            <ol>${guide.sections.map(([heading], index) => `<li><a href="#part-${index + 1}" data-action="toc" data-target="part-${index + 1}">${esc(heading)}</a></li>`).join("")}</ol>
+            <ol>${guide.sections.map(([heading], index) => `<li><a href="${hrefFor("guide", guide.id)}" data-action="toc" data-target="part-${index + 1}">${esc(heading)}</a></li>`).join("")}</ol>
           </nav>
           <div class="more-guides">
             <h2>${copy.guides.more(short)}</h2>
@@ -1479,7 +1502,7 @@ function ProsPage() {
   return `
     <main id="main" tabindex="-1" class="page">
       <div class="container">
-        ${PageHead(copy.pros.title, copy.pros.lead, `<div class="actions"><a class="btn btn-primary" href="#apply" data-action="scroll-to" data-target="apply">${copy.pros.formTitle}</a></div>`)}
+        ${PageHead(copy.pros.title, copy.pros.lead, `<div class="actions"><a class="btn btn-primary" href="#pros" data-action="scroll-to" data-target="apply">${copy.pros.formTitle}</a></div>`)}
         <ul class="benefits">${copy.pros.benefits.map(([title, body]) => `<li><h2>${esc(title)}</h2><p>${esc(body)}</p></li>`).join("")}</ul>
       </div>
       <section class="section section-sheet">
@@ -2104,7 +2127,8 @@ function InquiryDialog(contractor) {
 // Data: profiles, saved contractors, requests
 // ---------------------------------------------------------------------------
 
-async function saveUserProfile(user, extra = {}) {
+// With `strict`, a failed write is thrown instead of being papered over.
+async function saveUserProfile(user, extra = {}, { strict = false } = {}) {
   if (!fb?.db || !user) return null;
   const ref = fb.doc(fb.db, "users", user.uid);
   const payload = {
@@ -2122,6 +2146,7 @@ async function saveUserProfile(user, extra = {}) {
     return { ...(existing.exists() ? existing.data() : {}), ...payload };
   } catch (error) {
     console.error("Could not save profile", error);
+    if (strict) throw error;
     return { ...(state.userProfile || {}), ...payload };
   }
 }
@@ -2195,15 +2220,20 @@ async function loadInquiries() {
   try {
     const firebase = await requireFirebase();
     const snapshot = await firebase.getDocs(firebase.query(firebase.collection(firebase.db, "inquiries"), firebase.where("uid", "==", user.uid)));
+    // Someone else has signed in on this tab since the list was asked for: drop it.
+    if (state.authUser?.uid !== user.uid) return;
+    // Without a connection the SDK answers from an empty local copy; that is not "no requests".
+    if (snapshot.metadata?.fromCache) throw new AppError("app/offline");
     state.inquiries = snapshot.docs
       .map((item) => ({ id: item.id, ...item.data() }))
       .sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0));
     state.inquiriesStatus = "ready";
   } catch (error) {
+    if (state.authUser?.uid !== user.uid) return;
     console.error("Could not load requests", error);
     state.inquiriesStatus = "error";
   }
-  if (state.authUser?.uid === user.uid) render();
+  render();
 }
 
 // Reads a form into an object. Text is trimmed, except fields listed in
@@ -2216,14 +2246,46 @@ function formValues(form, rawFields = []) {
   return values;
 }
 
+// Without a connection the Firestore SDK does not fail: it waits to send. A
+// form must not wait with it, so a write that has not gone through in this
+// time is reported as not sent.
+const SEND_TIMEOUT = 15000;
+
+function withTimeout(promise, ms) {
+  let timer;
+  const limit = new Promise((_, reject) => {
+    timer = window.setTimeout(() => reject(new AppError("app/timeout")), ms);
+  });
+  return Promise.race([promise, limit]).finally(() => window.clearTimeout(timer));
+}
+
+// Writes still on their way after a timeout, by content. Trying again with the
+// same content waits for the same write, so a slow first attempt and a retry
+// never produce two requests.
+const waitingWrites = new Map();
+
 // Stores one document and reports failure plainly. Returns true when stored.
 async function sendDocument(button, collectionName, fields, busyLabel) {
   setBusy(button, true, busyLabel);
   try {
+    if (navigator.onLine === false) throw new AppError("app/offline");
     const firebase = await requireFirebase();
-    const payload = { ...fields, source: "web", createdAt: firebase.serverTimestamp() };
-    if (state.authUser) payload.uid = state.authUser.uid;
-    await firebase.addDoc(firebase.collection(firebase.db, collectionName), payload);
+    const key = `${collectionName}|${state.authUser?.uid || ""}|${JSON.stringify(fields)}`;
+    let write = waitingWrites.get(key);
+    if (!write) {
+      const payload = { ...fields, source: "web", createdAt: firebase.serverTimestamp() };
+      if (state.authUser) payload.uid = state.authUser.uid;
+      write = { done: false, promise: firebase.addDoc(firebase.collection(firebase.db, collectionName), payload) };
+      write.promise.then(
+        () => {
+          write.done = true;
+        },
+        () => waitingWrites.delete(key),
+      );
+      waitingWrites.set(key, write);
+    }
+    if (!write.done) await withTimeout(write.promise, SEND_TIMEOUT);
+    waitingWrites.delete(key);
     return true;
   } catch (error) {
     console.error(`Could not send ${collectionName}`, error);
@@ -2398,7 +2460,7 @@ async function submitAuth(form) {
         finishRegistration();
       }
       firebase.sendEmailVerification(credential.user).catch((error) => console.error("Verification email failed", error));
-      toast(copy.auth.registerSuccess);
+      toast(sentMessage(copy.auth.registerSuccess));
     }
     navigate("account");
   } catch (error) {
@@ -2442,9 +2504,9 @@ async function resetPassword() {
   try {
     const firebase = await requireFirebase();
     await firebase.sendPasswordResetEmail(firebase.auth, email);
-    toast(copy.auth.resetSent);
+    toast(sentMessage(copy.auth.resetSent));
   } catch (error) {
-    toast(error?.code === "auth/user-not-found" ? copy.auth.resetSent : authErrorMessage(error));
+    toast(error?.code === "auth/user-not-found" ? sentMessage(copy.auth.resetSent) : authErrorMessage(error));
   }
 }
 
@@ -2470,7 +2532,7 @@ async function resendVerification(button) {
   try {
     const firebase = await requireFirebase();
     await firebase.sendEmailVerification(firebase.auth.currentUser);
-    toast(copy.account.verifySent);
+    toast(sentMessage(copy.account.verifySent));
   } catch (error) {
     toast(authErrorMessage(error));
   } finally {
@@ -2501,7 +2563,7 @@ async function saveProfileForm(form) {
   try {
     const firebase = await requireFirebase();
     await firebase.updateProfile(state.authUser, { displayName: name });
-    state.userProfile = await saveUserProfile(state.authUser, { name });
+    state.userProfile = await saveUserProfile(state.authUser, { name }, { strict: true });
     toast(copy.account.profileSaved);
     render();
   } catch (error) {
@@ -2555,7 +2617,7 @@ app.addEventListener("click", (event) => {
     if (href === (window.location.hash || "#home")) {
       event.preventDefault();
       applyRoute({ fromLink: true });
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
     } else {
       linkNavigation = true;
     }
@@ -2644,10 +2706,16 @@ app.addEventListener("click", (event) => {
     case "print":
       window.print();
       break;
-    case "clear-filters":
+    case "clear-filters": {
       state.dir = { service: "", city: "", rating: 0, sort: "match", postal: "", postalError: "" };
+      const postal = document.getElementById("dir-postal");
+      if (postal) {
+        postal.value = "";
+        postal.defaultValue = "";
+      }
       navigate("search");
       break;
+    }
     default:
       break;
   }
@@ -2683,12 +2751,23 @@ app.addEventListener("change", (event) => {
     state.match.errors.service = "";
     app.querySelector("#match-service-error")?.remove();
     field.closest("fieldset")?.removeAttribute("aria-describedby");
+    // Keep the address in step with the choice, so Back and Forward return to it.
+    history.replaceState(null, "", hrefFor("match", field.value));
+    state.param = field.value;
+    renderedHash = window.location.hash;
   }
 });
 
 app.addEventListener("input", (event) => {
   if (event.target.name === "text" && state.reviewDraft && event.target.closest('form[data-form="review"]')) {
     state.reviewDraft.text = event.target.value;
+    return;
+  }
+  // Answers in the request form are remembered as they are typed, so leaving
+  // the page and coming back loses nothing.
+  const matchForm = event.target.closest('form[data-form="match"]');
+  if (matchForm) {
+    readMatchFields(matchForm);
     return;
   }
   const { action } = event.target.dataset;
@@ -2772,6 +2851,14 @@ app.addEventListener("focusout", (event) => {
   if (!event.relatedTarget) highlightZone("");
 });
 
+// Checklist ticks made in another tab of this browser show up here too,
+// instead of being overwritten by the next tick in this one.
+window.addEventListener("storage", (event) => {
+  if (event.key !== CHECKS_KEY) return;
+  state.checks = new Set(readStored(CHECKS_KEY));
+  if (state.route === "checklists" || state.route === "home") render();
+});
+
 window.addEventListener("hashchange", onHashChange);
 // On Back/Forward the browser can move the scroll position before the page for
 // that entry has been rendered; ignore those until the new page is in place.
@@ -2832,7 +2919,7 @@ applyRoute();
 
 // Pages whose content depends on who is logged in are redrawn when that
 // changes; everywhere else only the header needs to change.
-const authPages = ["account", "login", "register", "match", "contact", "search", "profile"];
+const authPages = ["account", "login", "register", "match", "contact", "search", "profile", ...(DEMO ? ["home"] : [])];
 
 function refreshForAuth() {
   if (authPages.includes(state.route)) render();
@@ -2857,18 +2944,20 @@ firebasePromise.then((firebase) => {
       state.inquiriesStatus = "idle";
     }
     state.authUser = user;
-    if (user) {
-      const profile = await loadUserProfile(user);
-      if (firebase.auth.currentUser?.uid !== uid) return;
-      if (profile) {
-        state.userProfile = profile;
-        await mergeSavedAfterLogin(profile);
-      }
-    } else {
+    state.authReady = true;
+    if (!user) {
       state.userProfile = null;
       state.saved = new Set(readStored(SAVED_KEY).filter((id) => contractorById(id)));
+      refreshForAuth();
+      return;
     }
-    state.authReady = true;
+    // Show who is signed in straight away; the stored profile can take a while on a slow connection.
+    if (state.userProfile?.uid && state.userProfile.uid !== uid) state.userProfile = null;
+    refreshForAuth();
+    const profile = await loadUserProfile(user);
+    if (firebase.auth.currentUser?.uid !== uid || !profile) return;
+    state.userProfile = profile;
+    await mergeSavedAfterLogin(profile);
     refreshForAuth();
   });
 });
