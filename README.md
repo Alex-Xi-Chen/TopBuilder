@@ -1,42 +1,61 @@
 # TopBuilder
 
-TopBuilder is a contractor marketplace prototype for homeowners and renovation professionals in the Greater Toronto Area.
+TopBuilder is a renovation marketplace for homeowners and contractors in the Greater Toronto Area.
 
 Live site: https://topbuilderhome.com/
 
+Demonstration version: https://topbuilderhome.com/demo/
+
 This repository holds the web app (this folder) and the mobile app (`mobile-app/`, see its own README).
 
-## Features
+## What is on the public site
 
-- Contractor search by project type and postal code, with nearby teams listed first
-- Contractor profile pages with shareable links (`#profile/<id>`)
-- Renovation guides with categories, sorting, and shareable links (`#article/<id>`)
-- Homeowner accounts with Firebase: email/password sign up with email verification, Google sign-in, password reset
-- Saved contractors (kept in the browser while signed out, moved into the account on sign-in)
-- Requests to contractors, contractor applications, and contact messages stored in Firestore
-- Privacy Policy and Terms pages
+- A request form ("Get matched") in three steps: project type, details, contact. Requests are stored in Firestore.
+- 36 renovation guides in six categories, with search and shareable links (`#guide/<id>`)
+- A checklist for each project type, with ticks saved in the browser and a print layout
+- A help centre with searchable answers
+- An application form for contractors
+- Homeowner accounts with Firebase: email/password sign up with email verification, Google sign-in, password reset, and a list of the requests the person has sent
+- Contact form, Privacy Policy, and Terms
 - Responsive layout, keyboard and screen-reader friendly navigation
 
 The site is English only.
 
-Contractor profiles, ratings, and project photos are sample data (`src/data.js`) and are labelled as examples on the site. Remove the notice (`sampleNotice` in `src/content.js`) once real contractors are listed.
+The public site lists no contractors, ratings, or reviews, because there are no real ones yet. The directory and profile pages are already built and are switched on only in the demonstration version (see below).
+
+## Demonstration version
+
+`/demo/` is the same app with a populated directory: 20 made-up contractors, each with projects and reviews, and a demo account with saved contractors and past requests.
+
+- Every contractor, review, project, and credential in it is invented (`src/demo-data.js`). Do not copy any of it to the public site.
+- It never contacts Firebase. `src/demo-backend.js` stands in for it and keeps everything in the browser tab, so nothing typed into the demo is sent or stored. Confirmation messages say so.
+- Any email and password log in to the demo account.
+- The page is marked `noindex` and its tab title says "TopBuilder demo".
+
+To list real contractors on the public site later, provide real data in the same shape as `src/demo-data.js` and enable the `search` and `profile` routes outside demo mode (search for `DEMO` in `src/main.js`).
 
 ## Project layout
 
 ```text
-index.html            Page shell, meta tags, icons
+index.html            Page shell for the public site
+demo/index.html       Page shell for the demonstration version
 firebase-config.js    Public Firebase web config
 firestore.rules       Firestore security rules (deployed separately, see below)
 server.mjs            Small static server for local development
 src/main.js           App: routing, pages, forms, account
 src/content.js        All on-page text
-src/data.js           Sample contractors, guides, image list
+src/guides.js         The renovation guides
+src/checklists.js     The project checklists
+src/drawing.js        Line drawings: the house on the home page, project-type drawings, material boards
+src/data.js           Project types, photo list, postal code lookup
 src/firebase.js       Firebase SDK setup (loaded on demand)
+src/demo-data.js      Made-up contractors for the demonstration version
+src/demo-backend.js   In-memory stand-in for Firebase in the demonstration version
 src/styles.css        Styles
-src/assets/           Logos, icons, WebP photos
+src/assets/           Logo, icons, WebP photos, and the Archivo font
 ```
 
-There is no build step and no dependencies. Pages are hash routes, for example `#search/kitchen`, `#profile/northline`, `#article/adu-design`.
+There is no build step and no dependencies. Pages are hash routes, for example `#match/kitchen`, `#guides/basement`, `#guide/adu-design`, `#checklists/bathroom`. Addresses from the earlier version of the site (`#community`, `#article/<id>`, `#join`, `#search`, `#team`) lead to the matching new page.
 
 ## Local development
 
@@ -48,6 +67,7 @@ Then open:
 
 ```text
 http://localhost:4173
+http://localhost:4173/demo/
 ```
 
 ## Firebase
@@ -64,13 +84,15 @@ Authorized domains: `localhost`, `topbuilderhome.com`, `www.topbuilderhome.com`.
 
 | Collection | Written by | Who can read |
 | --- | --- | --- |
-| `users/{uid}` | The signed-in user (name, email, saved contractors) | That user only |
+| `users/{uid}` | The signed-in user (name, email) | That user only |
 | `profiles/{uid}` | The mobile app | That user only |
-| `inquiries` | "Contact contractor" form, signed in or not | The signed-in sender; staff in the Firebase console |
-| `contractorApplications` | "For pros" application form | Staff in the Firebase console |
+| `inquiries` | The "Get matched" form, signed in or not | The signed-in sender; staff in the Firebase console |
+| `contractorApplications` | The "For contractors" application form | Staff in the Firebase console |
 | `contactMessages` | Contact page form | Staff in the Firebase console |
 
-New requests, applications, and messages do not send a notification on their own. Check the collections in the Firebase console, or add an email notification (for example the "Trigger Email" extension) later.
+Requests from the "Get matched" form have `contractorId` set to `topbuilder-match`. The chosen timeline and budget are added to the end of `message`.
+
+New requests, applications, and messages do not send a notification on their own. Check the collections in the Firebase console, or add an email notification (for example the "Trigger Email" extension). The site tells people their request will be read, so someone has to read them.
 
 ### Deploying the security rules
 
@@ -82,15 +104,16 @@ npx firebase-tools deploy --only firestore:rules --project topbuilder-home
 
 or paste the file into Firebase console → Firestore Database → Rules → Publish.
 
-The three forms and the account's "Requests" tab only work once these rules are live. Until then visitors see a "couldn't send" message instead of a false confirmation.
+## Design
 
-## Images
-
-Photos in `src/assets/` are WebP at two widths (`-640` and `-1280`) and are listed in `images` in `src/data.js` with their original dimensions. To add a photo, export both widths and add an entry there.
+- One type family, Archivo (variable width and weight), served from `src/assets/fonts/`. It is licensed under the SIL Open Font License; the licence is in `src/assets/fonts/OFL.txt`.
+- Colours and sizes are CSS variables at the top of `src/styles.css`.
+- The drawings are SVG generated in `src/drawing.js`. Each room in the home page drawing is a link.
+- Photos in `src/assets/` are WebP at two widths (`-640` and `-1280`) and are listed in `images` in `src/data.js` with their original dimensions. To add a photo, export both widths and add an entry there.
 
 ## Deployment
 
-The site is published with GitHub Pages by the workflow in `.github/workflows/pages.yml` on every push to `main`.
+The site is published with GitHub Pages by the workflow in `.github/workflows/pages.yml` on every push to `main`. It publishes `index.html`, `demo/`, `src/`, and the few root files the site needs.
 
 The workflow replaces the `__BUILD__` placeholder in asset URLs with the commit ID, so browsers never mix files from two different releases. Locally the placeholder is left as is.
 
