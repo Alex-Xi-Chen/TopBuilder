@@ -2748,6 +2748,21 @@ html:has(dialog[open]) {
   color: var(--ink-2);
 }
 
+/* Where a feature stands on the public site today. */
+.feature-row .feature-status {
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  padding: 1px 10px;
+  color: var(--ink-3);
+  font-size: 0.8125rem;
+  font-weight: 650;
+}
+
+.feature-row .feature-status.is-open {
+  border-color: var(--ok);
+  color: var(--ok);
+}
+
 /* ----------------------------------------------------- how it works */
 
 .how-nav {
@@ -2970,10 +2985,11 @@ html:has(dialog[open]) {
   text-align: center;
 }
 
+/* Along the top, so it never covers the button that tries again. */
 .tour-error {
-  inset: auto 0 0 0;
+  inset: 0 0 auto 0;
   background: rgba(255, 255, 255, 0.94);
-  border-top: 1.5px solid var(--ink);
+  border-bottom: 1.5px solid var(--ink);
   padding: 14px 18px;
 }
 
@@ -3033,6 +3049,11 @@ html:has(dialog[open]) {
 
 .tour-view.is-dragging {
   cursor: grabbing;
+}
+
+/* Full screen has no page to scroll, so every swipe belongs to the model. */
+.tour-host:fullscreen .tour-view {
+  touch-action: none;
 }
 
 .tour-view.is-fixed {
@@ -3267,6 +3288,16 @@ html:has(dialog[open]) {
 
   .tour-switch button {
     padding: 0 11px;
+  }
+
+  @media (max-width: 420px) {
+    .tour-ui {
+      font-size: 0.8125rem;
+    }
+
+    .tour-switch button {
+      padding: 0 9px;
+    }
   }
 
   .tour-stands button {
@@ -3680,6 +3711,16 @@ html:has(dialog[open]) {
   font-size: 1.0625rem;
   font-weight: 720;
   letter-spacing: 0;
+}
+
+/* What the assistant is, said once where it cannot be missed. */
+.assistant-note {
+  border-bottom: 1px solid var(--line);
+  padding: 8px 18px;
+  background: var(--paper);
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+  line-height: 1.45;
 }
 
 .assistant-log {

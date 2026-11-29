@@ -10,7 +10,7 @@ export const checklists = {
       [
         "List every room's work and split it into must-do and nice-to-have",
         "Have wiring, plumbing, and structure assessed before finalizing scope",
-        "Set a budget with a 15 to 20 percent contingency",
+        "Set a budget with a 10 to 20 percent contingency, more for an older house",
         "Decide whether you will live in the house during the work",
         "Confirm with your municipality which parts need a building permit",
       ],
@@ -76,7 +76,7 @@ export const checklists = {
         "Choose tub, shower, or both, and keep one bathtub in the house",
         "Select tile, fixtures, and vanity before work starts",
         "Check the fan ducts to the outdoors, not into the attic",
-        "Consider heated floors now; they cannot be added later",
+        "Consider heated floors now; they are very hard to add later",
       ],
       [
         "Ask which waterproofing system the contractor uses and why",

@@ -6,6 +6,9 @@
 //   tour.setState("before"); tour.setView("inside"); tour.destroy();
 //
 // Rejects with Error("webgl-unavailable") when the browser cannot draw 3D.
+// The container receives three events, each with the new value in `detail`:
+// "tour:state" (before or after), "tour:view" (overview, inside or plan) and
+// "tour:hotspot" (the id of the note that was opened, or null).
 // The rooms, and the notes shown on them, are at the middle of this file.
 
 // three.js r170. The number in the address makes browsers fetch the file again after an upgrade.
@@ -512,7 +515,8 @@ const scenes = {
       m.fridge(2.5, 0.02, "#d8d4c8");
       m.cabinets(0.02, 0.66, 1.9, "z", { fronts: oldFronts, top: oldTop });
       m.sink(0.1, 1.2, 0.42, 0.55);
-      m.range(0.02, 2.6, "z");
+      // The old range stood against the wall that came out.
+      m.range(split - 0.66, 1.0, "z");
       m.table(w - 1.75, 1.9, 0.9, 1.3, { colour: tired("#8a5a3b", 0.3) });
       m.chair(w - 2.0, 2.55, "w", "#8b8f96");
       m.chair(w - 0.6, 2.55, "e", "#8b8f96");
@@ -697,7 +701,7 @@ const scenes = {
         { id: "media", at: [0.4, 1.3, 2.7 + (d - 3.0) / 2], title: "Media wall", text: "Storage and the screen share one built-in wall, which leaves the middle of the room open." },
       ],
       stands: [
-        { name: "From the stairs", at: [stairsAt - 0.5, d - 0.6], look: [0.5, 2.6] },
+        { name: "From the stairs", at: [Math.max(stairsAt - 0.5, 4.05), d - 0.6], look: [0.5, 2.6] },
         { name: "By the sofa", at: [2.42, 3.7], look: [0.2, 3.7] },
         { name: "At the kitchenette", at: [3.8, 1.2], look: [1.3, 4.0] },
       ],
@@ -770,7 +774,7 @@ const scenes = {
         { id: "table", at: [cx, 0.85, old + 1.9], title: "Room for a real table", text: "The old kitchen had no place to eat. The new room seats six with space to walk around the table." },
       ],
       stands: [
-        { name: "From the kitchen", at: [cx, 1.3], look: [cx, d - 0.5] },
+        { name: "From the kitchen", at: [cx + 1.4, 1.1], look: [1.2, d - 0.5] },
         { name: "From the garden end", at: [w - 1.1, d - 0.9], look: [1.5, old + 0.6] },
       ],
     };
@@ -992,7 +996,8 @@ export async function mountTour(container, options = {}) {
   scene.add(new THREE.HemisphereLight("#ffffff", "#dfe6ee", 2.5));
   const reach = Math.max(room.w, room.d);
   const sun = new THREE.DirectionalLight("#fff4e2", 1.3);
-  sun.position.set(-reach * 0.7, reach * 1.5, reach * 0.9);
+  // From the side away from the camera, so shadows fall where they can be seen.
+  sun.position.set((mirrored ? 1 : -1) * reach * 0.7, reach * 1.5, reach * 0.9);
   sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024);
   Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 0.5, far: reach * 4 });
@@ -1246,6 +1251,7 @@ export async function mountTour(container, options = {}) {
       });
       note.append(title, body, close);
     }
+    requestRender(); // the note changes how much of the picture is free for markers
     container.dispatchEvent(new CustomEvent("tour:hotspot", { detail: id }));
   }
 
@@ -1255,7 +1261,8 @@ export async function mountTour(container, options = {}) {
     const width = container.clientWidth;
     const height = container.clientHeight;
     const shown = mix >= 1 && !flight;
-    const floor = height - foot.offsetHeight - 26;
+    // Markers stay clear of the switches and of an open note. The hint is only a line of text and may be covered.
+    const floor = height - bar.offsetHeight - (note.hidden ? 0 : note.offsetHeight + 8) - 38;
     const placed = [];
     markers.forEach(({ spot, button }) => {
       projected.copy(toWorld(...spot.at)).project(camera);
@@ -1369,6 +1376,7 @@ export async function mountTour(container, options = {}) {
 
   const pointers = new Map();
   let spread = 0;
+  let held = null; // the tilt when the current touch began
   let engaged = false; // the wheel zooms only after a click or a touch on the model
 
   function onPointerDown(event) {
@@ -1376,6 +1384,7 @@ export async function mountTour(container, options = {}) {
     engaged = true;
     hint.hidden = true;
     spread = 0;
+    if (!pointers.size) held = { polar: goal.polar, pitch: goal.pitch };
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
     try {
       canvas.setPointerCapture(event.pointerId);
@@ -1408,6 +1417,17 @@ export async function mountTour(container, options = {}) {
     if (!pointers.size) canvas.classList.remove("is-dragging");
   }
 
+  // The browser takes a vertical swipe over as a page scroll and cancels the
+  // pointer. Whatever tilt the first few pixels gave the model is undone.
+  function onPointerCancel(event) {
+    if (pointers.size === 1 && pointers.has(event.pointerId) && held && !flight) {
+      goal.polar = held.polar;
+      goal.pitch = held.pitch;
+      requestRender();
+    }
+    onPointerUp(event);
+  }
+
   function onWheel(event) {
     if (!engaged) return; // until then the wheel scrolls the page
     event.preventDefault();
@@ -1416,6 +1436,8 @@ export async function mountTour(container, options = {}) {
   }
 
   function onKeyDown(event) {
+    // Ctrl, Cmd and Alt combinations belong to the browser: page zoom, Back, and so on.
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
     const step = 0.14;
     const inside = view.name === "inside";
     if (event.key === "ArrowLeft") turn(inside ? step / 0.0045 : -step / 0.008, 0);
@@ -1434,10 +1456,12 @@ export async function mountTour(container, options = {}) {
   function onEscape(event) {
     if (event.key !== "Escape" || !openNote) return;
     const entry = markers.find((marker) => marker.spot.id === openNote);
+    const fromNote = note.contains(document.activeElement);
     event.preventDefault();
     event.stopPropagation();
     showNote(null);
     if (entry && !entry.button.hidden) entry.button.focus();
+    else if (fromNote) canvas.focus();
   }
 
   function onOutsidePointer(event) {
@@ -1463,7 +1487,7 @@ export async function mountTour(container, options = {}) {
   canvas.addEventListener("pointerdown", onPointerDown);
   canvas.addEventListener("pointermove", onPointerMove);
   canvas.addEventListener("pointerup", onPointerUp);
-  canvas.addEventListener("pointercancel", onPointerUp);
+  canvas.addEventListener("pointercancel", onPointerCancel);
   canvas.addEventListener("wheel", onWheel, { passive: false });
   canvas.addEventListener("keydown", onKeyDown);
   canvas.addEventListener("webglcontextrestored", requestRender);
@@ -1495,15 +1519,21 @@ export async function mountTour(container, options = {}) {
     setView(name) {
       if (!Object.prototype.hasOwnProperty.call(text.views, name)) return;
       const from = view.name;
+      const same = (change) => from === name && !flight && Object.entries(change).every(([key, value]) => key === "name" || Math.abs(goal[key] - value) < 0.001);
       if (name === "inside") {
-        if (from === "inside") flyTo({ name, ...facing(goal.stand), fov: INSIDE_FOV }, 500);
-        else flyTo({ name, ...facing(goal.stand), fov: INSIDE_FOV }, 1400, [0.45, 1]);
+        const change = { name, ...facing(goal.stand), fov: INSIDE_FOV };
+        if (same(change)) return; // already there: nothing to do
+        if (from === "inside") flyTo(change, 500);
+        else flyTo(change, 1400, [0.45, 1]);
       } else {
-        orbitName = name;
         const home = name === "plan" ? 0 : homeAzimuth;
         const azimuth = home + Math.round((goal.azimuth - home) / TAU) * TAU;
         const change = { name, azimuth, polar: name === "plan" ? 0.001 : HOME_POLAR, zoom: 1 };
-        if (from === "inside") flyTo(change, 1400, [0, 0.55]);
+        if (same(change)) return;
+        orbitName = name;
+        // While the camera is still on its way out of the room it has to carry on
+        // from where it is, not from the angles it is heading for.
+        if (from === "inside" || (flight && !flight.swing)) flyTo(change, 1400, [0, 0.55]);
         else swingTo(change, 800);
       }
       syncControls();

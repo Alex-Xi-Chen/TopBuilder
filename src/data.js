@@ -30,6 +30,11 @@ export const serviceImage = {
   commercial: "commercial",
 };
 
+// Postal code prefixes inside the Greater Toronto Area: Toronto (M) and the
+// regions of Durham, York, Peel and Halton. Other "L" codes are Hamilton,
+// Niagara, Barrie and beyond, where the form says a match may not exist yet.
+const gtaFsa = /^(M|L1[^A]|L3[PRSTXY]|L4[ABCEGHJKLPSTVWXYZ]|L5|L6|L7|L9[ELNPT])/;
+
 // Forward sortation areas (first three characters of a postal code) for GTA
 // cities outside Toronto. Every code starting with "M" is Toronto.
 export const cityFsas = {
@@ -52,5 +57,5 @@ export function parsePostal(raw) {
   if (!match) return { value, invalid: true };
   const fsa = match[1];
   const city = fsa.startsWith("M") ? "Toronto" : Object.keys(cityFsas).find((name) => cityFsas[name].includes(fsa)) || "";
-  return { value: match[2] ? `${fsa} ${match[2]}` : fsa, fsa, city, inArea: /^[ML]/.test(fsa) };
+  return { value: match[2] ? `${fsa} ${match[2]}` : fsa, fsa, city, inArea: Boolean(city) || gtaFsa.test(fsa) };
 }

@@ -31,12 +31,12 @@ The public site lists no contractors, ratings, or reviews, because there are no 
 - Every contractor, review, project, and credential in it is invented (`src/demo-data.js`). Do not copy any of it to the public site.
 - Two-way reviews: profiles show scores for five areas and the contractor's replies; the demo account has a Reviews tab with one review waiting to be written (the contractor's review of the homeowner stays hidden until it is) and two published pairs.
 - 3D tours: six projects, one of each kind of room (kitchen, bathroom, basement, addition, cafe, whole floor), open a 3D model of the finished room. Each has its own notes, written to agree with the project's summary (`tours` in `src/demo-data.js`).
-- The assistant: a chat panel that answers from the guides and help answers and can draft a request. Its replies are put together in the browser by `src/assistant.js`. There is no language model behind it yet; see "Assistant" below.
+- The assistant: a chat panel that answers from the guides and help answers and can draft a request. Its replies are put together in the browser by `src/assistant.js`, and the panel says so under its title. There is no language model behind it yet; see "Assistant" below.
 - It never contacts Firebase. `src/demo-backend.js` stands in for it and keeps everything in the browser tab, so nothing typed into the demo is sent or stored. Confirmation messages say so.
 - Any email and password log in to the demo account.
 - The page is marked `noindex` and its tab title says "TopBuilder demo".
 
-To list real contractors on the public site later, provide real data in the same shape as `src/demo-data.js` and enable the `search` and `profile` routes outside demo mode (search for `DEMO` in `src/main.js`).
+To list real contractors on the public site later, the contractor data needs a real source in the same shape as `src/demo-data.js` (a Firestore collection, with rules for who may write it), reviews need a collection and security rules of their own, and the `search` and `profile` routes have to be enabled outside demo mode (search for `DEMO` in `src/main.js`).
 
 ## Project layout
 
@@ -54,15 +54,16 @@ src/drawing.js        Line drawings: the house on the home page, project-type dr
 src/tour.js           The 3D tour viewer, the rooms it can show and their notes (loaded only when a tour is started)
 src/vendor/           three.js r170, the 3D library the viewer uses (MIT licence, file included)
 src/assistant.js      The assistant panel and its scripted replies (demo only)
+src/retrieval.js      Finds the guide passages that bear on a question (shared with assistant-worker/)
 src/data.js           Project types, photo list, postal code lookup
-src/firebase.js       Firebase SDK setup (loaded on demand)
+src/firebase.js       Firebase SDK setup (loaded in the background when a page opens)
 src/demo-data.js      Made-up contractors for the demonstration version
 src/demo-backend.js   In-memory stand-in for Firebase in the demonstration version
 src/styles.css        Styles
 src/assets/           Logo, icons, WebP photos, and the Archivo font
 ```
 
-There is no build step. The only third-party code is three.js, kept in `src/vendor/` and loaded on demand. Pages are hash routes, for example `#how/reviews`, `#match/kitchen`, `#guides/basement`, `#guide/adu-design`, `#checklists/bathroom`. Addresses from the earlier version of the site (`#community`, `#article/<id>`, `#join`, `#search`, `#team`) lead to the matching new page.
+There is no build step. The only third-party code kept in the repository is three.js, in `src/vendor/` and loaded on demand; the Firebase SDK is loaded from Google (`www.gstatic.com`) at run time. Pages are hash routes, for example `#how/reviews`, `#match/kitchen`, `#guides/basement`, `#guide/adu-design`, `#checklists/bathroom`. Addresses from the earlier version of the site (`#community`, `#article/<id>`, `#join`, `#search`, `#team`) lead to the matching new page.
 
 ## Local development
 
@@ -76,6 +77,16 @@ Then open:
 http://localhost:4173
 http://localhost:4173/demo/
 ```
+
+The server answers this computer only. To reach it from another device on the same network, start it with `HOST=0.0.0.0 npm run dev`.
+
+## Tests
+
+```bash
+npm test
+```
+
+This runs the checks that need no browser: the assistant's scripted replies (`test/`) and the assistant service (`assistant-worker/test/`).
 
 ## Firebase
 
@@ -91,7 +102,7 @@ Authorized domains: `localhost`, `topbuilderhome.com`, `www.topbuilderhome.com`.
 
 | Collection | Written by | Who can read |
 | --- | --- | --- |
-| `users/{uid}` | The signed-in user (name, email) | That user only |
+| `users/{uid}` | The signed-in user (`uid`, `name`, `email`, `photoURL`, `provider`, `createdAt`, `updatedAt`, `savedContractors`) | That user only |
 | `profiles/{uid}` | The mobile app | That user only |
 | `inquiries` | The "Get matched" form, signed in or not | The signed-in sender; staff in the Firebase console |
 | `contractorApplications` | The "For contractors" application form | Staff in the Firebase console |
@@ -119,9 +130,9 @@ or paste the file into Firebase console → Firestore Database → Rules → Pub
 
 ## Assistant
 
-The assistant in the demo is scripted: it matches the question against the guides and help answers and walks through the same questions as the request form. It is there to show the behaviour.
+The assistant in the demo is scripted: it recognises questions about TopBuilder itself, finds the guide passage that answers anything else (`src/retrieval.js`), and walks through the same questions as the request form. When nothing in the guides answers a question it says so. The panel states under its title what it is.
 
-A real assistant needs a language model, and the model's API key must never be in the browser. The site is static, so that means adding one small server function (for example a Cloud Function in the existing Firebase project, which requires the pay-as-you-go plan) that holds the key, receives the conversation, and calls the model. The panel in `src/assistant.js` can stay as it is; only the part that produces replies (`createEngine`) is replaced by a call to that function. Before switching it on for the public site, add it to the Privacy Policy: conversations would be processed by the model provider.
+A real assistant needs a language model, and the model must not be called from the browser with a key. The service for that is in `assistant-worker/`: a Cloudflare Worker on the free plan that answers from the same guides through a model on Workers AI. It is deployed by `.github/workflows/assistant.yml` and described in `assistant-worker/README.md`; `docs/ai-assistant-setup.zh-CN.md` is the owner's set-up guide. The public site does not call it yet.
 
 ## Design
 

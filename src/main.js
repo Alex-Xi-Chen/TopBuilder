@@ -1,5 +1,5 @@
 import { copy as baseCopy, demoCopy } from "./content.js?v=__BUILD__";
-import { MATCH_ID, images, parsePostal, serviceImage, serviceKeys } from "./data.js?v=__BUILD__";
+import { MATCH_ID, cityFsas, images, parsePostal, serviceImage, serviceKeys } from "./data.js?v=__BUILD__";
 import { guides, guidesUpdated } from "./guides.js?v=__BUILD__";
 import { checklists, stageNames } from "./checklists.js?v=__BUILD__";
 import { featureArt, finishBoard, finishPalette, houseSection, vignette } from "./drawing.js?v=__BUILD__";
@@ -377,6 +377,8 @@ function applyRoute({ fromLink = false } = {}) {
   if (route === "account" && state.inquiriesStatus === "error") state.inquiriesStatus = "idle";
   if (route === "search") state.dir.service = service;
   if (route === "profile" && previous !== `${route}/${param}`) state.profileTab = "projects";
+  // A dialog belongs to the page it was opened on.
+  if (previous !== `${route}/${param}`) closeDialog(modalRoot.querySelector("dialog"));
   if (route !== "login" && route !== "register") state.passwordVisible = false;
   render();
 }
@@ -493,12 +495,12 @@ function restoreUi({ fields, focus, openDetails }) {
   }
 }
 
-function render({ force = false } = {}) {
+function render() {
   resolveRedirects();
   const definition = routes[state.route];
   const viewKey = definition.stable ? state.route : `${state.route}/${state.param}`;
   const sameView = viewKey === lastViewKey;
-  if (sameView && definition.keep && !force) {
+  if (sameView && definition.keep) {
     // Same page, different section: leave the page as it is and move to the section.
     updateMeta(definition);
     renderHeader();
@@ -774,7 +776,9 @@ function HomePage() {
             ${copy.home.features
               .map(([kind, title, text]) => {
                 const [label, section] = copy.home.featuresLink[kind];
-                return `<li>${featureArt(kind)}<h3>${esc(title)}</h3><p>${esc(text)}</p><a class="link" href="${hrefFor("how", section)}">${label}</a></li>`;
+                const [standing, standingLabel] = copy.home.featureStatus[kind];
+                const status = DEMO ? "" : `<p class="feature-status is-${standing}">${esc(standingLabel)}</p>`;
+                return `<li>${featureArt(kind)}<h3>${esc(title)}</h3>${status}<p>${esc(text)}</p><a class="link" href="${hrefFor("how", section)}">${label}</a></li>`;
               })
               .join("")}
           </ul>
@@ -1047,7 +1051,7 @@ function MatchPage() {
           <input class="input" name="phone" type="tel" value="${esc(match.phone)}" autocomplete="tel" maxlength="40" />
         </label>
       </div>
-      <p class="hint">${copy.match.consent} <a class="link" href="#privacy" target="_blank" rel="noopener">${copy.auth.privacy}</a></p>`;
+      <p class="hint">${copy.match.consent} ${LegalLinks()}.</p>`;
   }
 
   return `
@@ -1403,9 +1407,9 @@ function HowPage() {
 
 const liveTours = new Map(); // tour box element -> the mounted viewer
 
-function TourBox(spec, { title = "" } = {}) {
+function TourBox(spec) {
   return `
-    <div class="tour-box" data-tour="${esc(JSON.stringify(spec))}"${title ? ` data-title="${esc(title)}"` : ""}>
+    <div class="tour-box" data-tour="${esc(JSON.stringify(spec))}">
       <div class="tour-stage">
         <div class="tour-poster">
           ${picture("tourPoster", { alt: copy.tour.poster, sizes: "(max-width: 1000px) 100vw, 640px" })}
@@ -1448,7 +1452,10 @@ async function startTour(box) {
     const unsupported = error?.message === "webgl-unavailable";
     if (!unsupported) console.error("3D tour failed", error);
     stage.innerHTML = `${poster}<p class="tour-status tour-error" role="alert">${unsupported ? copy.tour.unsupported : copy.tour.failed}</p>`;
-    stage.querySelector('[data-action="start-tour"]')?.remove();
+    // A browser that cannot draw 3D gets no button; a failed download can be tried again.
+    const again = stage.querySelector('[data-action="start-tour"]');
+    if (unsupported) again?.remove();
+    else if (hadFocus) again?.focus({ preventScroll: true });
   } finally {
     box.classList.remove("is-loading");
   }
@@ -1534,6 +1541,7 @@ function ProsPage() {
               </label>
             </div>
             <label class="field"><span class="label">${copy.pros.intro}</span><textarea class="input" name="intro" rows="4" maxlength="2000" aria-describedby="intro-hint"></textarea><span class="hint" id="intro-hint">${copy.pros.introHint}</span></label>
+            <p class="hint">${copy.pros.consent} ${LegalLinks()}.</p>
             <div class="form-actions"><span></span><button class="btn btn-primary" type="submit">${copy.pros.submit}</button></div>
           </form>
           <div class="side-panel">
@@ -1570,6 +1578,11 @@ function ReviewPage() {
   `;
 }
 
+// Links to the Terms and the Privacy Policy, opened in a new tab so a half-filled form is not lost.
+function LegalLinks() {
+  return `<a class="link" href="#terms" target="_blank" rel="noopener">${copy.auth.terms}</a> ${copy.auth.and} <a class="link" href="#privacy" target="_blank" rel="noopener">${copy.auth.privacy}</a>`;
+}
+
 function ContactPage() {
   const user = state.authUser;
   return `
@@ -1582,6 +1595,7 @@ function ContactPage() {
             <label class="field"><span class="label">${copy.contact.email}</span><input class="input" name="email" type="email" autocomplete="email" maxlength="200" value="${esc(user?.email || "")}" required /></label>
           </div>
           <label class="field"><span class="label">${copy.contact.message}</span><textarea class="input" name="message" rows="6" maxlength="4000" required></textarea></label>
+          <p class="hint">${copy.contact.consent} ${LegalLinks()}.</p>
           <div class="form-actions"><span></span><button class="btn btn-primary" type="submit">${copy.contact.submit}</button></div>
         </form>
       </div>
@@ -1626,7 +1640,7 @@ function NotFoundPage() {
 function AuthPage() {
   const isLogin = state.route === "login";
   const passwordType = state.passwordVisible ? "text" : "password";
-  const legalLinks = `<a class="link" href="#terms" target="_blank" rel="noopener">${copy.auth.terms}</a> ${copy.auth.and} <a class="link" href="#privacy" target="_blank" rel="noopener">${copy.auth.privacy}</a>`;
+  const legalLinks = LegalLinks();
   return `
     <main id="main" tabindex="-1" class="auth">
       <div class="auth-panel">
@@ -1659,7 +1673,7 @@ function AuthPage() {
           <p class="auth-or"><span>${copy.auth.or}</span></p>
           <button class="btn btn-secondary btn-block google-button" type="button" data-action="google-login"><span class="google-g" aria-hidden="true">G</span>${copy.auth.google}</button>
           <p class="auth-switch">${isLogin ? copy.auth.noAccount : copy.auth.hasAccount} <a class="link" href="#${isLogin ? "register" : "login"}">${isLogin ? copy.auth.freeSignup : copy.auth.login}</a></p>
-          ${isLogin ? `<p class="hint auth-terms">${copy.auth.termsHint} ${legalLinks}.</p>` : ""}
+          <p class="hint auth-terms">${copy.auth.termsHint} ${legalLinks}.</p>
         </div>
       </div>
       <aside class="auth-aside">
@@ -2299,7 +2313,7 @@ async function sendDocument(button, collectionName, fields, busyLabel) {
     return true;
   } catch (error) {
     console.error(`Could not send ${collectionName}`, error);
-    toast(copy.errors.sendFailed);
+    toast(error?.code === "app/timeout" ? copy.errors.sendSlow : copy.errors.sendFailed);
     return false;
   } finally {
     setBusy(button, false);
@@ -2340,7 +2354,7 @@ function TourDialog(contractor, project, index) {
         <button class="icon-btn" type="button" data-action="close-dialog" aria-label="${copy.tour.close}">${icon("close")}</button>
       </div>
       <p>${copy.tour.dialogLead}</p>
-      ${TourBox(spec, { title: project.title })}
+      ${TourBox(spec)}
       <p>${esc(project.summary)}</p>
       <ul class="tags">${project.finishes.map((text) => `<li>${esc(text)}</li>`).join("")}</ul>
     </dialog>
@@ -2530,6 +2544,8 @@ async function logout() {
     state.inquiries = [];
     state.inquiriesStatus = "idle";
     state.reviewDraft = null;
+    // The next person at this device must not find the last one's name, phone and project in the form.
+    state.match = newMatch();
     toast(copy.auth.logoutSuccess);
     navigate("home");
   } catch (error) {
@@ -2902,13 +2918,17 @@ if (DEMO) {
         parsePostal,
         icon,
         reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+        places: Object.keys(cityFsas),
         links: {
           how: (section) => hrefFor("how", section),
-          search: (type) => hrefFor("search", type),
+          search: (type) => hrefFor(DEMO ? "search" : "match", type),
           guide: (id) => hrefFor("guide", id),
           checklist: (type) => hrefFor("checklists", type),
           help: () => "#help",
           contact: () => "#contact",
+          review: () => "#review",
+          privacy: () => "#privacy",
+          pros: () => "#pros",
         },
         // Puts the drafted request into the form, on the step where the description is.
         onUseDraft(draft) {
@@ -2949,6 +2969,9 @@ firebasePromise.then((firebase) => {
     if (registration) await registration;
     const uid = user?.uid || null;
     if (uid !== signedInUid) {
+      // Signed out in another tab, or another account: the request being written was the last person's.
+      // A request started before logging in is kept.
+      if (signedInUid) state.match = newMatch();
       signedInUid = uid;
       state.inquiries = [];
       state.inquiriesStatus = "idle";

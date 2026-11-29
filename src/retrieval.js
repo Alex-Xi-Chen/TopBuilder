@@ -5,33 +5,10 @@
 // the language model is given to read.
 
 const stopWords = new Set(
-  "a an and are as at be but by can do does for from have how i if in is it me my of on or our should so that the their there this to was we what when where which who why will with would you your about need want much many get any long take really big best good right make thing way know tell see".split(
+  "a an and are as at be but by can do does for from have how i if in is it me my of on or our should so that the their there this to was we what when where which who why will with would you your about need want much many get any long take really big best good right make thing way know tell see normal typical usual common okay fine problem issue idea worth deal kind sort mean better also just actually please worry someone something anything has had not all its they them then than been were out off into onto over more most some very too each both may might must one two three four five several few couple".split(
     " ",
   ),
 );
-
-// Words that say which room or project is meant but not what is being asked.
-// They count for little when choosing a passage.
-const placeWords = new Set([
-  "kitchen",
-  "bathroom",
-  "basement",
-  "house",
-  "home",
-  "renovation",
-  "renovate",
-  "remodel",
-  "finish",
-  "project",
-  "room",
-  "addition",
-  "commercial",
-  "contractor",
-  "build",
-  "work",
-  "new",
-  "old",
-]);
 
 // "How long" and "how much" questions are answered by the passage that talks
 // about time or money, whichever words it happens to use.
@@ -40,16 +17,77 @@ const hints = [
   [/\bhow much\b|\bcost\b|\bprice\b|\bbudget\b|\bexpensive\b|\bafford\b|\$/, ["cost", "percent", "price", "dollar", "contingency", "budget"]],
 ];
 
+// The guides use Canadian spelling and their own names for things; a visitor may not.
+const spellings = [
+  [/\blicens/g, "licenc"],
+  [/\bstor(y|ies)\b/g, "storey"],
+  [/\bmold/g, "mould"],
+  [/\bcolor/g, "colour"],
+  [/\bgray\b/g, "grey"],
+  [/\blabor\b/g, "labour"],
+  [/\bneighbor/g, "neighbour"],
+  [/\baluminium\b/g, "aluminum"],
+  [/\bup[- ]?front\b/g, "deposit"],
+  [/\bdown ?payments?\b/g, "deposit"],
+  [/\brenos?\b/g, "renovation"],
+  [/\bwashrooms?\b/g, "bathroom"],
+  [/\bhold(s|ing)? back\b/g, "holdback"],
+];
+
+// Words that end in "ment" without being built on a shorter word.
+const whole = new Set("basement apartment cement element moment comment document compartment department segment sediment instrument supplement casement easement abutment implement complement environment government argument".split(" "));
+
+// What a visitor may call something the guides call by another name. Applied
+// to the question only, and counted for less than the visitor's own words.
+const alsoCalled = [
+  ["quote", "estimate", "bid"],
+  ["price", "cost"],
+  ["schedule", "timeline"],
+  ["cupboard", "cabinet"],
+  ["damp", "moisture"],
+];
+
+// Enough that "quotes" finds "quote", "comparing" finds "compare" and
+// "permitted" finds "permit". Both the passages and the question go through it.
+function stem(word) {
+  let out = word;
+  if (out.length > 4 && out.endsWith("ies")) out = `${out.slice(0, -3)}y`;
+  else if (out.length > 3 && out.endsWith("s") && !/(ss|us|is)$/.test(out)) out = out.slice(0, -1);
+  if (out.length > 6 && out.endsWith("ment") && !whole.has(out)) out = out.slice(0, -4);
+  const base = out;
+  if (out.length > 5 && out.endsWith("ing")) out = out.slice(0, -3);
+  else if (out.length > 4 && out.endsWith("ed")) out = out.slice(0, -2);
+  if (out !== base && out.length > 3 && /([bdgmnprt])\1$/.test(out)) out = out.slice(0, -1);
+  if (out.length > 3 && out.endsWith("e")) out = out.slice(0, -1);
+  return out;
+}
+
+/** The other names the guides may use for a word of the question. */
+export const otherNames = (word) => synonyms.get(word) || [];
+
+/** Whether a question asks about time or money: the words such an answer tends to use. */
+export const hintsFor = (query) => hints.filter(([pattern]) => pattern.test(String(query).toLowerCase())).flatMap(([, list]) => list);
+
 /** The words of a text that carry meaning, lightly stemmed. */
 export function words(text) {
-  return String(text)
-    .toLowerCase()
-    .replace(/[^a-z0-9\s-]/g, " ")
+  const lower = spellings.reduce((value, [pattern, replacement]) => value.replace(pattern, replacement), String(text).toLowerCase());
+  return lower
+    .replace(/[^a-z0-9\s]/g, " ")
     .split(/\s+/)
     .filter((word) => word.length > 2 && !stopWords.has(word))
-    .map((word) => word.replace(/(ing|ed|es|s)$/, ""))
+    .map(stem)
     .filter((word) => word.length > 2 && !stopWords.has(word));
 }
+
+// Words that say which room or project is meant but not what is being asked.
+// They count for little when choosing a passage.
+export const placeWords = new Set(words("kitchen bathroom basement house home renovation renovate remodel finish project room addition commercial contractor build work new old"));
+
+const synonyms = new Map();
+alsoCalled.forEach((group) => {
+  const stems = group.map((word) => words(word)[0]);
+  stems.forEach((word) => synonyms.set(word, stems.filter((other) => other !== word)));
+});
 
 /**
  * Prepares the guides and help answers for searching.
@@ -71,6 +109,7 @@ export function createIndex({ guides, help = {} }) {
         text,
         body: new Set(words(`${heading} ${text}`)),
         head: title,
+        topic: new Set(words(heading)),
         lead,
       });
     });
@@ -86,6 +125,7 @@ export function createIndex({ guides, help = {} }) {
       text: answer,
       body: new Set(words(`${question} ${answer}`)),
       head: new Set(words(question)),
+      topic: new Set(),
       lead: new Set(),
     });
   });
@@ -105,18 +145,21 @@ export function createIndex({ guides, help = {} }) {
  */
 export function search(index, query, { type = "", limit = 5, perSource = 2, minScore = 2.2 } = {}) {
   const lower = String(query).toLowerCase();
-  const tokens = [...new Set(words(lower))];
-  if (!tokens.length) return [];
-  const hinted = hints.filter(([pattern]) => pattern.test(lower)).flatMap(([, list]) => list);
+  const own = [...new Set(words(lower))];
+  if (!own.length) return [];
+  const other = [...new Set(own.flatMap((token) => synonyms.get(token) || []))].filter((token) => !own.includes(token));
+  const tokens = [...own.map((token) => [token, 1]), ...other.map((token) => [token, 0.6])];
+  const hinted = hintsFor(lower);
 
   const scored = index.passages
     .map((passage) => {
       let score = 0;
-      tokens.forEach((token) => {
-        const value = index.weight(token);
+      tokens.forEach(([token, share]) => {
+        const value = index.weight(token) * share;
         if (!value) return;
         if (passage.body.has(token)) score += value;
         if (passage.head.has(token)) score += value * 1.2;
+        if (passage.topic.has(token)) score += value * 0.5;
         if (passage.lead.has(token)) score += value * 0.4;
       });
       if (!score) return null;
@@ -139,3 +182,85 @@ export function search(index, query, { type = "", limit = 5, perSource = 2, minS
   }
   return results;
 }
+
+// Words that point to a project type. Whole words only: "tube" is not a tub.
+const typeWords = Object.entries({
+  kitchen: ["kitchen", "cabinet", "countertop", "island", "backsplash", "pantry", "pantries"],
+  bathroom: ["bathroom", "bath", "shower", "tub", "bathtub", "vanity", "vanities", "ensuite", "powder room", "toilet"],
+  basement: ["basement", "second unit", "in-law", "underpin", "underpinning", "rec room"],
+  addition: ["addition", "second storey", "second story", "extension", "garden suite", "laneway", "dormer", "sunroom"],
+  commercial: ["commercial", "office", "restaurant", "cafe", "retail", "shop", "store", "clinic", "salon"],
+  home: ["whole home", "whole house", "entire house", "full gut", "main floor", "several rooms", "every room", "old house"],
+}).map(([type, list]) => [type, list.map((word) => new RegExp(`\\b${word}s?\\b`))]);
+
+/** The project type a text talks about ("kitchen", "basement", ...), or "". */
+export function detectType(text) {
+  const lower = String(text)
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+  let best = "";
+  let bestCount = 0;
+  typeWords.forEach(([type, list]) => {
+    const count = list.filter((pattern) => pattern.test(lower)).length;
+    if (count > bestCount) {
+      best = type;
+      bestCount = count;
+    }
+  });
+  return best;
+}
+
+/**
+ * What a question is about, apart from which room it is in. "How long does a
+ * kitchen remodel take?" has no word of its own beyond the room: then the room
+ * is what is asked about, as long as the question asks how long or how much.
+ */
+export function subject(query) {
+  const tokens = [...new Set(words(query))];
+  const specific = tokens.filter((word) => !placeWords.has(word));
+  return specific.length ? specific : hintsFor(query).length ? tokens : [];
+}
+
+/**
+ * Whether `passage` answers a question about `asked` (from subject()), or
+ * merely shares a word with it. Each word counts by how telling it is. `type`
+ * is the project type of the question; `addressed` says the question was put
+ * to TopBuilder itself ("Do you ...").
+ */
+export function fits(index, passage, asked, { type = "", addressed = false } = {}) {
+  const worth = (word) => Math.max(index.weight(word), ...otherNames(word).map(index.weight));
+  // Words the guides never use ("worry", "tomorrow") say nothing either way.
+  const known = asked.filter((word) => worth(word) > 0);
+  if (!known.length) return false;
+  const within = (set, word) => set.has(word) || otherNames(word).some((name) => set.has(name));
+  const titled = (word) => within(passage.head, word) || within(passage.topic, word);
+  const hit = known.filter((word) => within(passage.body, word) || titled(word));
+  const total = known
+    .map(worth)
+    .sort((a, b) => b - a)
+    .slice(0, 4)
+    .reduce((sum, value) => sum + value, 0);
+  const cover = Math.min(1, hit.reduce((sum, word) => sum + worth(word), 0) / total);
+  const named = known.filter(titled).length;
+  // A help answer is about TopBuilder. A question about a room is for the
+  // guides unless it shares more than one word with the help question.
+  if (passage.kind === "help") return named >= (type ? 2 : 1) && cover >= 0.5;
+  if (known.length === 1) {
+    // One word to go on. A guide with the word in its title is about it. A
+    // section headed by it counts in the right room, or when the word is rare.
+    // A rare word in the text alone counts unless the question was put to TopBuilder.
+    const rare = worth(known[0]) >= 3.9;
+    const rightRoom = !type || passage.category === type || passage.category === "home";
+    if (within(passage.head, known[0])) return true;
+    if (within(passage.topic, known[0])) return rare || (Boolean(type) && rightRoom);
+    return rare && rightRoom && !addressed && hit.length === 1;
+  }
+  // A question put to TopBuilder is mostly not one for the guides: only a
+  // passage that covers nearly all of it counts.
+  if (addressed) return named >= 1 && cover >= 0.75;
+  return (named >= 1 && cover >= 0.55) || (hit.length >= 2 && cover >= 0.7);
+}
+
+/** Whether a question is put to TopBuilder itself rather than asked about renovating. */
+export const isAddressed = (query) => /\b(you|your|yours|topbuilder)\b/i.test(String(query));

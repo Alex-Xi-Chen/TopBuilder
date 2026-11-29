@@ -5,6 +5,8 @@ import { readFile } from "node:fs/promises";
 import { extname, join, normalize, sep } from "node:path";
 
 const port = Number(process.env.PORT || 4173);
+// Only this computer can reach the server unless HOST says otherwise.
+const host = process.env.HOST || "127.0.0.1";
 const root = process.cwd();
 
 const types = {
@@ -39,8 +41,15 @@ const server = createServer(async (request, response) => {
     response.writeHead(403).end("Forbidden");
     return;
   }
+  // Nothing whose name starts with a dot is part of the site (.git, .env, .github).
+  if (cleanPath.split(sep).some((part) => part.startsWith("."))) {
+    response.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" }).end("Not found");
+    return;
+  }
   if (!extname(cleanPath) && existsSync(join(filePath, "index.html"))) {
-    response.writeHead(301, { Location: `${pathname}/` }).end();
+    // Built from the cleaned path, so the address can only point back into this site.
+    const location = `/${cleanPath.split(sep).filter(Boolean).map(encodeURIComponent).join("/")}/`;
+    response.writeHead(301, { Location: location }).end();
     return;
   }
 
@@ -63,6 +72,6 @@ const server = createServer(async (request, response) => {
   }
 });
 
-server.listen(port, () => {
+server.listen(port, host, () => {
   console.log(`TopBuilder running at http://localhost:${port}`);
 });

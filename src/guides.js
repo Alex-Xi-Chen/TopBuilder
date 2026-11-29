@@ -31,7 +31,7 @@ const raw = [
       ["Design and permits come first", "Finalize the layout and apply for permits before anyone swings a hammer. Structural changes, new plumbing locations, and most additions need a building permit in Ontario, and electrical work needs a notification filed with the Electrical Safety Authority. Demolishing first and designing later leaves a house open while paperwork catches up."],
       ["Structure, then everything inside the walls", "After demolition, framing and structural work go first. Then come the rough-ins: plumbing, heating and cooling ducts, and wiring, usually in that order because pipes are the least flexible and wires the most. Inspections happen while the walls are still open."],
       ["Close up from the top down", "Insulation and vapour barrier follow the rough-in inspections, then drywall, taping, and primer. Flooring and tile go in before cabinets in most rooms, and trim follows cabinets. Painting is split: one coat before floors and fixtures, the final coat near the end."],
-      ["Leave the delicate work for last", "Countertops are measured only after cabinets are fixed in place. Plumbing fixtures, light fittings, hardware, and appliances go in last so they are not damaged by other trades. Finish with a walk-through and a written list of anything left to correct."],
+      ["Leave the delicate work for last", "Countertops are measured only after cabinets are fixed in place. Plumbing fixtures, light fixtures, hardware, and appliances go in last so they are not damaged by other trades. Finish with a walk-through and a written list of anything left to correct."],
     ],
     ["Finish design and permits before demolition.", "Rough-ins go plumbing, ducts, then wiring.", "Countertops are templated after cabinets are installed.", "End with a written deficiency list."]],
 
@@ -58,7 +58,7 @@ const raw = [
   ["older-home-surprises", "home", "What older GTA homes hide behind the walls",
     "Houses built before the 1970s were made with materials no one uses now. Knowing what is likely in yours turns a surprise into a line in the budget.",
     [
-      ["Old wiring", "Homes from before about 1950 may still have knob-and-tube wiring, and some built from the mid-1960s to the late 1970s have aluminium branch circuits. Neither is automatically dangerous, but both affect insurance and both need a licensed electrical contractor to assess. Opening walls is the cheapest moment to replace them."],
+      ["Old wiring", "Homes from before about 1950 may still have knob-and-tube wiring, and some built from the mid-1960s to the late 1970s have aluminum branch circuits. Neither is automatically dangerous, but both affect insurance and both need a licensed electrical contractor to assess. Opening walls is the cheapest moment to replace them."],
       ["Old pipes", "Galvanized steel supply lines corrode from the inside and reduce water pressure over decades. Some older homes are also connected to the street by a lead service pipe. Cast iron drain stacks can last a century and then crack. Ask your plumber to scope the drains with a camera before you tile over them."],
       ["Asbestos and lead", "Asbestos was used in plaster, floor tiles, pipe wrap, and vermiculite attic insulation until the 1980s, and lead was common in paint before 1960. They are harmless while sealed and hazardous when cut or sanded. Have suspect materials tested before demolition; Ontario has specific rules for how contractors must handle asbestos."],
       ["Structure altered by earlier owners", "Decades of renovations leave their mark: joists notched for plumbing, walls removed without a proper beam, chimneys left unsupported in the attic. An engineer's visit before you finalize the design costs little compared with discovering the problem after the drywall is up."],
@@ -92,7 +92,7 @@ const raw = [
       ["Put daily items between knee and shoulder", "The most valuable storage in any kitchen sits between about two and five feet off the floor. Everyday plates, glasses, pans, and oils belong there. High shelves and deep corners are for the stand mixer and the roasting pan that comes out twice a year."],
       ["Choose drawers over doors below the counter", "A base cabinet with shelves makes you kneel and reach to the back. Deep drawers bring the contents out to you and hold more in the same footprint. They cost more per cabinet and are worth it for every cabinet you open daily."],
       ["Use the full height of the room", "Run upper cabinets to the ceiling instead of leaving a dust shelf on top, and keep a folding step stool in a toe-kick drawer. A shallow floor-to-ceiling pantry only twelve inches deep stores more usable food than a deep cupboard because nothing hides behind anything else."],
-      ["Clear the counter by design", "Counters disappear under appliances. Give the toaster and coffee maker a dedicated spot with an outlet inside a cabinet with a lift-up door, mount a rail for utensils, and add a pull-out for bins. Every item with a home is one less on the worktop."],
+      ["Clear the counter by design", "Counters disappear under appliances. Give the toaster and coffee maker a dedicated spot with an outlet inside a cabinet with a lift-up door, mount a rail for utensils, and add a pull-out for bins. Every item with a home is one less on the counter."],
     ],
     ["Store everyday items between knee and shoulder height.", "Pick deep drawers for base cabinets.", "Take cabinets to the ceiling.", "Give small appliances an enclosed spot with power."]],
 
@@ -168,7 +168,7 @@ const raw = [
     ["Check whether the subfloor can be recessed before committing.", "Choose the drain type before framing.", "Waterproof the entire bathroom floor.", "A two-inch curb is a sound alternative."]],
 
   ["small-bathroom-layout", "bathroom", "Making a small bathroom work",
-    "Most GTA bathrooms are five feet by eight. You cannot add floor area, but you can stop wasting it.",
+    "Many GTA bathrooms are about five feet by eight. You cannot add floor area, but you can stop wasting it.",
     [
       ["Keep the toilet where the stack is", "The toilet drains into the main stack, and moving it more than a short distance means reworking large pipes under the floor. The sink and shower are easier to move. If the budget is tight, redesign around the existing toilet position."],
       ["Swap the tub for a shower, if you can", "A walk-in shower in place of a tub makes a small room feel larger and is easier to use. Keep at least one bathtub somewhere in the house if you may sell to a family. Allow a shower at least 32 to 36 inches wide for comfort."],

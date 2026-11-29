@@ -14,7 +14,7 @@
 import { guides } from "../../src/guides.js";
 import { copy } from "../../src/content.js";
 import { serviceKeys } from "../../src/data.js";
-import { createIndex, search } from "../../src/retrieval.js";
+import { createIndex, detectType, fits, isAddressed, search, subject } from "../../src/retrieval.js";
 import { chatPrompt, draftPrompt, draftSchema } from "./prompt.js";
 
 const DEFAULT_MODELS = ["@cf/google/gemma-4-26b-a4b-it", "@cf/zai-org/glm-4.7-flash", "@cf/ibm-granite/granite-4.0-h-micro"];
@@ -150,14 +150,15 @@ async function chat(body, env, cors) {
   const question = asked[asked.length - 1];
   // A short follow-up ("and for a condo?") only makes sense with the question before it.
   const query = question.length < 60 && asked.length > 1 ? `${asked[asked.length - 2]} ${question}` : question;
-  const service = serviceKeys.includes(body.service) ? body.service : "";
+  const service = serviceKeys.includes(body.service) ? body.service : detectType(query);
   const passages = search(index, query, { type: service, limit: 6 });
 
   const { result, model } = await runModel(env, [{ role: "system", content: chatPrompt(passages) }, ...messages.slice(-8)], { maxTokens: 280, stream: true });
 
-  // The guides the page should link to: those among the three best passages
-  // that match nearly as well as the best one. The rest is background reading.
-  const strong = passages.slice(0, 3).filter((passage) => passage.kind === "guide" && passage.score >= passages[0].score * 0.7);
+  // The guides the page should link to: those with a passage that answers the
+  // question. The rest is background reading for the model, not a recommendation.
+  const about = subject(query);
+  const strong = passages.filter((passage) => passage.kind === "guide" && fits(index, passage, about, { type: service, addressed: isAddressed(question) }));
   const sources = [...new Set(strong.map((passage) => passage.id))].slice(0, 2);
   return new Response(result, {
     headers: {

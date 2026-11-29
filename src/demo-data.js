@@ -15,10 +15,10 @@ const list = [
   C("harbour-pine", "Harbour & Pine Renovations", "Whole-home renovations for older Toronto houses", "Toronto", 2011, 14, "within 4 hours", 4.9, 132,
     ["home", "kitchen", "bathroom"], ["Toronto", "East York", "Etobicoke"], ["Design-build", "Older homes", "Fixed-price contracts"],
     [insured, wsib, "BCIN-qualified designer on staff"],
-    ["Harbour & Pine takes on houses built before 1960, the kind with knob-and-tube in the walls and a kitchen that was last touched in the seventies. The team designs and builds under one contract, so the person who drew the plan is on site when a wall is opened.", "Most projects run four to eight months. Every job gets a site lead who sends a written update each Friday with photos, the week's spending against budget, and what is happening next."],
+    ["Harbour & Pine takes on houses built before 1960, the kind with knob-and-tube in the walls and a kitchen that was last touched in the seventies. The team designs and builds under one contract, so the person who drew the plan is on site when a wall is opened.", "Whole-house projects run four to eight months. Every job gets a site lead who sends a written update each Friday with photos, the week's spending against budget, and what is happening next."],
     [
       ["Riverdale semi, full gut", "home", "Riverdale", 26, "Rewired, replumbed, and reinsulated a 1912 semi, opened the main floor with a steel beam, and added a second bathroom upstairs.", ["White oak floors", "Plaster-look walls", "Unlacquered brass"]],
-      ["Galley kitchen opened to the dining room", "kitchen", "Leslieville", 9, "Removed a bearing wall, moved the range to the outside wall for direct venting, and put an island where the wall stood.", ["Painted shaker fronts", "Honed quartz", "Handmade tile"]],
+      ["Galley kitchen opened to the dining room", "kitchen", "Leslieville", 9, "Removed a bearing wall, moved the range to the outside wall for direct venting, and put an island in the opened room.", ["Painted shaker fronts", "Honed quartz", "Handmade tile"]],
       ["Third-floor ensuite under the roof", "bathroom", "The Beaches", 7, "Fitted a shower, vanity, and toilet into a dormer with a sloped ceiling, with a skylight positioned over the shower.", ["Terrazzo floor", "Fluted glass", "Matte black fittings"]],
     ],
     [
@@ -146,7 +146,7 @@ const list = [
     ["Sorrel Row works on the semis and row houses of downtown Toronto, usually under twenty feet wide. The studio specializes in bringing daylight into the middle of deep, narrow floor plans with light wells, glazed stairs, and rear walls of glass.", "The firm takes on six projects a year. The founder, a trained architectural technologist, designs each one and visits every site twice a week."],
     [
       ["Row house with a central light well", "home", "Trinity Bellwoods", 24, "Cut a skylit opening through two floors beside the stair so daylight reaches the middle of a 15-foot-wide house.", ["Whitewashed ash", "Steel balustrade", "Lime plaster"]],
-      ["Rear extension in glass and brick", "addition", "Seaton Village", 18, "Added fourteen feet to the back of a semi, with a glazed end wall facing the garden and a green roof above.", ["Buff brick", "Aluminium sliders", "Concrete floor"]],
+      ["Rear extension in glass and brick", "addition", "Seaton Village", 18, "Added fourteen feet to the back of a semi, with a glazed end wall facing the garden and a green roof above.", ["Buff brick", "Aluminum sliders", "Concrete floor"]],
       ["Kitchen at the centre of the plan", "kitchen", "Cabbagetown", 8, "Moved the kitchen from the dark rear to the middle of the house, with an island facing the garden.", ["Birch plywood", "Stainless steel", "Cork floor"]],
     ],
     [
@@ -161,7 +161,7 @@ const list = [
     [insured, wsib, "Licensed plumber on staff"],
     ["Bright Basin renovates one bathroom at a time with one crew that stays until it is finished. The standard project takes fifteen working days, and the schedule is set out day by day in the contract.", "The company keeps a short list of fixtures and tile it knows well, which is how it holds the timeline. Clients who want something outside the list can have it, with a longer lead time agreed in advance."],
     [
-      ["Hall bathroom, tub replaced with a shower", "bathroom", "Maple", 3, "Removed a tub, built a level-entry shower with a bench and grab-bar blocking in the walls, fitted a double vanity, and retiled the room.", ["Matte porcelain", "Folding teak seat", "Thermostatic valve"]],
+      ["Hall bathroom, tub replaced with a shower", "bathroom", "Maple", 3, "Removed a tub, built a level-entry shower with a bench and grab-bar blocking in the walls, fitted a double vanity, and retiled the room.", ["Matte porcelain", "Tiled bench", "Thermostatic valve"]],
       ["Powder room under the stairs", "bathroom", "Woodbridge", 2, "Fitted a wall-hung toilet and a corner sink into a space 34 inches wide, with a pocket door.", ["Patterned cement tile", "Wall-hung fixtures", "Aged bronze"]],
       ["Ensuite with a double vanity", "bathroom", "Thornhill Woods", 3, "Rearranged the layout around the existing toilet position to fit a 72-inch vanity and a larger shower.", ["Marble-look porcelain", "Rift oak vanity", "Frameless glass"]],
     ],
@@ -223,7 +223,7 @@ const list = [
   C("redwing", "Redwing Renovations", "Basements and bathrooms in York Region", "Markham", 2015, 9, "within 4 hours", 4.6, 73,
     ["basement", "bathroom"], ["Markham", "Stouffville", "Richmond Hill"], ["Free moisture assessment", "Evening consultations", "Financing available"],
     [insured, wsib],
-    ["Redwing finishes basements and renovates bathrooms for families in Markham and the towns north of it. Every basement quote includes a moisture reading of the slab and walls, and the company will not frame a wall it believes will get wet.", "Consultations are offered in the evening and at weekends. The project manager who quotes the job stays with it until the final walk-through."],
+    ["Redwing finishes basements and renovates bathrooms for families in Markham and the towns north of it. Every basement quote includes a moisture reading of the slab and walls, and the company will not frame a wall it believes will get wet.", "Consultations are offered in the evening and on weekends. The project manager who quotes the job stays with it until the final walk-through."],
     [
       ["Basement with a guest room and gym", "basement", "Berczy Village", 8, "Laid an insulated subfloor, framed a bedroom with an egress window, and fitted rubber flooring in the gym area.", ["Rubber gym floor", "Vinyl plank", "Mirror wall"]],
       ["Basement bathroom with an ejector pump", "bathroom", "Wismer", 4, "Added a three-piece bathroom below the level of the sewer line using a sealed pump system.", ["Subway tile", "Pedestal sink", "Chrome fittings"]],
@@ -369,7 +369,7 @@ const tours = {
     "kitchen",
     {
       wall: ["Bearing wall removed", "The wall between the galley and the dining room held up the floor above. A beam sized by the engineer went in before the wall came down."],
-      island: ["Island on the old wall line", "The island stands where the wall was. Its stools face the cook, and there is room to walk all the way around it."],
+      island: ["Island in the old galley", "The island stands in what was the galley, beside the old wall line. Its stools face the cook, and there is room to walk all the way around it."],
       range: ["Range moved to the outside wall", "On an outside wall the hood ducts straight out. In the old layout the duct would have had to cross the whole ceiling."],
       door: ["Door to the garden", "The rear window became a sliding door, which brings daylight into what had been the darkest room in the house."],
       sink: ["Wider window over the sink", "The side window was widened and the sink moved under it, with the fridge at the end of the same counter."],
@@ -444,7 +444,7 @@ export const demoUser = {
   uid: "demo-user",
   name: "Alex Morgan",
   email: "alex.morgan@example.com",
-  area: "Leslieville",
+  area: "Mississauga",
 };
 
 export const demoSaved = ["harbour-pine", "bright-basin", "garden-suite-works"];
@@ -461,19 +461,23 @@ export const demoRequests = [
 // clear scope, communication, site access and payment). A project with no
 // `yours` is still waiting for the homeowner's review; the contractor's stays
 // hidden until it is written or the review period (`closes`) ends.
+// A date so many days from today, as YYYY-MM-DD. The review that is still open
+// uses it, so it is always inside its 14 days whenever the demo is opened.
+const day = (offset) => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
+
 export const demoProjects = [
   {
     id: "hall-built-ins",
     contractorId: "tall-order",
     title: "Front hall bench and coat cupboards",
     service: "home",
-    completed: "2026-11-21",
-    closes: "2026-12-05",
+    completed: day(-8),
+    closes: day(6),
     yours: null,
     theirs: {
       rating: 5,
       scores: [5, 5, 5, 5],
-      date: "2026-11-23",
+      date: day(-6),
       text: "Alex had measurements and photos ready before our first visit and chose the paint colour in one trip to the shop. The hall was cleared for us every morning, and the final payment arrived the day we finished.",
     },
   },
