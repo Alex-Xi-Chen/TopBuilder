@@ -10,6 +10,7 @@ permissions:
   contents: read
   pages: write
   id-token: write
+  actions: read
 
 concurrency:
   group: pages
@@ -44,6 +45,40 @@ jobs:
         uses: actions/upload-pages-artifact@v3
         with:
           path: _site
+      - name: Wait for GitHub's own branch deployment
+        # While Settings > Pages > Source is "Deploy from a branch", GitHub also
+        # publishes the whole repository on every push. Deploying after it keeps
+        # this build as the one that stays live. Once Source is set to
+        # "GitHub Actions" this step does nothing and can be removed.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          build_type="$(gh api "repos/${GITHUB_REPOSITORY}/pages" --jq '.build_type // "unknown"' || echo unknown)"
+          echo "Pages source type: ${build_type}"
+          if [ "${build_type}" = "workflow" ]; then
+            exit 0
+          fi
+          for attempt in $(seq 1 60); do
+            status="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs?head_sha=${GITHUB_SHA}&per_page=100" \
+              --jq '[.workflow_runs[] | select(.path | startswith("dynamic/pages/"))] | sort_by(.created_at) | last | .status // "missing"' \
+              || echo error)"
+            echo "Branch deployment: ${status}"
+            case "${status}" in
+              completed)
+                exit 0
+                ;;
+              queued | in_progress | requested | waiting | pending)
+                ;;
+              *)
+                if [ "${attempt}" -ge 12 ]; then
+                  echo "No branch deployment found for this commit; continuing."
+                  exit 0
+                fi
+                ;;
+            esac
+            sleep 5
+          done
+          echo "Branch deployment did not finish in time; deploying anyway."
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4

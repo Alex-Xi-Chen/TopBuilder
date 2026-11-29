@@ -94,4 +94,6 @@ The site is published with GitHub Pages by the workflow in `.github/workflows/pa
 
 The workflow replaces the `__BUILD__` placeholder in asset URLs with the commit ID, so browsers never mix files from two different releases. Locally the placeholder is left as is.
 
+The repository's Pages setting is still "Deploy from a branch", so GitHub also publishes the whole repository on every push. The workflow waits for that deployment to finish and then publishes over it, which keeps the workflow's build as the one that stays live. Setting Settings → Pages → Build and deployment → Source to "GitHub Actions" removes the duplicate deployment; the "Wait for GitHub's own branch deployment" step can then be deleted.
+
 Repository: https://github.com/Alex-Xi-Chen/TopBuilder
