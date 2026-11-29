@@ -176,6 +176,16 @@ test("a follow-up that points back is searched with the question before it, howe
   await worker.fetch(post("/chat", { messages }), { AI });
   // Alone, the follow-up names no room; with the question before it, the kitchen timeline is found.
   assert.match(AI.calls[0].inputs.messages[0].content, /\[Guide: How long a kitchen remodel really takes \//);
+
+  // A new question after an unrelated one is linked to its own guide: the
+  // earlier question helps the search but does not decide what is recommended.
+  const next = [
+    { role: "user", content: "What is a fair price for a contractor?" },
+    { role: "assistant", content: "A written quote is the answer." },
+    { role: "user", content: "Should I worry about radon in a finished basement?" },
+  ];
+  const response = await worker.fetch(post("/chat", { messages: next }), { AI });
+  assert.equal(response.headers.get("x-assistant-sources"), "basement-radon");
 });
 
 test("the next model is used when one is retired or busy, with the parameters its kind expects", async () => {

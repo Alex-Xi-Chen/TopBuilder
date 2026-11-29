@@ -51,7 +51,7 @@ Cloudflare retires models from time to time. When the first model in `MODELS` is
 
 ## The free allowance
 
-Workers AI gives 10,000 Neurons a day at no charge. A question with its excerpts is roughly 1,300 input tokens and 150 output tokens, which on Gemma 4 comes to about 16 Neurons, so a day covers around 600 answers. Questions the page answers itself use none. Without a payment method on the Cloudflare account there is nothing to be charged for: when the allowance is used up, the service answers `quota` until midnight UTC and the page falls back to its scripted replies.
+Workers AI gives 10,000 Neurons a day at no charge. A question with its excerpts is roughly 1,100 input tokens and 130 output tokens, which on Gemma 4 comes to about 13 Neurons, so a day covers around 750 answers. Questions the page answers itself use none. Without a payment method on the Cloudflare account there is nothing to be charged for: when the allowance is used up, the service answers `quota` until midnight UTC and the page falls back to its scripted replies.
 
 ## Deploying
 

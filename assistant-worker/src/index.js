@@ -174,7 +174,9 @@ async function chat(body, env, cors) {
 
   // The guides the page should link to: those with a passage that answers the
   // question. The rest is background reading for the model, not a recommendation.
-  const about = subject(query);
+  // It is the question itself that has to be answered; the one before it only
+  // stands in when this one has no subject of its own ("and how long does that take?").
+  const about = subject(question).length ? subject(question) : subject(query);
   const strong = passages.filter((passage) => passage.kind === "guide" && fits(index, passage, about, { type: service, addressed: isAddressed(question) }));
   const sources = [...new Set(strong.map((passage) => passage.id))].slice(0, 2);
   return new Response(result, {
