@@ -268,16 +268,25 @@ const tileWords = [
   [["concrete"], "#b9c4cc"], [["marble", "quartz", "calacatta", "porcelain", "plaster", "limestone"], "#f1ece3"],
 ];
 
+// Rotates through a list by seed and position, so one contractor's projects differ.
+const rotate = (seed, index, list, salt) => list[(hash(`${seed.replace(/-\d+$/, "")}|${salt}`) + index * 3) % list.length];
+
+/** The four finish colours of a project, taken from its finish names where they name a known material. */
+export function finishPalette(seed, names = [], index = 0) {
+  return {
+    tile: fromNames(names, tileWords) || rotate(seed, index, tiles, "tile"),
+    wood: fromNames(names, woodWords) || rotate(seed, index, woods, "wood"),
+    paint: rotate(seed, index, paints, "paint"),
+    metal: fromNames(names, metalWords) || rotate(seed, index, metals, "metal"),
+  };
+}
+
 export function finishBoard(seed, names = [], index = 0) {
   const next = random(hash(seed));
   const text = names.join(" ").toLowerCase();
-  // Rotate through the palettes by position so one contractor's boards differ.
-  const pick = (list, salt) => list[(hash(`${seed.replace(/-\d+$/, "")}|${salt}`) + index * 3) % list.length];
+  const pick = (list, salt) => rotate(seed, index, list, salt);
   const id = `fb-${hash(seed).toString(36)}`;
-  const tile = fromNames(names, tileWords) || pick(tiles, "tile");
-  const wood = fromNames(names, woodWords) || pick(woods, "wood");
-  const paint = pick(paints, "paint");
-  const metal = fromNames(names, metalWords) || pick(metals, "metal");
+  const { tile, wood, paint, metal } = finishPalette(seed, names, index);
   const grout = isDark(tile) ? "rgba(255,255,255,0.34)" : "rgba(22,32,46,0.26)";
   const line = `fill="none" stroke="${grout}" stroke-width="1.4"`;
   const patterns = {
@@ -331,5 +340,44 @@ export function finishBoard(seed, names = [], index = 0) {
       <rect x="178" y="106" width="58" height="78" fill="${paint}" stroke="rgba(22,32,46,0.35)"/>
       <circle cx="274" cy="145" r="30" fill="${metal}" stroke="rgba(22,32,46,0.35)"/>
       <path d="M254 136a22 22 0 0 1 26 -12" fill="none" stroke="${isDark(metal) ? "rgba(255,255,255,0.4)" : "rgba(255,255,255,0.6)"}" stroke-width="3" stroke-linecap="round"/>
+    </svg>`;
+}
+
+
+// ---------------------------------------------------------------------------
+// Small drawings for the three features on the home page.
+// ---------------------------------------------------------------------------
+
+const featureDrawings = {
+  // Two speech bubbles facing each other, each holding a row of stars.
+  reviews: `
+    <path d="M26 34h112v62H76l-22 20V96H26z" class="wall" />
+    <path d="M102 74h112v62h-28v20l-22-20h-62z" class="wall fill-sheet" />
+    <path d="M48 58l5 10 11 1.6-8 7.8 1.9 11L48 83l-9.9 5.4 1.9-11-8-7.8 11-1.6zM84 58l5 10 11 1.6-8 7.8 1.9 11L84 83l-9.9 5.4 1.9-11-8-7.8 11-1.6z" class="accent" />
+    <path d="M128 98l5 10 11 1.6-8 7.8 1.9 11-9.9-5.4-9.9 5.4 1.9-11-8-7.8 11-1.6zM164 98l5 10 11 1.6-8 7.8 1.9 11-9.9-5.4-9.9 5.4 1.9-11-8-7.8 11-1.6z" class="accent" />`,
+  // A room drawn as an open box, with an arrow turning around it.
+  tour: `
+    <path d="M120 30l72 34v64l-72 30-72-30V64z" class="wall" />
+    <path d="M48 64l72 30 72-30M120 94v64" class="heavy" />
+    <path d="M70 118v-22l22 9v22zM142 123l28-12v-30l-28 12z" class="fine" />
+    <path d="M96 122h34v20M108 122v-14h14" />
+    <path d="M26 122c0 22 42 40 94 40s94-18 94-40" class="fine dashed" />
+    <path d="M214 122l-9 9M214 122l-11-5" class="heavy" />`,
+  // A chat bubble with a pencil, and the request it fills in.
+  assistant: `
+    <path d="M24 30h118v70H74l-24 22v-22H24z" class="wall" />
+    <path d="M42 52h82M42 66h82M42 80h46" class="fine" />
+    <rect x="136" y="72" width="82" height="76" class="wall fill-sheet" />
+    <path d="M150 92h54M150 108h54M150 124h30" class="fine" />
+    <path d="M196 126l-9 3 3-9 26-26 6 6z" class="accent" />
+    <path d="M150 92l4 4 8-9" class="heavy" />`,
+};
+
+/** A framed drawing for one of the home page features: "reviews", "tour" or "assistant". */
+export function featureArt(kind) {
+  return `
+    <svg class="vignette feature-art" viewBox="0 0 240 170" aria-hidden="true" focusable="false">
+      <rect width="240" height="170" class="sheet" />
+      ${featureDrawings[kind] || ""}
     </svg>`;
 }

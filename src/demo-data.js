@@ -333,12 +333,71 @@ const list = [
     ]),
 ];
 
-export const contractors = list.map((item, index) => ({ ...item, tone: index % 6 }));
+// Two-way reviews. For every contractor: the average score in each category
+// homeowners rate (workmanship, communication, schedule, budget, tidiness), and
+// the contractor's public reply to one review: [index of the review, text].
+const reviewExtras = {
+  "harbour-pine": [[4.9, 4.9, 4.7, 4.9, 4.8], [2, "Fair point about the windows. We heard about the delay on a Monday and told you in the Friday update; it should have been a phone call that day. Supplier dates now go to clients as soon as we have them."]],
+  "kestrel-kitchens": [[4.9, 4.8, 4.7, 4.8, 4.8], [2, "Three weeks for one door was too long, and we said so to the shop. We now keep a spare door blank for every kitchen in production, so a damaged one can be remade in days."]],
+  northline: [[4.9, 4.9, 4.9, 4.8, 4.7], [3, "Thank you for the candid note on finishing. We have since brought trim and paint in-house, and the supervisor who runs the framing crew now signs off each room."]],
+  "m2-tile": [[5.0, 5.0, 4.9, 5.0, 5.0], [3, "A shower that leaks into a kitchen ceiling is exactly why we photograph the membrane. Yours is on file with the flood-test record if you ever sell the house."]],
+  clearspace: [[4.8, 4.7, 4.8, 4.9, 4.8], [2, "You are right that we went quiet after the handover. Every finished project now gets a call at two weeks and again at three months, whether or not anything is outstanding."]],
+  oakridge: [[4.8, 4.7, 4.8, 4.5, 4.6], [2, "Phasing a refit around a store that keeps trading always costs more than closing for three weeks. We priced both at the start so the choice was yours, and we are glad staying open was worth it."]],
+  "lower-level": [[4.9, 4.8, 4.6, 4.8, 4.8], [3, "Permit timing is the one date we cannot promise, and three weeks is a long wait when the basement is already cleared out. We now ask clients not to empty the space until the permit is in hand."]],
+  fieldstone: [[5.0, 4.8, 4.8, 4.7, 4.9], [3, "A month for an estimate tested your patience, and we know it. Ours include the architect's review and an engineer's allowance, which takes time. We should have said so at the first meeting."]],
+  "juniper-row": [[5.0, 5.0, 4.8, 4.8, 4.9], [3, "Seven months is a long wait and we are grateful you held on. Taking six projects a year is what lets the designer be on your site twice a week."]],
+  "bright-basin": [[4.7, 4.8, 5.0, 4.7, 4.6], [2, "The short fixture list is how we keep the fifteen-day promise, so thank you for mentioning that we explained it. Anything off the list is possible once the lead time is agreed."]],
+  "tall-order": [[5.0, 4.9, 4.9, 4.8, 5.0], [3, "We will never be the lowest quote, because the boxes are plywood and the doors are solid wood. Thank you for saying it was worth it."]],
+  "garden-suite-works": [[4.8, 4.9, 4.6, 4.8, 4.7], [2, "The utility's work on your street was outside our control, but the wait was real for your family. We now apply for the service connection the day the permit is issued, not at framing."]],
+  "copper-kettle": [[4.9, 4.9, 4.8, 4.5, 4.7], [3, "Exhaust is the number that moves most on a restaurant job, because the duct route is only certain once the ceilings are open. We now quote it as a range with the worst case stated."]],
+  redwing: [[4.6, 4.7, 4.6, 4.7, 4.5], [3, "A second visit for paint should not have been needed. Our project managers now walk every room with the client and a roll of tape before the painters leave."]],
+  stonebridge: [[5.0, 4.7, 4.9, 4.8, 4.9], [3, "Understood. Each client now has one named coordinator with a direct line, so a quick question gets a quick answer."]],
+  meridian: [[4.7, 4.8, 4.9, 4.7, 4.6], [2, "Night work in an occupied office means some ceiling tiles get marked, however careful the crew is. We have added an inspection before staff arrive so marked tiles are swapped the same morning."]],
+  "willow-wren": [[4.9, 5.0, 4.7, 4.8, 4.9], [3, "Back-orders are the part of a kitchen nobody controls. The loan plate is yours for as long as any appliance is late; we are glad it helped."]],
+  underfoot: [[4.8, 4.6, 4.5, 4.8, 4.6], [2, "Excavation stops when the ground is saturated, and that pushed your start. We should have called the evening before, not on the morning."]],
+  "plumb-level": [[4.9, 4.9, 4.6, 4.9, 4.8], [3, "With four of us there is always a queue, and we would sooner say two months than promise two weeks and miss it. Thank you for waiting."]],
+  "lakeshore-east": [[4.7, 4.9, 4.7, 4.7, 4.5], [2, "Cutting concrete indoors is dusty even with a wet saw and plastic walls. We now show clients photos of the process beforehand and offer to do it while the family is out."]],
+};
+
+// Projects that come with a 3D tour: [index of the project, kind of room].
+const tours = {
+  "harbour-pine": [1, "kitchen"],
+  "kestrel-kitchens": [1, "bathroom"],
+  northline: [1, "basement"],
+  "m2-tile": [0, "bathroom"],
+  clearspace: [0, "home"],
+  oakridge: [1, "cafe"],
+  "lower-level": [1, "basement"],
+  fieldstone: [0, "addition"],
+  "juniper-row": [1, "addition"],
+  "bright-basin": [2, "bathroom"],
+  "tall-order": [0, "kitchen"],
+  "copper-kettle": [1, "cafe"],
+  redwing: [0, "basement"],
+  stonebridge: [1, "addition"],
+  "willow-wren": [1, "kitchen"],
+  underfoot: [1, "basement"],
+  "plumb-level": [1, "bathroom"],
+  "lakeshore-east": [0, "home"],
+};
+
+export const contractors = list.map((item, index) => {
+  const [scores, [replyTo, replyText]] = reviewExtras[item.id];
+  const [tourAt, tourScene] = tours[item.id] || [-1, ""];
+  return {
+    ...item,
+    tone: index % 6,
+    scores,
+    projects: item.projects.map((project, position) => (position === tourAt ? { ...project, tour: tourScene } : project)),
+    reviews: item.reviews.map((review, position) => (position === replyTo ? { ...review, reply: replyText } : review)),
+  };
+});
 
 export const demoUser = {
   uid: "demo-user",
   name: "Alex Morgan",
   email: "alex.morgan@example.com",
+  area: "Leslieville",
 };
 
 export const demoSaved = ["harbour-pine", "bright-basin", "garden-suite-works"];
@@ -347,4 +406,67 @@ export const demoRequests = [
   { contractorId: "kestrel-kitchens", contractorName: "Kestrel Kitchen & Bath", service: "kitchen", status: "replied", date: "2026-11-18", message: "We have a 1990s kitchen, about 12 by 14 feet, and want to replace everything and add an island if there is room. Hoping to start in February." },
   { contractorId: "lower-level", contractorName: "Lower Level Basements", service: "basement", status: "quoted", date: "2026-11-06", message: "Unfinished basement, roughly 800 square feet, ceiling just over seven feet. We would like a legal one-bedroom unit with a side entrance." },
   { contractorId: "bright-basin", contractorName: "Bright Basin Bathrooms", service: "bathroom", status: "new", date: "2026-11-25", message: "Hall bathroom with a leaking tub surround. We want to replace the tub with a shower and retile the floor." },
+];
+
+// Finished projects of the demo account. Each has two reviews: `yours` (the
+// homeowner's, scored on workmanship, communication, schedule, budget and
+// tidiness) and `theirs` (the contractor's review of the homeowner, scored on
+// clear scope, communication, site access and payment). A project with no
+// `yours` is still waiting for the homeowner's review; the contractor's stays
+// hidden until it is written or the review period (`closes`) ends.
+export const demoProjects = [
+  {
+    id: "hall-built-ins",
+    contractorId: "tall-order",
+    title: "Front hall bench and coat cupboards",
+    service: "home",
+    completed: "2026-11-21",
+    closes: "2026-12-05",
+    yours: null,
+    theirs: {
+      rating: 5,
+      scores: [5, 5, 5, 5],
+      date: "2026-11-23",
+      text: "Alex had measurements and photos ready before our first visit and chose the paint colour in one trip to the shop. The hall was cleared for us every morning, and the final payment arrived the day we finished.",
+    },
+  },
+  {
+    id: "powder-room",
+    contractorId: "bright-basin",
+    title: "Powder room refit",
+    service: "bathroom",
+    completed: "2026-06-12",
+    yours: {
+      rating: 5,
+      scores: [5, 5, 5, 4, 5],
+      date: "2026-06-16",
+      text: "Ten working days for a powder room, with the same two people throughout. They found a slow leak at the shut-off valve and replaced it without turning it into an extra. The tile choice was limited, as they had said it would be.",
+      reply: "Thank you. The valve was a ten-minute fix and it would have been wrong to charge for it.",
+    },
+    theirs: {
+      rating: 5,
+      scores: [5, 5, 5, 5],
+      date: "2026-06-15",
+      text: "Every decision was made before we started, so nothing held up the schedule. Alex answered texts within the hour all ten days and kept the driveway clear for deliveries.",
+    },
+  },
+  {
+    id: "backsplash-lighting",
+    contractorId: "plumb-level",
+    title: "Kitchen backsplash and under-cabinet lighting",
+    service: "kitchen",
+    completed: "2025-10-17",
+    yours: {
+      rating: 4,
+      scores: [5, 4, 4, 5, 4],
+      date: "2025-10-21",
+      text: "The backsplash is dead level and the lighting transformed the counters. They started a week later than planned because the job before ours ran over, and let us know the Friday before.",
+    },
+    theirs: {
+      rating: 5,
+      scores: [4, 5, 5, 5],
+      date: "2025-10-20",
+      text: "A pleasure to work for. One change to the tile layout after we had started cost half a day, which Alex accepted without argument, and each weekly invoice was paid the same evening.",
+    },
+  },
 ];

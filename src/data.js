@@ -13,6 +13,12 @@ export const images = {
   bathroom: { base: "project-bathroom", w: 1536, h: 1024, widths: [640, 1280], alt: "Bathroom with a walk-in shower, wood vanity, and round mirror" },
   commercial: { base: "project-commercial", w: 1536, h: 1024, widths: [640, 1280], alt: "Cafe interior with a wood-slat counter and arched shelving" },
   auth: { base: "auth-illustration", w: 1618, h: 972, widths: [640, 1280], alt: "" },
+  // Screens captured from the demonstration version, and the first frame of the example 3D tour.
+  shotAssistant: { base: "shot-assistant", w: 1280, h: 860, widths: [640, 1280], alt: "The assistant panel with a short conversation and a drafted request" },
+  shotProfile: { base: "shot-profile", w: 1280, h: 860, widths: [640, 1280], alt: "A contractor profile with three finished projects and their materials" },
+  shotReviewsWrite: { base: "shot-reviews-write", w: 1280, h: 860, widths: [640, 1280], alt: "The Reviews tab of an account with a review waiting to be written" },
+  shotReviewsProfile: { base: "shot-reviews-profile", w: 1280, h: 860, widths: [640, 1280], alt: "The Reviews tab of a contractor profile with scores for five areas" },
+  tourPoster: { base: "tour-poster", w: 1280, h: 800, widths: [640, 1280], alt: "" },
 };
 
 export const serviceImage = {

@@ -2,7 +2,7 @@ import { copy as baseCopy, demoCopy } from "./content.js?v=__BUILD__";
 import { MATCH_ID, images, parsePostal, serviceImage, serviceKeys } from "./data.js?v=__BUILD__";
 import { guides, guidesUpdated } from "./guides.js?v=__BUILD__";
 import { checklists, stageNames } from "./checklists.js?v=__BUILD__";
-import { finishBoard, houseSection, vignette } from "./drawing.js?v=__BUILD__";
+import { featureArt, finishBoard, finishPalette, houseSection, vignette } from "./drawing.js?v=__BUILD__";
 
 // The demo version (served from /demo/) uses made-up contractors and an
 // in-memory backend. The public site has neither.
@@ -51,6 +51,11 @@ const state = {
   checks: new Set(readStored(CHECKS_KEY)),
   match: newMatch(),
   dir: { service: "", city: "", rating: 0, sort: "match", postal: "", postalError: "" },
+  // Demo only: finished projects of the signed-in homeowner and their two-way
+  // reviews, the review being written, and the one that was just published.
+  finished: demoData ? demoData.demoProjects.map((item) => ({ ...item })) : [],
+  reviewDraft: null,
+  revealed: "",
 };
 
 function newMatch(service = "") {
@@ -170,6 +175,11 @@ function icon(name) {
     people: "<circle cx='9' cy='8' r='3.2'/><path d='M3 20a6 6 0 0 1 12 0'/><path d='M16 5.2a3.2 3.2 0 0 1 0 5.6'/><path d='M17.5 14.4A6 6 0 0 1 21 20'/>",
     calendar: "<rect x='4' y='5' width='16' height='15' rx='2'/><path d='M4 10h16'/><path d='M8 3v4'/><path d='M16 3v4'/>",
     info: "<circle cx='12' cy='12' r='9'/><path d='M12 11v5'/><path d='M12 8h.01'/>",
+    cube: "<path d='m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z'/><path d='m4 7.5 8 4.5 8-4.5'/><path d='M12 12v9'/>",
+    reply: "<path d='M9 7 4 12l5 5'/><path d='M4 12h9a7 7 0 0 1 7 7'/>",
+    hidden: "<path d='M3 3l18 18'/><path d='M10.6 6.2A9.7 9.7 0 0 1 12 6c6.5 0 10 6 10 6a17 17 0 0 1-3.1 3.8'/><path d='M6.6 6.7C3.6 8.6 2 12 2 12s3.5 6 10 6c1.6 0 3-.4 4.3-.9'/><path d='M9.9 9.9a3 3 0 0 0 4.2 4.2'/>",
+    chat: "<path d='M4 5h16v11H9l-5 4V5Z'/><path d='M8 9h8'/><path d='M8 12.5h5'/>",
+    send: "<path d='M4 12 20 4l-6 16-3-7-7-1Z'/>",
   };
   return `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${paths[name] || ""}</svg>`;
 }
@@ -270,6 +280,8 @@ if (!DEMO) aliases.search = "match";
 const routes = {
   home: { view: HomePage },
   match: { view: MatchPage, stable: true, title: () => copy.match.title, description: () => copy.match.lead },
+  // `keep`: moving between sections of this page must not redraw it (a 3D tour may be running).
+  how: { view: HowPage, stable: true, keep: true, title: () => copy.how.title, description: () => copy.how.lead },
   guides: { view: GuidesPage, stable: true, title: () => copy.guides.title, description: () => copy.guides.lead },
   guide: { view: GuidePage, title: () => guideById(state.param)?.title, description: () => guideById(state.param)?.summary },
   checklists: { view: ChecklistsPage, stable: true, title: () => copy.checklists.title, description: () => copy.checklists.lead },
@@ -404,6 +416,8 @@ const focusAttributes = [
   "data-account-tab",
   "data-preview",
   "data-check",
+  "data-review-start",
+  "data-tour-open",
 ];
 
 // True for HTML links and for links inside an SVG (the rooms of the house
@@ -471,13 +485,22 @@ function restoreUi({ fields, focus, openDetails }) {
   }
 }
 
-function render() {
+function render({ force = false } = {}) {
   resolveRedirects();
   const definition = routes[state.route];
   const viewKey = definition.stable ? state.route : `${state.route}/${state.param}`;
   const sameView = viewKey === lastViewKey;
+  if (sameView && definition.keep && !force) {
+    // Same page, different section: leave the page as it is and move to the section.
+    updateMeta(definition);
+    renderHeader();
+    renderedHash = window.location.hash;
+    afterRender();
+    return;
+  }
   const snapshot = sameView ? captureUi() : null;
 
+  disposeTours(app);
   const page = definition.view();
   app.innerHTML = definition.chrome === false ? page : `${SkipLink()}<div id="site-header">${Header()}</div>${page}${Footer()}`;
   updateMeta(definition);
@@ -504,6 +527,7 @@ function renderHeader() {
 
 function afterRender() {
   activeZone = "";
+  if (state.route === "how" && state.param) scrollToId(`how-${state.param}`);
   if (state.route === "account" && state.accountTab === "messages" && state.authUser && state.inquiriesStatus === "idle") {
     loadInquiries();
   }
@@ -524,6 +548,7 @@ function Logo() {
 
 function navLinks() {
   const links = [
+    ["how", copy.nav.how],
     ["guides", copy.nav.guides],
     ["checklists", copy.nav.checklists],
     ["pros", copy.nav.pros],
@@ -662,14 +687,33 @@ function ContractorCard(contractor) {
   `;
 }
 
-function ReviewCard(review, contractor = null) {
+// `about` adds a link to the contractor (home page); `replyFrom` shows the
+// contractor's public reply under the review (profile page).
+function ReviewCard(review, { about = null, replyFrom = "" } = {}) {
   return `
     <article class="review">
       ${Stars(review.rating)}
       <p class="review-text">${esc(review.text)}</p>
       <p class="review-by"><b>${esc(review.name)}</b><span>${esc(review.area)}</span><span>${serviceLabel(review.service)}</span><span>${formatDate(review.date, monthFormat)}</span></p>
-      ${contractor ? `<p class="review-for">About <a href="${hrefFor("profile", contractor.id)}">${esc(contractor.name)}</a></p>` : ""}
+      ${about ? `<p class="review-for">About <a href="${hrefFor("profile", about.id)}">${esc(about.name)}</a></p>` : ""}
+      ${review.reply && replyFrom ? ReplyBlock(replyFrom, review.reply) : ""}
     </article>`;
+}
+
+function ReplyBlock(name, text) {
+  return `<div class="review-reply"><p class="review-reply-by">${icon("reply")}<span>${esc(copy.reviews.replyFrom(name))}</span></p><p>${esc(text)}</p></div>`;
+}
+
+// Average scores as labelled bars (profile, client rating).
+function ScoreList(labels, scores) {
+  return `<dl class="score-list">${labels
+    .map((label, index) => `<div><dt>${label}</dt><dd><span class="score-bar" aria-hidden="true"><span style="width:${(scores[index] / 5) * 100}%"></span></span><b>${scores[index].toFixed(1)}</b><span class="sr-only"> ${copy.reviews.outOfFive("")}</span></dd></div>`)
+    .join("")}</dl>`;
+}
+
+// One review's scores as a compact row.
+function ScoreChips(labels, scores) {
+  return `<ul class="score-chips">${labels.map((label, index) => `<li>${label} <b>${scores[index]}</b></li>`).join("")}</ul>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -712,8 +756,20 @@ function HomePage() {
 
       <section class="section">
         <div class="container">
-          <h2>${copy.home.stepsTitle}</h2>
+          <div class="section-head">
+            <h2>${copy.home.stepsTitle}</h2>
+            <a class="btn btn-secondary" href="#how">${copy.home.stepsMore}</a>
+          </div>
           ${Steps(copy.home.steps)}
+          <h2 class="features-title">${copy.home.featuresTitle}</h2>
+          <ul class="feature-row">
+            ${copy.home.features
+              .map(([kind, title, text]) => {
+                const [label, section] = copy.home.featuresLink[kind];
+                return `<li>${featureArt(kind)}<h3>${esc(title)}</h3><p>${esc(text)}</p><a class="link" href="${hrefFor("how", section)}">${label}</a></li>`;
+              })
+              .join("")}
+          </ul>
         </div>
       </section>
 
@@ -793,7 +849,7 @@ function HomeReviews() {
     <section class="section section-sheet">
       <div class="container">
         <h2>${copy.directory.reviewsTitle}</h2>
-        <div class="review-grid">${picks.map(([review, contractor]) => ReviewCard(review, contractor)).join("")}</div>
+        <div class="review-grid">${picks.map(([review, contractor]) => ReviewCard(review, { about: contractor })).join("")}</div>
       </div>
     </section>`;
 }
@@ -1002,6 +1058,11 @@ function MatchPage() {
           <aside class="side-panel">
             <h2>${copy.match.asideTitle}</h2>
             <ol class="mini-steps">${copy.match.aside.map((text) => `<li>${esc(text)}</li>`).join("")}</ol>
+            ${
+              DEMO
+                ? `<div class="assistant-prompt"><h3>${copy.assistant.matchPrompt}</h3><p>${copy.assistant.matchPromptText}</p><button class="btn btn-secondary btn-sm" type="button" data-action="assistant-start">${icon("chat")}${copy.assistant.launcher}</button></div>`
+                : ""
+            }
           </aside>
         </div>
       </div>
@@ -1230,6 +1291,152 @@ function updateReading() {
 }
 
 // ---------------------------------------------------------------------------
+// How it works
+// ---------------------------------------------------------------------------
+
+// The example home shown in the 3D tour on this page.
+const exampleTour = { scene: "kitchen", seed: "topbuilder-example", palette: { wood: "#dbb98d", metal: "#2b2f33", tile: "#ece6da", paint: "#f3efe6" } };
+
+// A screen captured from the demo. On the public site the caption says so,
+// because the companies and reviews in it are examples.
+function Shot(key, caption, { fromDemo = true } = {}) {
+  return `
+    <figure class="shot">
+      ${picture(key, { sizes: "(max-width: 1000px) 100vw, 560px" })}
+      <figcaption>${esc(caption)}${fromDemo && !DEMO ? ` <span>${copy.how.figureDemo}</span>` : ""}</figcaption>
+    </figure>`;
+}
+
+function HowAside(id) {
+  if (id === "plan") return Shot("shotAssistant", copy.how.figures.assistant);
+  if (id === "match") {
+    return `
+      <ul class="type-grid" aria-label="${copy.home.drawingList}">
+        ${serviceKeys.map((key) => `<li><a href="${hrefFor(DEMO ? "search" : "match", key)}">${vignette(key)}<span>${serviceShort(key)}</span></a></li>`).join("")}
+      </ul>`;
+  }
+  if (id === "compare") {
+    return `
+      <div class="tour-intro"><h3>${copy.how.tourTitle}</h3><p>${copy.how.tourLead}</p></div>
+      ${TourBox(exampleTour)}
+      ${Shot("shotProfile", copy.how.figures.profile)}`;
+  }
+  if (id === "hire") {
+    const items = checklists.home.stages[1];
+    return `
+      <div class="card hire-card">
+        <h3>${serviceLabel("home")}: ${stageNames[1].toLowerCase()}</h3>
+        <ul class="plain-list dark">${items.map((text) => `<li>${icon("check")}<span>${esc(text)}</span></li>`).join("")}</ul>
+        <a class="link" href="${hrefFor("checklists", "home")}">${copy.home.checklistOpen}</a>
+      </div>`;
+  }
+  return `${Shot("shotReviewsWrite", copy.how.figures.reviewsWrite)}${Shot("shotReviewsProfile", copy.how.figures.reviewsProfile)}`;
+}
+
+function HowPage() {
+  const steps = copy.how.steps;
+  return `
+    <main id="main" tabindex="-1" class="page">
+      <div class="container">
+        ${PageHead(copy.how.title, copy.how.lead)}
+        <nav class="chip-row how-nav" aria-label="${copy.how.contents}">
+          ${steps.map((step, index) => `<a class="chip" href="${hrefFor("how", step.id)}">${index + 1}. ${step.short}</a>`).join("")}
+        </nav>
+        <ol class="how-steps">
+          ${steps
+            .map((step) => {
+              const actions = [...step.actions];
+              if (DEMO && step.id === "compare") actions.unshift([copy.nav.directory, "search"]);
+              return `
+                <li class="how-step" id="how-${step.id}">
+                  <div class="how-text">
+                    <h2>${esc(step.title)}</h2>
+                    ${step.body.map((text) => `<p>${esc(text)}</p>`).join("")}
+                    ${step.points ? `<ul class="how-points">${step.points.map((text) => `<li>${icon("check")}<span>${esc(text)}</span></li>`).join("")}</ul>` : ""}
+                    ${!DEMO && step.status.length ? `<ul class="status-lines">${step.status.map(([label, status]) => `<li class="is-${status}"><b>${esc(label)}</b><span>${copy.how.statusText[status]}</span></li>`).join("")}</ul>` : ""}
+                    ${actions.length ? `<div class="actions">${actions.map(([label, target], index) => `<a class="btn ${step.id === "match" && index === 0 ? "btn-primary" : "btn-secondary"}" href="#${target}">${esc(label)}</a>`).join("")}</div>` : ""}
+                  </div>
+                  <div class="how-aside">${HowAside(step.id)}</div>
+                </li>`;
+            })
+            .join("")}
+        </ol>
+        <section class="callout how-closing">
+          <div><h2>${copy.how.closingTitle}</h2><p>${copy.how.closingLead}</p></div>
+          <div class="actions">
+            <a class="btn btn-primary" href="#${DEMO ? "search" : "match"}">${DEMO ? copy.nav.directory : copy.nav.match}</a>
+            <a class="link" href="#pros">${copy.how.closingPros}</a>
+          </div>
+        </section>
+      </div>
+    </main>
+  `;
+}
+
+// ---------------------------------------------------------------------------
+// 3D tours. The viewer (tour.js and the 3D library it needs) is loaded only
+// when someone starts a tour, so it costs nothing on every other visit.
+// ---------------------------------------------------------------------------
+
+const liveTours = new Map(); // tour box element -> the mounted viewer
+
+function TourBox(spec, { title = "" } = {}) {
+  return `
+    <div class="tour-box" data-tour="${esc(JSON.stringify(spec))}"${title ? ` data-title="${esc(title)}"` : ""}>
+      <div class="tour-stage">
+        <div class="tour-poster">
+          ${picture("tourPoster", { alt: copy.tour.poster, sizes: "(max-width: 1000px) 100vw, 640px" })}
+          <button class="btn btn-primary" type="button" data-action="start-tour">${icon("cube")}${copy.tour.start}</button>
+        </div>
+      </div>
+      <ol class="tour-notes" hidden></ol>
+    </div>`;
+}
+
+async function startTour(box) {
+  if (!box || liveTours.has(box) || box.classList.contains("is-loading")) return;
+  const stage = box.querySelector(".tour-stage");
+  const poster = stage.innerHTML;
+  box.classList.add("is-loading");
+  stage.innerHTML = `<p class="tour-status" role="status">${copy.tour.loading}</p>`;
+  try {
+    const { mountTour } = await import("./tour.js?v=__BUILD__");
+    const holder = document.createElement("div");
+    holder.className = "tour-canvas";
+    stage.textContent = "";
+    stage.append(holder);
+    const tour = await mountTour(holder, JSON.parse(box.dataset.tour));
+    if (!box.isConnected) {
+      tour.destroy();
+      return;
+    }
+    liveTours.set(box, tour);
+    box.classList.add("is-live");
+    // The same notes the markers show, as ordinary text under the viewer.
+    const notes = box.querySelector(".tour-notes");
+    if (notes && tour.hotspots?.length) {
+      notes.innerHTML = tour.hotspots.map((spot) => `<li><b>${esc(spot.title)}</b><span>${esc(spot.text)}</span></li>`).join("");
+      notes.hidden = false;
+    }
+  } catch (error) {
+    console.error("3D tour failed", error);
+    stage.innerHTML = `${poster}<p class="tour-status tour-error" role="alert">${error?.message === "webgl-unavailable" ? copy.tour.unsupported : copy.tour.failed}</p>`;
+    stage.querySelector('[data-action="start-tour"]')?.remove();
+  } finally {
+    box.classList.remove("is-loading");
+  }
+}
+
+// Stops and removes every running tour inside `root` (before a redraw or when a dialog closes).
+function disposeTours(root) {
+  liveTours.forEach((tour, box) => {
+    if (!root.contains(box)) return;
+    tour.destroy();
+    liveTours.delete(box);
+  });
+}
+
+// ---------------------------------------------------------------------------
 // Help, contractors, about, contact, legal
 // ---------------------------------------------------------------------------
 
@@ -1437,7 +1644,7 @@ function AuthPage() {
 }
 
 function accountTabs() {
-  return contractors.length ? ["saved", "messages", "profile"] : ["messages", "profile"];
+  return contractors.length ? ["saved", "messages", "reviews", "profile"] : ["messages", "profile"];
 }
 
 function AccountPage() {
@@ -1448,7 +1655,7 @@ function AccountPage() {
   const tabs = accountTabs();
   if (!tabs.includes(state.accountTab)) state.accountTab = tabs[0];
   const name = displayName(user);
-  const titles = { saved: copy.account.savedTitle, messages: copy.account.messagesTitle, profile: copy.account.profileTitle };
+  const titles = { saved: copy.account.savedTitle, messages: copy.account.messagesTitle, reviews: copy.account.reviewsTitle, profile: copy.account.profileTitle };
   return `
     <main id="main" tabindex="-1" class="page">
       <div class="container account-layout">
@@ -1513,6 +1720,7 @@ function AccountPanel() {
       </ul>
     `;
   }
+  if (state.accountTab === "reviews") return ReviewsPanel();
   if (state.accountTab === "profile") {
     return `
       <form class="card form" data-form="profile">
@@ -1526,6 +1734,180 @@ function AccountPanel() {
   const saved = contractors.filter((item) => state.saved.has(item.id));
   if (!saved.length) return `<div class="empty"><p>${copy.account.savedEmpty}</p><a class="btn btn-primary" href="#search">${copy.account.browse}</a></div>`;
   return `<div class="contractor-list">${saved.map(ContractorCard).join("")}</div>`;
+}
+
+// ---------------------------------------------------------------------------
+// Demo only: two-way reviews in the account
+// ---------------------------------------------------------------------------
+
+// Finished projects where both reviews are in, newest first.
+function publishedPairs() {
+  return state.finished.filter((item) => item.yours && item.theirs).sort((a, b) => b.completed.localeCompare(a.completed));
+}
+
+// What contractors have said about the signed-in homeowner: the average
+// overall rating and the average of each area, or null before any review.
+function clientRating() {
+  const reviews = publishedPairs().map((item) => item.theirs);
+  if (!reviews.length) return null;
+  const mean = (values) => values.reduce((sum, value) => sum + value, 0) / values.length;
+  return {
+    count: reviews.length,
+    rating: mean(reviews.map((review) => review.rating)),
+    scores: copy.reviews.clientCategories.map((_, index) => mean(reviews.map((review) => review.scores[index]))),
+  };
+}
+
+// Five radio buttons drawn as stars. `value` is the current choice (0 = none).
+function StarInput(name, value, legend) {
+  return `
+    <div class="star-input" role="radiogroup" aria-label="${legend}">
+      ${[1, 2, 3, 4, 5]
+        .map((n) => `<label class="star${n <= value ? " on" : ""}"><input type="radio" name="${name}" value="${n}"${n === value ? " checked" : ""} /><span class="sr-only">${copy.reviews.stars(n)}</span>${icon("star")}</label>`)
+        .join("")}
+    </div>`;
+}
+
+function ReviewForm(item, contractor) {
+  const draft = state.reviewDraft;
+  return `
+    <form class="form review-form" data-form="review" data-project="${item.id}" novalidate>
+      <fieldset class="field"${draft.errors.rating ? ' aria-describedby="review-rating-error"' : ""}>
+        <legend>${copy.reviews.overall}</legend>
+        ${fieldError("review-rating-error", draft.errors.rating)}
+        ${StarInput("rating", draft.rating, copy.reviews.overall)}
+      </fieldset>
+      <div class="score-inputs"${draft.errors.scores ? ' aria-describedby="review-scores-error"' : ""}>
+        ${copy.reviews.categories.map((label, index) => `<div class="score-input"><span class="label" id="score-label-${index}">${label}</span>${StarInput(`score${index}`, draft.scores[index], label)}</div>`).join("")}
+      </div>
+      ${fieldError("review-scores-error", draft.errors.scores)}
+      <label class="field">
+        <span class="label">${copy.reviews.text}</span>
+        <textarea class="input" name="text" rows="5" maxlength="2000"${draft.errors.text ? ' aria-invalid="true" aria-describedby="review-text-error"' : ' aria-describedby="review-text-hint"'}>${esc(draft.text)}</textarea>
+        ${draft.errors.text ? fieldError("review-text-error", draft.errors.text) : `<span class="hint" id="review-text-hint">${copy.reviews.textHint}</span>`}
+      </label>
+      <p class="hint">${esc(copy.reviews.publishNote(contractor.name))}</p>
+      <div class="form-actions">
+        <button class="btn btn-secondary" type="button" data-action="review-cancel">${copy.reviews.cancel}</button>
+        <button class="btn btn-primary" type="submit">${copy.reviews.publish}</button>
+      </div>
+    </form>`;
+}
+
+function ReviewsPanel() {
+  const rating = clientRating();
+  const waiting = state.finished.filter((item) => !item.yours);
+  const pairs = publishedPairs();
+  const projectMeta = (item, contractor) => `<p class="inquiry-meta"><a class="link" href="${hrefFor("profile", contractor.id)}">${esc(contractor.name)}</a><span>${serviceLabel(item.service)}</span><span>${copy.reviews.completed(formatDate(item.completed))}</span></p>`;
+  return `
+    <div class="card client-rating">
+      <div class="client-rating-main">
+        ${rating ? `<p class="big-rating">${icon("star")}<b>${rating.rating.toFixed(1)}</b></p>` : ""}
+        <div>
+          <h3>${copy.reviews.clientRating}</h3>
+          <p>${rating ? `${copy.reviews.clientRatingCount(rating.count)} ${copy.reviews.clientRatingNote}` : copy.reviews.clientRatingNone}</p>
+        </div>
+      </div>
+      ${rating ? ScoreList(copy.reviews.clientCategories, rating.scores) : ""}
+    </div>
+    ${
+      waiting.length
+        ? `<h3 class="sub-title">${copy.reviews.waitingTitle}</h3>
+           <ul class="review-pairs">
+             ${waiting
+               .map((item) => {
+                 const contractor = contractorById(item.contractorId);
+                 const writing = state.reviewDraft?.id === item.id;
+                 return `
+                   <li class="card review-pending" id="review-${item.id}">
+                     <h4>${esc(item.title)}</h4>
+                     ${projectMeta(item, contractor)}
+                     <p class="notice">${icon("hidden")}<span>${esc(copy.reviews.waitingTheirs(contractor.name, formatDate(item.closes)))}</span></p>
+                     ${writing ? ReviewForm(item, contractor) : `<button class="btn btn-primary" type="button" data-review-start="${item.id}">${copy.reviews.write}</button>`}
+                   </li>`;
+               })
+               .join("")}
+           </ul>`
+        : ""
+    }
+    ${
+      pairs.length
+        ? `<h3 class="sub-title">${copy.reviews.publishedTitle}</h3>
+           <ul class="review-pairs">
+             ${pairs
+               .map((item) => {
+                 const contractor = contractorById(item.contractorId);
+                 return `
+                   <li class="card review-pair" id="review-${item.id}">
+                     <h4>${esc(item.title)}</h4>
+                     ${projectMeta(item, contractor)}
+                     ${state.revealed === item.id ? `<p class="notice notice-ok" role="status">${icon("check")}<span>${esc(copy.reviews.revealed(contractor.name))}</span></p>` : ""}
+                     <div class="pair-grid">
+                       <div class="pair-side">
+                         <p class="pair-label">${copy.reviews.youWrote}</p>
+                         ${Stars(item.yours.rating)}
+                         ${ScoreChips(copy.reviews.categories, item.yours.scores)}
+                         <p class="review-text">${esc(item.yours.text)}</p>
+                         ${item.yours.reply ? ReplyBlock(contractor.name, item.yours.reply) : ""}
+                       </div>
+                       <div class="pair-side pair-theirs">
+                         <p class="pair-label">${esc(copy.reviews.theyWrote(contractor.name))}</p>
+                         ${Stars(item.theirs.rating)}
+                         ${ScoreChips(copy.reviews.clientCategories, item.theirs.scores)}
+                         <p class="review-text">${esc(item.theirs.text)}</p>
+                       </div>
+                     </div>
+                   </li>`;
+               })
+               .join("")}
+           </ul>`
+        : ""
+    }
+    ${!waiting.length && !pairs.length ? `<div class="empty"><p>${copy.reviews.empty}</p></div>` : ""}
+  `;
+}
+
+function startReview(id) {
+  state.reviewDraft = { id, rating: 0, scores: copy.reviews.categories.map(() => 0), text: "", errors: {} };
+  render();
+  app.querySelector(`#review-${CSS.escape(id)} .star-input input`)?.focus();
+}
+
+async function submitReview(form) {
+  const draft = state.reviewDraft;
+  const item = state.finished.find((entry) => entry.id === form.dataset.project);
+  if (!draft || !item) return;
+  draft.text = formValues(form).text || "";
+  draft.errors = {};
+  if (!draft.rating) draft.errors.rating = copy.reviews.errors.rating;
+  if (draft.scores.some((score) => !score)) draft.errors.scores = copy.reviews.errors.scores;
+  if (draft.text.length < 20) draft.errors.text = copy.reviews.errors.text;
+  if (Object.keys(draft.errors).length) {
+    render();
+    const first = draft.errors.rating ? '[name="rating"]' : draft.errors.scores ? `[name="score${draft.scores.findIndex((score) => !score)}"]` : '[name="text"]';
+    app.querySelector(`form[data-form="review"] ${first}`)?.focus();
+    return;
+  }
+  const contractor = contractorById(item.contractorId);
+  const today = new Date();
+  const date = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+  const review = { rating: draft.rating, scores: [...draft.scores], date, text: draft.text };
+  const sent = await sendDocument(form.querySelector('[type="submit"]'), "reviews", { contractorId: contractor.id, project: item.id, ...review }, copy.reviews.publishing);
+  if (!sent) return;
+  item.yours = review;
+  // The new review also appears at the top of the contractor's profile.
+  const user = state.authUser;
+  const [first = "", last = ""] = displayName(user).split(" ");
+  contractor.reviews = [{ name: last ? `${first} ${last[0]}.` : first, area: demoData.demoUser.area, service: item.service, date: date.slice(0, 7), rating: review.rating, text: review.text }, ...contractor.reviews];
+  contractor.reviewCount += 1;
+  state.reviewDraft = null;
+  state.revealed = item.id;
+  render();
+  toast(sentMessage(copy.reviews.published));
+  const card = document.getElementById(`review-${item.id}`);
+  card?.scrollIntoView({ block: "start" });
+  card?.setAttribute("tabindex", "-1");
+  card?.focus({ preventScroll: true });
 }
 
 // ---------------------------------------------------------------------------
@@ -1643,9 +2025,23 @@ function ProfilePanel(contractor) {
   }
   if (state.profileTab === "reviews") {
     return `
-      <section>
-        <p class="result-count">${copy.profile.reviewsSummary(contractor.rating.toFixed(1), contractor.reviewCount)}. ${copy.profile.reviewsShown(contractor.reviews.length, contractor.reviewCount)}.</p>
-        <div class="review-list">${contractor.reviews.map((review) => ReviewCard(review)).join("")}</div>
+      <section class="reviews-panel">
+        <div class="reviews-summary">
+          <div class="reviews-total">
+            <p class="big-rating">${icon("star")}<b>${contractor.rating.toFixed(1)}</b></p>
+            <p class="result-count">${copy.profile.reviewsSummary(contractor.rating.toFixed(1), contractor.reviewCount)}. ${copy.profile.reviewsShown(contractor.reviews.length, contractor.reviewCount)}.</p>
+          </div>
+          <div>
+            <h2 class="mini-title">${copy.reviews.breakdown}</h2>
+            ${ScoreList(copy.reviews.categories, contractor.scores)}
+          </div>
+          <div class="reviews-how">
+            <h2 class="mini-title">${copy.reviews.howTitle}</h2>
+            <p>${copy.reviews.howText}</p>
+            <a class="link" href="${hrefFor("how", "reviews")}">${copy.reviews.howLink}</a>
+          </div>
+        </div>
+        <div class="review-list">${contractor.reviews.map((review) => ReviewCard(review, { replyFrom: contractor.name })).join("")}</div>
       </section>
     `;
   }
@@ -1662,6 +2058,7 @@ function ProfilePanel(contractor) {
                 <p class="project-meta">${esc(copy.profile.projectMeta(project.area, project.weeks))}</p>
                 <p>${esc(project.summary)}</p>
                 <ul class="tags">${project.finishes.map((text) => `<li>${esc(text)}</li>`).join("")}</ul>
+                ${project.tour ? `<button class="btn btn-secondary btn-sm tour-open" type="button" data-tour-open="${contractor.id}:${index}" aria-label="${esc(copy.tour.openLabel(project.title))}">${icon("cube")}${copy.tour.open}</button>` : ""}
               </div>
             </article>`,
         )
@@ -1681,6 +2078,7 @@ function InquiryDialog(contractor) {
           <button class="icon-btn" type="button" data-action="close-dialog" aria-label="${copy.inquiry.close}">${icon("close")}</button>
         </div>
         <p>${copy.inquiry.lead}</p>
+        ${user && clientRating() ? `<p class="hint client-note">${icon("star")}<span>${esc(copy.reviews.seenByContractor(clientRating().rating.toFixed(1)))}</span></p>` : ""}
         <div class="field-pair">
           <label class="field"><span class="label">${copy.inquiry.name}</span><input class="input" name="name" autocomplete="name" maxlength="100" value="${esc(user ? displayName(user) : "")}" required /></label>
           <label class="field"><span class="label">${copy.inquiry.email}</span><input class="input" name="email" type="email" autocomplete="email" maxlength="200" value="${esc(user?.email || "")}" required /></label>
@@ -1855,6 +2253,47 @@ async function sendForm(form, collectionName, buildFields, busyLabel, successMes
 }
 
 // ---------------------------------------------------------------------------
+// 3D tour dialog (demo only)
+// ---------------------------------------------------------------------------
+
+function TourDialog(contractor, project, index) {
+  const spec = { scene: project.tour, seed: `${contractor.id}-${index}`, palette: finishPalette(`${contractor.id}-${index}`, project.finishes, index) };
+  return `
+    <dialog class="dialog dialog-wide" aria-labelledby="tour-title">
+      <div class="dialog-head">
+        <div>
+          <h2 id="tour-title">${esc(project.title)}</h2>
+          <p class="project-meta">${esc(contractor.name)}, ${esc(copy.profile.projectMeta(project.area, project.weeks))}</p>
+        </div>
+        <button class="icon-btn" type="button" data-action="close-dialog" aria-label="${copy.tour.close}">${icon("close")}</button>
+      </div>
+      <p>${copy.tour.dialogLead}</p>
+      ${TourBox(spec, { title: project.title })}
+      <p>${esc(project.summary)}</p>
+      <ul class="tags">${project.finishes.map((text) => `<li>${esc(text)}</li>`).join("")}</ul>
+    </dialog>
+  `;
+}
+
+function openTour(key, opener) {
+  const [contractorId, position] = key.split(":");
+  const contractor = contractorById(contractorId);
+  const project = contractor?.projects[Number(position)];
+  if (!project?.tour) return;
+  modalRoot.innerHTML = TourDialog(contractor, project, Number(position));
+  const dialog = modalRoot.querySelector("dialog");
+  dialog.addEventListener("close", () => {
+    disposeTours(modalRoot);
+    modalRoot.innerHTML = "";
+    const target = opener?.isConnected ? opener : app.querySelector(`[data-tour-open="${CSS.escape(key)}"]`);
+    target?.focus({ preventScroll: true });
+  });
+  if (typeof dialog.showModal === "function") dialog.showModal();
+  else dialog.setAttribute("open", "");
+  startTour(dialog.querySelector(".tour-box"));
+}
+
+// ---------------------------------------------------------------------------
 // Inquiry dialog (demo only)
 // ---------------------------------------------------------------------------
 
@@ -1887,6 +2326,7 @@ function closeDialog(dialog) {
 // never lost by accident; Close, Cancel and Esc do.
 modalRoot.addEventListener("click", (event) => {
   if (event.target.closest('[data-action="close-dialog"]')) closeDialog(modalRoot.querySelector("dialog"));
+  else if (event.target.closest('[data-action="start-tour"]')) startTour(event.target.closest(".tour-box"));
 });
 
 modalRoot.addEventListener("submit", async (event) => {
@@ -2017,6 +2457,7 @@ async function logout() {
     state.saved = new Set(readStored(SAVED_KEY).filter((id) => contractorById(id)));
     state.inquiries = [];
     state.inquiriesStatus = "idle";
+    state.reviewDraft = null;
     toast(copy.auth.logoutSuccess);
     navigate("home");
   } catch (error) {
@@ -2131,7 +2572,10 @@ app.addEventListener("click", (event) => {
     state.profileTab = element.dataset.profileTab;
     return void render();
   }
+  if (element.dataset.reviewStart) return void startReview(element.dataset.reviewStart);
+  if (element.dataset.tourOpen) return void openTour(element.dataset.tourOpen, element);
   if (element.dataset.accountTab) {
+    state.reviewDraft = null;
     state.accountTab = element.dataset.accountTab;
     if (state.accountTab === "messages" && state.inquiriesStatus === "error") state.inquiriesStatus = "idle";
     return void render();
@@ -2169,6 +2613,16 @@ app.addEventListener("click", (event) => {
     case "match-again":
       state.match = newMatch();
       render();
+      break;
+    case "review-cancel":
+      state.reviewDraft = null;
+      render();
+      break;
+    case "start-tour":
+      startTour(element.closest(".tour-box"));
+      break;
+    case "assistant-start":
+      assistant?.open();
       break;
     case "clear-guide-search": {
       state.guideQuery = "";
@@ -2216,6 +2670,14 @@ app.addEventListener("change", (event) => {
     render();
     return;
   }
+  if (field.type === "radio" && field.closest(".star-input") && state.reviewDraft) {
+    // Stars: remember the choice and fill the stars up to it, without a redraw.
+    const value = Number(field.value);
+    if (field.name === "rating") state.reviewDraft.rating = value;
+    else state.reviewDraft.scores[Number(field.name.replace("score", ""))] = value;
+    field.closest(".star-input").querySelectorAll(".star").forEach((star, index) => star.classList.toggle("on", index < value));
+    return;
+  }
   if (field.name === "service" && field.closest('form[data-form="match"]')) {
     state.match.service = field.value;
     state.match.errors.service = "";
@@ -2225,6 +2687,10 @@ app.addEventListener("change", (event) => {
 });
 
 app.addEventListener("input", (event) => {
+  if (event.target.name === "text" && state.reviewDraft && event.target.closest('form[data-form="review"]')) {
+    state.reviewDraft.text = event.target.value;
+    return;
+  }
   const { action } = event.target.dataset;
   if (action === "guide-search") {
     state.guideQuery = event.target.value;
@@ -2256,6 +2722,8 @@ app.addEventListener("submit", (event) => {
     if (postal.invalid) app.querySelector("#dir-postal")?.focus();
   } else if (kind === "auth") {
     if (form.reportValidity()) submitAuth(form);
+  } else if (kind === "review") {
+    submitReview(form);
   } else if (kind === "profile") {
     saveProfileForm(form);
   } else if (kind === "join") {
@@ -2318,6 +2786,43 @@ window.addEventListener(
   },
   { passive: true },
 );
+
+// ---------------------------------------------------------------------------
+// Assistant (demo only). The panel lives outside #app so it stays open while
+// pages change. Its replies are put together in the browser; see assistant.js.
+// ---------------------------------------------------------------------------
+
+let assistant = null;
+
+if (DEMO) {
+  import("./assistant.js?v=__BUILD__")
+    .then(({ mountAssistant }) => {
+      assistant = mountAssistant({
+        root: ensureRoot("assistant-root"),
+        copy,
+        guides,
+        serviceKeys,
+        parsePostal,
+        icon,
+        reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+        links: {
+          how: (section) => hrefFor("how", section),
+          search: (type) => hrefFor("search", type),
+          guide: (id) => hrefFor("guide", id),
+          checklist: (type) => hrefFor("checklists", type),
+          help: () => "#help",
+          contact: () => "#contact",
+        },
+        // Puts the drafted request into the form, on the step where the description is.
+        onUseDraft(draft) {
+          state.match = { ...newMatch(draft.service), postal: draft.postal, timeline: draft.timeline, budget: draft.budget, description: draft.description, step: 2 };
+          navigate("match");
+          toast(copy.assistant.filledToast);
+        },
+      });
+    })
+    .catch((error) => console.error("Assistant failed to load", error));
+}
 
 // ---------------------------------------------------------------------------
 // Start
