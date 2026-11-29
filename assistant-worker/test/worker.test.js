@@ -17,8 +17,8 @@ function fakeAI(reply) {
   const calls = [];
   return {
     calls,
-    async run(model, inputs) {
-      calls.push({ model, inputs });
+    async run(model, inputs, options) {
+      calls.push({ model, inputs, options });
       return reply(model, inputs);
     },
   };
@@ -96,11 +96,13 @@ test("an answer is streamed back, grounded in the guides that match the question
   assert.match(response.headers.get("content-type"), /text\/event-stream/);
   assert.equal(response.headers.get("access-control-allow-origin"), SITE);
   assert.equal(response.headers.get("x-assistant-model"), GEMMA);
-  assert.match(response.headers.get("x-assistant-sources"), /^permit-timeline/);
+  assert.equal(response.headers.get("x-assistant-sources"), "permit-timeline");
   assert.match(await response.text(), /Most structural work needs a permit\./);
 
-  const [{ model, inputs }] = AI.calls;
+  const [{ model, inputs, options }] = AI.calls;
   assert.equal(model, GEMMA);
+  // A gateway in front of the model, if the account has one, is asked not to keep the conversation.
+  assert.deepEqual(options, { extraHeaders: { "cf-aig-collect-log": "false" } });
   assert.equal(inputs.stream, true);
   assert.equal(inputs.max_completion_tokens, 280);
   assert.deepEqual(inputs.chat_template_kwargs, { enable_thinking: false });
@@ -109,6 +111,16 @@ test("an answer is streamed back, grounded in the guides that match the question
   assert.match(system.content, /Answer from the EXCERPTS below/);
   assert.match(system.content, /\[Guide: Permit timelines homeowners should expect \/ What needs a permit\]/);
   assert.deepEqual(rest, [{ role: "user", content: "Do I need a permit to remove a wall?" }]);
+});
+
+test("only guides that match the question well are offered as links", async () => {
+  const AI = fakeAI(() => sse("ok"));
+  const sources = async (question) => (await worker.fetch(post("/chat", ask(question)), { AI })).headers.get("x-assistant-sources");
+  // Answered from the help pages: no guide is a good link.
+  assert.equal(await sources("How does TopBuilder choose contractors, and does it cost anything?"), "");
+  assert.equal(await sources("How much does a kitchen renovation cost?"), "whole-home-budget");
+  assert.match(await sources("How deep do footings need to be for an addition?"), /^addition-foundation/);
+  assert.equal(await sources("What should I ask before signing a contract?"), "renovation-contract");
 });
 
 test("a question the guides do not cover is passed on with no excerpts and no sources", async () => {

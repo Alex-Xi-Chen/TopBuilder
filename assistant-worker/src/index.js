@@ -112,6 +112,10 @@ function modelInputs(model, messages, { maxTokens, stream = false, schema = null
   };
 }
 
+// If the Cloudflare account routes model calls through an AI Gateway, the
+// gateway would keep a log of prompts and replies by default. This asks it not to.
+const QUIET = { extraHeaders: { "cf-aig-collect-log": "false" } };
+
 // Why a model call failed: the day's free allowance is used up ("quota"), or
 // this model cannot answer now or any more ("next": try the following one).
 function failure(error) {
@@ -122,7 +126,7 @@ async function runModel(env, messages, options) {
   const models = list(env.MODELS, DEFAULT_MODELS);
   for (const model of models) {
     try {
-      const result = await env.AI.run(model, modelInputs(model, messages, options));
+      const result = await env.AI.run(model, modelInputs(model, messages, options), QUIET);
       return { result, model };
     } catch (error) {
       const kind = failure(error);
@@ -151,8 +155,10 @@ async function chat(body, env, cors) {
 
   const { result, model } = await runModel(env, [{ role: "system", content: chatPrompt(passages) }, ...messages.slice(-8)], { maxTokens: 280, stream: true });
 
-  // The guides the answer was given to read, for the page to link to.
-  const sources = [...new Set(passages.filter((passage) => passage.kind === "guide").map((passage) => passage.id))].slice(0, 3);
+  // The guides the page should link to: those among the three best passages
+  // that match nearly as well as the best one. The rest is background reading.
+  const strong = passages.slice(0, 3).filter((passage) => passage.kind === "guide" && passage.score >= passages[0].score * 0.7);
+  const sources = [...new Set(strong.map((passage) => passage.id))].slice(0, 2);
   return new Response(result, {
     headers: {
       ...cors,

@@ -16,7 +16,7 @@ How to write:
 - English. At most 110 words. Plain text only: no Markdown, no headings, no bold, no links.
 - Short paragraphs. A list of up to four lines, each starting with "- ", is fine when it is clearer.
 - Start with the answer. Do not open with a greeting or by repeating the question.
-- When it fits, end with one short next step: read the guide named in the excerpt, use the project checklist, or describe the project so a contractor can quote it.`;
+- Stop when the question is answered. Do not close with an offer, a summary or a call to action: the page shows the next steps itself.`;
 
 /** The instructions and reading material for one answer. */
 export function chatPrompt(passages) {
