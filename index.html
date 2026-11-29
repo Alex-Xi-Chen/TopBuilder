@@ -1,14 +1,39 @@
 <!doctype html>
-<html lang="zh-Hans">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="TopBuilder contractor discovery web application" />
-    <title>TopBuilder</title>
-    <link rel="stylesheet" href="./src/styles.css" />
+    <title>TopBuilder — Find renovation contractors in the GTA</title>
+    <meta
+      name="description"
+      content="Compare local renovation contractors in the Greater Toronto Area, read practical renovation guides, and send a project request to the team that fits."
+    />
+    <link rel="canonical" href="https://topbuilderhome.com/" />
+    <meta name="theme-color" content="#ffad24" />
+    <link rel="icon" href="./favicon.ico" sizes="48x48" />
+    <link rel="icon" href="./src/assets/favicon-32.png" type="image/png" sizes="32x32" />
+    <link rel="apple-touch-icon" href="./src/assets/apple-touch-icon.png" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="TopBuilder" />
+    <meta property="og:title" content="TopBuilder — Find renovation contractors in the GTA" />
+    <meta
+      property="og:description"
+      content="Compare local renovation contractors, read practical renovation guides, and send a project request to the team that fits."
+    />
+    <meta property="og:url" content="https://topbuilderhome.com/" />
+    <meta property="og:image" content="https://topbuilderhome.com/src/assets/og-image.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="stylesheet" href="./src/styles.css?v=__BUILD__" />
   </head>
   <body>
     <div id="app"></div>
-    <script type="module" src="./src/main.js?v=auth-20260606"></script>
+    <div id="toast-root" role="status" aria-live="polite"></div>
+    <div id="modal-root"></div>
+    <noscript>
+      <p class="noscript">TopBuilder needs JavaScript to run. Please enable it in your browser settings and reload the page.</p>
+    </noscript>
+    <script type="module" src="./src/main.js?v=__BUILD__"></script>
   </body>
 </html>
