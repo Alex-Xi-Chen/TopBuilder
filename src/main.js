@@ -1420,6 +1420,7 @@ async function startTour(box) {
   if (!box || liveTours.has(box) || box.classList.contains("is-loading")) return;
   const stage = box.querySelector(".tour-stage");
   const poster = stage.innerHTML;
+  const hadFocus = stage.contains(document.activeElement);
   box.classList.add("is-loading");
   stage.innerHTML = `<p class="tour-status" role="status">${copy.tour.loading}</p>`;
   try {
@@ -1435,6 +1436,8 @@ async function startTour(box) {
     }
     liveTours.set(box, tour);
     box.classList.add("is-live");
+    // The start button is gone; a keyboard user carries on from the model itself.
+    if (hadFocus) holder.querySelector("canvas")?.focus({ preventScroll: true });
     // The same notes the markers show, as ordinary text under the viewer.
     const notes = box.querySelector(".tour-notes");
     if (notes && tour.hotspots?.length) {
@@ -1442,8 +1445,9 @@ async function startTour(box) {
       notes.hidden = false;
     }
   } catch (error) {
-    console.error("3D tour failed", error);
-    stage.innerHTML = `${poster}<p class="tour-status tour-error" role="alert">${error?.message === "webgl-unavailable" ? copy.tour.unsupported : copy.tour.failed}</p>`;
+    const unsupported = error?.message === "webgl-unavailable";
+    if (!unsupported) console.error("3D tour failed", error);
+    stage.innerHTML = `${poster}<p class="tour-status tour-error" role="alert">${unsupported ? copy.tour.unsupported : copy.tour.failed}</p>`;
     stage.querySelector('[data-action="start-tour"]')?.remove();
   } finally {
     box.classList.remove("is-loading");
@@ -2319,7 +2323,7 @@ async function sendForm(form, collectionName, buildFields, busyLabel, successMes
 // ---------------------------------------------------------------------------
 
 function TourDialog(contractor, project, index) {
-  const spec = { scene: project.tour, seed: `${contractor.id}-${index}`, palette: finishPalette(`${contractor.id}-${index}`, project.finishes, index) };
+  const spec = { scene: project.tour, seed: `${contractor.id}-${index}`, palette: finishPalette(`${contractor.id}-${index}`, project.finishes, index), notes: project.tourNotes };
   return `
     <dialog class="dialog dialog-wide" aria-labelledby="tour-title">
       <div class="dialog-head">

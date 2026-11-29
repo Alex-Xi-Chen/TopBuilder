@@ -30,7 +30,7 @@ The public site lists no contractors, ratings, or reviews, because there are no 
 
 - Every contractor, review, project, and credential in it is invented (`src/demo-data.js`). Do not copy any of it to the public site.
 - Two-way reviews: profiles show scores for five areas and the contractor's replies; the demo account has a Reviews tab with one review waiting to be written (the contractor's review of the homeowner stays hidden until it is) and two published pairs.
-- 3D tours: some projects open a 3D model of the finished room.
+- 3D tours: six projects, one of each kind of room (kitchen, bathroom, basement, addition, cafe, whole floor), open a 3D model of the finished room. Each has its own notes, written to agree with the project's summary (`tours` in `src/demo-data.js`).
 - The assistant: a chat panel that answers from the guides and help answers and can draft a request. Its replies are put together in the browser by `src/assistant.js`. There is no language model behind it yet; see "Assistant" below.
 - It never contacts Firebase. `src/demo-backend.js` stands in for it and keeps everything in the browser tab, so nothing typed into the demo is sent or stored. Confirmation messages say so.
 - Any email and password log in to the demo account.
@@ -47,12 +47,12 @@ firebase-config.js    Public Firebase web config
 firestore.rules       Firestore security rules (deployed separately, see below)
 server.mjs            Small static server for local development
 src/main.js           App: routing, pages, forms, account
-src/content.js        All on-page text
+src/content.js        The on-page text (the text inside the 3D viewer is in src/tour.js, next to the rooms it describes)
 src/guides.js         The renovation guides
 src/checklists.js     The project checklists
 src/drawing.js        Line drawings: the house on the home page, project-type drawings, material boards
-src/tour.js           The 3D tour viewer (loaded only when a tour is started)
-src/vendor/           three.js, the 3D library the viewer uses (MIT licence, file included)
+src/tour.js           The 3D tour viewer, the rooms it can show and their notes (loaded only when a tour is started)
+src/vendor/           three.js r170, the 3D library the viewer uses (MIT licence, file included)
 src/assistant.js      The assistant panel and its scripted replies (demo only)
 src/data.js           Project types, photo list, postal code lookup
 src/firebase.js       Firebase SDK setup (loaded on demand)
@@ -122,7 +122,9 @@ A real assistant needs a language model, and the model's API key must never be i
 - One type family, Archivo (variable width and weight), served from `src/assets/fonts/`. It is licensed under the SIL Open Font License; the licence is in `src/assets/fonts/OFL.txt`.
 - Colours and sizes are CSS variables at the top of `src/styles.css`.
 - The drawings are SVG generated in `src/drawing.js`. Each room in the home page drawing is a link.
-- The 3D rooms are built in code in `src/tour.js` from simple solids, in the style of an architect's model. A project's finish colours come from `finishPalette` in `src/drawing.js`.
+- The 3D rooms are built in code in `src/tour.js` from simple solids, in the style of an architect's model: an overview with the nearest walls cut away, a view from inside with a few places to stand, a plan, and a before and after. A project's finish colours come from `finishPalette` in `src/drawing.js`. Each room has named points that notes are pinned to; a project passes its own notes as `{ point: [title, text] }`, and without them the room's general notes are shown, as in the example on the "How it works" page.
+- The picture shown before a tour starts (`src/assets/tour-poster-*.webp`) is the first frame of that example. Retake it when the example kitchen changes.
+- To upgrade three.js, replace the file in `src/vendor/` and change the `r=` number in the import at the top of `src/tour.js`, so browsers fetch the new file.
 - The screens on the "How it works" page (`src/assets/shot-*.webp`) are captures of the demo. Retake them when those demo pages change.
 - Photos in `src/assets/` are WebP at two widths (`-640` and `-1280`) and are listed in `images` in `src/data.js` with their original dimensions. To add a photo, export both widths and add an entry there.
 

@@ -18,12 +18,12 @@ const list = [
     ["Harbour & Pine takes on houses built before 1960, the kind with knob-and-tube in the walls and a kitchen that was last touched in the seventies. The team designs and builds under one contract, so the person who drew the plan is on site when a wall is opened.", "Most projects run four to eight months. Every job gets a site lead who sends a written update each Friday with photos, the week's spending against budget, and what is happening next."],
     [
       ["Riverdale semi, full gut", "home", "Riverdale", 26, "Rewired, replumbed, and reinsulated a 1912 semi, opened the main floor with a steel beam, and added a second bathroom upstairs.", ["White oak floors", "Plaster-look walls", "Unlacquered brass"]],
-      ["Galley kitchen opened to the dining room", "kitchen", "Leslieville", 9, "Removed a bearing wall, relocated the range to the exterior wall for direct venting, and built a banquette under the side window.", ["Painted shaker fronts", "Honed quartz", "Handmade tile"]],
+      ["Galley kitchen opened to the dining room", "kitchen", "Leslieville", 9, "Removed a bearing wall, moved the range to the outside wall for direct venting, and put an island where the wall stood.", ["Painted shaker fronts", "Honed quartz", "Handmade tile"]],
       ["Third-floor ensuite under the roof", "bathroom", "The Beaches", 7, "Fitted a shower, vanity, and toilet into a dormer with a sloped ceiling, with a skylight positioned over the shower.", ["Terrazzo floor", "Fluted glass", "Matte black fittings"]],
     ],
     [
       ["Priya S.", "Riverdale", "home", "2026-09", 5, "They found rotten joists under the old bathroom on day three. We had a price for the fix by the next morning and it matched the final invoice to the dollar. The Friday updates meant we never had to chase anyone."],
-      ["Marcus T.", "Leslieville", "kitchen", "2026-06", 5, "Nine weeks, as promised. The site lead talked us out of an island we did not have room for and the banquette he suggested is now where we eat every meal."],
+      ["Marcus T.", "Leslieville", "kitchen", "2026-06", 5, "Nine weeks, as promised. The site lead talked us out of a second sink we would never have used, and the island he drew instead is now where we eat most meals."],
       ["Helen and Raj", "East York", "home", "2026-03", 4, "Excellent work and a tidy site. We lost two weeks waiting on windows, which was the supplier's doing, but I would have liked to hear about it sooner."],
       ["Danielle O.", "The Beaches", "bathroom", "2025-12", 5, "Fitting a full bathroom under that roof looked impossible. The drawings showed exactly where our heads would clear, and they do."],
     ]),
@@ -114,7 +114,7 @@ const list = [
     ["Lower Level finishes basements, and about half of its projects are legal second units. The company draws the plans, applies for the permit, handles registration with the municipality, and builds the fire separations inspectors look for.", "Every project starts with a moisture and ceiling-height assessment. If a basement cannot be legalized without major work, the client hears that before paying for drawings."],
     [
       ["Two-bedroom registered second unit", "basement", "Mount Pleasant", 12, "Added a side entrance, two egress windows, a rated ceiling, and interconnected alarms, then registered the unit with the city.", ["Vinyl plank", "Quartz counters", "Insulated subfloor"]],
-      ["Family room with a home theatre", "basement", "Heart Lake", 7, "Rerouted the main duct along one wall to gain six inches of headroom and built a sound-insulated media wall.", ["Acoustic panels", "Carpet tile", "Dimmable LEDs"]],
+      ["Family room with a home theatre", "basement", "Heart Lake", 7, "Moved the main duct to run beside the beam, where one bulkhead hides both, and built a sound-insulated media wall.", ["Acoustic panels", "Carpet tile", "Dimmable LEDs"]],
       ["In-law suite with a walkout", "basement", "Castlemore", 10, "Enlarged an existing walkout door, added a kitchenette and an accessible bathroom with a roll-in shower.", ["Slip-resistant tile", "Lever hardware", "Under-cabinet lighting"]],
     ],
     [
@@ -146,7 +146,7 @@ const list = [
     ["Juniper Row works on the semis and row houses of downtown Toronto, usually under twenty feet wide. The studio specializes in bringing daylight into the middle of deep, narrow floor plans with light wells, glazed stairs, and rear walls of glass.", "The firm takes on six projects a year. The founder, a trained architectural technologist, designs each one and visits every site twice a week."],
     [
       ["Row house with a central light well", "home", "Trinity Bellwoods", 24, "Cut a skylit opening through two floors beside the stair so daylight reaches the middle of a 15-foot-wide house.", ["Whitewashed ash", "Steel balustrade", "Lime plaster"]],
-      ["Rear extension in glass and brick", "addition", "Seaton Village", 18, "Added eight feet to the back of a semi with a full-width sliding door and a green roof above.", ["Buff brick", "Aluminium sliders", "Concrete floor"]],
+      ["Rear extension in glass and brick", "addition", "Seaton Village", 18, "Added fourteen feet to the back of a semi, with a glazed end wall facing the garden and a green roof above.", ["Buff brick", "Aluminium sliders", "Concrete floor"]],
       ["Kitchen at the centre of the plan", "kitchen", "Cabbagetown", 8, "Moved the kitchen from the dark rear to the middle of the house, with an island facing the garden.", ["Birch plywood", "Stainless steel", "Cork floor"]],
     ],
     [
@@ -161,7 +161,7 @@ const list = [
     [insured, wsib, "Licensed plumber on staff"],
     ["Bright Basin renovates one bathroom at a time with one crew that stays until it is finished. The standard project takes fifteen working days, and the schedule is set out day by day in the contract.", "The company keeps a short list of fixtures and tile it knows well, which is how it holds the timeline. Clients who want something outside the list can have it, with a longer lead time agreed in advance."],
     [
-      ["Hall bathroom, tub replaced with a shower", "bathroom", "Maple", 3, "Removed a tub, built a low-threshold shower with a bench and grab-bar blocking in the walls, and retiled the room.", ["Matte porcelain", "Folding teak seat", "Thermostatic valve"]],
+      ["Hall bathroom, tub replaced with a shower", "bathroom", "Maple", 3, "Removed a tub, built a level-entry shower with a bench and grab-bar blocking in the walls, fitted a double vanity, and retiled the room.", ["Matte porcelain", "Folding teak seat", "Thermostatic valve"]],
       ["Powder room under the stairs", "bathroom", "Woodbridge", 2, "Fitted a wall-hung toilet and a corner sink into a space 34 inches wide, with a pocket door.", ["Patterned cement tile", "Wall-hung fixtures", "Aged bronze"]],
       ["Ensuite with a double vanity", "bathroom", "Thornhill Woods", 3, "Rearranged the layout around the existing toilet position to fit a 72-inch vanity and a larger shower.", ["Marble-look porcelain", "Rift oak vanity", "Frameless glass"]],
     ],
@@ -210,12 +210,12 @@ const list = [
     ["Copper Kettle builds places that serve food and drink. The founders ran restaurants before they built them, so the conversation starts with the menu, the number of seats, and how the line will move on a Friday night.", "The company coordinates hood design, health approvals, and liquor licence drawings, and stays on call through the first week of service."],
     [
       ["Sixty-seat restaurant with an open line", "commercial", "Ossington", 14, "Routed a new exhaust duct to the roof through two floors of apartments and built a kitchen visible from every table.", ["Zinc bar top", "Encaustic tile", "Blackened steel"]],
-      ["Espresso bar in a narrow storefront", "commercial", "Queen West", 6, "Fitted a full coffee bar, a pastry case, and twelve seats into a unit eleven feet wide.", ["Terrazzo counter", "Ash millwork", "Glazed brick"]],
+      ["Espresso bar in a narrow storefront", "commercial", "Queen West", 6, "Fitted a full coffee bar, a pastry case, an accessible washroom, and bench seating into a unit eighteen feet wide.", ["Terrazzo counter", "Ash millwork", "Glazed brick"]],
       ["Brewery taproom in a warehouse", "commercial", "Stockyards", 16, "Divided production from the public area with a fire-rated glass wall and added accessible washrooms.", ["Sealed concrete", "Reclaimed fir", "Steel mesh"]],
     ],
     [
       ["Camille D.", "Ossington", "commercial", "2026-09", 5, "They redrew my kitchen line after asking how many covers we do on a Saturday. The new layout saves two steps on every plate."],
-      ["Joon P.", "Queen West", "commercial", "2026-06", 5, "Eleven feet wide and it never feels cramped. Passed health inspection on the first visit."],
+      ["Joon P.", "Queen West", "commercial", "2026-06", 5, "Eighteen feet wide and it never feels cramped. Passed health inspection on the first visit."],
       ["Erik S.", "Stockyards", "commercial", "2026-02", 5, "They were in the taproom on opening night in case anything failed. Nothing did."],
       ["Bianca R.", "Mississauga", "commercial", "2025-12", 4, "The exhaust system cost more than the first estimate once the duct route was confirmed. They flagged the risk early, to be fair."],
     ]),
@@ -241,7 +241,7 @@ const list = [
     [insured, wsib, "Registered new home builder"],
     ["Stonebridge has built custom houses in Vaughan and King Township for two decades and applies the same crews to renovations that approach that scale: houses stripped to the frame, or additions that double the floor area.", "The company employs its own framing, trim, and site supervision staff. Clients get an online schedule and a walk-through at each milestone before the next payment is due."],
     [
-      ["House stripped to the studs and rebuilt", "home", "Kleinburg", 40, "Kept the foundation and frame of a 1980s house, rebuilt everything else, and raised the main floor ceilings to ten feet.", ["Natural stone cladding", "Walnut floors", "Plaster cornices"]],
+      ["House stripped to the studs and rebuilt", "home", "Kleinburg", 40, "Kept the foundation and frame of a 1980s house, took out two walls to open the main floor, and rebuilt everything else.", ["Natural stone cladding", "Walnut floors", "Plaster cornices"]],
       ["Addition doubling the floor area", "addition", "Nobleton", 36, "Added a wing with a kitchen, great room, and primary suite, connected to the original house by a glazed link.", ["Timber frame", "Slate roof", "Bluestone terrace"]],
       ["Coach house above a three-car garage", "addition", "King City", 24, "Built a detached garage with a self-contained apartment above for visiting family.", ["Board-and-batten", "Standing-seam roof", "Engineered hardwood"]],
     ],
@@ -359,36 +359,83 @@ const reviewExtras = {
   "lakeshore-east": [[4.7, 4.9, 4.7, 4.7, 4.5], [2, "Cutting concrete indoors is dusty even with a wet saw and plastic walls. We now show clients photos of the process beforehand and offer to do it while the family is out."]],
 };
 
-// Projects that come with a 3D tour: [index of the project, kind of room].
+// Projects that come with a 3D tour: [index of the project, kind of room, notes].
+// Each note is pinned to a named point of that room (the rooms and their points
+// are in tour.js): { point: [title, text] }. The notes have to agree with the
+// project's summary, because the two are shown side by side.
 const tours = {
-  "harbour-pine": [1, "kitchen"],
-  "kestrel-kitchens": [1, "bathroom"],
-  northline: [1, "basement"],
-  "m2-tile": [0, "bathroom"],
-  clearspace: [0, "home"],
-  oakridge: [1, "cafe"],
-  "lower-level": [1, "basement"],
-  fieldstone: [0, "addition"],
-  "juniper-row": [1, "addition"],
-  "bright-basin": [2, "bathroom"],
-  "tall-order": [0, "kitchen"],
-  "copper-kettle": [1, "cafe"],
-  redwing: [0, "basement"],
-  stonebridge: [1, "addition"],
-  "willow-wren": [1, "kitchen"],
-  underfoot: [1, "basement"],
-  "plumb-level": [1, "bathroom"],
-  "lakeshore-east": [0, "home"],
+  "harbour-pine": [
+    1,
+    "kitchen",
+    {
+      wall: ["Bearing wall removed", "The wall between the galley and the dining room held up the floor above. A beam sized by the engineer went in before the wall came down."],
+      island: ["Island on the old wall line", "The island stands where the wall was. Its stools face the cook, and there is room to walk all the way around it."],
+      range: ["Range moved to the outside wall", "On an outside wall the hood ducts straight out. In the old layout the duct would have had to cross the whole ceiling."],
+      door: ["Door to the garden", "The rear window became a sliding door, which brings daylight into what had been the darkest room in the house."],
+      sink: ["Wider window over the sink", "The side window was widened and the sink moved under it, with the fridge at the end of the same counter."],
+    },
+  ],
+  "bright-basin": [
+    0,
+    "bathroom",
+    {
+      shower: ["Shower in place of the tub", "The tub came out and a shower with a bench went in on the same drain line, so the plumbing barely moved."],
+      curbless: ["Nothing to step over", "The shower floor meets the room floor without a curb. A drain along the edge takes the water, and one fixed glass panel keeps the splash in."],
+      niche: ["Niche, and blocking behind the tile", "The niche keeps bottles off the floor. Solid blocking is fixed between the studs all round, so grab bars can be added later without opening the walls."],
+      vanity: ["Wall-hung vanity", "Two basins on a vanity fixed to the wall, which leaves the floor clear to clean underneath."],
+    },
+  ],
+  "lower-level": [
+    1,
+    "basement",
+    {
+      window: ["Larger window", "The old window was too small to count as a way out. The new one is large enough to climb through and lets in far more light."],
+      bulkhead: ["One bulkhead instead of three", "The main duct now runs beside the beam, and a single box hides both, along with the two posts. Everywhere else the ceiling is at full height."],
+      utility: ["Furnace room closed off", "The furnace and the water heater are behind a partition with a solid door, which also keeps their noise out of the room."],
+      floor: ["Insulated subfloor", "Insulated panels went down over the slab before the flooring, so the floor is warm and a little damp cannot reach it."],
+      media: ["Media wall", "Shelving and the screen share one built-in wall. Mineral wool behind it keeps the sound out of the bedrooms above."],
+    },
+  ],
+  "juniper-row": [
+    1,
+    "addition",
+    {
+      opening: ["Old back wall opened", "Most of the old rear wall came out. A beam over the opening carries the floor above, so the kitchen and the new room work as one space."],
+      glass: ["Glazed end wall", "The end wall is glass almost from corner to corner, with sliding panels that open the room to the garden."],
+      footing: ["New foundation", "The extension stands on its own footings, taken down below the frost line and tied to the house so the two do not move apart."],
+      table: ["A place to eat", "The old kitchen had no room for a table. The new room seats six, with a sofa at the garden end."],
+    },
+  ],
+  "copper-kettle": [
+    1,
+    "cafe",
+    {
+      counter: ["Counter facing the door", "Customers see the pastry case and the menu as they walk in. The queue forms along the counter, clear of the tables."],
+      bench: ["Bench along the wall", "A fixed bench with small tables seats more people than loose chairs would in a room this narrow, and leaves the aisle clear."],
+      washroom: ["Accessible washroom", "The washroom has a wide door, a grab bar and space to turn a wheelchair. It was the largest single cost after the bar itself."],
+      sink: ["Hand sink at the bar", "Staff have their own hand sink within reach of the machine, separate from the prep sink in the back room, as the health inspector requires."],
+    },
+  ],
+  stonebridge: [
+    0,
+    "home",
+    {
+      walls: ["Two walls out", "The living room, the dining room and the kitchen were three separate rooms. Two beams now carry what the walls did, and the floor reads as one space."],
+      kitchen: ["Kitchen kept at one end", "The kitchen stayed where the plumbing and the gas already were, and gained an island that faces the table."],
+      dining: ["Table at the centre", "The dining table sits between the island and the sofa, within sight of both."],
+      doors: ["Wider openings to the garden", "The small rear windows became a pair of doors and a long window, so daylight reaches the middle of the floor."],
+    },
+  ],
 };
 
 export const contractors = list.map((item, index) => {
   const [scores, [replyTo, replyText]] = reviewExtras[item.id];
-  const [tourAt, tourScene] = tours[item.id] || [-1, ""];
+  const [tourAt, tourScene, tourNotes] = tours[item.id] || [-1, "", null];
   return {
     ...item,
     tone: index % 6,
     scores,
-    projects: item.projects.map((project, position) => (position === tourAt ? { ...project, tour: tourScene } : project)),
+    projects: item.projects.map((project, position) => (position === tourAt ? { ...project, tour: tourScene, tourNotes } : project)),
     reviews: item.reviews.map((review, position) => (position === replyTo ? { ...review, reply: replyText } : review)),
   };
 });

@@ -275,25 +275,25 @@ export function mountAssistant({ root, copy, guides, serviceKeys, parsePostal, l
       .map((part) => `<p>${part}</p>`)
       .join("");
     return `
-      <li class="assistant-message from-${message.from}">
+      <div class="assistant-message from-${message.from}">
         <div class="assistant-bubble">${body}</div>
         ${message.draft ? Draft(message.draft) : ""}
         ${message.links?.length ? `<ul class="assistant-links">${message.links.map(([name, href]) => `<li><a class="link" href="${esc(href)}">${esc(name)}</a></li>`).join("")}</ul>` : ""}
         ${last && message.choices?.length ? `<div class="assistant-choices">${message.choices.map(([name, value]) => `<button class="chip" type="button" data-assistant="choice" data-value="${esc(value)}" data-label="${esc(name)}">${esc(name)}</button>`).join("")}</div>` : ""}
-      </li>`;
+      </div>`;
   }
 
   function Panel() {
     return `
       <section class="assistant-panel" role="dialog" aria-label="${text.title}">
-        <header class="assistant-head">
+        <div class="assistant-head">
           <h2>${text.title}</h2>
           <button class="icon-btn" type="button" data-assistant="close" aria-label="${text.close}">${icon("close")}</button>
-        </header>
-        <ol class="assistant-log" role="log" aria-live="polite" aria-relevant="additions">
+        </div>
+        <div class="assistant-log" role="log" aria-live="polite" aria-relevant="additions">
           ${state.messages.map((message, index) => Message(message, index === state.messages.length - 1 && !state.busy)).join("")}
-          ${state.busy ? `<li class="assistant-message from-bot is-typing"><div class="assistant-bubble"><span class="sr-only">${text.typing}</span><span class="typing-dots" aria-hidden="true"><i></i><i></i><i></i></span></div></li>` : ""}
-        </ol>
+          ${state.busy ? `<div class="assistant-message from-bot is-typing"><div class="assistant-bubble"><span class="sr-only">${text.typing}</span><span class="typing-dots" aria-hidden="true"><i></i><i></i><i></i></span></div></div>` : ""}
+        </div>
         <form class="assistant-form" data-assistant-form>
           <label class="sr-only" for="assistant-input">${text.placeholder}</label>
           <input class="input" id="assistant-input" name="message" autocomplete="off" maxlength="600" placeholder="${text.placeholder}" />

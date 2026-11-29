@@ -2954,6 +2954,8 @@ html:has(dialog[open]) {
   position: absolute;
   left: 50%;
   bottom: 22px;
+  width: max-content;
+  max-width: calc(100% - 24px);
   translate: -50% 0;
 }
 
@@ -3011,6 +3013,273 @@ html:has(dialog[open]) {
 .tour-open {
   margin-top: 4px;
   justify-self: start;
+}
+
+/* The viewer's own controls. tour.js builds them over the canvas. */
+
+.tour-host {
+  background: var(--sheet);
+}
+
+.tour-view {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  /* A vertical swipe still scrolls the page; a sideways one turns the model. */
+  touch-action: pan-y;
+  outline-offset: -5px;
+}
+
+.tour-view.is-dragging {
+  cursor: grabbing;
+}
+
+.tour-view.is-fixed {
+  cursor: progress;
+}
+
+.tour-ui {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+.tour-ui[hidden],
+.tour-ui [hidden] {
+  display: none !important;
+}
+
+.tour-ui button,
+.tour-note {
+  pointer-events: auto;
+}
+
+.tour-ui button {
+  display: grid;
+  place-items: center;
+  margin: 0;
+  border: 1.5px solid var(--ink);
+  background: var(--paper);
+  color: var(--ink);
+  font-weight: 650;
+  line-height: 1;
+}
+
+.tour-ui button:focus-visible {
+  z-index: 1;
+  outline-offset: 2px;
+}
+
+.tour-markers {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.tour-ui .tour-marker {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 30px;
+  height: 30px;
+  margin: -15px 0 0 -15px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--brand);
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.86);
+  font-size: 0.8125rem;
+  font-weight: 760;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A finger needs more than 30 pixels. tour.js keeps markers 44 apart, so these never overlap. */
+.tour-marker::after {
+  content: "";
+  position: absolute;
+  inset: -7px;
+  border-radius: 50%;
+}
+
+.tour-ui .tour-marker:hover,
+.tour-ui .tour-marker.is-open {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.tour-top,
+.tour-foot {
+  position: absolute;
+  right: 12px;
+  left: 12px;
+}
+
+.tour-top {
+  top: 12px;
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.tour-foot {
+  bottom: 12px;
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+
+.tour-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: space-between;
+  width: 100%;
+}
+
+.tour-switch {
+  display: inline-flex;
+  border-radius: var(--radius);
+  box-shadow: 3px 3px 0 rgba(22, 32, 46, 0.14);
+}
+
+.tour-switch button {
+  min-height: 40px;
+  padding: 0 14px;
+  white-space: nowrap;
+}
+
+.tour-switch button + button {
+  margin-left: -1.5px;
+}
+
+.tour-switch button:first-child {
+  border-radius: var(--radius) 0 0 var(--radius);
+}
+
+.tour-switch button:last-child {
+  border-radius: 0 var(--radius) var(--radius) 0;
+}
+
+.tour-ui button:hover {
+  background: var(--brand-wash);
+}
+
+.tour-ui button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.tour-stands {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tour-stands button {
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.tour-tools {
+  display: grid;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.tour-tools button {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: var(--radius);
+  font-size: 1.25rem;
+  font-weight: 560;
+}
+
+.tour-hint {
+  justify-self: center;
+  padding: 6px 14px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.tour-note {
+  position: relative;
+  display: grid;
+  gap: 2px;
+  width: min(380px, 100%);
+  padding: 12px 44px 12px 14px;
+  border: 1.5px solid var(--ink);
+  border-radius: var(--radius);
+  background: var(--paper);
+  box-shadow: 4px 4px 0 rgba(22, 32, 46, 0.14);
+}
+
+.tour-note span {
+  color: var(--ink-2);
+}
+
+.tour-ui .tour-note-close {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-color: transparent;
+  border-radius: var(--radius);
+  background: transparent;
+  font-size: 1.25rem;
+  font-weight: 500;
+}
+
+.tour-ui .tour-note-close:hover {
+  background: var(--sheet);
+}
+
+@media (max-width: 640px) {
+  /* A taller box on a phone, so the controls leave room for the model. */
+  .tour-stage {
+    aspect-ratio: 4 / 5;
+  }
+
+  .tour-top,
+  .tour-foot {
+    right: 8px;
+    left: 8px;
+  }
+
+  .tour-top {
+    top: 8px;
+  }
+
+  .tour-foot {
+    bottom: 8px;
+  }
+
+  .tour-switch button {
+    padding: 0 11px;
+  }
+
+  .tour-stands button {
+    padding: 0 10px;
+  }
+}
+
+@media (forced-colors: active) {
+  .tour-ui button[aria-pressed="true"],
+  .tour-ui .tour-marker.is-open {
+    outline: 3px solid Highlight;
+    outline-offset: -3px;
+  }
 }
 
 .dialog-wide {
@@ -3936,6 +4205,8 @@ html:has(dialog[open]) {
   .site-footer,
   .skip-link,
   .no-print,
+  .tour-ui,
+  .tour-poster .btn,
   #toast-root,
   #assistant-root {
     display: none !important;

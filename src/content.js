@@ -138,9 +138,6 @@ export const copy = {
     title: "How TopBuilder works",
     lead: "A renovation goes better when the plan is clear, the contractor suits the job, and both sides answer for how it went. This is each step, from the first idea to the last review.",
     contents: "Steps",
-    open: "Open now",
-    demo: "In the demo. Opens here as contractors join.",
-    preview: "Preview in the demo",
     figureDemo: "Demo screen with example data.",
     steps: [
       {
@@ -206,13 +203,12 @@ export const copy = {
     statusText: { open: "Open now", try: "Try it below", demo: "In the demo, opening here as contractors join", preview: "Preview in the demo" },
     figures: {
       assistant: "The assistant drafting a request from a conversation.",
-      match: "The request form.",
       profile: "A contractor profile: projects, materials, and a 3D tour.",
       reviewsWrite: "Writing a review. The contractor's review of you stays hidden until yours is in.",
       reviewsProfile: "Reviews on a contractor's profile, with scores for each area and the contractor's reply.",
     },
     tourTitle: "Try a 3D tour",
-    tourLead: "An example kitchen: a wall came out and an island went in. Drag to look around.",
+    tourLead: "An example kitchen: a wall came out and an island went in. Turn the model, step inside, or switch to before.",
     closingTitle: "Ready to start?",
     closingLead: "Tell us about the project and we will take it from there.",
     closingPros: "Do you run a renovation company? Apply to join.",
@@ -224,10 +220,9 @@ export const copy = {
     failed: "The 3D tour could not be loaded. Check your connection and try again.",
     open: "3D tour",
     openLabel: (title) => `Open the 3D tour of ${title}`,
-    dialogLead: "Drag to look around. Switch between before and after to see what changed.",
+    dialogLead: "Drag to turn the model. Step inside, see the plan, or switch between before and after to see what changed.",
     close: "Close",
-    changes: "What changed",
-    poster: "Example kitchen, drawn as a section",
+    poster: "A 3D model of an example kitchen after its renovation",
   },
   assistant: {
     launcher: "Ask the assistant",
@@ -271,8 +266,6 @@ export const copy = {
   reviews: {
     categories: ["Workmanship", "Communication", "Schedule", "Budget", "Tidiness"],
     clientCategories: ["Clear scope", "Communication", "Site access", "Payment"],
-    tab: "Reviews",
-    title: "Reviews",
     howTitle: "How reviews work",
     howText: "After a project, the homeowner and the contractor review each other. Neither review is shown until both are in, or 14 days have passed.",
     howLink: "More about reviews",
