@@ -29,11 +29,17 @@ jobs:
       - name: Prepare web artifact
         run: |
           mkdir _site
-          cp index.html _site/
-          cp firebase-config.js _site/
-          cp CNAME _site/
-          cp .nojekyll _site/
+          cp index.html favicon.ico firebase-config.js CNAME .nojekyll _site/
           cp -R src _site/src
+          # Stamp every asset URL with this commit so browsers never mix a new
+          # script with a cached stylesheet or module from the previous deploy.
+          build="${GITHUB_SHA::8}"
+          grep -rlZ "__BUILD__" _site --include='*.html' --include='*.js' \
+            | xargs -0 sed -i "s/__BUILD__/${build}/g"
+          if grep -rq "__BUILD__" _site; then
+            echo "Unstamped __BUILD__ placeholder left in the site" >&2
+            exit 1
+          fi
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
