@@ -1,0 +1,21 @@
+{
+  "timeZone": "America/Toronto",
+  "exceptionLogging": "STACKDRIVER",
+  "dependencies": {
+    "enabledAdvancedServices": [{ "userSymbol": "Gmail", "serviceId": "gmail", "version": "v1" }]
+  },
+  "runtimeVersion": "V8",
+  "oauthScopes": [
+    "https://www.googleapis.com/auth/datastore",
+    "https://www.googleapis.com/auth/script.external_request",
+    "https://www.googleapis.com/auth/script.scriptapp",
+    "https://www.googleapis.com/auth/userinfo.email",
+    "https://www.googleapis.com/auth/gmail.send"
+  ],
+  "urlFetchWhitelist": [
+    "https://firestore.googleapis.com/v1/projects/topbuilder-home/",
+    "https://topbuilderhome.com/src/assets/logo.png",
+    "https://open.larksuite.com/open-apis/authen/v2/oauth/token",
+    "https://open.larksuite.com/open-apis/mail/v1/user_mailboxes/contact@topbuilderhome.com/messages/send"
+  ]
+}

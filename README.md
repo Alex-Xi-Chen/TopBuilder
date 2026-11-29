@@ -99,7 +99,13 @@ Authorized domains: `localhost`, `topbuilderhome.com`, `www.topbuilderhome.com`.
 
 Requests from the "Get matched" form have `contractorId` set to `topbuilder-match`. The chosen timeline and budget are added to the end of `message`.
 
-New requests, applications, and messages do not send a notification on their own. Check the collections in the Firebase console, or add an email notification (for example the "Trigger Email" extension). The site tells people their request will be read, so someone has to read them.
+The Contact page links to `contact@topbuilderhome.com`. A private Google Apps Script forwards new `contactMessages` to that inbox, including the visitor's name, email and message. Staff can reply to the visitor directly. Lark sends the visitor a separate branded acknowledgement from `contact@topbuilderhome.com`, with replies returning to the same address. Identical submissions from the same visitor within five minutes produce one receipt. The script checks Firestore every minute and tracks the two deliveries independently so it can resume after a mail service error. Match requests and contractor applications are reviewed in the Firebase console.
+
+The notifier's source and manifest are in `contact-notifications/`. To install or update it, copy both files into the same standalone Apps Script project owned by the Firebase administrator, then run `installContactNotifications`. Each new delivery stream starts at installation time. Existing delivery cursors and the trigger are retained.
+
+The Google account that installed the trigger sends the internal staff notification. Lark's email allowlist accepts that exact sender with sender authentication enabled. The company mailbox sends customer receipts through a private Lark app scoped to `mail:user_mailbox.message:send` and `offline_access`. Register `https://script.google.com/macros/d/<SCRIPT_ID>/usercallback` as its redirect URL, and store its app ID and secret in the private Apps Script properties `larkClientId` and `larkClientSecret`. To connect or renew the mailbox, run `authorizeLarkMailbox` in the private editor and open the consent link in its execution log as the company mailbox owner. The script rotates its access and refresh tokens automatically. Lark requires fresh user consent every 365 days.
+
+Direct messages to the company inbox receive a reply through Lark Mail's auto-reply settings. When updating the wording or logo, update both the Apps Script and the Lark reply.
 
 ### Deploying the security rules
 

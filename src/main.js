@@ -1575,7 +1575,7 @@ function ContactPage() {
   return `
     <main id="main" tabindex="-1" class="page">
       <div class="container narrow">
-        ${PageHead(copy.contact.title, copy.contact.lead)}
+        ${PageHead(copy.contact.title, copy.contact.lead, `<p><a class="link" href="mailto:${copy.contact.address}">${copy.contact.address}</a></p>`)}
         <form class="card form info-form" data-form="contact">
           <div class="field-pair">
             <label class="field"><span class="label">${copy.contact.name}</span><input class="input" name="name" autocomplete="name" maxlength="100" value="${esc(user ? displayName(user) : "")}" required /></label>
