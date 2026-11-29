@@ -14,6 +14,8 @@
   ],
   "urlFetchWhitelist": [
     "https://firestore.googleapis.com/v1/projects/topbuilder-home/",
-    "https://topbuilderhome.com/src/assets/logo.png"
+    "https://topbuilderhome.com/src/assets/logo.png",
+    "https://open.larksuite.com/open-apis/authen/v2/oauth/token",
+    "https://open.larksuite.com/open-apis/mail/v1/user_mailboxes/contact@topbuilderhome.com/messages/send"
   ]
 }

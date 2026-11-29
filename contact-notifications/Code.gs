@@ -37,6 +37,9 @@ function forwardContactMessages() {
         errors.push(error);
       }
     }
+    // Keep the refresh grant current even if the website has no inquiries.
+    const grant = JSON.parse(settings.getProperty('larkGrant'));
+    if (grant && Date.now() >= grant.renewAt) larkAccessToken_(true);
     if (errors.length) throw errors[0];
   } finally {
     lock.releaseLock();
@@ -72,12 +75,15 @@ function sendContactEmail_(doc) {
   const reference = doc.name.split('/').pop();
   const email = fields.email.stringValue.trim();
   const body = ['Name: ' + fields.name.stringValue, 'Email: ' + email, '', fields.message.stringValue].join('\n');
-  sendMessage_({
+  const sender = Session.getEffectiveUser().getEmail();
+  if (!isMailbox_(sender)) throw new Error('The internal notification sender is unavailable.');
+  const raw = encodeMessage_(sender, {
     to: CONTACT_INBOX, replyTo: isMailbox_(email) ? email : null,
     subject: 'TopBuilder contact form - ' + safeReference_(reference),
     id: 'notice.' + safeReference_(reference), type: 'auto-generated',
     content: textPart_('plain', body),
   });
+  Gmail.Users.Messages.send({ raw }, 'me');
 }
 
 const CONTACT_INBOX = 'contact@topbuilderhome.com';
@@ -135,11 +141,13 @@ function sendAcknowledgement_(doc) {
     'Content-ID: <topbuilder-logo>',
     'Content-Transfer-Encoding: base64', '', wrapBase64_(logo),
   ].join('\r\n');
-  sendMessage_({
+  const id = 'ack.' + safeReference_(doc.name.split('/').pop());
+  const raw = encodeMessage_(CONTACT_INBOX, {
     to: address, replyTo: CONTACT_INBOX, subject: ACK_SUBJECT,
-    id: 'ack.' + safeReference_(doc.name.split('/').pop()), type: 'auto-replied',
+    id, type: 'auto-replied',
     content: multipart_('related', [alternative, image]),
   });
+  sendLarkAcknowledgement_(raw, id);
   cache.put(repeatKey, 'sent', 300);
 }
 
@@ -158,15 +166,103 @@ function multipart_(type, parts) {
     parts.map(part => '--' + boundary + '\r\n' + part + '\r\n').join('') + '--' + boundary + '--';
 }
 
-function sendMessage_(mail) {
-  const sender = Session.getEffectiveUser().getEmail();
-  if (!isMailbox_(sender)) throw new Error('The Google sender address is unavailable.');
+function encodeMessage_(sender, mail) {
   const headers = [
     'From: TopBuilder <' + sender + '>', 'To: ' + mail.to, 'Subject: ' + mail.subject,
+    'Date: ' + new Date().toUTCString(),
     'Message-ID: <' + mail.id + '@topbuilderhome.com>', 'MIME-Version: 1.0',
     'Auto-Submitted: ' + mail.type, 'X-Auto-Response-Suppress: All',
   ];
   if (mail.replyTo) headers.push('Reply-To: ' + mail.replyTo);
-  const raw = Utilities.base64EncodeWebSafe(headers.concat(mail.content).join('\r\n'), Utilities.Charset.UTF_8);
-  Gmail.Users.Messages.send({ raw }, 'me');
+  return Utilities.base64EncodeWebSafe(headers.concat(mail.content).join('\r\n'), Utilities.Charset.UTF_8);
+}
+
+const LARK_TOKEN_URL = 'https://open.larksuite.com/open-apis/authen/v2/oauth/token';
+const LARK_SEND_URL = 'https://open.larksuite.com/open-apis/mail/v1/user_mailboxes/' + CONTACT_INBOX + '/messages/send';
+
+// Run from the private editor to connect or renew the company mailbox.
+function authorizeLarkMailbox() {
+  const settings = PropertiesService.getScriptProperties();
+  const clientId = settings.getProperty('larkClientId');
+  if (!clientId || !settings.getProperty('larkClientSecret')) throw new Error('Set the private Lark app credentials first.');
+  const nonce = Utilities.getUuid();
+  const verifier = Utilities.getUuid() + Utilities.getUuid();
+  settings.setProperty('larkConsent', JSON.stringify({ nonce, verifier, expires: Date.now() + 900000 }));
+  const state = ScriptApp.newStateToken().withMethod('receiveLarkAuthorization')
+    .withArgument('nonce', nonce).withTimeout(900).createToken();
+  const params = {
+    client_id: clientId, redirect_uri: larkCallbackUrl_(), response_type: 'code',
+    scope: 'mail:user_mailbox.message:send offline_access', state,
+    code_challenge: Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, verifier)).replace(/=+$/, ''),
+    code_challenge_method: 'S256',
+  };
+  console.log('https://accounts.larksuite.com/open-apis/authen/v1/authorize?' +
+    Object.keys(params).map(key => key + '=' + encodeURIComponent(params[key])).join('&'));
+}
+
+function larkCallbackUrl_() {
+  return 'https://script.google.com/macros/d/' + ScriptApp.getScriptId() + '/usercallback';
+}
+
+function receiveLarkAuthorization(e) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const settings = PropertiesService.getScriptProperties();
+    const consent = JSON.parse(settings.getProperty('larkConsent'));
+    if (!consent || consent.expires < Date.now() || consent.nonce !== e.parameter.nonce || !e.parameter.code) {
+      throw new Error('Mailbox authorization expired or was declined. Start a new authorization from the private editor.');
+    }
+    saveLarkGrant_({ grant_type: 'authorization_code', code: e.parameter.code,
+      redirect_uri: larkCallbackUrl_(), code_verifier: consent.verifier });
+    settings.deleteProperty('larkConsent');
+    return HtmlService.createHtmlOutput('TopBuilder has connected the company mailbox for website acknowledgements.');
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function saveLarkGrant_(params) {
+  const settings = PropertiesService.getScriptProperties();
+  const { status, data } = larkRequest_(LARK_TOKEN_URL, Object.assign(params, {
+    client_id: settings.getProperty('larkClientId'), client_secret: settings.getProperty('larkClientSecret'),
+  }));
+  if (status !== 200 || data.code || !data.access_token || !data.refresh_token ||
+      !(data.expires_in > 0) || !(data.refresh_token_expires_in > 0)) {
+    throw new Error('Company mailbox authorization failed (HTTP ' + status + ', Lark ' + Number(data.code || 0) + ').');
+  }
+  const grant = { access: data.access_token, refresh: data.refresh_token,
+    expires: Date.now() + data.expires_in * 1000,
+    renewAt: Date.now() + Math.min(7 * 86400000, data.refresh_token_expires_in * 500) };
+  // Refresh tokens rotate. Save the pair together before attempting delivery.
+  settings.setProperty('larkGrant', JSON.stringify(grant));
+  return grant.access;
+}
+
+function larkAccessToken_(force) {
+  const grant = JSON.parse(PropertiesService.getScriptProperties().getProperty('larkGrant'));
+  if (!grant) throw new Error('Authorize the company mailbox in the private editor.');
+  if (!force && Date.now() + 60000 < grant.expires) return grant.access;
+  return saveLarkGrant_({ grant_type: 'refresh_token', refresh_token: grant.refresh });
+}
+
+function sendLarkAcknowledgement_(raw, id) {
+  const payload = { raw, dedupe_key: id };
+  let result = larkRequest_(LARK_SEND_URL, payload, larkAccessToken_(false));
+  if (result.status === 401) result = larkRequest_(LARK_SEND_URL, payload, larkAccessToken_(true));
+  if (result.status !== 200 || result.data.code !== 0 || !result.data.data || !result.data.data.message_id) {
+    throw new Error('Company mailbox delivery failed (HTTP ' + result.status + ', Lark ' + Number(result.data.code || 0) + ').');
+  }
+}
+
+function larkRequest_(url, payload, token) {
+  const response = UrlFetchApp.fetch(url, {
+    method: 'post', contentType: 'application/json', payload: JSON.stringify(payload), muteHttpExceptions: true,
+    headers: token ? { Authorization: 'Bearer ' + token } : {},
+  });
+  const status = response.getResponseCode();
+  let data;
+  try { data = JSON.parse(response.getContentText()); }
+  catch (error) { throw new Error('Unexpected company mail service response (HTTP ' + status + ').'); }
+  return { status, data };
 }
