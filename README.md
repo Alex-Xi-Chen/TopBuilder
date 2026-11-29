@@ -99,9 +99,11 @@ Authorized domains: `localhost`, `topbuilderhome.com`, `www.topbuilderhome.com`.
 
 Requests from the "Get matched" form have `contractorId` set to `topbuilder-match`. The chosen timeline and budget are added to the end of `message`.
 
-The Contact page links to `contact@topbuilderhome.com`. A private Google Apps Script forwards new `contactMessages` to that inbox, including the visitor's name, email and message. Staff can reply to the visitor directly. The script checks Firestore every minute and resumes from the last accepted email after an interruption or a daily mail quota limit. Match requests and contractor applications are reviewed in the Firebase console.
+The Contact page links to `contact@topbuilderhome.com`. A private Google Apps Script forwards new `contactMessages` to that inbox, including the visitor's name, email and message. Staff can reply to the visitor directly. The visitor receives a separate branded acknowledgement with the company inbox as its reply address. It contains no form contents. Identical submissions from the same visitor within five minutes produce one receipt. The script checks Firestore every minute and tracks the two deliveries independently so it can resume after a mail service error. Match requests and contractor applications are reviewed in the Firebase console.
 
-The notifier's source and manifest are in `contact-notifications/`. To install it, copy both files into a standalone Apps Script project owned by a Firebase administrator and run `installContactNotifications` once. This starts at installation time. To update it, edit the same project so its delivery cursor and trigger are retained.
+The notifier's source and manifest are in `contact-notifications/`. To install or update it, copy both files into the same standalone Apps Script project owned by the Firebase administrator, then run `installContactNotifications`. Each new delivery stream starts at installation time. Existing delivery cursors and the trigger are retained.
+
+Website mail is sent by the Google account that installed the trigger with the display name TopBuilder. Lark's email allowlist accepts that exact sender with sender authentication enabled. Direct messages to the company inbox receive a reply from `contact@topbuilderhome.com` through Lark Mail's auto-reply settings. When updating the wording or logo, update both the Apps Script and the Lark reply.
 
 ### Deploying the security rules
 
