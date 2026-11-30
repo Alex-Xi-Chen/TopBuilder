@@ -1995,6 +1995,50 @@ select.input {
   margin-top: 8px;
 }
 
+/* The picture on the page that says a message was sent. */
+.done-art {
+  width: min(240px, 100%);
+  border: 1.5px solid var(--ink);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.done-art .vignette {
+  display: block;
+  border-radius: 0;
+}
+
+.vignette .fill-paper {
+  fill: var(--paper);
+}
+
+/* Once, as the page appears: the letter lands, then the tick is drawn. */
+@media (prefers-reduced-motion: no-preference) {
+  .message-art .letter {
+    animation: letter-land 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+
+  .message-art .tick {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: tick-in 0.3s 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+}
+
+@keyframes letter-land {
+  from {
+    opacity: 0;
+    translate: 0 -46px;
+  }
+}
+
+@keyframes tick-in {
+  from {
+    opacity: 0;
+    scale: 0.4;
+  }
+}
+
 /* ------------------------------------------------------------- auth */
 
 .auth {

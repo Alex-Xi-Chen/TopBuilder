@@ -373,6 +373,31 @@ const featureDrawings = {
     <path d="M150 92l4 4 8-9" class="heavy" />`,
 };
 
+/**
+ * A framed drawing of a message received: a letter that has come through the
+ * door and landed on the mat, marked with a tick. Shown after a message is sent.
+ */
+export function messageArt() {
+  return `
+    <svg class="vignette message-art" viewBox="0 0 240 170" aria-hidden="true" focusable="false">
+      <rect width="240" height="170" class="sheet" />
+      <path d="M96 20h84" class="wall" />
+      <path d="M104 20v10h68V20" class="heavy" />
+      <path d="M118 44v12M138 38v16M158 44v12" class="fine dashed" />
+      <path d="M10 150H230" class="heavy" />
+      <path d="M36 150v-8h168v8" class="heavy fill-sheet" />
+      <g class="letter">
+        <path d="M62 70h116v70H62z" class="wall fill-paper" />
+        <path d="M62 70l58 40 58-40" class="heavy" />
+        <path d="M62 140l42-37M178 140l-42-37" class="fine" />
+      </g>
+      <g class="tick">
+        <path d="M178 46a22 22 0 1 0 0.01 0z" class="accent" />
+        <path d="M168 68l8 8 14-17" class="heavy" />
+      </g>
+    </svg>`;
+}
+
 /** A framed drawing for one of the home page features: "reviews", "tour" or "assistant". */
 export function featureArt(kind) {
   return `

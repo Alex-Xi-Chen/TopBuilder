@@ -13,7 +13,7 @@ This repository holds the web app (this folder) and the mobile app (`mobile-app/
 - A request form ("Get matched") in three steps: project type, details, contact. Requests are stored in Firestore.
 - "How it works": the five steps from planning to reviews, with a 3D tour of an example kitchen that anyone can try
 - 36 renovation guides in six categories, with search and shareable links (`#guide/<id>`)
-- A checklist for each project type, with ticks saved in the browser and a print layout
+- A checklist for each project type, with ticks saved in the browser and a print layout. The list last opened or ticked in is remembered too, so "Checklists" in the menu and the preview on the home page open on it
 - A help centre with searchable answers
 - An application form for contractors
 - Homeowner accounts with Firebase: email/password sign up with email verification, Google sign-in, password reset, and a list of the requests the person has sent
