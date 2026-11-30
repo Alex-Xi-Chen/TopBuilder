@@ -296,7 +296,12 @@ async function chat(body, env, cors) {
   const held = new Map();
   strong.forEach((passage) => held.set(passage.id, Math.max(held.get(passage.id) || 0, passage === carried ? Infinity : holds(passage))));
   const [first, second] = [...held.keys()];
-  const sources = [first, second].filter((id, place) => id && (place === 0 || held.get(second) >= held.get(first) * 0.6));
+  // A question about one room is not sent to a guide about another for a
+  // second opinion: "storage in a small kitchen" shares two words with the
+  // guide on small bathrooms.
+  const roomOf = new Map(guides.map((guide) => [guide.id, guide.category]));
+  const sameRoom = (id) => !service || [service, "home"].includes(roomOf.get(id));
+  const sources = [first, second].filter((id, place) => id && (place === 0 || (held.get(second) >= held.get(first) * 0.6 && sameRoom(id))));
   return new Response(result, {
     headers: {
       ...cors,

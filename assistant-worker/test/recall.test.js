@@ -231,8 +231,13 @@ test("a second guide is linked only when it holds about as much of the question 
   const wall = await answerFor(asked("Do I need a permit to take out a wall?"));
   assert.deepEqual(wall.linked, ["permit-timeline"]);
   // Two guides that both bear on the question are both linked.
-  const suite = await answerFor(asked("What do I need for a legal basement suite?"));
-  assert.equal(suite.linked.length, 2);
+  const island = await answerFor(asked("how much walking room around an island"));
+  assert.deepEqual(island.linked, ["kitchen-island-size", "kitchen-layout"]);
+  // Not a guide about another room, however many words it shares.
+  const storage = await answerFor(asked("How do I get more storage in a small kitchen?"));
+  assert.deepEqual(storage.linked, ["kitchen-storage"]);
+  const floors = await answerFor(asked("What flooring is good for a basement?"));
+  assert.deepEqual(floors.linked, ["basement-insulation-floors"]);
 });
 
 test("a follow-up brings the guide for what it asks about what came before", async () => {
