@@ -1,0 +1,139 @@
+// Does the service hand the model the guide that answers a question?
+//
+// The model may only answer from the excerpts it is given, so a guide that
+// the search misses is a question answered with "the guides do not cover
+// that". These are questions as a visitor would word them, which is rarely
+// how the guide words its title, each with the guide that holds the answer.
+//
+//   node --test assistant-worker/test/*.test.js
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import worker from "../src/index.js";
+import { guides } from "../../src/guides.js";
+
+const SITE = "https://topbuilderhome.com";
+const idOf = new Map(guides.map((guide) => [guide.title, guide.id]));
+
+/** The guides whose passages the model is given for `messages`, best first. */
+async function excerptsFor(messages) {
+  let system = "";
+  const AI = {
+    async run(model, inputs) {
+      system = inputs.messages[0].content;
+      return new Response("data: [DONE]\n\n").body;
+    },
+  };
+  const request = new Request("https://assistant.example/chat", {
+    method: "POST",
+    headers: { "content-type": "application/json", origin: SITE },
+    body: JSON.stringify({ messages }),
+  });
+  const response = await worker.fetch(request, { AI });
+  assert.equal(response.status, 200);
+  const excerpts = system.split("\n\nEXCERPTS\n")[1] ?? "";
+  return [...excerpts.matchAll(/^\[Guide: (.+?) \/ [^\]]+\]$/gm)].map((match) => idOf.get(match[1]) ?? match[1]);
+}
+
+const asked = (question) => [{ role: "user", content: question }];
+
+// [question, the guide (or one of the guides, separated by "|") that answers it]
+const questions = [
+  // Planning, money and paperwork
+  ["What should I ask a contractor before I sign?", "renovation-contract|contractor-estimates"],
+  ["What should be in the contract?", "renovation-contract"],
+  ["How much deposit should I pay up front?", "renovation-contract"],
+  ["What happens if I change my mind halfway through the job?", "renovation-contract"],
+  ["What warranty should a contractor give?", "renovation-contract"],
+  ["How do I compare quotes from different contractors?", "contractor-estimates"],
+  ["Why are the quotes I got so different?", "contractor-estimates"],
+  ["What is an allowance in a quote?", "contractor-estimates"],
+  ["How much contingency should I set aside?", "whole-home-budget"],
+  ["How do I budget for renovating my whole house?", "whole-home-budget"],
+  ["What order should I renovate my house in?", "renovation-sequence"],
+  ["Should we move out during the renovation?", "living-through-renovation"],
+  ["Can we stay in the house while the work is done?", "living-through-renovation"],
+  ["How do we keep dust out of the rest of the house?", "living-through-renovation"],
+  ["My house was built in 1950, what problems should I expect?", "older-home-surprises"],
+  ["Is knob and tube wiring a problem?", "older-home-surprises"],
+  ["What if they find asbestos?", "older-home-surprises"],
+  // Kitchens
+  ["How big should a kitchen island be?", "kitchen-island-size"],
+  ["How much space do I need around an island?", "kitchen-island-size"],
+  ["Quartz or granite?", "kitchen-countertops"],
+  ["Which countertop is easiest to look after?", "kitchen-countertops"],
+  ["How long will my kitchen be out of use?", "kitchen-timeline"],
+  ["How long do cabinets take to arrive?", "kitchen-timeline"],
+  ["Can I move my sink to the island?", "kitchen-layout"],
+  ["What's the best layout for a narrow kitchen?", "kitchen-layout"],
+  ["How do I get more storage in a small kitchen?", "kitchen-storage"],
+  ["Where should pot lights go in a kitchen?", "kitchen-lighting"],
+  ["Do I need under cabinet lighting?", "kitchen-lighting"],
+  // Bathrooms
+  ["How do I know the shower won't leak?", "bathroom-waterproofing"],
+  ["What should go behind shower tile?", "bathroom-waterproofing"],
+  ["What tile is best for a bathroom floor?", "tile-selection"],
+  ["Are large tiles harder to install?", "tile-selection"],
+  ["What size bathroom fan do I need?", "bathroom-ventilation"],
+  ["My bathroom mirror always fogs up", "bathroom-ventilation"],
+  ["Can I have a shower with no step?", "curbless-shower"],
+  ["Can a tub be swapped for a walk-in shower?", "small-bathroom-layout"],
+  ["Can I move the toilet?", "small-bathroom-layout"],
+  ["How do I make a tiny bathroom feel bigger?", "small-bathroom-layout"],
+  ["Is a heated floor worth it in a bathroom?", "bathroom-heated-floor"],
+  // Basements
+  ["My basement smells musty, can I still finish it?", "basement-moisture"],
+  ["Do I need a sump pump?", "basement-moisture"],
+  ["Can I rent out my basement?", "basement-suite"],
+  ["What makes a basement apartment legal?", "basement-suite"],
+  ["What do I need for a legal basement suite?", "basement-suite"],
+  ["My basement ceiling is only 6 foot 5, what can I do?", "basement-ceiling-height"],
+  ["How much does it cost to dig down a basement?", "basement-ceiling-height"],
+  ["What flooring is good for a basement?", "basement-insulation-floors"],
+  ["How should basement walls be insulated?", "basement-insulation-floors"],
+  ["How do I make a basement brighter?", "basement-lighting"],
+  ["My basement is dark, what helps?", "basement-lighting"],
+  ["Should I test for radon before finishing the basement?", "basement-radon"],
+  ["Do I need a permit to finish my basement?", "permit-timeline|basement-suite"],
+  // Additions and permits
+  ["Is it cheaper to build up or out?", "addition-up-or-out"],
+  ["Can I add a second storey to my bungalow?", "addition-up-or-out"],
+  ["Can I build a house in my backyard?", "adu-design"],
+  ["What is a garden suite?", "adu-design"],
+  ["How long does a building permit take?", "permit-timeline"],
+  ["Do I need a permit to take out a wall?", "permit-timeline"],
+  ["When does the inspector come?", "permit-timeline"],
+  ["Do I need an architect for an addition?", "addition-design-team"],
+  ["Who can draw plans for a permit?", "addition-design-team"],
+  ["What is a minor variance?", "addition-neighbours"],
+  ["My neighbour is objecting to my addition", "addition-neighbours"],
+  ["Will the new addition crack where it meets the old house?", "addition-foundation"],
+  // Shops, offices and restaurants
+  ["Who pays for the build-out, me or the landlord?", "commercial-lease-fitout"],
+  ["What is a tenant improvement allowance?", "commercial-lease-fitout"],
+  ["What do I need before opening a coffee shop?", "cafe-before-opening"],
+  ["Does my restaurant need a hood?", "restaurant-kitchen-exhaust"],
+  ["What should I check before taking over an office space?", "office-fitout"],
+  ["Does my store need a ramp?", "retail-accessibility"],
+  ["Do I need an accessible washroom in my shop?", "retail-accessibility"],
+  ["Can we stay open during the renovation?", "commercial-after-hours"],
+  ["Can the work be done at night?", "commercial-after-hours"],
+];
+
+test("a plainly worded question brings the guide that answers it", async () => {
+  const missed = [];
+  for (const [question, answer] of questions) {
+    const found = await excerptsFor(asked(question));
+    if (!answer.split("|").some((id) => found.includes(id))) missed.push(`${question}  (wanted ${answer}; got ${found.join(", ") || "nothing"})`);
+  }
+  assert.deepEqual(missed, []);
+});
+
+test("a follow-up brings the guide for what it asks about what came before", async () => {
+  const found = await excerptsFor([
+    { role: "user", content: "Do I need a permit to take out the wall between my kitchen and dining room?" },
+    { role: "assistant", content: "In Ontario you generally need a building permit for structural changes." },
+    { role: "user", content: "and how long would that take?" },
+  ]);
+  assert.ok(found.includes("permit-timeline"), found.join(", "));
+});

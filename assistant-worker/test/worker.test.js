@@ -121,13 +121,24 @@ test("the model is always told what is true of TopBuilder, and reads at most fou
   // The search finds nothing about checking contractors; the facts carry the answer.
   assert.match(system, /ABOUT TOPBUILDER\n- What is TopBuilder\?/);
   assert.match(system, /How do you choose contractors\? Before introducing a company we review its business details/);
-  assert.match(system, /Does it cost anything to send a request\? No\./);
   assert.ok(system.indexOf("\n\nABOUT TOPBUILDER\n") < system.indexOf("\n\nEXCERPTS\n"));
 
   await worker.fetch(post("/chat", ask("How long does a kitchen remodel take and what does it cost?")), { AI });
   const excerpts = AI.calls[1].inputs.messages[0].content.split("\n\nEXCERPTS\n")[1];
   const count = (excerpts.match(/^\[(Guide|TopBuilder help): /gm) || []).length;
   assert.ok(count >= 1 && count <= 4, `${count} excerpts`);
+});
+
+test("a help answer reaches the model without its opening yes or no", async () => {
+  // The help page asks "Does it cost anything to send a request?" and answers
+  // "No. ...". Asked "Is it free to send a request?", the model repeated the
+  // "No." and went on to say that it is free.
+  const AI = fakeAI(() => sse("ok"));
+  await worker.fetch(post("/chat", ask("Do I need an account to send a request?")), { AI });
+  const system = AI.calls[0].inputs.messages[0].content;
+  assert.match(system, /Does it cost anything to send a request\? Sending a request and using the guides and checklists are free\./);
+  assert.match(system, /\[TopBuilder help: Do I need an account\?\]\nYou can send a request without one\./);
+  assert.doesNotMatch(system.split("\n\nABOUT TOPBUILDER\n")[1], /(^|[?\]]\s)(Yes|No)\. /m);
 });
 
 test("only guides that match the question well are offered as links", async () => {

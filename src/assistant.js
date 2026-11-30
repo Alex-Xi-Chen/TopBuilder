@@ -7,7 +7,7 @@
 // Whenever the service cannot answer, and always in the demonstration version,
 // the replies are put together here in the browser from the same guides.
 
-import { createIndex, detectType, fits, hintsFor, isAddressed, placeWords, search, subject, words } from "./retrieval.js?v=__BUILD__";
+import { createIndex, detectType, fits, hintsFor, isAddressed, placeWords, search, subject, withoutYesNo, words } from "./retrieval.js?v=__BUILD__";
 
 const esc = (value) =>
   String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
@@ -27,11 +27,6 @@ function tidy(text) {
   const first = clean[0].toUpperCase() + clean.slice(1);
   return /[.!?]$/.test(first) ? first : `${first}.`;
 }
-
-// A help answer opens with "Yes." or "No." to its own question. The visitor may
-// have put it the other way round ("Is it free?" for "Does it cost anything?"),
-// so the answer is given without that word.
-const plain = (answer) => answer.replace(/^(Yes|No)\.\s+/, "");
 
 // The two sentences of a passage that share most with the question. A sentence
 // that leans on the one before it ("That is why...") brings that one along.
@@ -245,7 +240,7 @@ export function createEngine({ copy, guides, serviceKeys, parsePostal, links, pl
   function siteAnswer(message, type) {
     const lower = message.toLowerCase().replace(/[’`]/g, "'");
     const is = (name) => sitePatterns[name].test(lower);
-    const fromHelp = (key, link) => ({ topic: `help:${key}`, text: plain(help[key][1]), links: [link || [copy.home.faqMore, links.help()]] });
+    const fromHelp = (key, link) => ({ topic: `help:${key}`, text: withoutYesNo(help[key][1]), links: [link || [copy.home.faqMore, links.help()]] });
     const contact = [text.contact, links.contact()];
 
     // About the assistant and about reaching people: answered here, with or
@@ -253,7 +248,7 @@ export function createEngine({ copy, guides, serviceKeys, parsePostal, links, pl
     if (is("about")) return { topic: "about", sure: true, text: text.about };
     if (is("kept")) return { topic: "kept", sure: true, text: text.kept, links: [[text.privacyLink, links.privacy()]] };
     if (is("human")) return { topic: "human", sure: true, text: text.human, links: [contact] };
-    if (is("waiting")) return { topic: "help:wait", sure: true, text: plain(help.wait[1]), links: [contact] };
+    if (is("waiting")) return { topic: "help:wait", sure: true, text: withoutYesNo(help.wait[1]), links: [contact] };
     if (is("request")) return { topic: "request", sure: true, text: text.changeRequest, links: [contact] };
     if (is("next")) return { topic: "next", sure: true, text: copy.match.aside.join(" "), links: [[text.howLink, links.how()]] };
     if (is("quote")) return { topic: "quote", sure: true, text: text.noQuote, choices: [[text.starters[0], "start"]], links: [[text.findAll, links.search(type)]] };
@@ -292,7 +287,7 @@ export function createEngine({ copy, guides, serviceKeys, parsePostal, links, pl
       const speaks = (passage) => hinted.filter((word) => passage.body.has(word)).length;
       found = fitting.filter((passage) => passage.kind === "guide" && passage.id === found.id).sort((a, b) => speaks(b) - speaks(a))[0];
     }
-    if (found.kind === "help") return { topic: `help:${found.id}`, text: plain(found.text), links: [[copy.home.faqMore, links.help()]] };
+    if (found.kind === "help") return { topic: `help:${found.id}`, text: withoutYesNo(found.text), links: [[copy.home.faqMore, links.help()]] };
     const listFor = type || found.category;
     // "How long does a kitchen remodel take?" asks about the whole guide, not
     // one part of it: its summary answers, with the points that speak of time or money.

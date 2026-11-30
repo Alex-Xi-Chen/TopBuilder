@@ -147,6 +147,8 @@ What stays in the browser:
 
 A reply put together in the browser has to be right or absent. A question counts as one about TopBuilder only when its whole shape says so ("Do you check contractors?", not "How do you find a leak?"), and a guide passage is quoted only when the guide's title or the section's heading names what is asked (`fits()` in `src/retrieval.js`). `test/assistant.test.js` pins about 150 questions to where their answer may come from.
 
+The model can only answer from the passages the service finds for it, so `assistant-worker/test/recall.test.js` checks the other side: that some seventy plainly worded questions ("Can I rent out my basement?", "Should we move out during the renovation?") bring the guide that answers them.
+
 The address of the service is in `src/assistant-config.js`. Emptying it switches the model off and leaves the assistant answering from the guides in the browser.
 
 The panel says under its title that an AI model writes the answers and that they can be wrong. The Privacy Policy says that conversations go to Cloudflare and are not kept. On a phone the open panel covers the page, which is then out of reach of the keyboard and of a screen reader until the panel is closed.

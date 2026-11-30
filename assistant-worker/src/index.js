@@ -14,7 +14,7 @@
 import { guides } from "../../src/guides.js";
 import { copy } from "../../src/content.js";
 import { serviceKeys } from "../../src/data.js";
-import { createIndex, detectType, fits, isAddressed, placeWords, search, subject } from "../../src/retrieval.js";
+import { createIndex, detectType, fits, isAddressed, placeWords, search, subject, withoutYesNo } from "../../src/retrieval.js";
 import { chatPrompt, draftPrompt, draftSchema } from "./prompt.js";
 
 const DEFAULT_MODELS = ["@cf/google/gemma-4-26b-a4b-it", "@cf/zai-org/glm-4.7-flash", "@cf/ibm-granite/granite-4.0-h-micro"];
@@ -28,8 +28,9 @@ const index = createIndex({ guides, help });
 
 // What is always true of TopBuilder, whatever the question: without it the
 // model has nothing to say when a visitor asks how the site itself works and
-// the search finds only guide passages.
-const facts = ["what", "how", "cost", "choose", "area", "reviewsHow"].map((key) => `- ${help[key][0]} ${help[key][1]}`).join("\n");
+// the search finds only guide passages. An answer's opening "Yes." or "No."
+// is left out: the model repeated it to a question worded the other way round.
+const facts = ["what", "how", "cost", "choose", "area", "reviewsHow"].map((key) => `- ${help[key][0]} ${withoutYesNo(help[key][1])}`).join("\n");
 
 // What the model is given to read: the passages that match best. One that
 // matches less than half as well as the best is left out; it costs as much to
@@ -194,7 +195,7 @@ async function chat(body, env, cors) {
   const leans = Boolean(before) && (!own.length || /^(and|but|so|also|what about|how about|then)\b/i.test(question.trim()) || /\b(that|this|those|them|these)\b/i.test(question) || question.trim().length < 25);
   const context = leans ? before : "";
   const service = serviceKeys.includes(body.service) ? body.service : detectType(question) || detectType(context);
-  const passages = reading(search(index, question, { type: service, limit: 6, context }));
+  const passages = reading(search(index, question, { type: service, limit: 6, context, wide: true }));
 
   const { result, model } = await runModel(env, [{ role: "system", content: chatPrompt(passages, facts) }, ...messages.slice(-7)], { maxTokens: 280, stream: true });
 

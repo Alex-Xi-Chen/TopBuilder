@@ -33,6 +33,20 @@ const spellings = [
   [/\brenos?\b/g, "renovation"],
   [/\bwashrooms?\b/g, "bathroom"],
   [/\bhold(s|ing)? back\b/g, "holdback"],
+  [/\bcoffee ?(shop|house)s?\b/g, "cafe"],
+  [/\bback ?yards?\b/g, "back yard"],
+  // "Should we move out?" is, in the guides' words, about living at home during the work.
+  [/\bmov(e|ed|ing) out\b/g, "living"],
+  // "Up" and "out" are too common to search for, except as the two ways to add on.
+  [/\b(build(ing)? )?(up or out|out or up)\b/g, "buildup"],
+  [/\bbuild(ing)? up\b/g, "buildup"],
+  // Letting a place, as against paying rent for one.
+  [/\brent(s|ed|ing)? (it |them |this |that )?out\b/g, "rental unit"],
+  [/\bfogg(y|ed|ing)\b/g, "fog"],
+  [/\bsteam(y|ed|ing)\b/g, "steam"],
+  [/\bcondensation\b/g, "condenses"],
+  [/\bbrighter\b/g, "bright"],
+  [/\bdarker\b/g, "dark"],
 ];
 
 // Words that end in "ment" without being built on a shorter word.
@@ -49,6 +63,22 @@ const alsoCalled = [
   ["schedule", "timeline"],
   ["cupboard", "cabinet"],
   ["damp", "moisture"],
+  ["contract", "agreement"],
+];
+
+// Words that turn up where the answer is without meaning the same thing: a
+// mirror that fogs is about moisture, signing is about the contract. They
+// only widen a search that asks for it (`wide`), which the assistant service
+// does for the model, since the model is told to use only what applies. A
+// passage is never quoted or linked on the strength of one: fits() does not
+// know them.
+const goesWith = [
+  ["fog", "steam", "moisture", "humidity", "condenses"],
+  ["rent", "rental", "tenant"],
+  ["apartment", "suite", "unit"],
+  ["yard", "garden"],
+  ["bright", "light", "dark"],
+  ["sign", "contract"],
 ];
 
 // Enough that "quotes" finds "quote", "comparing" finds "compare" and
@@ -90,11 +120,16 @@ export function words(text) {
 // They count for little when choosing a passage.
 export const placeWords = new Set(words("kitchen bathroom basement house home renovation renovate remodel finish project room addition commercial contractor build work new old"));
 
-const synonyms = new Map();
-alsoCalled.forEach((group) => {
-  const stems = group.map((word) => words(word)[0]);
-  stems.forEach((word) => synonyms.set(word, stems.filter((other) => other !== word)));
-});
+const byWord = (groups) => {
+  const names = new Map();
+  groups.forEach((group) => {
+    const stems = group.map((word) => words(word)[0]);
+    stems.forEach((word) => names.set(word, stems.filter((other) => other !== word)));
+  });
+  return names;
+};
+const synonyms = byWord(alsoCalled);
+const companions = byWord(goesWith);
 
 /**
  * Prepares the guides and help answers for searching.
@@ -152,14 +187,16 @@ export function createIndex({ guides, help = {} }) {
  * many passages one guide may contribute, so the result covers more ground.
  * `context` is what was asked just before, for a follow-up that leans on it
  * ("how long would that take?"): its words count, but for half as much.
+ * `wide` also looks for the words that tend to keep company with the
+ * question's own (see goesWith), for a reader who can tell what applies.
  */
-export function search(index, query, { type = "", limit = 5, perSource = 2, minScore = 2.2, context = "" } = {}) {
+export function search(index, query, { type = "", limit = 5, perSource = 2, minScore = 2.2, context = "", wide = false } = {}) {
   const lower = String(query).toLowerCase();
   const own = [...new Set(words(lower))];
   const earlier = [...new Set(words(context))].filter((token) => !own.includes(token));
   if (!own.length && !earlier.length) return [];
   const said = [...own, ...earlier];
-  const other = [...new Set(said.flatMap((token) => synonyms.get(token) || []))].filter((token) => !said.includes(token));
+  const other = [...new Set(said.flatMap((token) => [...(synonyms.get(token) || []), ...((wide && companions.get(token)) || [])]))].filter((token) => !said.includes(token));
   const tokens = [...own.map((token) => [token, 1]), ...earlier.map((token) => [token, 0.5]), ...other.map((token) => [token, 0.5])];
   const hinted = hintsFor(lower);
 
@@ -312,6 +349,13 @@ export function fits(index, passage, asked, { type = "", addressed = false, quer
   const telling = hits > 1 || titled || found.some((word) => worth(word) >= 3.9);
   return ((titled || (headed && !link)) && telling && hits >= Math.max(1, Math.round(known.length * 0.6))) || all;
 }
+
+/**
+ * A help answer without its opening "Yes." or "No.". That word answers the
+ * help page's own question, and a visitor may ask it the other way round:
+ * "Is it free?" where the help page asks "Does it cost anything?".
+ */
+export const withoutYesNo = (answer) => String(answer).replace(/^(Yes|No)\.\s+/, "");
 
 /**
  * Whether a question is put to TopBuilder itself rather than asked about

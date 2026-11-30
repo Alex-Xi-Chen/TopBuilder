@@ -7,7 +7,7 @@ It runs on Cloudflare's free plan. There is no API key in the code: the Worker r
 ## What it does
 
 1. The page sends the conversation (`POST /chat`).
-2. The Worker finds the passages of the guides and help answers that bear on the question (`src/retrieval.js` at the repository root, shared with the page). The four best are kept, without any that match less than half as well as the best. A follow-up that leans on the question before it ("and how long would that take?") is searched together with that question; a new question is searched on its own.
+2. The Worker finds the passages of the guides and help answers that bear on the question (`src/retrieval.js` at the repository root, shared with the page). The four best are kept, without any that match less than half as well as the best. A follow-up that leans on the question before it ("and how long would that take?") is searched together with that question; a new question is searched on its own. The search is a wide one: besides the visitor's own words it looks for words that keep company with them ("fogs" with moisture, "sign" with contract; `goesWith` in `src/retrieval.js`), because the model can tell what applies. The page's own replies never quote or link a passage on the strength of such a word.
 3. It tells the model to answer only from those passages and from a few lines that are always true of TopBuilder (`src/prompt.js`), and passes the reply back as it is written.
 
 A second route, `POST /draft`, turns a conversation into the fields of a "Get matched" request. Only values the form itself accepts are returned; the visitor still checks and sends the request.
@@ -71,7 +71,7 @@ After a deploy the workflow asks the service one real question and prints the an
 node --test assistant-worker/test/*.test.js
 ```
 
-The model is replaced by a stand-in, because Workers AI cannot be run outside Cloudflare. Everything else is the real code. To check that the configuration is valid without deploying:
+The model is replaced by a stand-in, because Workers AI cannot be run outside Cloudflare. Everything else is the real code. `test/recall.test.js` holds some seventy questions worded as a visitor would word them, each with the guide that answers it, and checks that the guide is among the passages the model is given. When a question on the site is answered with "the guides do not cover that" although a guide does, add it there and teach `src/retrieval.js` the wording. To check that the configuration is valid without deploying:
 
 ```bash
 cd assistant-worker
