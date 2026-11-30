@@ -192,7 +192,7 @@ export function createEngine({ copy, guides, serviceKeys, parsePostal, links, pl
       [
         String.raw`\b(?:do|does|will|would) ${SITE} (?:sell|share|give|pass on|keep|store|use) (?:my|our) (?:data|information|info|details|email(?: address)?|phone(?: number)?|number|contact details)\b`,
         String.raw`\bwhat (?:do|does|will) ${SITE} do with my (?:data|information|info|details|email|phone number)\b`,
-        String.raw`\bhow is my (?:data|information|info) used\b|\bprivacy policy\b`,
+        String.raw`\bhow is my (?:data|information|info) used\b|\bprivacy policy\b|\bwhat happens (?:to|with) my (?:data|information|info|details|email|phone number)\b`,
         String.raw`\b(?:is|are|will) my (?:data|information|info|email|email address|phone number|number|details|contact details) (?:be )?(?:safe|private|secure|shared|sold|given|passed|visible)\b`,
         String.raw`\bwho (?:can )?sees? my (?:email|phone number|details|contact details|information)\b`,
       ].join("|"),
@@ -774,9 +774,9 @@ export function mountAssistant({ root, copy, guides, serviceKeys, parsePostal, l
         // `said` is the model's own words: what a later call is told it answered.
         said: answer,
         text: after ? `${answer}\n\n${after}` : answer,
-        // The guides the answer rests on. Where it rests on none (a question
-        // about TopBuilder), the page the scripted answer would have linked.
-        links: reading.length ? reading : own,
+        // A question about TopBuilder links the page about it; any other
+        // answer links the guides the service says it rests on.
+        links: own.length ? own : reading,
         // In the middle of a request the step's own choices follow, or none:
         // offering to start a request there would make the offer its description.
         choices: after ? choices || [] : drafted ? [] : [[text.starters[0], "start"]],

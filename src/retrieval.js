@@ -139,7 +139,8 @@ export function createIndex({ guides, help = {} }) {
 
   // A word found in few passages says more about what is being asked than one found in most.
   const spread = new Map();
-  passages.forEach((passage) => passage.body.forEach((word) => spread.set(word, (spread.get(word) || 0) + 1)));
+  // A guide's title counts too: a word that is only in the title ("cafe") is still a word the guides use.
+  passages.forEach((passage) => new Set([...passage.body, ...passage.head]).forEach((word) => spread.set(word, (spread.get(word) || 0) + 1)));
   const weight = (word) => (spread.has(word) ? Math.log(1 + passages.length / spread.get(word)) * (placeWords.has(word) ? 0.3 : 1) : 0);
 
   return { passages, weight };
@@ -265,9 +266,12 @@ const weak = new Set(words("check choose choosing pick plan planning read set ma
  * about slabs. The reply names the guide it quotes, so the reader can judge.
  *
  * `type` is the project type of the question, `addressed` says it was put to
- * TopBuilder itself, and `query` is the question as written.
+ * TopBuilder itself, and `query` is the question as written. `link` asks the
+ * stricter question of whether the guide is worth recommending under an
+ * answer: then a section's heading is not enough, the guide's title has to
+ * name what is asked, or every word has to be found.
  */
-export function fits(index, passage, asked, { type = "", addressed = false, query = "" } = {}) {
+export function fits(index, passage, asked, { type = "", addressed = false, query = "", link = false } = {}) {
   const within = (set, word) => set.has(word) || otherNames(word).some((name) => set.has(name));
   // Only the room to go on ("How long does a kitchen remodel take?"): the
   // guide's title has to name all of it and say that it is about how long, or how much.
@@ -301,7 +305,12 @@ export function fits(index, passage, asked, { type = "", addressed = false, quer
     return titled || (rare && hits === 1);
   }
   if (addressed || unknown) return titled && all;
-  return ((titled || headed) && hits >= Math.max(1, Math.round(known.length * 0.6))) || all;
+  // Most of the words have to be found. Where that comes down to a single
+  // word, it has to be a telling one, or the guide's title has to name it:
+  // "information" in a heading does not make a section the answer.
+  const found = known.filter((word) => within(passage.body, word) || within(passage.head, word) || within(passage.topic, word));
+  const telling = hits > 1 || titled || found.some((word) => worth(word) >= 3.9);
+  return ((titled || (headed && !link)) && telling && hits >= Math.max(1, Math.round(known.length * 0.6))) || all;
 }
 
 /**

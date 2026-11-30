@@ -203,7 +203,7 @@ async function chat(body, env, cors) {
   // A follow-up that leans on the question before it is answered from the best
   // passage found for the two together, if that passage speaks of what is now asked.
   const about = subject(question);
-  const answers = (passage) => fits(index, passage, about, { type: service, addressed: isAddressed(question), query: question });
+  const answers = (passage) => fits(index, passage, about, { type: service, addressed: isAddressed(question), query: question, link: true });
   const carried = leans && own.length ? passages.find((passage) => passage.kind === "guide" && own.every((word) => passage.body.has(word))) : null;
   const strong = passages.filter((passage) => passage.kind === "guide" && (passage === carried || answers(passage)));
   const sources = [...new Set(strong.map((passage) => passage.id))].slice(0, 2);

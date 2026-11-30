@@ -56,6 +56,7 @@ const expected = [
   ["Do you sell my data?", "help:data"],
   ["What do you do with my information?", "help:data"],
   ["Is my email shared with contractors?", "help:data"],
+  ["What happens to my information?", "help:data"],
   ["Is there a fee to join?", "help:proFee"],
   ["Is it free for contractors?", "help:proFee"],
   ["How do I sign up as a contractor?", "join"],

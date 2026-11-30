@@ -141,6 +141,8 @@ test("only guides that match the question well are offered as links", async () =
   assert.doesNotMatch(await sources("How deep do footings need to be for an addition?"), /kitchen|bathroom|basement|commercial/);
   // A question about TopBuilder that happens to share words with a guide.
   assert.equal(await sources("Do you work in winter?"), "");
+  // A common word in a section's heading ("information") does not make that guide a recommendation.
+  assert.equal(await sources("What happens to my information?"), "");
   assert.equal(await sources("How do I fix my car?"), "");
   assert.equal(await sources("What should I ask before signing a contract?"), "renovation-contract");
 });
