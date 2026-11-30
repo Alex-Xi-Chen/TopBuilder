@@ -199,11 +199,47 @@ function failure(error) {
   return /\b3036\b/.test(`${error?.message || error}`) ? "quota" : "next";
 }
 
+// How long a model may take to begin a streamed answer before the next one is
+// asked, in milliseconds: the first model, then the second. The last model is
+// waited for. Gemma mostly begins within two seconds, but now and then takes
+// ten or fifty, and the page gives up after fifteen and answers from the
+// guides itself. MODEL_PATIENCE changes the two numbers.
+const DEFAULT_PATIENCE = [6000, 5000];
+
+const SLOW = Symbol("slow");
+
+/** `promise`, or SLOW if it has not settled within `ms` (0 or none: wait as long as it takes). */
+async function within(ms, promise) {
+  if (!(ms > 0)) return promise;
+  let timer;
+  const waited = new Promise((resolve) => {
+    timer = setTimeout(() => resolve(SLOW), ms);
+  });
+  try {
+    return await Promise.race([promise, waited]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function runModel(env, messages, options) {
   const models = list(env.MODELS, DEFAULT_MODELS);
-  for (const model of models) {
+  // An answer is streamed and only has to begin in time. A request is drafted
+  // in one piece, which takes as long as writing it: that is not hurried.
+  const patience = options.stream ? list(env.MODEL_PATIENCE, DEFAULT_PATIENCE).map(Number) : [];
+  for (const [place, model] of models.entries()) {
     try {
-      const result = await env.AI.run(model, modelInputs(model, messages, options), QUIET);
+      const call = env.AI.run(model, modelInputs(model, messages, options), QUIET);
+      const result = await within(place < models.length - 1 ? patience[place] : 0, call);
+      if (result === SLOW) {
+        // What it sends later is not read.
+        call.then(
+          (stream) => stream?.cancel?.(),
+          () => {},
+        );
+        console.warn(`assistant: ${model} was slow to begin and was passed over`);
+        continue;
+      }
       return { result, model };
     } catch (error) {
       const kind = failure(error);

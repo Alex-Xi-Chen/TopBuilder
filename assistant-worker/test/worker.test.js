@@ -257,6 +257,28 @@ test("the next model is used when one is retired or busy, with the parameters it
   assert.equal(older.chat_template_kwargs, undefined);
 });
 
+test("a model that is slow to begin an answer is passed over for the next; the last one is waited for", async () => {
+  // Gemma mostly begins within two seconds and now and then takes ten or fifty.
+  const after = (ms, text) => new Promise((resolve) => setTimeout(() => resolve(sse(text)), ms));
+  const slowFirst = fakeAI((model) => (model === GEMMA ? after(300, "late") : sse("on time")));
+  const response = await worker.fetch(post("/chat", ask("Do I need a permit?")), { AI: slowFirst, MODEL_PATIENCE: "40,40" });
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("x-assistant-model"), GLM);
+  assert.match(await response.text(), /on time/);
+
+  const allSlow = fakeAI((model) => after(model === GRANITE ? 200 : 300, model));
+  const last = await worker.fetch(post("/chat", ask("Do I need a permit?")), { AI: allSlow, MODEL_PATIENCE: "40,40" });
+  assert.equal(last.headers.get("x-assistant-model"), GRANITE);
+  assert.deepEqual(allSlow.calls.map((call) => call.model), [GEMMA, GLM, GRANITE]);
+
+  // A request is drafted in one piece, which takes longer than beginning an answer: it is not hurried.
+  const fields = { service: "kitchen", postal: "", timeline: "", budget: "", description: "We want a new kitchen." };
+  const draft = fakeAI(() => new Promise((resolve) => setTimeout(() => resolve({ choices: [{ message: { content: JSON.stringify(fields) } }] }), 120)));
+  const drafted = await worker.fetch(post("/draft", ask("We want a new kitchen.")), { AI: draft, MODEL_PATIENCE: "40,40" });
+  assert.equal(drafted.status, 200);
+  assert.deepEqual(draft.calls.map((call) => call.model), [GEMMA]);
+});
+
 test("when the day's free allowance is used up the service says so and tries nothing else", async () => {
   const AI = fakeAI(() => {
     throw new Error("3036: Account limited: you have used up your daily free allocation of 10,000 neurons");

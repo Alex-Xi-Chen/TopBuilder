@@ -56,11 +56,11 @@ In `wrangler.jsonc`:
 | `vars.MODELS` | The models to try, in order |
 | `ratelimits` | The short-term limit per visitor: 8 messages a minute |
 
-Cloudflare retires models from time to time. When the first model in `MODELS` is gone or busy, the next one is used, so the list should always hold more than one. Current models and their prices are at <https://developers.cloudflare.com/workers-ai/platform/pricing/>. Models of the older generation (Granite, Llama, Mistral) take different parameters; `modelInputs` in `src/index.js` decides by name.
+Cloudflare retires models from time to time. When the first model in `MODELS` is gone or busy, the next one is used, so the list should always hold more than one. The same happens when a model is slow to begin an answer: the first is given 6 seconds and the second 5 (`MODEL_PATIENCE`, in milliseconds, changes that), and the last is waited for. Gemma mostly begins within two seconds but now and then takes ten or more, and the page gives up after fifteen. Current models and their prices are at <https://developers.cloudflare.com/workers-ai/platform/pricing/>. Models of the older generation (Granite, Llama, Mistral) take different parameters; `modelInputs` in `src/index.js` decides by name.
 
 ## The free allowance
 
-Workers AI gives 10,000 Neurons a day at no charge. A question with its excerpts is roughly 1,100 input tokens and 130 output tokens, which on Gemma 4 comes to about 13 Neurons, so a day covers around 750 answers. Questions the page answers itself use none. Without a payment method on the Cloudflare account there is nothing to be charged for: when the allowance is used up, the service answers `quota` until midnight UTC and the page falls back to its scripted replies.
+Workers AI gives 10,000 Neurons a day at no charge. An answer takes 1,100 to 1,650 input tokens, depending on how much of the guides goes with the question, and 20 to 140 output tokens. On Gemma 4 that is 10 to 17 Neurons: about 1,000 of the input tokens are the instructions, which do not change and are billed at half price once Cloudflare has cached them. A day therefore covers some 600 to 900 answers. Questions the page answers itself use none. Without a payment method on the Cloudflare account there is nothing to be charged for: when the allowance is used up, the service answers `quota` until midnight UTC and the page falls back to its scripted replies.
 
 ## Deploying
 
