@@ -9,7 +9,6 @@ on:
   push:
     branches:
       - main
-      - claude/awesome-hawking-n0uh2b
     paths:
       - assistant-worker/**
       - src/guides.js

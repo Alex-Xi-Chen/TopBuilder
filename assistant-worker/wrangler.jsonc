@@ -14,7 +14,7 @@
 
   "vars": {
     // Pages allowed to call the service, separated by commas.
-    "ALLOWED_ORIGINS": "https://topbuilderhome.com,https://www.topbuilderhome.com,http://localhost:4173,http://localhost:4180",
+    "ALLOWED_ORIGINS": "https://topbuilderhome.com,https://www.topbuilderhome.com",
     // Models to try, in order. Cloudflare retires models from time to time; the next one is used when one is gone.
     "MODELS": "@cf/google/gemma-4-26b-a4b-it,@cf/zai-org/glm-4.7-flash,@cf/ibm-granite/granite-4.0-h-micro"
   }
