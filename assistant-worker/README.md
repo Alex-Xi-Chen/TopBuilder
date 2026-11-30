@@ -7,7 +7,7 @@ It runs on Cloudflare's free plan. There is no API key in the code: the Worker r
 ## What it does
 
 1. The page sends the conversation (`POST /chat`).
-2. The Worker finds the passages of the guides and help answers that bear on the question (`src/retrieval.js` at the repository root, shared with the page). The four best are kept, without any that match less than half as well as the best.
+2. The Worker finds the passages of the guides and help answers that bear on the question (`src/retrieval.js` at the repository root, shared with the page). The four best are kept, without any that match less than half as well as the best. A follow-up that leans on the question before it ("and how long would that take?") is searched together with that question; a new question is searched on its own.
 3. It tells the model to answer only from those passages and from a few lines that are always true of TopBuilder (`src/prompt.js`), and passes the reply back as it is written.
 
 A second route, `POST /draft`, turns a conversation into the fields of a "Get matched" request. Only values the form itself accepts are returned; the visitor still checks and sends the request.
@@ -22,7 +22,7 @@ Errors are JSON, `{ "error": code }`:
 
 | Status | Code | Meaning |
 | --- | --- | --- |
-| 400 | `bad_request` | The body is not a conversation the service accepts |
+| 400 | `bad_request` | The body is not a conversation the service accepts: at most 12 turns of at most 800 characters, 6,000 in all, starting with the visitor, taking turns, and ending with the visitor |
 | 403 | `forbidden` | The call did not come from a page on the allowed list |
 | 413 | `too_large` | The body is over 16,000 characters |
 | 422 | `no_draft` | The model's answer could not be read as a request |
@@ -36,6 +36,12 @@ Errors are JSON, `{ "error": code }`:
 - The text of a conversation is never written to the logs. A failed model call logs the model's name and the error only.
 - Cloudflare states that Workers AI does not keep prompts or replies after answering and does not train models on them: <https://developers.cloudflare.com/workers-ai/platform/data-usage/>.
 - Do not put AI Gateway in front of the service without turning its logging off. It records prompts by default.
+- The page does not send everything typed into the panel: the answers to the questions of a request (postal code, budget and so on) stay in the browser. See `conversationFor()` in `src/assistant.js`.
+
+## Limits
+
+- A visitor may send 8 messages a minute (`ratelimits` in `wrangler.jsonc`), counted per address. There is no daily limit per visitor: the Origin check stops other websites from using the service in a browser, but a script can call it directly and use up the day's free allowance. Nothing is charged when that happens, and the page falls back to its own replies until midnight UTC. A daily budget per address would need a counter store (a Durable Object or KV) and is not built.
+- A body is read up to 16,000 characters and no further, whatever length it claims.
 
 ## Settings
 

@@ -134,18 +134,20 @@ or paste the file into Firebase console → Firestore Database → Rules → Pub
 
 The assistant is a chat panel on every page (`src/assistant.js`). It answers questions about renovating and about TopBuilder, and helps a visitor describe a project, then fills in the request form for them to check and send.
 
-On the public site its answers are written by a language model. The model never runs in the browser and there is no key in the page: the page sends the conversation to the assistant service in `assistant-worker/`, a Cloudflare Worker on the free plan, which picks the passages of the guides that bear on the question (`src/retrieval.js`), has a model on Workers AI answer from them, and passes the reply back as it is written. `assistant-worker/README.md` describes the service and `docs/ai-assistant-setup.zh-CN.md` is the owner's set-up guide.
+On the public site its answers are written by a language model. The model never runs in the browser and there is no key in the page: the page sends the conversation to the assistant service in `assistant-worker/`, a Cloudflare Worker on the free plan, which picks the passages of the guides that bear on the question (`src/retrieval.js`), has a model on Workers AI answer from them and from a few lines that are always true of TopBuilder, and passes the reply back as it is written. `assistant-worker/README.md` describes the service and `docs/ai-assistant-setup.zh-CN.md` is the owner's set-up guide.
 
 What stays in the browser:
 
-- Questions about TopBuilder itself that are recognised by their wording ("Do you check contractors?", "Is it free?") are answered in the site's own words from the help page. No model is asked.
-- The questions of a request (project type, postal code, timing, budget, description) and the answers to them.
-- Everything, whenever the service cannot answer: it is unreachable, too many messages were sent in a minute, or the day's free allowance is used up. The reply is then a passage quoted from the guide that answers, or a plain "I could not find that", and the panel says once that the AI model is not available.
+- Questions about the assistant itself and about reaching people ("Are you a bot?", "Is this conversation private?", "Can I talk to a human?", "Can I cancel my request?"). They are recognised by the shape of the whole question and answered at once in the site's own words.
+- The questions of a request (project type, postal code, timing, budget, description) and the answers to them. They are not sent later either, as background to another question: `conversationFor()` leaves them out.
+- Everything, whenever the service cannot answer: it is unreachable, too many messages were sent in a minute, or the day's free allowance is used up. The reply is then put together in the browser: the help answer for a question about TopBuilder, a passage quoted from the guide that answers, or a plain "I could not find that". The panel says once that the AI model is not available.
 - Everything in the demonstration version, which sends nothing anywhere.
+
+A reply put together in the browser has to be right or absent. A question counts as one about TopBuilder only when its whole shape says so ("Do you check contractors?", not "How do you find a leak?"), and a guide passage is quoted only when the guide's title or the section's heading names what is asked (`fits()` in `src/retrieval.js`). `test/assistant.test.js` pins about 150 questions to where their answer may come from.
 
 The address of the service is in `src/assistant-config.js`. Emptying it switches the model off and leaves the assistant answering from the guides in the browser.
 
-The panel says under its title that an AI model writes the answers and that they can be wrong. The Privacy Policy says that conversations go to Cloudflare and are not kept.
+The panel says under its title that an AI model writes the answers and that they can be wrong. The Privacy Policy says that conversations go to Cloudflare and are not kept. On a phone the open panel covers the page, which is then out of reach of the keyboard and of a screen reader until the panel is closed.
 
 ## Design
 
@@ -155,7 +157,7 @@ The panel says under its title that an AI model writes the answers and that they
 - The 3D rooms are built in code in `src/tour.js` from simple solids, in the style of an architect's model: an overview with the nearest walls cut away, a view from inside with a few places to stand, a plan, and a before and after. A project's finish colours come from `finishPalette` in `src/drawing.js`. Each room has named points that notes are pinned to; a project passes its own notes as `{ point: [title, text] }`, and without them the room's general notes are shown, as in the example on the "How it works" page.
 - The picture shown before a tour starts (`src/assets/tour-poster-*.webp`) is the first frame of that example. Retake it when the example kitchen changes.
 - To upgrade three.js, replace the file in `src/vendor/` and change the `r=` number in the import at the top of `src/tour.js`, so browsers fetch the new file.
-- The screens on the "How it works" page (`src/assets/shot-*.webp`) are captures of the demo. Retake them when those demo pages change.
+- The screens on the "How it works" page (`src/assets/shot-*.webp`) are captures of the demo, except the assistant (`shot-assistant-*.webp`), which is captured on the public site. Retake them when those pages change.
 - Photos in `src/assets/` are WebP at two widths (`-640` and `-1280`) and are listed in `images` in `src/data.js` with their original dimensions. To add a photo, export both widths and add an entry there.
 
 ## Deployment

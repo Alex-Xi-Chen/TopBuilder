@@ -58,94 +58,220 @@ function quote(passage, asked) {
   return `${parts[start]} ${parts[start + 1]}`;
 }
 
+// ---- reading what a visitor types in answer to the request's questions
+
+const counts = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, couple: 2, few: 3 };
+const monthNames = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+// The month in the middle of each season, as an index: April, July, October, January.
+const seasons = { spring: 3, summer: 6, fall: 9, autumn: 9, winter: 0 };
+
+// How many months from `now` what was said is, or null when it names no time.
+function monthsAway(said, now) {
+  const span = said.match(/\b(?:(\d+(?:\.\d+)?)|(a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)|(?:a )?(couple|few)(?: of)?)\s+(day|week|month|year)s?\b/);
+  if (span) {
+    const amount = span[1] ? Number(span[1]) : counts[span[2] || span[3]];
+    return amount * { day: 1 / 30, week: 7 / 30, month: 1, year: 12 }[span[4]];
+  }
+  // "Next year" or a bare year is too far, or too vague, to place.
+  if (/\b(next|this|following) year\b/.test(said)) return 99;
+  const until = (month, year) => {
+    const target = new Date(year ?? now.getFullYear(), month, 15);
+    // Without a year it is the next time that month comes round; this month counts as now.
+    if (year === undefined && target < now && month !== now.getMonth()) target.setFullYear(target.getFullYear() + 1);
+    return Math.max(0, (target - now) / (30.44 * 86400000));
+  };
+  // "may" is a month only where a month can stand: "in May", "next May", "May 2027".
+  const named = said.match(/\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b(?:,?\s+(?:of\s+)?(20\d\d))?|\b(?:in|by|from|until|early|late|mid|next|this|of|around|before|after)\s+(may)\b(?:,?\s+(?:of\s+)?(20\d\d))?|\b(may)\s+(20\d\d)\b/);
+  if (named) {
+    const word = named[1] || named[3] || named[5];
+    const year = named[2] || named[4] || named[6];
+    return until(monthNames.indexOf(word.slice(0, 3)), year ? Number(year) : undefined);
+  }
+  const season = said.match(/\b(spring|summer|fall|autumn|winter)\b/);
+  if (season) return until(seasons[season[1]]);
+  if (/\b20\d\d\b/.test(said)) return 99;
+  return null;
+}
+
+/**
+ * When the visitor wants to start, as one of the request form's options:
+ * "asap", "1-3", "3-6" or "research". "" when what they said names no time
+ * that fits one of them (more than six months away, or not understood): the
+ * options are then offered again rather than one being guessed.
+ */
+export function readTimeline(message, now = new Date()) {
+  const said = message.toLowerCase();
+  if (/\b(do not|don't|dont) know\b|\bnot sure\b|\bno idea\b|\bunsure\b|\bundecided\b|\bwhenever\b|\bno rush\b|\bjust (looking|researching|browsing|curious)\b|\bresearch|\bmaybe later\b|\bnot (yet|now|soon)\b|\bsome ?day\b|\beventually\b/.test(said)) return "research";
+  if (/\b(asap|right away|immediately|as soon as|soon|now|urgent|urgently|today|tomorrow|this week|next week|this month)\b/.test(said)) return "asap";
+  const months = monthsAway(said, now);
+  if (months === null) return "";
+  if (months < 1) return "asap";
+  if (months <= 3.2) return "1-3";
+  if (months <= 6.2) return "3-6";
+  return "";
+}
+
+/**
+ * The budget the visitor names, as one of the request form's ranges. "" when
+ * they say they have none in mind; null when no amount can be read.
+ */
+export function readBudget(message) {
+  const said = message.toLowerCase();
+  if (/\b(not sure|no idea|do not know|don't know|dont know|unsure|none|no budget|not yet|flexible|it depends|open)\b/.test(said)) return "";
+  const clean = said
+    .replace(/[$,]|\bcad\b|\bdollars?\b/g, " ")
+    .replace(/(\d)\s+(?=\d{3}\b)/g, "$1")
+    .replace(/\bhalf a million\b/g, "500000")
+    .replace(/\b(a|one) million\b/g, "1000000");
+  const found = [...clean.matchAll(/(\d+(?:\.\d+)?)\s*(k|thousand|grand|mil|mill|million|m)?\b/g)];
+  if (!found.length) return null;
+  // A unit said once, after the last figure, goes for the others too: "100 to 150 thousand".
+  const shared = found[found.length - 1][2] || "";
+  const amount = Math.max(
+    ...found.map(([, digits, unit]) => {
+      const scale = unit || shared;
+      const value = Number(digits) * (/^(k|thousand|grand)$/.test(scale) ? 1000 : scale ? 1000000 : 1);
+      // "Around 50" means fifty thousand: nobody renovates for fifty dollars.
+      return !scale && value < 1000 ? value * 1000 : value;
+    }),
+  );
+  if (!(amount > 0)) return null;
+  return amount < 25000 ? "under-25" : amount <= 75000 ? "25-75" : amount <= 150000 ? "75-150" : "over-150";
+}
+
 /**
  * Works out a reply. `flow` is the request being put together (or null) and is
  * returned updated. A reply is { text, links, choices, draft, topic }; `topic`
  * says where the answer came from.
  *
  * reply() also returns `ask` when the message is a question a language model
- * could answer better than a quoted passage. The reply is then what to say if
- * no model is available; `ask.after` and `ask.choices` are what follows the
- * model's answer when a request is being put together.
+ * should answer if one is available. The reply is then what to say when none
+ * is; `ask.after` and `ask.choices` are what follows the model's answer when
+ * a request is being put together, and `ask.links` goes under an answer that
+ * rests on no guide.
  */
-export function createEngine({ copy, guides, serviceKeys, parsePostal, links, places = [] }) {
+export function createEngine({ copy, guides, serviceKeys, parsePostal, links, places = [], now = () => new Date() }) {
   const text = copy.assistant;
   const help = copy.help.items;
   const index = createIndex({ guides, help });
   const typeLabel = (type) => copy.services[type].toLowerCase();
   const shortLabel = (type) => copy.serviceShort[type].toLowerCase();
   const typeChoices = () => serviceKeys.map((key) => [copy.serviceShort[key], key]);
+  const label = (list, value) => list.find(([key]) => key === value)?.[1] || "";
   const budgetGuide = guides.find((guide) => guide.id === "whole-home-budget") || guides[0];
-  const placeNames = new RegExp(`\\b(gta|toronto|ontario|${places.map((name) => name.toLowerCase().replace(/[^a-z ]/g, "")).join("|")})\\b`);
 
-  // Questions about TopBuilder itself. Each is recognised by the words that
-  // make it that question and no other: a confident wrong answer is worse than
-  // none, so anything less certain is left to the guides.
+  // TopBuilder, however a visitor refers to it, and the companies on it.
+  const SITE = "(?:you|topbuilder|this (?:site|website|service|platform)|your (?:site|website|service|platform|company|team))";
+  const PROS = "(?:contractors?|compan(?:y|ies)|pros|builders?|trades(?:people)?|firms?)";
+  const PLACE = `(?:my (?:area|city|town|neighbou?rhood|region)|the gta|gta|ontario|toronto|canada${places.map((name) => `|${name.toLowerCase().replace(/[^a-z ]/g, "")}`).join("")})`;
+  const pattern = (source) => new RegExp(source);
+  const sitePatterns = {
+    about: pattern(String.raw`^(?:so )?(?:who|what) are you\b|\bare you (?:a |an )?(?:real |actual )?(?:ai|bot|robot|human|person|chatbot|machine|computer)\b|\bwhat can you (?:do|help (?:me )?with)\b|\b(?:talking|chatting|speaking) (?:to|with) (?:a |an )?(?:real )?(?:ai|bot|robot|human|person|machine)\b|\bis this (?:a |an )?(?:ai|bot|chatbot|real person|human)\b`),
+    kept: pattern(String.raw`\b(?:is|are) (?:this|my|the|our) (?:conversation|chat|messages?|questions?) (?:private|saved|stored|kept|recorded|confidential|shared)\b|\b(?:do|does) (?:you|the assistant|this assistant|topbuilder) (?:save|store|keep|record|remember) (?:what i (?:type|say|write|ask)|my (?:messages?|questions?|conversation|chat))\b|\bwho (?:can )?(?:sees?|reads?) (?:this|my) (?:conversation|chat|messages?)\b`),
+    human: pattern(String.raw`\b(?:talk|speak|chat|write) (?:to|with) (?:a |an |some)?(?:human|person|someone|somebody|real person|agent|staff member|your team|the team|support|representative)\b|\b(?:contact|reach|email|phone|call) (?:you|topbuilder|support|the team|your team)\b|\bcustomer (?:service|support)\b|\bwho (?:do|can|should) i (?:call|contact|talk to|email)\b|\bwho (?:runs|owns|is behind|operates) (?:topbuilder|this site|this website)\b`),
+    waiting: pattern(String.raw`\b(?:sent|send|submitted|made|posted) (?:a |my |the |our )?request\b.*\b(?:not heard|no reply|no response|no answer|no one (?:has )?(?:called|replied|answered)|nobody (?:has )?(?:called|replied|answered)|haven't heard|have not heard|still waiting|nothing (?:back|yet))\b|\b(?:not heard|no reply|no response|haven't heard|have not heard|still waiting)\b.*\b(?:my|the|our) request\b`),
+    request: pattern(String.raw`\b(?:cancel|change|edit|update|withdraw|delete|correct|fix) (?:my|the|a|our) request\b|\b(?:my|the|our) request (?:be |get )?(?:cancell?ed|changed|edited|withdrawn|deleted|corrected)\b`),
+    next: pattern(String.raw`\bwhat happens (?:after|once|when) (?:i|we) (?:send|sent|submit|post|make)\b|\bwhat happens (?:next|then|after that)\b.*\brequest\b|\bafter (?:i|we) (?:send|sent|submit) (?:a |the |my |our )?request\b`),
+    quote: pattern(String.raw`\b(?:can|could|will|would) (?:you|topbuilder) (?:give|get|send|do) me (?:a |an )?(?:quote|estimate|price|bid)\b|\bcan i get (?:a |an )?(?:quote|estimate|price) (?:from you|from topbuilder|here|on topbuilder|on this site)\b|\b(?:do|does) (?:you|topbuilder) (?:give|do|provide) (?:quotes|estimates)\b`),
+    choose: pattern(
+      [
+        String.raw`\b(?:do|does|did|will) ${SITE} (?:\w+ ){0,2}?(?:check|vet|screen|verify|review|approve|choose|pick|select)(?:s|es|ed)? (?:\w+ ){0,3}?${PROS}\b`,
+        String.raw`\bhow (?:do|does) ${SITE} (?:\w+ ){0,2}?(?:check|vet|screen|verify|review|approve|choose|pick|select|find) (?:\w+ ){0,3}?${PROS}\b`,
+        String.raw`\b(?:are|is) (?:all |the )?(?:contractors|companies|pros|builders) (?:\w+ ){0,2}?(?:checked|vetted|screened|verified|approved|background.?checked)\b`,
+        String.raw`\b(?:are|is) (?:all |every |each )?(?:of )?your ${PROS} (?:\w+ ){0,2}?(?:checked|vetted|screened|verified|approved|reviewed|licen[cs]ed|insured|bonded|qualified|legit|legitimate|trustworthy|reliable|reputable)\b`,
+        String.raw`\b(?:are|is) (?:every|each|all) ${PROS} (?:on (?:topbuilder|your (?:site|platform)|the site|this site) )(?:\w+ ){0,2}?(?:checked|vetted|screened|verified|approved|reviewed|licen[cs]ed|insured)\b`,
+        String.raw`\b${PROS} (?:on|at|with|from) (?:topbuilder|your (?:site|platform)|this site) (?:\w+ ){0,2}?(?:checked|vetted|screened|verified|approved|reviewed|licen[cs]ed|insured|legit|trustworthy|reliable)\b`,
+        String.raw`\bcan i trust (?:the |your |these )?(?:contractors|companies|pros|builders)(?: (?:on|at|from|with|you|here)\b|\s*\??$)`,
+        String.raw`\bhow (?:do|does) (?:you|topbuilder) choose\b`,
+      ].join("|"),
+    ),
+    reviewsClient: pattern(String.raw`\bcan (?:a |the |my )?contractors? (?:review|rate) (?:me|us)\b|\b(?:do|does|will) (?:the |a |my )?contractors? (?:review|rate) (?:me|us|homeowners|clients|their clients|customers)\b|\b(?:am i|are we|are homeowners|are clients) (?:rated|reviewed)\b|\bwho (?:can )?sees? my (?:client )?rating\b|\bmy (?:client )?rating as a (?:client|homeowner)\b`),
+    reviewsHow: pattern(String.raw`\bhow do (?:the |your )?reviews work\b|\bhow does (?:the |your )?review(?:ing)? (?:system|process) work\b|\bcan i (?:leave|write|post|read|see|trust) (?:a |the |your )?reviews?\b|\bare (?:the |your |these )?reviews (?:real|fake|verified|honest|moderated|public|genuine|checked)\b|\b(?:two.way|both.ways?) reviews?\b|\breviews? (?:on|at) (?:topbuilder|your (?:site|platform)|the site|this site|a profile|profiles|here)\b|\bwhere (?:are|can i (?:see|read|find)) (?:the |your )?reviews\b|\bwhen (?:are|do|will) (?:the )?reviews (?:be )?(?:shown|published|open|go live|appear)\b|\bwho can (?:leave|write|post) (?:a )?reviews?\b`),
+    tour3d: pattern(String.raw`\b(?:3d|3-d|three[- ]d|virtual) (?:home |house |room |project )?tours?\b|\btours? in 3d\b|\b3d model of (?:a |the )?(?:finished|renovated|completed)\b`),
+    data: pattern(
+      [
+        String.raw`\b(?:do|does|will|would) ${SITE} (?:sell|share|give|pass on|keep|store|use) (?:my|our) (?:data|information|info|details|email(?: address)?|phone(?: number)?|number|contact details)\b`,
+        String.raw`\bwhat (?:do|does|will) ${SITE} do with my (?:data|information|info|details|email|phone number)\b`,
+        String.raw`\bhow is my (?:data|information|info) used\b|\bprivacy policy\b`,
+        String.raw`\b(?:is|are|will) my (?:data|information|info|email|email address|phone number|number|details|contact details) (?:be )?(?:safe|private|secure|shared|sold|given|passed|visible)\b`,
+        String.raw`\bwho (?:can )?sees? my (?:email|phone number|details|contact details|information)\b`,
+      ].join("|"),
+    ),
+    join: pattern(String.raw`\b(?:sign up|join|apply|register|get listed) as a (?:contractor|pro|company|builder|tradesperson)\b|\bhow (?:do|can) (?:i|we) (?:join|apply to join|get listed|list (?:my|our) (?:company|business))\b|\bapply to join\b|\blist my (?:company|business) (?:on|with) (?:topbuilder|your site|you)\b`),
+    proFee: pattern(
+      [
+        String.raw`\b(?:fees?|costs?|price|pricing|pay|free|charge) (?:\w+ ){0,3}?to (?:join|be listed|get listed|apply)(?: topbuilder| as a (?:contractor|pro|company)| your (?:site|network|platform)| the (?:site|network|platform)| here)?\s*\??$`,
+        String.raw`\bhow much (?:does it cost|is it|do (?:contractors|companies|pros) pay) to (?:join|be listed|get listed)(?: topbuilder| as a (?:contractor|pro|company)| your (?:site|network|platform)| the (?:site|network|platform)| here| up)?\s*\??$`,
+        String.raw`\bfree for (?:contractors|companies|pros|builders)\b|\b(?:do|does|will) (?:contractors|companies|pros|a contractor) pay (?:you|topbuilder|to be listed|to join|a fee to (?:join|be listed)|for leads|per lead)\b`,
+        String.raw`\blead fees?\b|\bpay per lead\b|\bcost per lead\b|\bpay for leads\b|\bcharge (?:for|per) leads?\b|\bhow (?:do|does) (?:you|topbuilder) make money\b`,
+      ].join("|"),
+    ),
+    cost: pattern(
+      [
+        String.raw`\bis (?:it|this|topbuilder|the (?:site|service)|your (?:site|service)) (?:really |actually |all )?free\b`,
+        String.raw`\b(?:do|does|will|would) ${SITE} charge\b|\bhow much (?:do|does|will) ${SITE} (?:charge|cost)\b`,
+        String.raw`\b(?:costs?|pay|fees?|charged?) (?:\w+ ){0,3}?to (?:send|post|make|submit) (?:a |the |my )?request\b`,
+        String.raw`\b(?:costs?|pay|fees?|charge) (?:\w+ ){0,3}?to use (?:it|this|topbuilder|the (?:site|service)|your (?:site|service))\b`,
+        String.raw`\bis (?:sending|posting|making) a request free\b|\b(?:is|are) (?:the )?(?:guides?|checklists?|matching|introductions?) free\b`,
+        String.raw`^(?:does|will|would) (?:it|this) cost (?:me )?(?:anything|money|something)\s*\??$|^is (?:it|this) free\s*\??$|^how much (?:is|does) (?:it|this)(?: cost)?\s*\??$`,
+      ].join("|"),
+    ),
+    how: pattern(String.raw`\bhow (?:does|do) (?:topbuilder|this (?:site|service|website)|the (?:site|service)|your (?:site|service)) work\b|^how does (?:it|this|matching|the matching|all this) work\s*\??$|\bhow (?:do|does) (?:you|topbuilder) match (?:me|us|people|homeowners|contractors|a contractor|requests)\b|\bhow does (?:the )?matching work\b|\bhow do i get matched\b|\bhow (?:do|can) i (?:use|start with|get started (?:with|on)) (?:topbuilder|this site|the site|your service)\b`),
+    what: pattern(String.raw`\bwhat(?:'s| is) topbuilder\b|\bwhat does topbuilder do\b|\bwhat is this (?:site|website|service)\b|\btell me about (?:topbuilder|this site|your service)\b`),
+    area: pattern(
+      [
+        String.raw`\b(?:is|are|does|do) (?:topbuilder|you|your (?:service|contractors)|the service) (?:\w+ ){0,3}?(?:available|cover|serve|operate|work|have contractors|take requests) (?:\w+ ){0,2}?(?:in|around|near|outside|from) ${PLACE}\b`,
+        String.raw`\b(?:do|does) (?:you|topbuilder) (?:cover|serve) (?:the )?${PLACE}\b`,
+        String.raw`\bwhich (?:cities|areas|towns|places) (?:do|does) (?:you|topbuilder)\b|\bwhat (?:areas?|cities|towns) (?:do|does) (?:you|topbuilder) (?:cover|serve)\b|\bwhere (?:do|does|is|are) (?:you|topbuilder) (?:operate|work|cover|available|based|located)\b`,
+        String.raw`\bis topbuilder available\b|\b(?:your|topbuilder's) (?:service|coverage) area\b|\bavailable (?:in|near) ${PLACE}\b`,
+      ].join("|"),
+    ),
+    browse: pattern(
+      [
+        String.raw`\b(?:can|could|will|would) (?:you|topbuilder) (?:recommend|suggest|find|refer|match)(?: me| us)?(?: with)? (?:a |an |some )?(?:good |local |reliable )?(?:\w+ )?(?:contractors?|builders?|compan(?:y|ies)|pros?)\b`,
+        String.raw`\b(?:show|list|browse|see) (?:me )?(?:the |your |all (?:the )?)?(?:\w+ )?(?:contractors|companies|builders|profiles)(?: (?:near|in|on|around)\b|\s*\??$)`,
+        String.raw`\bwhere can i (?:see|find|browse) (?:the |your )(?:contractors|profiles|companies)\b|\bfind (?:me )?(?:a |some )?(?:\w+ )?contractors? (?:near me|in my area|on topbuilder|here)\b|\bdo you have (?:a list of |any )?(?:contractors|companies|pros)\b`,
+      ].join("|"),
+    ),
+  };
+  // A place the visitor names that is not on our list still shows the question is about where we work.
+  const namesPlace = (message) => /\b[Dd]o(?:es)? (?:you|[Tt]op[Bb]uilder) (?:cover|serve|work in|operate in) (?:the )?[A-Z][a-z]+/.test(message) || /\b(?:[Ii]s|[Aa]re) (?:[Tt]op[Bb]uilder|you|your service) (?:\w+ ){0,2}?available (?:in|near) [A-Z][a-z]+/.test(message);
+
+  // Questions about TopBuilder itself, or about the assistant. Each is
+  // recognised by the shape of the whole question (who does what to whom), not
+  // by a word in it: "How do you find a leak?" is not about how TopBuilder
+  // finds contractors. A question that only resembles one of these is left to
+  // the guides, where the worst case is "I could not find that".
   function siteAnswer(message, type) {
-    const lower = message.toLowerCase();
-    const has = (pattern) => pattern.test(lower);
-    // `sure`: recognised by its wording and answered in the site's own words. No model is asked.
-    const fromHelp = (key, link) => ({ topic: `help:${key}`, sure: true, text: plain(help[key][1]), links: [link || [copy.home.faqMore, links.help()]] });
-    const company = /\b(contractors?|compan(y|ies)|builders?|pros|trades(people)?|firms?|businesses)\b/;
-    // "How do I check a contractor?" asks what the visitor should do, not what TopBuilder does.
-    const mine = /\b(how|should) (do |can |could |would |should )?(i|we)\b|\bdo (i|we) (need|have)\b|\bcan (i|we) (check|verify|vet|screen)\b/;
+    const lower = message.toLowerCase().replace(/[’`]/g, "'");
+    const is = (name) => sitePatterns[name].test(lower);
+    const fromHelp = (key, link) => ({ topic: `help:${key}`, text: plain(help[key][1]), links: [link || [copy.home.faqMore, links.help()]] });
+    const contact = [text.contact, links.contact()];
 
-    if (has(/\b(who|what) are you\b|\bare you (a |an )?(ai|bot|robot|human|person|real|chatbot|machine)\b|\bwhat can you (do|help)\b|\b(talking|chatting|speaking) (to|with) (a |an )?(ai|bot|robot|human|person|machine)\b|\bis this (a |an )?(ai|bot|chatbot|real person|human)\b/)) {
-      return { topic: "about", sure: true, text: text.about };
-    }
+    // About the assistant and about reaching people: answered here, with or
+    // without a model, because no guide or help answer covers them.
+    if (is("about")) return { topic: "about", sure: true, text: text.about };
+    if (is("kept")) return { topic: "kept", sure: true, text: text.kept, links: [[text.privacyLink, links.privacy()]] };
+    if (is("human")) return { topic: "human", sure: true, text: text.human, links: [contact] };
+    if (is("waiting")) return { topic: "help:wait", sure: true, text: plain(help.wait[1]), links: [contact] };
+    if (is("request")) return { topic: "request", sure: true, text: text.changeRequest, links: [contact] };
+    if (is("next")) return { topic: "next", sure: true, text: copy.match.aside.join(" "), links: [[text.howLink, links.how()]] };
+    if (is("quote")) return { topic: "quote", sure: true, text: text.noQuote, choices: [[text.starters[0], "start"]], links: [[text.findAll, links.search(type)]] };
 
-    const vetting =
-      (has(/\b(check|checks|checked|checking|vet|vets|vetted|vetting|screen|screens|screened|screening|verify|verifies|verified|verification|background|insured|licen[cs]ed|trust|trusted|legit|legitimate|reliable|reputable|qualified|approved?)\b/) && has(company) && !has(mine)) ||
-      has(/\b(you|topbuilder)\b.*\breview(s|ed|ing)?\b.*\b(contractors?|compan(y|ies)|builders?|them)\b|\b(contractors?|compan(y|ies)|builders?)\b.*\breviewed (before|first|by you|by topbuilder)\b/) ||
-      has(/\bhow (do|does) (you|topbuilder) (choose|pick|select|approve)\b/);
-    if (vetting) return fromHelp("choose", [text.reviewLink, links.review()]);
-
-    if (has(/\b(contractors?|compan(y|ies)|builders?|they)\b.*\b(review|rate|rates|rating)\b.*\b(me|us|homeowners?|clients?|customers?)\b|\b(my|our) rating\b|\b(am i|are we|are homeowners|are clients) (rated|reviewed)\b/)) {
-      return fromHelp("reviewsClient", [copy.reviews.howLink, links.how("reviews")]);
-    }
-    if (has(/\breviews\b|\bratings?\b|\b(a|the|leave|write|post|read|see|public|honest|bad|good|fake|both) review\b|\brate (a|my|the|your|our) (contractor|builder|company)\b/)) {
-      return fromHelp("reviewsHow", [copy.reviews.howLink, links.how("reviews")]);
-    }
-    if (has(/\b3d\b|\b3-d\b|\bthree[- ]d\b|\btours?\b/)) return fromHelp("tour3d", [copy.home.featuresLink.tour[0], links.how("compare")]);
-
-    if (has(/\b(sell|sells|sold|selling|share|shares|shared|sharing)\b.*\b(data|information|info|details|email|phone|number|address)\b|\bprivacy\b|\b(my|our|personal) (data|information|info)\b/)) {
-      return fromHelp("data", [text.privacyLink, links.privacy()]);
-    }
-
-    const joining = has(/\b(join|joining|get listed|be listed|list (my|our) (company|business|firm)|apply (to join|as a|to be listed)|sign up as a|become a (contractor|pro|member|partner))\b/);
-    const money = has(/\b(fees?|costs?|price|pricing|pay|paid|free|charges?|commission|subscription)\b/);
-    if ((!type && joining && money) || has(/\bfree for (contractors|companies|pros|builders)\b|\b(lead|leads) (fee|fees|cost|price|pricing)\b|\bpay (per|for) (a )?leads?\b/)) {
-      return fromHelp("proFee", [text.applyLink, links.pros()]);
-    }
-
-    if (
-      has(/\b(is|are) (it|this|topbuilder|the (site|service|website)) (really |actually )?free\b|\bfree to use\b|\b(do|does|will|would) (you|topbuilder) (charge|bill)\b|\bhow much (do|does) (you|topbuilder|the (site|service)) (charge|cost)\b/) ||
-      has(/\b(cost|costs|pay|fee|fees|charge|charged)\b.*\b(to send (a|the|my) request|to use (it|this|topbuilder|the (site|service)|your (site|service))|to post a (request|project)|to sign up|to register|to (get|be) matched|for (a|an|the|this|your) (request|introduction|match))\b/) ||
-      has(/\b(request|introduction|matching|topbuilder)\b.*\b(free|cost anything|cost money)\b/) ||
-      // With no project named, "it" is the service.
-      (!type && has(/^(does|will|would) (it|this) cost (me )?(anything|money|something)\b|^is (it|this) free\b|^how much (is|does) (it|this)( cost)?\W*$/))
-    ) {
-      return fromHelp("cost");
-    }
-
-    if (has(/\bhow (does|do|will) (it|this|topbuilder|the (site|service|matching)|matching|you) (all )?(work|match)\b|\bhow (do|does) (the )?matching\b|\bhow (do|will) you (match|find|pick)\b/)) {
-      return fromHelp("how", [text.howLink, links.how()]);
-    }
-    if (has(/\bwhat('s| is| does) (topbuilder|this (site|website|service))\b|\bwhat (do|does) (you|topbuilder) do\b|\btell me about (topbuilder|this site|your service)\b/)) {
-      return fromHelp("what", [text.howLink, links.how()]);
-    }
-
-    const placed =
-      placeNames.test(lower) ||
-      has(/\b(my|our) (area|city|town|neighbou?rhood|region)\b|\bwhere (i|we) live\b|\bnear me\b|\b(which|what) (cities|areas|towns|places)\b|\bservice area\b|\bwhere (do|are|does) (you|topbuilder)\b/) ||
-      /\b(in|around|near|cover|covers|serve|serves)\s+[A-Z][a-z]+/.test(message);
-    if (placed && has(/\b(available|cover|covers|covered|coverage|serve|serves|served|operate|operates|work|works|have|find|match|located|based)\b/) && has(/\b(you|your|topbuilder|contractors?|available)\b/)) {
-      return fromHelp("area");
-    }
-
-    if (has(/\b(find|see|show|browse|recommend|search for)\b.*\b(contractors?|builders?|compan(y|ies))\b/)) {
-      return { topic: "browse", sure: true, text: text.browse, links: [[type ? text.findContractors(shortLabel(type)) : text.findAll, links.search(type)]] };
-    }
+    // About TopBuilder: a model answers these when there is one (it is told
+    // the same facts); what is returned here is the reply when there is none.
+    if (is("choose")) return fromHelp("choose", [text.reviewLink, links.review()]);
+    if (is("reviewsClient")) return fromHelp("reviewsClient", [copy.reviews.howLink, links.how("reviews")]);
+    if (is("reviewsHow")) return fromHelp("reviewsHow", [copy.reviews.howLink, links.how("reviews")]);
+    if (is("tour3d")) return fromHelp("tour3d", [copy.home.featuresLink.tour[0], links.how("compare")]);
+    if (is("data")) return fromHelp("data", [text.privacyLink, links.privacy()]);
+    if (is("proFee")) return fromHelp("proFee", [text.applyLink, links.pros()]);
+    if (is("join")) return { topic: "join", text: text.join, links: [[text.applyLink, links.pros()]] };
+    if (is("cost")) return fromHelp("cost");
+    if (is("how")) return fromHelp("how", [text.howLink, links.how()]);
+    if (is("what")) return fromHelp("what", [text.howLink, links.how()]);
+    if (is("area") || namesPlace(message)) return fromHelp("area");
+    if (is("browse")) return { topic: "browse", text: text.browse, links: [[type ? text.findContractors(shortLabel(type)) : text.findAll, links.search(type)]] };
     return null;
   }
 
@@ -157,7 +283,7 @@ export function createEngine({ copy, guides, serviceKeys, parsePostal, links, pl
 
     const asked = subject(message);
     if (!asked.length) return null;
-    const fitting = search(index, message, { type, limit: 8, perSource: 4 }).filter((passage) => fits(index, passage, asked, { type, addressed: isAddressed(message) }));
+    const fitting = search(index, message, { type, limit: 8, perSource: 4 }).filter((passage) => fits(index, passage, asked, { type, addressed: isAddressed(message), query: message }));
     let found = fitting[0];
     if (!found) return null;
     // "How long" and "how much" are answered by the part of that guide that speaks of time or money.
@@ -173,7 +299,6 @@ export function createEngine({ copy, guides, serviceKeys, parsePostal, links, pl
     let quoted = quote(found.text, asked);
     if (asked.every((word) => placeWords.has(word))) {
       const guide = guides.find((item) => item.id === found.id);
-      const hinted = hintsFor(message);
       const points = guide.takeaways.filter((point) => words(point).some((word) => hinted.includes(word)));
       quoted = [guide.summary, ...(points.length ? points : guide.takeaways).slice(0, 2)].join(" ");
     }
@@ -191,9 +316,12 @@ export function createEngine({ copy, guides, serviceKeys, parsePostal, links, pl
   function nextStep(flow) {
     if (!flow.service) return { flow: { ...flow, ask: "service" }, reply: { text: text.askType, choices: typeChoices() } };
     if (flow.postal === undefined) return { flow: { ...flow, ask: "postal" }, reply: { text: text.askPostal, choices: [[text.skip, "skip"]] } };
-    if (!flow.timeline) return { flow: { ...flow, ask: "timeline" }, reply: { text: text.askTimeline, choices: copy.match.timelines.map(([value, label]) => [label, value]) } };
-    if (flow.budget === undefined) return { flow: { ...flow, ask: "budget" }, reply: { text: text.askBudget, choices: copy.match.budgets.map(([value, label]) => [label, value || "none"]) } };
-    if (!flow.description || flow.description.length < 25) return { flow: { ...flow, ask: "description" }, reply: { text: text.askDescription(text.place[flow.service]) } };
+    if (!flow.timeline) return { flow: { ...flow, ask: "timeline" }, reply: { text: text.askTimeline, choices: copy.match.timelines.map(([value, name]) => [name, value]) } };
+    if (flow.budget === undefined) return { flow: { ...flow, ask: "budget" }, reply: { text: text.askBudget, choices: copy.match.budgets.map(([value, name]) => [name, value || "none"]) } };
+    if (!flow.description || flow.description.length < 25) {
+      // Something was said, but too little for a contractor to go on: ask for more, in other words.
+      return { flow: { ...flow, ask: "description" }, reply: { text: flow.description ? text.askMore : text.askDescription(text.place[flow.service]) } };
+    }
     const draft = { service: flow.service, postal: flow.postal, timeline: flow.timeline, budget: flow.budget, description: flow.description };
     return { flow: { ...flow, ask: "done" }, reply: { text: text.draftIntro, draft } };
   }
@@ -207,32 +335,38 @@ export function createEngine({ copy, guides, serviceKeys, parsePostal, links, pl
       return type ? { ...flow, service: type } : null;
     }
     if (flow.ask === "postal") {
-      if (choice === "skip" || /^(skip|no|none|not sure|i do not know|don't know)\b/.test(said)) return { ...flow, postal: "" };
-      const found = message.toUpperCase().match(/[ABCEGHJ-NPRSTVXY]\d[ABCEGHJ-NPRSTV-Z](\s?\d[ABCEGHJ-NPRSTV-Z]\d)?/);
+      if (choice === "skip" || /^(skip|no|none|not sure|i do not know|i don't know|don't know|no idea)\b/.test(said)) return { ...flow, postal: "" };
+      const found = message.toUpperCase().match(/\b[ABCEGHJ-NPRSTVXY]\d[ABCEGHJ-NPRSTV-Z](\s?\d[ABCEGHJ-NPRSTV-Z]\d)?\b/);
       const postal = found ? parsePostal(found[0]) : null;
       return postal?.fsa ? { ...flow, postal: postal.value } : null;
     }
     if (flow.ask === "timeline") {
-      const found = copy.match.timelines.find(([value, label]) => value === choice || label.toLowerCase() === said);
+      const found = copy.match.timelines.find(([value, name]) => value === choice || name.toLowerCase() === said);
       if (found) return { ...flow, timeline: found[0] };
-      if (/research|not sure|no rush|just looking|idea/.test(said)) return { ...flow, timeline: "research" };
-      if (/soon|asap|now|immediately|right away/.test(said)) return { ...flow, timeline: "asap" };
-      if (/spring|summer|fall|autumn|winter|month|year|week|\d/.test(said)) return { ...flow, timeline: /year|6|five|six|fall|autumn|winter/.test(said) ? "3-6" : "1-3" };
-      return null;
+      const read = readTimeline(message, now());
+      return read ? { ...flow, timeline: read } : null;
     }
     if (flow.ask === "budget") {
-      const found = copy.match.budgets.find(([value, label]) => (value || "none") === choice || label.toLowerCase() === said);
+      const found = copy.match.budgets.find(([value, name]) => (value || "none") === choice || name.toLowerCase() === said);
       if (found) return { ...flow, budget: found[0] };
-      if (/not sure|no idea|do not know|don't know|unsure|none/.test(said)) return { ...flow, budget: "" };
-      const amount = Number((said.replace(/,/g, "").match(/(\d+(\.\d+)?)\s*k?/) || [])[1] || 0) * (/\dk\b|\d\s*thousand/.test(said) ? 1000 : 1);
-      if (amount > 0) return { ...flow, budget: amount < 25000 ? "under-25" : amount <= 75000 ? "25-75" : amount <= 150000 ? "75-150" : "over-150" };
-      return null;
+      const read = readBudget(message);
+      return read === null ? null : { ...flow, budget: read };
     }
     if (flow.ask === "description") {
-      if (isQuestion(message)) return null;
+      // A description may open with "Would like to..." or "Can you open up...";
+      // only a question mark makes it a question. A chip from earlier in the
+      // conversation ("Help me describe my project") is not a description either.
+      if (/\?\s*$/.test(message.trim()) || text.starters.includes(message.trim())) return null;
       return { ...flow, description: [flow.description, tidy(message)].filter(Boolean).join(" ") };
     }
     return null;
+  }
+
+  // How a typed answer was read, said back so a wrong reading is caught at once.
+  function readBack(step, flow, message) {
+    const said = message.trim().toLowerCase();
+    const name = step === "timeline" ? label(copy.match.timelines, flow.timeline) : step === "budget" ? label(copy.match.budgets, flow.budget) : "";
+    return name && name.toLowerCase() !== said ? text.readAs(name) : "";
   }
 
   function reply(message, { flow = null, choice = "" } = {}) {
@@ -240,26 +374,35 @@ export function createEngine({ copy, guides, serviceKeys, parsePostal, links, pl
     if (choice === "restart") return nextStep({ description: "" });
 
     if (flow && flow.ask && flow.ask !== "done") {
-      if (/^(cancel|stop|never ?mind|forget it)\b/.test(lower.trim())) return { flow: null, reply: { text: text.cancelled } };
+      // Only the word on its own cancels: "Stop the water coming in..." is a description.
+      if (/^(cancel|stop|never ?mind|forget it|quit)[\s.!]*$/.test(lower.trim())) return { flow: null, reply: { text: text.cancelled } };
       const next = takeAnswer(flow, message, choice);
-      if (next) return nextStep(next);
+      if (next) {
+        const step = nextStep(next);
+        const read = choice ? "" : readBack(flow.ask, next, message);
+        return read ? { ...step, reply: { ...step.reply, text: `${read}\n\n${step.reply.text}` } } : step;
+      }
       // Not an answer to the step. If it is a question we can answer, answer it, then ask the step again.
       const pending = nextStep({ ...flow, ask: undefined }).reply;
-      const asking = isQuestion(message) || words(message).length > 3;
+      const asking = flow.ask === "description" ? /\?\s*$/.test(message.trim()) : isQuestion(message) || words(message).length > 3;
       const aside = asking ? answer(message) : null;
-      const back = { after: `${text.backToRequest} ${pending.text}`, choices: pending.choices };
-      if (aside) return { flow, reply: { ...aside, text: `${aside.text}\n\n${back.after}`, choices: pending.choices }, ask: aside.sure ? null : back };
-      const retry = flow.ask === "postal" ? text.postalRetry : flow.ask === "service" ? text.askTypeRetry : pending.text;
-      return { flow, reply: { text: retry, choices: pending.choices }, ask: asking ? back : null };
+      const back = { after: `${text.backToRequest} ${pending.text}`, choices: pending.choices || [] };
+      if (aside) return { flow, reply: { ...aside, text: `${aside.text}\n\n${back.after}`, choices: back.choices }, ask: aside.sure ? null : { ...back, links: aside.topic?.startsWith("guide:") ? [] : aside.links } };
+      const retry = flow.ask === "postal" ? text.postalRetry : flow.ask === "description" ? pending.text : text.askTypeRetry;
+      return { flow, reply: { text: retry, choices: back.choices }, ask: asking ? back : null };
     }
 
     const type = detectType(message);
-    // Asking outright starts a request. Looser words do so only in a statement:
-    // "Do I need a permit for my project?" is a question to answer.
+    const statement = !isQuestion(message);
+    // Asking outright starts a request. "Can you help me with a permit question?"
+    // and "My project is over budget" do not.
     const wantsRequest =
-      /\b(help me (describe|plan|start|with)|describe my|match me|quote me)\b/.test(lower) ||
-      (!isQuestion(message) && /\b(describe|request|get matched|start a|my project)\b/.test(lower));
-    const describesProject = !isQuestion(message) && type && /\b(we|i)( would| 'd|'d)? (want|need|like|plan|are planning|am planning|hope) to\b|\blooking to\b|\bthinking (of|about)\b/.test(lower);
+      text.starters[0].toLowerCase() === lower.trim() ||
+      /\bhelp me (describe|write|draft|put together|start|plan) (my|a|the|our) (project|request|renovation|reno|job|brief|kitchen|bathroom|basement|addition)\b/.test(lower) ||
+      /\bdescribe my (project|renovation|reno|job|kitchen|bathroom|basement|addition|space)\b/.test(lower) ||
+      /\b(match me|quote me)\b/.test(lower) ||
+      (statement && /\b(start|make|write|draft|send|begin) (a|my|the) request\b|\bget matched\b/.test(lower));
+    const describesProject = statement && type && /\b(we|i)( would| 'd|'d)? (want|need|like|plan|are planning|am planning|hope) to\b|\blooking to\b|\bthinking (of|about)\b/.test(lower);
     if (wantsRequest || describesProject) {
       // A sentence that already describes the job becomes the start of the description.
       const seed = describesProject && message.length > 30 ? tidy(message) : "";
@@ -267,26 +410,59 @@ export function createEngine({ copy, guides, serviceKeys, parsePostal, links, pl
     }
 
     // A bare project type ("kitchen") is an opening, not a question.
-    if (type && words(message).length <= 1 && !isQuestion(message)) {
+    if (type && words(message).length <= 1 && statement) {
       return { flow, reply: { text: text.offerRequest(typeLabel(type)), choices: [[text.starters[0], "start"]], links: [[text.openChecklist(shortLabel(type)), links.checklist(type)]] } };
     }
 
     const found = answer(message);
-    if (found) return { flow, reply: found, ask: found.sure ? null : {} };
+    // A guide answer brings its own link from the service; any other answer keeps the one found here.
+    if (found) return { flow, reply: found, ask: found.sure ? null : { links: found.topic.startsWith("guide:") ? [] : found.links } };
     const said = lower.trim();
-    if (/^(hi|hello|hey|good (morning|afternoon|evening))\b/.test(said)) return { flow, reply: { topic: "hello", text: text.hello, choices: text.starters.map((label) => [label, ""]) } };
+    if (/^(hi|hello|hey|good (morning|afternoon|evening))\b/.test(said)) return { flow, reply: { topic: "hello", text: text.hello, choices: text.starters.map((name) => [name, ""]) } };
     if (/^(ok(ay)?[,. ]+)?(thanks|thank you|thx|cheers)\b|^(ok|okay|great|perfect|got it|cool|good)[.! ]*$/.test(said)) return { flow, reply: { topic: "thanks", text: text.welcome } };
     // Anything put as a question, or longer than a word or two, is worth a model's reading.
     const ask = isQuestion(message) || words(message).length >= 3 ? {} : null;
     // The guides give no price for a job: say why, and what does.
-    if (hintsFor(message).includes("cost") && isQuestion(message)) {
+    if (/\bhow much\b|\bwhat (does|do|would|will|did|should) .*\bcost\b|\b(cost|price) of\b|\bhow expensive\b|\bgoing rate\b|\baverage (cost|price)\b|\bcheap(er|est)?\b/.test(lower) && isQuestion(message)) {
       return { flow, ask, reply: { topic: "cost", text: text.costAnswer(type ? text.place[type] : text.placeAny), choices: [[text.starters[0], "start"]], links: [[text.readGuide(budgetGuide.title), links.guide(budgetGuide.id)]] } };
     }
-    if (type) return { flow, ask, reply: { text: text.offerRequest(typeLabel(type)), choices: [[text.starters[0], "start"]], links: [[text.openChecklist(shortLabel(type)), links.checklist(type)]] } };
+    if (type) return { flow, ask, reply: { topic: "offer", text: text.offerRequest(typeLabel(type)), choices: [[text.starters[0], "start"]], links: [[text.openChecklist(shortLabel(type)), links.checklist(type)]] } };
     return { flow, ask, reply: { topic: "none", text: text.noAnswer, links: [[text.contact, links.contact()]] } };
   }
 
   return { reply, nextStep, answer };
+}
+
+/**
+ * The conversation as the assistant service takes it: turns by the visitor
+ * and the assistant in strict alternation, starting and ending with the
+ * visitor, within the service's limits (assistant-worker/src/index.js).
+ *
+ * `messages` is the panel's list: { from: "you" | "bot", text, said?, local? }.
+ * The greeting is not part of the conversation, and neither are the questions
+ * of a request and the answers to them (`local`): a postal code or a budget
+ * typed for the request form stays in the browser. `said` is the model's own
+ * words where the panel added something after them.
+ */
+export function conversationFor(messages, starters = []) {
+  const turns = [];
+  const newest = messages.length - 1;
+  messages.forEach((message, at) => {
+    if (at === 0 || message.local) return;
+    // "Help me describe my project" says nothing about the project. It is
+    // kept only as the last turn, where it is the request to draft one.
+    if (at !== newest && message.from === "you" && starters.includes(message.text)) return;
+    const role = message.from === "you" ? "user" : "assistant";
+    const content = (message.said || message.text).replace(/\s+/g, " ").trim().slice(0, 780);
+    if (!content) return;
+    const last = turns[turns.length - 1];
+    if (last && last.role === role) last.content = `${last.content} ${content}`.slice(0, 780);
+    else turns.push({ role, content });
+  });
+  let recent = turns.slice(-7);
+  while (recent.length && recent[0].role !== "user") recent = recent.slice(1);
+  while (recent.length > 1 && recent.reduce((sum, turn) => sum + turn.content.length, 0) > 5600) recent = recent.slice(2);
+  return recent;
 }
 
 // What a model wrote, as plain text. It is asked for plain text and mostly
@@ -360,7 +536,7 @@ export function mountAssistant({ root, copy, guides, serviceKeys, parsePostal, l
   const part = (selector) => root.querySelector(selector);
   const label = (list, value) => list.find(([key]) => key === value)?.[1] || "";
 
-  function Draft(draft) {
+  function Draft(draft, at) {
     const rows = [
       [text.draftLabels.service, copy.services[draft.service]],
       [text.draftLabels.postal, draft.postal || text.notGiven],
@@ -372,18 +548,18 @@ export function mountAssistant({ root, copy, guides, serviceKeys, parsePostal, l
         <dl>${rows.map(([name, value]) => `<div><dt>${esc(name)}</dt><dd>${esc(value)}</dd></div>`).join("")}</dl>
         <p>${esc(draft.description)}</p>
         <div class="assistant-draft-actions">
-          <button class="btn btn-primary btn-sm" type="button" data-assistant="use">${text.useDraft}</button>
+          <button class="btn btn-primary btn-sm" type="button" data-assistant="use" data-at="${at}">${text.useDraft}</button>
           <button class="btn btn-quiet btn-sm" type="button" data-assistant="choice" data-value="restart" data-label="${esc(text.restart)}">${text.restart}</button>
         </div>
       </div>`;
   }
 
-  function Message(message, last) {
+  function Message(message, last, at = state.messages.indexOf(message)) {
     return `
       <div class="assistant-message from-${message.from}">
         <div class="assistant-bubble">${format(message.text)}</div>
         ${message.note ? `<p class="assistant-aside">${esc(message.note)}</p>` : ""}
-        ${message.draft ? Draft(message.draft) : ""}
+        ${message.draft ? Draft(message.draft, at) : ""}
         ${message.links?.length ? `<ul class="assistant-links">${message.links.map(([name, href]) => `<li><a class="link" href="${esc(href)}">${esc(name)}</a></li>`).join("")}</ul>` : ""}
         ${last && message.choices?.length ? `<div class="assistant-choices">${message.choices.map(([name, value]) => `<button class="chip" type="button" data-assistant="choice" data-value="${esc(value)}" data-label="${esc(name)}">${esc(name)}</button>`).join("")}</div>` : ""}
       </div>`;
@@ -483,7 +659,9 @@ export function mountAssistant({ root, copy, guides, serviceKeys, parsePostal, l
     state.flow = flow;
     state.busy = false;
     writing = "";
-    add({ from: "bot", ...reply });
+    // A step of the request, or the request itself: not part of what a model is told later.
+    const local = reply.topic !== "model" && Boolean(flow?.ask || reply.draft);
+    add({ from: "bot", ...reply, local });
   }
 
   // ---- the assistant service
@@ -497,24 +675,7 @@ export function mountAssistant({ root, copy, guides, serviceKeys, parsePostal, l
     quietUntil = Date.now() + (code === "quota" ? 30 * 60000 : code === "rate_limited" ? 60000 : 45000);
   }
 
-  // The conversation as the service takes it: turns by the visitor and the
-  // assistant in strict alternation, starting and ending with the visitor,
-  // within the service's limits. The greeting is not part of it.
-  function conversation() {
-    const turns = [];
-    state.messages.slice(1).forEach((message) => {
-      const role = message.from === "you" ? "user" : "assistant";
-      const content = message.text.replace(/\s+/g, " ").trim().slice(0, 780);
-      if (!content) return;
-      const last = turns[turns.length - 1];
-      if (last && last.role === role) last.content = `${last.content} ${content}`.slice(0, 780);
-      else turns.push({ role, content });
-    });
-    let recent = turns.slice(-7);
-    while (recent.length && recent[0].role !== "user") recent = recent.slice(1);
-    while (recent.length > 1 && recent.reduce((sum, turn) => sum + turn.content.length, 0) > 5600) recent = recent.slice(2);
-    return recent;
-  }
+  const conversation = () => conversationFor(state.messages, text.starters);
 
   // Sends `body` to the service. Gives up if no answer has begun within `patience` milliseconds.
   async function send(path, body, patience) {
@@ -606,19 +767,27 @@ export function mountAssistant({ root, copy, guides, serviceKeys, parsePostal, l
         .map((id) => guides.find((guide) => guide.id === id))
         .filter(Boolean)
         .map((guide) => [text.readGuide(guide.title), links.guide(guide.id)]);
-      const { after, choices } = step.ask;
+      const { after, choices, links: own = [] } = step.ask;
       const drafted = state.messages.some((message) => message.draft);
       finish(step.flow, {
         topic: "model",
+        // `said` is the model's own words: what a later call is told it answered.
+        said: answer,
         text: after ? `${answer}\n\n${after}` : answer,
-        links: reading,
-        choices: choices || (drafted ? [] : [[text.starters[0], "start"]]),
+        // The guides the answer rests on. Where it rests on none (a question
+        // about TopBuilder), the page the scripted answer would have linked.
+        links: reading.length ? reading : own,
+        // In the middle of a request the step's own choices follow, or none:
+        // offering to start a request there would make the offer its description.
+        choices: after ? choices || [] : drafted ? [] : [[text.starters[0], "start"]],
       });
     } catch (error) {
       if (gone) return;
       rest(error?.code);
-      // Said once, so the visitor knows why the answers have changed.
-      const note = told ? "" : text.offline;
+      // Said once, so the visitor knows why the answers have changed. It must
+      // not claim an answer came from the guides when they had none.
+      const quoted = /^(guide|help):/.test(step.reply.topic || "");
+      const note = told ? "" : quoted ? text.offline : text.offlineNone;
       told = true;
       finish(step.flow, { ...step.reply, note });
     } finally {
@@ -632,7 +801,10 @@ export function mountAssistant({ root, copy, guides, serviceKeys, parsePostal, l
     let { flow, reply } = step;
     try {
       const response = await send("/draft", { messages: conversation() }, 12000);
-      const found = await response.json();
+      // The answer has to finish arriving, not only begin: a connection that
+      // stalls half-way must not leave the panel waiting for good.
+      const limit = window.setTimeout(() => call?.abort(), 12000);
+      const found = await response.json().finally(() => window.clearTimeout(limit));
       const known = { ...step.flow };
       const noted = [];
       if (!known.service && serviceKeys.includes(found?.service)) {
@@ -677,13 +849,14 @@ export function mountAssistant({ root, copy, guides, serviceKeys, parsePostal, l
     const said = message.trim();
     if (state.busy || !said) return;
     const idle = !state.flow?.ask || state.flow.ask === "done";
-    add({ from: "you", text: said });
+    const step = engine.reply(said, { flow: state.flow, choice });
+    // An answer to a step of the request (a postal code, a budget) is for the form only.
+    add({ from: "you", text: said, local: !idle && !step.ask });
     const input = part("#assistant-input");
     if (input) {
       input.value = "";
       input.focus({ preventScroll: true });
     }
-    const step = engine.reply(said, { flow: state.flow, choice });
     wait();
     if (step.ask && canCall()) {
       answerWithModel(step);
@@ -701,33 +874,63 @@ export function mountAssistant({ root, copy, guides, serviceKeys, parsePostal, l
     timer = window.setTimeout(() => finish(step.flow, step.reply), reducedMotion ? 0 : 550);
   }
 
+  // On a phone-sized screen the open panel covers the page. The page behind
+  // it is then put out of reach of the keyboard, a screen reader and the
+  // scroll wheel, so that nobody ends up in something they cannot see.
+  const narrow = window.matchMedia("(max-width: 680px)");
+  function cover() {
+    const on = state.open && narrow.matches;
+    const page = document.getElementById("app");
+    if (page) page.inert = on;
+    document.documentElement.classList.toggle("assistant-covers", on);
+    part(".assistant-panel")?.setAttribute("aria-modal", String(on));
+  }
+  narrow.addEventListener("change", cover);
+
   function open() {
     state.open = true;
     draw();
+    cover();
     part("#assistant-input")?.focus({ preventScroll: true });
   }
 
   function close() {
     state.open = false;
     draw();
-    part(".assistant-launcher")?.focus({ preventScroll: true });
+    cover();
+    // Back to what opened it: the button in the corner, or, where that is not
+    // shown, the page's own "Ask the assistant".
+    const launcher = part(".assistant-launcher");
+    const opener = launcher?.getClientRects().length ? launcher : document.querySelector('[data-action="assistant-start"]');
+    opener?.focus({ preventScroll: true });
   }
+
+  // Esc closes the panel wherever the focus is, unless a dialog is open above it.
+  function onEscape(event) {
+    if (event.key !== "Escape" || !state.open || event.defaultPrevented || document.querySelector("dialog[open]")) return;
+    close();
+  }
+  document.addEventListener("keydown", onEscape);
 
   root.addEventListener("click", (event) => {
     const control = event.target.closest("[data-assistant]");
     if (!control) {
-      // Following a link in a reply on a phone-sized screen closes the panel so the page is visible.
-      if (event.target.closest(".assistant-links a") && window.matchMedia("(max-width: 680px)").matches) close();
+      // Following a link in a reply closes the panel wherever it would cover
+      // what the link leads to: on a phone, and on a tablet, where it lies over half the page.
+      if (event.target.closest(".assistant-links a") && window.matchMedia("(max-width: 1000px)").matches) close();
       return;
     }
     const kind = control.dataset.assistant;
     if (kind === "toggle") (state.open ? close : open)();
     else if (kind === "close") close();
     else if (kind === "choice") {
-      if (control.dataset.value === "start") say(text.starters[0]);
-      else say(control.dataset.label, control.dataset.value);
+      const underWay = state.flow?.ask && state.flow.ask !== "done";
+      if (control.dataset.value === "start") {
+        if (!underWay) say(text.starters[0]);
+      } else say(control.dataset.label, control.dataset.value);
     } else if (kind === "use") {
-      const draft = [...state.messages].reverse().find((message) => message.draft)?.draft;
+      // The request whose button was pressed, not simply the newest one.
+      const draft = state.messages[Number(control.dataset.at)]?.draft || [...state.messages].reverse().find((message) => message.draft)?.draft;
       if (!draft) return;
       state.flow = null;
       state.messages.push({ from: "bot", text: text.filled });
@@ -757,6 +960,10 @@ export function mountAssistant({ root, copy, guides, serviceKeys, parsePostal, l
       gone = true;
       call?.abort();
       window.clearTimeout(timer);
+      state.open = false;
+      cover();
+      narrow.removeEventListener("change", cover);
+      document.removeEventListener("keydown", onEscape);
       root.innerHTML = "";
       root.classList.remove("is-open");
     },

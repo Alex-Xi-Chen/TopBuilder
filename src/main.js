@@ -792,7 +792,8 @@ function HomePage() {
                 const [label, section] = copy.home.featuresLink[kind];
                 const [standing, standingLabel] = copy.home.featureStatus[kind];
                 const status = DEMO ? "" : `<p class="feature-status is-${standing}">${esc(standingLabel)}</p>`;
-                return `<li>${featureArt(kind)}<h3>${esc(title)}</h3>${status}<p>${esc(text)}</p><a class="link" href="${hrefFor("how", section)}">${label}</a></li>`;
+                const open = kind === "assistant" ? `<button class="btn btn-secondary btn-sm" type="button" data-action="assistant-start">${icon("chat")}${copy.assistant.launcher}</button>` : "";
+                return `<li>${featureArt(kind)}<h3>${esc(title)}</h3>${status}<p>${esc(text)}</p>${open}<a class="link" href="${hrefFor("how", section)}">${label}</a></li>`;
               })
               .join("")}
           </ul>
@@ -1109,6 +1110,7 @@ function MatchPage() {
           <form class="card form" data-form="match" novalidate>
             ${Stepper(match.step)}
             ${body}
+            ${match.step < 3 ? `<p class="hint assistant-inline">${copy.assistant.matchPrompt} <button class="link" type="button" data-action="assistant-start">${copy.assistant.launcher}</button></p>` : ""}
             <div class="form-actions">
               ${match.step > 1 ? `<button class="btn btn-secondary" type="button" data-action="match-back">${copy.match.back}</button>` : "<span></span>"}
               <button class="btn btn-primary" type="submit"${match.sending ? ' disabled aria-busy="true"' : ""}>${match.sending ? copy.match.sending : match.step < 3 ? copy.match.next : copy.match.submit}</button>
@@ -1378,7 +1380,8 @@ function Shot(key, caption, { fromDemo = true } = {}) {
 }
 
 function HowAside(id) {
-  if (id === "plan") return Shot("shotAssistant", copy.how.figures.assistant);
+  // The assistant is the same on the public site, where this was captured: not a demo screen.
+  if (id === "plan") return Shot("shotAssistant", copy.how.figures.assistant, { fromDemo: false });
   if (id === "match") {
     return `
       <ul class="type-grid" aria-label="${copy.home.drawingList}">
@@ -1424,7 +1427,7 @@ function HowPage() {
                     ${step.body.map((text) => `<p>${esc(text)}</p>`).join("")}
                     ${step.points ? `<ul class="how-points">${step.points.map((text) => `<li>${icon("check")}<span>${esc(text)}</span></li>`).join("")}</ul>` : ""}
                     ${!DEMO && step.status.length ? `<ul class="status-lines">${step.status.map(([label, status]) => `<li class="is-${status}"><b>${esc(label)}</b><span>${copy.how.statusText[status]}</span></li>`).join("")}</ul>` : ""}
-                    ${actions.length ? `<div class="actions">${actions.map(([label, target], index) => `<a class="btn ${step.id === "match" && index === 0 ? "btn-primary" : "btn-secondary"}" href="#${target}">${esc(label)}</a>`).join("")}</div>` : ""}
+                    ${actions.length ? `<div class="actions">${step.id === "plan" ? `<button class="btn btn-secondary" type="button" data-action="assistant-start">${icon("chat")}${copy.assistant.launcher}</button>` : ""}${actions.map(([label, target], index) => `<a class="btn ${step.id === "match" && index === 0 ? "btn-primary" : "btn-secondary"}" href="#${target}">${esc(label)}</a>`).join("")}</div>` : ""}
                   </div>
                   <div class="how-aside">${HowAside(step.id)}</div>
                 </li>`;
@@ -3024,10 +3027,21 @@ let assistant = null;
           privacy: () => "#privacy",
           pros: () => "#pros",
         },
-        // Puts the drafted request into the form, on the step where the description is.
+        // Puts the drafted request into the form, on the step where the
+        // description is. What the visitor had already typed there (a name, an
+        // email, a phone number, a postal code the draft does not have) stays.
         onUseDraft(draft) {
-          state.match = { ...newMatch(draft.service), postal: draft.postal, timeline: draft.timeline, budget: draft.budget, description: draft.description, step: 2 };
+          const held = state.match.done ? newMatch() : state.match;
+          state.match = { ...held, service: draft.service, postal: draft.postal || held.postal, timeline: draft.timeline || held.timeline, budget: draft.budget, description: draft.description, step: 2, errors: {}, sending: false, done: null };
+          // Show the description just filled in, wherever the page had been scrolled to.
+          const show = () => {
+            jumpTo(0);
+            app.querySelector('form[data-form="match"] textarea[name="description"]')?.focus({ preventScroll: true });
+          };
+          const onForm = window.location.hash === hrefFor("match");
+          if (!onForm) window.addEventListener("hashchange", () => window.setTimeout(show, 0), { once: true });
           navigate("match");
+          if (onForm) show();
           toast(copy.assistant.filledToast);
         },
       });

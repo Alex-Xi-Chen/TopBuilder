@@ -14,7 +14,7 @@
 import { guides } from "../../src/guides.js";
 import { copy } from "../../src/content.js";
 import { serviceKeys } from "../../src/data.js";
-import { createIndex, detectType, fits, isAddressed, search, subject } from "../../src/retrieval.js";
+import { createIndex, detectType, fits, isAddressed, placeWords, search, subject } from "../../src/retrieval.js";
 import { chatPrompt, draftPrompt, draftSchema } from "./prompt.js";
 
 const DEFAULT_MODELS = ["@cf/google/gemma-4-26b-a4b-it", "@cf/zai-org/glm-4.7-flash", "@cf/ibm-granite/granite-4.0-h-micro"];
@@ -76,10 +76,28 @@ function corsHeaders(origin) {
   };
 }
 
+// Reads the body up to its limit and no further: a caller that sends no
+// length, or a wrong one, does not get megabytes read on its behalf.
+async function readText(request) {
+  if (!request.body) return "";
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder();
+  let raw = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    raw += decoder.decode(value, { stream: true });
+    if (raw.length > LIMITS.body) {
+      await reader.cancel().catch(() => {});
+      throw new Problem(413, "too_large");
+    }
+  }
+  return raw + decoder.decode();
+}
+
 async function readBody(request) {
   if (Number(request.headers.get("content-length") || 0) > LIMITS.body) throw new Problem(413, "too_large");
-  const raw = await request.text();
-  if (raw.length > LIMITS.body) throw new Problem(413, "too_large");
+  const raw = await readText(request);
   try {
     const body = JSON.parse(raw);
     if (body && typeof body === "object" && !Array.isArray(body)) return body;
@@ -102,6 +120,9 @@ function readMessages(body) {
     return { role, content };
   });
   if (total > LIMITS.total || messages[messages.length - 1].role !== "user") throw new Problem(400, "bad_request");
+  // A conversation starts with the visitor and takes turns. Anything else is
+  // not what the page sends: it would let a caller put words in the assistant's mouth.
+  if (messages[0].role !== "user" || messages.some((message, at) => at > 0 && message.role === messages[at - 1].role)) throw new Problem(400, "bad_request");
   return messages;
 }
 
@@ -164,20 +185,27 @@ async function chat(body, env, cors) {
   // ("and for a condo?"), one that points back ("how long would that take?"),
   // or one that no longer names the room.
   const before = asked[asked.length - 2] || "";
-  const leans = Boolean(before) && (question.length < 60 || /\b(that|this|it|those|them|these)\b/i.test(question) || (!detectType(question) && Boolean(detectType(before))));
+  // A follow-up only makes sense with the question before it when it has no
+  // subject of its own ("and how long would that take?"), points back at it
+  // ("what about that wall?"), or opens the way such a question does. A new
+  // question, however short, is searched on its own: the last one's passages
+  // would only get in the way.
+  const own = subject(question).filter((word) => !placeWords.has(word));
+  const leans = Boolean(before) && (!own.length || /^(and|but|so|also|what about|how about|then)\b/i.test(question.trim()) || /\b(that|this|those|them|these)\b/i.test(question) || question.trim().length < 25);
   const context = leans ? before : "";
-  const query = leans ? `${before} ${question}` : question;
   const service = serviceKeys.includes(body.service) ? body.service : detectType(question) || detectType(context);
   const passages = reading(search(index, question, { type: service, limit: 6, context }));
 
-  const { result, model } = await runModel(env, [{ role: "system", content: chatPrompt(passages, facts) }, ...messages.slice(-8)], { maxTokens: 280, stream: true });
+  const { result, model } = await runModel(env, [{ role: "system", content: chatPrompt(passages, facts) }, ...messages.slice(-7)], { maxTokens: 280, stream: true });
 
   // The guides the page should link to: those with a passage that answers the
   // question. The rest is background reading for the model, not a recommendation.
-  // It is the question itself that has to be answered; the one before it only
-  // stands in when this one has no subject of its own ("and how long does that take?").
-  const about = subject(question).length ? subject(question) : subject(query);
-  const strong = passages.filter((passage) => passage.kind === "guide" && fits(index, passage, about, { type: service, addressed: isAddressed(question) }));
+  // A follow-up that leans on the question before it is answered from the best
+  // passage found for the two together, if that passage speaks of what is now asked.
+  const about = subject(question);
+  const answers = (passage) => fits(index, passage, about, { type: service, addressed: isAddressed(question), query: question });
+  const carried = leans && own.length ? passages.find((passage) => passage.kind === "guide" && own.every((word) => passage.body.has(word))) : null;
+  const strong = passages.filter((passage) => passage.kind === "guide" && (passage === carried || answers(passage)));
   const sources = [...new Set(strong.map((passage) => passage.id))].slice(0, 2);
   return new Response(result, {
     headers: {
