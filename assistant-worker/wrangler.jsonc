@@ -3,10 +3,6 @@
   "name": "topbuilder-assistant",
   "main": "src/index.js",
   "compatibility_date": "2026-11-28",
-  // The service answers at assistant.topbuilderhome.com. Cloudflare creates the
-  // DNS record and the certificate on deploy, since the site's DNS is on Cloudflare.
-  "routes": [{ "pattern": "assistant.topbuilderhome.com", "custom_domain": true, "zone_name": "topbuilderhome.com" }],
-  // The workers.dev address stays on only while the site moves to the address above.
   "workers_dev": true,
   "preview_urls": false,
 

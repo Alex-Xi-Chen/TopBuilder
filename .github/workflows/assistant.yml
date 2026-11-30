@@ -62,22 +62,24 @@ jobs:
       - name: Check the deployed service
         if: steps.secrets.outputs.ready == 'true'
         env:
-          # The address the site calls (src/assistant-config.js), on the site's own domain.
-          URL: https://assistant.topbuilderhome.com
-          # Cloudflare turns away clients that do not say who they are.
+          URL: ${{ steps.deploy.outputs.deployment-url }}
+          # workers.dev turns away clients that do not say who they are.
           AGENT: topbuilder-ci/1.0 (+https://topbuilderhome.com)
         run: |
-          echo "Checking: $URL"
-          # A new address answers once its certificate is issued, which can take a few minutes the first time.
-          for attempt in $(seq 1 30); do
+          if [ -z "$URL" ]; then
+            echo "::warning::The deploy step did not report an address, so the service was not checked."
+            exit 0
+          fi
+          echo "Deployed to: $URL"
+          # A new address can take a moment to answer.
+          for attempt in 1 2 3 4 5 6; do
             if curl -fsS -m 20 -A "$AGENT" "$URL/health"; then
               echo
               break
             fi
-            if [ "$attempt" = 30 ]; then
-              # Until the site has moved to this address, a missing address is not yet a failure.
-              echo "::warning::$URL did not answer; the service was not checked."
-              exit 0
+            if [ "$attempt" = 6 ]; then
+              echo "The service did not answer."
+              exit 1
             fi
             sleep 10
           done
