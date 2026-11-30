@@ -128,6 +128,22 @@ const questions = [
   ["Do I need an accessible washroom in my shop?", "retail-accessibility"],
   ["Can we stay open during the renovation?", "commercial-after-hours"],
   ["Can the work be done at night?", "commercial-after-hours"],
+  // Written by testers who never saw the search, and missed by it at first.
+  ["Baby number three is on the way and we're out of bedrooms. Is it cheaper to add a floor on top or extend out the back?", "addition-up-or-out"],
+  ["what stops a granny flat getting approved", "adu-design"],
+  ["cheapest way to get blueprints drawn", "addition-design-team"],
+  ["If the man next door turns up to complain about our extension, who actually makes the call?", "addition-neighbours"],
+  ["We're looking at a ground floor unit in a 6 story building. Can it be turned into a resturant?", "restaurant-kitchen-exhaust"],
+  ["What's the most expensive part of a restaurant build?", "restaurant-kitchen-exhaust"],
+  ["What shape will the place be in when we get the keys?", "commercial-lease-fitout"],
+  ["How do we keep track of all the little things the contractor still has to fix?", "office-fitout"],
+  ["move in before final inspection?", "office-fitout"],
+  ["Do I need one of those push button automatic doors?", "retail-accessibility"],
+  ["what goes in a handicap bathroom", "retail-accessibility"],
+  ["How can I make the shop easier for customers who don't see well?", "retail-accessibility"],
+  ["special door handles for disabled customers?", "retail-accessibility"],
+  ["can they do the loud work on sundays", "commercial-after-hours"],
+  ["how often should we update employees on the construction", "commercial-after-hours"],
 ];
 
 test("a plainly worded question brings the guide that answers it", async () => {

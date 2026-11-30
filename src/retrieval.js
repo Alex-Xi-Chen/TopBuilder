@@ -34,6 +34,9 @@ const spellings = [
   [/\bwashrooms?\b/g, "bathroom"],
   [/\bhold(s|ing)? back\b/g, "holdback"],
   [/\bcontracter/g, "contractor"],
+  [/\bdrawn\b/g, "draw"],
+  [/\bstaircases?\b/g, "stairs"],
+  [/\bresturant/g, "restaurant"],
   [/\bcoffee ?(shop|house)s?\b/g, "cafe"],
   [/\bback ?yards?\b/g, "back yard"],
   // The two ways to add on, where both are named. On their own "up" and "out"
@@ -103,6 +106,31 @@ const pointsTo = [
   [/\b(dump|dumpster|haul(s|ed|ing)? (it |everything )?away|junk removal)\b/, "disposal demolition"],
   [/\b(in writing|verbal(ly)?|a handshake|word of mouth)\b/, "written"],
   [/\b(ask|questions? (to ask|for)) (a|the|my|your|each|every|any) (contractor|builder|bidder)s?\b|\b(paperwork|documents?|credentials?)\b.{0,30}\b(contractor|builder)|\b(contractor|builder)s?\b.{0,30}\b(paperwork|documents?|credentials?)\b/, "insurance wsib certificate updates"],
+  // Found by testers who wrote questions without seeing the search.
+  ["builder", "contractor"],
+  [/\bblue ?prints?\b/, "drawings plans"],
+  [/\bgranny (flat|suite|unit)s?\b|\bin-?law (suite|unit|apartment)s?\b|\badus?\b|\bcoach ?houses?\b/, "garden suite laneway"],
+  [/\b(approv(e|ed|es|al|als|ing)|permission)\b/, "permit"],
+  [/\b(someone|somebody|a guy|a person|anyone|people) from the city\b|\bcity inspectors?\b/, "inspector inspection"],
+  [/\bnext ?door\b/, "neighbour"],
+  [/\b(another|extra|third|a second) (floor|level|stor(e)?y)\b|\badd(ing)? (a |an |another )?(floor|level|upstairs) on( top)?\b|\bon top of (the|our|my) house\b/, "storey buildup"],
+  [/\b(extend|bump|build)(ing|ed)? out (the |at the )?back\b|\brear (extension|addition)s?\b/, "addition ground foundation"],
+  [/\bexceptions? (to|from) (the )?(zoning|by-?laws?|rules?)\b/, "variance"],
+  [/\b(get|got|getting|hand(s|ed)? over) the keys\b|\b(take|taking) possession\b|\bmove-?in day\b/, "handed condition"],
+  [/\b(most expensive|biggest (expense|cost)|costs? the most)\b/, "largest cost"],
+  [/\b(punch ?lists?|deficienc(y|ies)|snag lists?|keep track of)\b/, "incomplete defective list record"],
+  [/\b(a\/?c|air ?condition(ing|er|ers)?)\b/, "cooling heating"],
+  [/\bti\b/, "tenant improvement allowance"],
+  [/\b(documents?|manuals?)\b/, "paperwork warranties"],
+  [/\bmov(e|ed|ing) in\b/, "occupy occupancy"],
+  [/\b(automatic|push[- ]?button|power(ed)?) doors?\b|\bdoor openers?\b|\bhandicap buttons?\b/, "power door operator"],
+  [/\b(handicap(ped)?|disabled|disabilit(y|ies)|wheel ?chairs?|barrier[- ]free)\b/, "accessible accessibility"],
+  [/\b(blind|visually impaired|low vision|(do not|don't|dont|cannot|can't|cant) see( well)?)\b/, "vision"],
+  [/\bdoor (handles?|knobs?)\b/, "hardware"],
+  ["loud", "noise noisy"],
+  [/\b(sundays?|saturdays?|weekends?)\b/, "weekend"],
+  ["employee", "staff"],
+  [/\b(half|part|area|section|room|floor)s? (of [a-z ]{1,20} )?at a time\b/, "phases"],
 ];
 
 // Enough that "quotes" finds "quote", "comparing" finds "compare" and
@@ -215,7 +243,15 @@ export function createIndex({ guides, help = {} }) {
   passages.forEach((passage) => new Set([...passage.body, ...passage.head]).forEach((word) => spread.set(word, (spread.get(word) || 0) + 1)));
   const weight = (word) => (spread.has(word) ? Math.log(1 + passages.length / spread.get(word)) * (placeWords.has(word) ? 0.3 : 1) : 0);
 
-  return { passages, weight };
+  // A word that is found only in a guide's summary or takeaways ("restaurant",
+  // "handover") has no weight above, and a question that uses it could never
+  // find the guide. The wide search, made for the model, counts such a word by
+  // how many passages it would reach that way. Every other word keeps its weight.
+  const reaching = new Map();
+  passages.forEach((passage) => new Set([...passage.body, ...passage.head, ...passage.lead]).forEach((word) => reaching.set(word, (reaching.get(word) || 0) + 1)));
+  const reach = (word) => weight(word) || (reaching.has(word) ? Math.log(1 + passages.length / reaching.get(word)) * (placeWords.has(word) ? 0.3 : 1) : 0);
+
+  return { passages, weight, reach };
 }
 
 /**
@@ -225,7 +261,8 @@ export function createIndex({ guides, help = {} }) {
  * `context` is what was asked just before, for a follow-up that leans on it
  * ("how long would that take?"): its words count, but for half as much.
  * `wide` also looks for the guides' words that the question's wording points
- * at (see pointsTo), for a reader who can tell what applies.
+ * at (see pointsTo), and counts the words found only in a guide's summary or
+ * takeaways, for a reader who can tell what applies.
  */
 export function search(index, query, { type = "", limit = 5, perSource = 2, minScore = 2.2, context = "", wide = false } = {}) {
   const lower = String(query).toLowerCase();
@@ -242,7 +279,7 @@ export function search(index, query, { type = "", limit = 5, perSource = 2, minS
     .map((passage) => {
       let score = 0;
       tokens.forEach(([token, share]) => {
-        const value = index.weight(token) * share;
+        const value = (wide ? index.reach : index.weight)(token) * share;
         if (!value) return;
         if (passage.body.has(token)) score += value;
         if (passage.head.has(token)) score += value * 1.2;
