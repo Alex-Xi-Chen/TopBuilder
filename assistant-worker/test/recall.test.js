@@ -196,6 +196,17 @@ test("a phrase in another sense does not bring, or link, the guide named after i
   assert.deepEqual(neighbour.linked, ["addition-neighbours"]);
 });
 
+test("a second guide is linked only when it holds about as much of the question as the first", async () => {
+  // Both guides say "open"; only one is about opening a cafe.
+  const cafe = await answerFor(asked("What do I need before opening a coffee shop?"));
+  assert.deepEqual(cafe.linked, ["cafe-before-opening"]);
+  const wall = await answerFor(asked("Do I need a permit to take out a wall?"));
+  assert.deepEqual(wall.linked, ["permit-timeline"]);
+  // Two guides that both bear on the question are both linked.
+  const suite = await answerFor(asked("What do I need for a legal basement suite?"));
+  assert.equal(suite.linked.length, 2);
+});
+
 test("a follow-up brings the guide for what it asks about what came before", async () => {
   const found = await excerptsFor([
     { role: "user", content: "Do I need a permit to take out the wall between my kitchen and dining room?" },

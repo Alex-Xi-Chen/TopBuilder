@@ -14,7 +14,7 @@
 import { guides } from "../../src/guides.js";
 import { copy } from "../../src/content.js";
 import { serviceKeys } from "../../src/data.js";
-import { createIndex, detectType, fits, isAddressed, placeWords, search, subject, withoutYesNo } from "../../src/retrieval.js";
+import { createIndex, detectType, fits, isAddressed, otherNames, placeWords, search, subject, withoutYesNo } from "../../src/retrieval.js";
 import { chatPrompt, draftPrompt, draftSchema } from "./prompt.js";
 
 const DEFAULT_MODELS = ["@cf/google/gemma-4-26b-a4b-it", "@cf/zai-org/glm-4.7-flash", "@cf/ibm-granite/granite-4.0-h-micro"];
@@ -286,7 +286,17 @@ async function chat(body, env, cors) {
   const answers = (passage) => fits(index, passage, about, { type: service, addressed: isAddressed(question), query: question, link: true });
   const carried = leans && own.length ? found.find((passage) => passage.kind === "guide" && own.every((word) => passage.body.has(word))) : null;
   const strong = found.filter((passage) => passage.kind === "guide" && (passage === carried || answers(passage)));
-  const sources = [...new Set(strong.map((passage) => passage.id))].slice(0, 2);
+  // Two guides at most, in the order the search found them. The second is
+  // dropped when it holds much less of what was asked than the first: of the
+  // question's words, the ones a passage holds, each counted by how telling
+  // it is. "What do I need before opening a coffee shop?" finds "cafe" and
+  // "open" in the guide on opening a cafe, and only "open" in the one on
+  // renovating while a business stays open.
+  const holds = (passage) => about.filter((word) => [word, ...otherNames(word)].some((name) => passage.body.has(name) || passage.head.has(name) || passage.topic.has(name))).reduce((sum, word) => sum + index.weight(word), 0);
+  const held = new Map();
+  strong.forEach((passage) => held.set(passage.id, Math.max(held.get(passage.id) || 0, passage === carried ? Infinity : holds(passage))));
+  const [first, second] = [...held.keys()];
+  const sources = [first, second].filter((id, place) => id && (place === 0 || held.get(second) >= held.get(first) * 0.6));
   return new Response(result, {
     headers: {
       ...cors,
