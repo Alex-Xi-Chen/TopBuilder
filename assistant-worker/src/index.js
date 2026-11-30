@@ -40,6 +40,24 @@ function reading(passages) {
   return passages.filter((passage) => passage.score >= best * 0.5).slice(0, 4);
 }
 
+// The passages for one question. The visitor's own words come first: the two
+// best matches for them always keep their places. The next places go to the
+// best of a wider search, which also follows the question's wording to the
+// guides' ("fogs up" to moisture, "move out" to living at home): that search
+// finds a guide worded differently from the question, and it must not push
+// out a passage that matches what was actually asked. Places still free go
+// to the remaining matches for the visitor's own words.
+function passagesFor(question, options) {
+  const own = reading(search(index, question, options));
+  const wider = reading(search(index, question, { ...options, wide: true }));
+  const key = (passage) => `${passage.kind}:${passage.id}:${passage.position}`;
+  const picked = new Map();
+  [...own.slice(0, 2), ...wider, ...own].forEach((passage) => {
+    if (picked.size < 4 && !picked.has(key(passage))) picked.set(key(passage), passage);
+  });
+  return [...picked.values()];
+}
+
 const timelines = copy.match.timelines.map(([value]) => value);
 const budgets = copy.match.budgets.map(([value]) => value).filter(Boolean);
 
@@ -195,7 +213,7 @@ async function chat(body, env, cors) {
   const leans = Boolean(before) && (!own.length || /^(and|but|so|also|what about|how about|then)\b/i.test(question.trim()) || /\b(that|this|those|them|these)\b/i.test(question) || question.trim().length < 25);
   const context = leans ? before : "";
   const service = serviceKeys.includes(body.service) ? body.service : detectType(question) || detectType(context);
-  const passages = reading(search(index, question, { type: service, limit: 6, context, wide: true }));
+  const passages = passagesFor(question, { type: service, limit: 6, context });
 
   const { result, model } = await runModel(env, [{ role: "system", content: chatPrompt(passages, facts) }, ...messages.slice(-7)], { maxTokens: 280, stream: true });
 

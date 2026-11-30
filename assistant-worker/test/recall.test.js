@@ -15,8 +15,8 @@ import { guides } from "../../src/guides.js";
 const SITE = "https://topbuilderhome.com";
 const idOf = new Map(guides.map((guide) => [guide.title, guide.id]));
 
-/** The guides whose passages the model is given for `messages`, best first. */
-async function excerptsFor(messages) {
+/** What the service does with `messages`: the guides whose passages the model is given, best first, and the guides linked under the answer. */
+async function answerFor(messages) {
   let system = "";
   const AI = {
     async run(model, inputs) {
@@ -32,8 +32,13 @@ async function excerptsFor(messages) {
   const response = await worker.fetch(request, { AI });
   assert.equal(response.status, 200);
   const excerpts = system.split("\n\nEXCERPTS\n")[1] ?? "";
-  return [...excerpts.matchAll(/^\[Guide: (.+?) \/ [^\]]+\]$/gm)].map((match) => idOf.get(match[1]) ?? match[1]);
+  return {
+    given: [...excerpts.matchAll(/^\[Guide: (.+?) \/ [^\]]+\]$/gm)].map((match) => idOf.get(match[1]) ?? match[1]),
+    linked: (response.headers.get("x-assistant-sources") || "").split(",").filter(Boolean),
+  };
 }
+
+const excerptsFor = async (messages) => (await answerFor(messages)).given;
 
 const asked = (question) => [{ role: "user", content: question }];
 
@@ -85,6 +90,7 @@ const questions = [
   ["My basement smells musty, can I still finish it?", "basement-moisture"],
   ["Do I need a sump pump?", "basement-moisture"],
   ["Can I rent out my basement?", "basement-suite"],
+  ["Can I rent out my laneway house?", "adu-design"],
   ["What makes a basement apartment legal?", "basement-suite"],
   ["What do I need for a legal basement suite?", "basement-suite"],
   ["My basement ceiling is only 6 foot 5, what can I do?", "basement-ceiling-height"],
@@ -127,6 +133,25 @@ test("a plainly worded question brings the guide that answers it", async () => {
     if (!answer.split("|").some((id) => found.includes(id))) missed.push(`${question}  (wanted ${answer}; got ${found.join(", ") || "nothing"})`);
   }
   assert.deepEqual(missed, []);
+});
+
+test("words that keep company with the question's do not crowd out what it asks", async () => {
+  // The wider search made for the model follows "bright" to light and a
+  // signature to the contract. Followed from every "light" and every "sign",
+  // those took the places of the passages that answer.
+  const countertops = await answerFor(asked("Do light countertops stain?"));
+  assert.ok(countertops.given.includes("kitchen-countertops"), countertops.given.join(", "));
+  const signs = await answerFor(asked("What are the signs of water in a basement?"));
+  assert.equal(signs.given[0], "basement-moisture");
+  assert.ok(!signs.given.includes("renovation-contract"), signs.given.join(", "));
+});
+
+test("a phrase in another sense does not bring, or link, the guide named after it", async () => {
+  const radon = await answerFor(asked("Can radon build up in a finished basement?"));
+  assert.ok(!radon.given.includes("addition-up-or-out"), radon.given.join(", "));
+  assert.deepEqual(radon.linked, ["basement-radon"]);
+  const neighbour = await answerFor(asked("What if my neighbour does not agree with my addition?"));
+  assert.deepEqual(neighbour.linked, ["addition-neighbours"]);
 });
 
 test("a follow-up brings the guide for what it asks about what came before", async () => {

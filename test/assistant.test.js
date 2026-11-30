@@ -119,6 +119,20 @@ const expected = [
   ["What is the weather tomorrow?", "none"],
   ["Do you work in winter?", "none"],
   ["How do I check a contractor's references?", "none"],
+  // The visitor's wording, where the guides word it differently.
+  ["Is it cheaper to build up or out?", "guide:addition-up-or-out"],
+  ["What do I need before opening a coffee shop?", "guide:cafe-before-opening"],
+  ["How do I make a basement brighter?", "guide:basement-lighting"],
+  // The same words in another sense, or in a question that needs each of them.
+  ["Do I need to build up the basement floor before laying flooring?", "guide:basement-insulation-floors"],
+  ["Should the bathroom fan vent up or out?", "guide:bathroom-ventilation"],
+  ["Will we need to move for a second storey addition?", "guide:addition-up-or-out"],
+  ["Can I rent out my laneway house?", "guide:adu-design"],
+  ["Why does ice build up on my roof?", "none"],
+  ["Does the landlord have to agree to my renovation?", "none"],
+  // Wording that only points at the guides' own ("fogs up" at moisture) is for the model's search, not for quoting.
+  ["My bathroom mirror always fogs up", "offer"],
+  ["Should we move out during the renovation?", "none"],
 ];
 
 // Questions about renovating that only look like questions about TopBuilder,
@@ -193,6 +207,10 @@ const notFromGuide = [
   ["Do I need to move out for a kitchen renovation?", "kitchen-layout"],
   ["How do I check a contractor's licence?", "basement-suite"],
   ["Do you work in winter?", "restaurant-kitchen-exhaust"],
+  ["Do I need to build up the basement floor before laying flooring?", "addition-up-or-out"],
+  ["Can radon build up in a finished basement?", "addition-up-or-out"],
+  ["Does the landlord have to agree to my renovation?", "renovation-contract"],
+  ["My bathroom mirror always fogs up", "basement-moisture"],
 ];
 
 test("each question is answered from the right place, or not at all", () => {

@@ -35,16 +35,12 @@ const spellings = [
   [/\bhold(s|ing)? back\b/g, "holdback"],
   [/\bcoffee ?(shop|house)s?\b/g, "cafe"],
   [/\bback ?yards?\b/g, "back yard"],
-  // "Should we move out?" is, in the guides' words, about living at home during the work.
-  [/\bmov(e|ed|ing) out\b/g, "living"],
-  // "Up" and "out" are too common to search for, except as the two ways to add on.
-  [/\b(build(ing)? )?(up or out|out or up)\b/g, "buildup"],
-  [/\bbuild(ing)? up\b/g, "buildup"],
-  // Letting a place, as against paying rent for one.
-  [/\brent(s|ed|ing)? (it |them |this |that )?out\b/g, "rental unit"],
+  // The two ways to add on, where both are named. On their own "up" and "out"
+  // are too common to search for, and "build up" is also what radon, ice and
+  // a floor do. The words stay as they are; a word for the pair is added.
+  [/\b(build|extend|expand)(ing)? up or ((build|extend|expand)(ing)? )?out\b|\b(build|extend|expand)(ing)? out or ((build|extend|expand)(ing)? )?up\b/g, "$& buildup"],
   [/\bfogg(y|ed|ing)\b/g, "fog"],
   [/\bsteam(y|ed|ing)\b/g, "steam"],
-  [/\bcondensation\b/g, "condenses"],
   [/\bbrighter\b/g, "bright"],
   [/\bdarker\b/g, "dark"],
 ];
@@ -63,22 +59,35 @@ const alsoCalled = [
   ["schedule", "timeline"],
   ["cupboard", "cabinet"],
   ["damp", "moisture"],
-  ["contract", "agreement"],
 ];
 
-// Words that turn up where the answer is without meaning the same thing: a
-// mirror that fogs is about moisture, signing is about the contract. They
-// only widen a search that asks for it (`wide`), which the assistant service
-// does for the model, since the model is told to use only what applies. A
-// passage is never quoted or linked on the strength of one: fits() does not
-// know them.
-const goesWith = [
-  ["fog", "steam", "moisture", "humidity", "condenses"],
-  ["rent", "rental", "tenant"],
-  ["apartment", "suite", "unit"],
-  ["yard", "garden"],
-  ["bright", "light", "dark"],
-  ["sign", "contract"],
+// Words and phrases of a question that point at the guides' wording for the
+// same matter without meaning the same thing: a mirror that fogs is about
+// moisture, moving out is about living at home during the work, what to ask
+// before signing is about the contract.
+//
+// They point one way, from the visitor's wording to the guides': "brighter"
+// brings light, but "light countertops" do not bring brightness. A phrase is
+// given where the word alone has other senses ("the signs of water").
+//
+// They only widen a search that asks for it (`wide`), which the assistant
+// service does for the model, since the model is told to use only what
+// applies. A passage is never quoted or linked on the strength of one:
+// fits() does not know them.
+const pointsTo = [
+  ["fog", "steam moisture humidity"],
+  ["steam", "moisture humidity"],
+  ["rent", "rental tenant"],
+  ["rental", "rent tenant"],
+  ["tenant", "rent rental"],
+  ["apartment", "suite unit"],
+  [/\bsuites?\b/, "apartment unit"],
+  [/\bback ?yards?\b|\b(my|our|the|a|your) yard\b/, "garden"],
+  ["bright", "light"],
+  ["dark", "light"],
+  [/\bmov(e|ed|ing) out\b/, "living stay"],
+  [/\brent(s|ed|ing)? (it |them |this |that )?out\b/, "rental unit apartment"],
+  [/\b(before|when|once|after|until) (i|we|you) sign\b|\bsign(s|ed|ing)? (a|an|the|my|our|this|that|it|anything|with)\b/, "contract"],
 ];
 
 // Enough that "quotes" finds "quote", "comparing" finds "compare" and
@@ -120,16 +129,29 @@ export function words(text) {
 // They count for little when choosing a passage.
 export const placeWords = new Set(words("kitchen bathroom basement house home renovation renovate remodel finish project room addition commercial contractor build work new old"));
 
-const byWord = (groups) => {
-  const names = new Map();
-  groups.forEach((group) => {
-    const stems = group.map((word) => words(word)[0]);
-    stems.forEach((word) => names.set(word, stems.filter((other) => other !== word)));
-  });
-  return names;
-};
-const synonyms = byWord(alsoCalled);
-const companions = byWord(goesWith);
+const synonyms = new Map();
+alsoCalled.forEach((group) => {
+  const stems = group.map((word) => words(word)[0]);
+  stems.forEach((word) => synonyms.set(word, stems.filter((other) => other !== word)));
+});
+
+// How much a pointed-at word counts, against 1 for the visitor's own words
+// and 0.5 for another name for the same thing. A phrase says more than a
+// single word does: "before I sign" is about a contract, "dark" may be about
+// floors.
+const POINTED = { word: 0.3, phrase: 0.5 };
+
+const pointedByWord = new Map(pointsTo.filter(([from]) => typeof from === "string").map(([from, to]) => [words(from)[0], words(to)]));
+const pointedByPhrase = pointsTo.filter(([from]) => from instanceof RegExp).map(([from, to]) => [from, words(to)]);
+
+/** The guides' words that a question's wording points at, each with what it counts for: `lower` is the question in lower case, `tokens` its words. */
+function pointedAt(lower, tokens) {
+  const found = new Map();
+  const add = (list, share) => list.forEach((word) => found.set(word, Math.max(found.get(word) || 0, share)));
+  tokens.forEach((token) => add(pointedByWord.get(token) || [], POINTED.word));
+  pointedByPhrase.forEach(([phrase, list]) => phrase.test(lower) && add(list, POINTED.phrase));
+  return [...found];
+}
 
 /**
  * Prepares the guides and help answers for searching.
@@ -187,8 +209,8 @@ export function createIndex({ guides, help = {} }) {
  * many passages one guide may contribute, so the result covers more ground.
  * `context` is what was asked just before, for a follow-up that leans on it
  * ("how long would that take?"): its words count, but for half as much.
- * `wide` also looks for the words that tend to keep company with the
- * question's own (see goesWith), for a reader who can tell what applies.
+ * `wide` also looks for the guides' words that the question's wording points
+ * at (see pointsTo), for a reader who can tell what applies.
  */
 export function search(index, query, { type = "", limit = 5, perSource = 2, minScore = 2.2, context = "", wide = false } = {}) {
   const lower = String(query).toLowerCase();
@@ -196,8 +218,9 @@ export function search(index, query, { type = "", limit = 5, perSource = 2, minS
   const earlier = [...new Set(words(context))].filter((token) => !own.includes(token));
   if (!own.length && !earlier.length) return [];
   const said = [...own, ...earlier];
-  const other = [...new Set(said.flatMap((token) => [...(synonyms.get(token) || []), ...((wide && companions.get(token)) || [])]))].filter((token) => !said.includes(token));
-  const tokens = [...own.map((token) => [token, 1]), ...earlier.map((token) => [token, 0.5]), ...other.map((token) => [token, 0.5])];
+  const other = [...new Set(said.flatMap((token) => synonyms.get(token) || []))].filter((token) => !said.includes(token));
+  const pointed = wide ? pointedAt(lower, said).filter(([token]) => !said.includes(token) && !other.includes(token)) : [];
+  const tokens = [...own.map((token) => [token, 1]), ...earlier.map((token) => [token, 0.5]), ...other.map((token) => [token, 0.5]), ...pointed];
   const hinted = hintsFor(lower);
 
   const scored = index.passages
