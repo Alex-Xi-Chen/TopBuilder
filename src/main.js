@@ -2,7 +2,7 @@ import { copy as baseCopy, demoCopy } from "./content.js?v=__BUILD__";
 import { MATCH_ID, cityFsas, images, parsePostal, serviceImage, serviceKeys } from "./data.js?v=__BUILD__";
 import { guides, guidesUpdated } from "./guides.js?v=__BUILD__";
 import { checklists, stageNames } from "./checklists.js?v=__BUILD__";
-import { featureArt, finishBoard, finishPalette, houseSection, vignette } from "./drawing.js?v=__BUILD__";
+import { featureArt, finishBoard, finishPalette, houseSection, messageArt, vignette } from "./drawing.js?v=__BUILD__";
 
 // The demo version (served from /demo/) uses made-up contractors and an
 // in-memory backend. The public site has neither.
@@ -23,7 +23,9 @@ const demoData = DEMO ? await import("./demo-data.js?v=__BUILD__") : null;
 const contractors = demoData ? demoData.contractors : [];
 
 const SAVED_KEY = DEMO ? "topbuilder:demo:saved" : "topbuilder:saved";
-const CHECKS_KEY = "topbuilder:checks";
+const CHECKS_KEY = DEMO ? "topbuilder:demo:checks" : "topbuilder:checks";
+// The checklist last opened or ticked in on this device.
+const LIST_KEY = DEMO ? "topbuilder:demo:checklist" : "topbuilder:checklist";
 
 const app = document.querySelector("#app");
 const toastRoot = ensureRoot("toast-root", { role: "status", "aria-live": "polite" });
@@ -43,12 +45,15 @@ const state = {
   inquiriesStatus: "idle",
   accountTab: contractors.length ? "saved" : "messages",
   profileTab: "projects",
-  previewService: "kitchen",
   guideCategory: "",
   guideQuery: "",
   helpQuery: "",
   checkService: serviceKeys[0],
   checks: new Set(readStored(CHECKS_KEY)),
+  // The checklist the visitor is working on ("" until there is one), see currentList().
+  currentList: "",
+  // After a contact message is sent: { email }, shown as a confirmation page.
+  contactDone: null,
   match: newMatch(),
   dir: { service: "", city: "", rating: 0, sort: "match", postal: "", postalError: "" },
   // Demo only: finished projects of the signed-in homeowner and their two-way
@@ -290,7 +295,7 @@ const routes = {
   pros: { view: ProsPage, title: () => copy.pros.title, description: () => copy.pros.lead },
   about: { view: AboutPage, title: () => copy.about.title, description: () => copy.about.lead },
   review: { view: ReviewPage, title: () => copy.review.title, description: () => copy.review.lead },
-  contact: { view: ContactPage, title: () => copy.contact.title, description: () => copy.contact.lead },
+  contact: { view: ContactPage, title: () => (state.contactDone ? copy.contact.doneTitle : copy.contact.title), description: () => copy.contact.lead },
   privacy: { view: () => LegalPage("privacy"), title: () => copy.legal.privacy.title, description: () => copy.legal.privacy.lead },
   terms: { view: () => LegalPage("terms"), title: () => copy.legal.terms.title, description: () => copy.legal.terms.lead },
   login: { view: AuthPage, chrome: false, title: () => copy.auth.login },
@@ -372,7 +377,16 @@ function applyRoute({ fromLink = false } = {}) {
     replaceRoute("match", state.match.service);
   }
   if (route === "guides") state.guideCategory = service;
-  if (route === "checklists") state.checkService = service || serviceKeys[0];
+  if (route === "checklists") {
+    // An address that names no list shows the one the visitor is working on,
+    // and is made to say so. Their ticks are on that list, not on the first one.
+    state.checkService = service || state.currentList || serviceKeys[0];
+    if (!service) replaceRoute("checklists", state.checkService);
+    setCurrentList(state.checkService);
+  }
+  // Following a link to the form after sending a message starts a new one;
+  // Back and Forward still return to the confirmation.
+  if (route === "contact" && state.contactDone && fromLink) state.contactDone = null;
   // A list of requests that failed to load is fetched again on the next visit.
   if (route === "account" && state.inquiriesStatus === "error") state.inquiriesStatus = "idle";
   if (route === "search") state.dir.service = service;
@@ -811,10 +825,10 @@ function HomePage() {
             <h2>${copy.home.checklistTitle}</h2>
             <p class="lead">${copy.home.checklistLead}</p>
             <div class="chip-row" role="group" aria-label="${copy.checklists.tabs}">
-              ${serviceKeys.map((key) => `<button type="button" class="chip" data-preview="${key}" aria-pressed="${state.previewService === key}">${serviceShort(key)}</button>`).join("")}
+              ${serviceKeys.map((key) => `<button type="button" class="chip" data-preview="${key}" aria-pressed="${previewList() === key}">${serviceShort(key)}</button>`).join("")}
             </div>
           </div>
-          ${ChecklistPreview(state.previewService)}
+          ${ChecklistPreview(previewList())}
         </div>
       </section>
 
@@ -872,6 +886,35 @@ function HomeReviews() {
 
 const checkId = (service, stage, index) => `${service}-${stage}-${index}`;
 
+// The checklist the visitor is working on: the one they last opened or ticked
+// in. It is kept on the device, like the ticks, so that coming back to
+// "Checklists" shows that list and its progress, not the first list with
+// nothing ticked. Before one has been chosen, a list that already has ticks
+// counts as the one in use.
+function readCurrentList() {
+  try {
+    const key = localStorage.getItem(LIST_KEY);
+    if (serviceKeys.includes(key)) return key;
+  } catch {
+    // Storage can be unavailable (private mode); the choice then lasts for this visit.
+  }
+  const ticked = serviceKeys.map((key) => [...state.checks].filter((id) => id.startsWith(`${key}-`)).length);
+  const most = Math.max(...ticked);
+  return most ? serviceKeys[ticked.indexOf(most)] : "";
+}
+
+function setCurrentList(service) {
+  if (!serviceKeys.includes(service) || state.currentList === service) return;
+  state.currentList = service;
+  try {
+    localStorage.setItem(LIST_KEY, service);
+  } catch {
+    // As above.
+  }
+}
+
+state.currentList = readCurrentList();
+
 function checklistProgress(service) {
   const stages = checklists[service].stages;
   let total = 0;
@@ -898,6 +941,10 @@ function Progress(service) {
       <p class="progress-text">${copy.checklists.progress(done, total)}</p>
     </div>`;
 }
+
+// The list shown on the home page: the one being worked on, or the kitchen
+// list for a visitor who has not opened one yet.
+const previewList = () => state.currentList || "kitchen";
 
 function ChecklistPreview(service) {
   const items = checklists[service].stages[0];
@@ -1579,7 +1626,35 @@ function LegalLinks() {
   return `<a class="link" href="#terms" target="_blank" rel="noopener">${copy.auth.terms}</a> ${copy.auth.and} <a class="link" href="#privacy" target="_blank" rel="noopener">${copy.auth.privacy}</a>`;
 }
 
+// What a visitor sees once a contact message has been sent. A passing toast is
+// easy to miss; this page stays until they move on.
+function ContactDone() {
+  const { email } = state.contactDone;
+  return `
+    <main id="main" tabindex="-1" class="page">
+      <div class="container narrow">
+        <div class="card done-card">
+          <div class="done-art">${messageArt()}</div>
+          <h1>${copy.contact.doneTitle}</h1>
+          <p class="lead">${esc(sentMessage(copy.contact.done(email)))}</p>
+          <p>${copy.contact.doneNote} <a class="link" href="mailto:${copy.contact.address}">${copy.contact.address}</a>.</p>
+          <h2>${copy.contact.doneNext}</h2>
+          <div class="actions">
+            <a class="btn btn-primary" href="#guides">${copy.contact.doneGuides}</a>
+            <a class="btn btn-secondary" href="#checklists">${copy.contact.doneChecklists}</a>
+          </div>
+          <p class="done-links">
+            <button class="link" type="button" data-action="contact-again">${copy.contact.another}</button>
+            <a class="link" href="#home">${copy.contact.doneHome}</a>
+          </p>
+        </div>
+      </div>
+    </main>
+  `;
+}
+
 function ContactPage() {
+  if (state.contactDone) return ContactDone();
   const user = state.authUser;
   return `
     <main id="main" tabindex="-1" class="page">
@@ -2323,6 +2398,24 @@ function trimFields(form) {
   });
 }
 
+// Sends a contact message, then shows the page that says it was sent.
+async function submitContact(form) {
+  trimFields(form);
+  if (!form.reportValidity()) return;
+  const values = formValues(form);
+  const sent = await sendDocument(form.querySelector('[type="submit"]'), "contactMessages", { name: values.name, email: values.email, message: values.message }, copy.contact.sending);
+  if (!sent) return;
+  state.contactDone = { email: values.email };
+  if (state.route !== "contact") {
+    // The visitor moved on while it was sending: tell them where they are instead of redrawing that page.
+    toast(sentMessage(copy.contact.sent));
+    return;
+  }
+  render();
+  jumpTo(0);
+  document.getElementById("main")?.focus({ preventScroll: true });
+}
+
 async function sendForm(form, collectionName, buildFields, busyLabel, successMessage) {
   trimFields(form);
   if (!form.reportValidity()) return false;
@@ -2649,7 +2742,7 @@ app.addEventListener("click", (event) => {
   if (element.dataset.save) return void toggleSave(element.dataset.save);
   if (element.dataset.contact) return void openInquiry(element.dataset.contact, element);
   if (element.dataset.preview) {
-    state.previewService = element.dataset.preview;
+    setCurrentList(element.dataset.preview);
     return void render();
   }
   if (element.dataset.profileTab) {
@@ -2697,6 +2790,11 @@ app.addEventListener("click", (event) => {
     case "match-again":
       state.match = newMatch();
       render();
+      break;
+    case "contact-again":
+      state.contactDone = null;
+      render();
+      app.querySelector('form[data-form="contact"] .input')?.focus({ preventScroll: true });
       break;
     case "review-cancel":
       state.reviewDraft = null;
@@ -2749,7 +2847,9 @@ app.addEventListener("change", (event) => {
     if (field.checked) state.checks.add(field.dataset.check);
     else state.checks.delete(field.dataset.check);
     writeStored(CHECKS_KEY, [...state.checks]);
-    updateProgress(field.dataset.check.split("-")[0]);
+    const service = field.dataset.check.split("-")[0];
+    updateProgress(service);
+    setCurrentList(service);
     return;
   }
   if (field.dataset.action === "dir-filter") {
@@ -2845,13 +2945,7 @@ app.addEventListener("submit", (event) => {
       copy.pros.submitted,
     );
   } else if (kind === "contact") {
-    sendForm(
-      form,
-      "contactMessages",
-      (values) => ({ name: values.name, email: values.email, message: values.message }),
-      copy.contact.sending,
-      copy.contact.sent,
-    );
+    submitContact(form);
   }
 });
 
@@ -2876,6 +2970,8 @@ app.addEventListener("focusout", (event) => {
 // Checklist ticks made in another tab of this browser show up here too,
 // instead of being overwritten by the next tick in this one.
 window.addEventListener("storage", (event) => {
+  // The list chosen in another tab is the one to come back to; what is on screen here stays.
+  if (event.key === LIST_KEY && serviceKeys.includes(event.newValue)) state.currentList = event.newValue;
   if (event.key !== CHECKS_KEY) return;
   state.checks = new Set(readStored(CHECKS_KEY));
   if (state.route === "checklists" || state.route === "home") render();
