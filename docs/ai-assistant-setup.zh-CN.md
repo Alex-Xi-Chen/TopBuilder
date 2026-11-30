@@ -111,7 +111,7 @@ GitHub 的 Secret 不能改名。删掉写错的那条，按正确名称重新�
 - 彻底关掉服务：在 Workers & Pages 页面删除对应的 Worker（同时按上面第一条清空地址）。
 
 **想换掉 workers.dev 子域名。**
-服务地址形如 `https://topbuilder-assistant.<子域名>.workers.dev`，访客的浏览器会请求这个地址，所以子域名是公开可见的。想换成别的名字：在 Workers & Pages → Your subdomain 修改，然后把新地址写进 `src/assistant-config.js` 并发布。
+服务地址形如 `https://topbuilder-assistant.<子域名>.workers.dev`，访客的浏览器会请求这个地址，所以子域名是公开可见的。换成网站自己的域名 `assistant.topbuilderhome.com`，或者只换掉子域名，步骤见 [AI 助手：把服务地址换成 assistant.topbuilderhome.com](assistant-domain.zh-CN.md)。
 
 **对话内容会被保存吗？**
 服务本身不存储也不记录对话内容。Cloudflare 说明 Workers AI 不保留提示词和回答，也不用于训练。另外请确认一处：打开 Cloudflare 后台的 AI → AI Gateway，如果里面出现了名为 `default` 的网关，进入它的设置把日志（Logs）关掉。服务每次调用已经带了"不要记录"的请求头，这一步是双重保险。
