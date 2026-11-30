@@ -122,7 +122,8 @@ const expected = [
   // The visitor's wording, where the guides word it differently.
   ["Is it cheaper to build up or out?", "guide:addition-up-or-out"],
   ["What do I need before opening a coffee shop?", "guide:cafe-before-opening"],
-  ["How do I make a basement brighter?", "guide:basement-lighting"],
+  // "Brighter" points the model's search at light; as a spelling it also made "brighter tiles" quote the tile guide.
+  ["How do I make a basement brighter?", "offer"],
   // The same words in another sense, or in a question that needs each of them.
   ["Do I need to build up the basement floor before laying flooring?", "guide:basement-insulation-floors"],
   ["Should the bathroom fan vent up or out?", "guide:bathroom-ventilation"],
@@ -211,6 +212,15 @@ const notFromGuide = [
   ["Can radon build up in a finished basement?", "addition-up-or-out"],
   ["Does the landlord have to agree to my renovation?", "renovation-contract"],
   ["My bathroom mirror always fogs up", "basement-moisture"],
+  // Found by a tester trying to make the page quote the wrong guide.
+  ["How do I get a coffee shop look in my kitchen?", "cafe-before-opening"],
+  ["How do I get a cafe look in my kitchen?", "cafe-before-opening"],
+  ["Our permit process feels so drawn out, is that normal?", "addition-design-team"],
+  ["Can our restaurant expand up or out without closing?", "addition-up-or-out"],
+  ["Can we fit a staircase to the basement beside the kitchen?", "kitchen-layout"],
+  ["Should I pick brighter tiles for a small bathroom?", "tile-selection"],
+  ["How big should the island be in my backyard kitchen?", "kitchen-island-size"],
+  ["Can I build an office in my backyard?", "office-fitout"],
 ];
 
 test("each question is answered from the right place, or not at all", () => {

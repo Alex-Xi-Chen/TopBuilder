@@ -34,19 +34,13 @@ const spellings = [
   [/\bwashrooms?\b/g, "bathroom"],
   [/\bhold(s|ing)? back\b/g, "holdback"],
   [/\bcontracter/g, "contractor"],
-  [/\bdrawn\b/g, "draw"],
-  [/\bstaircases?\b/g, "stairs"],
   [/\bresturant/g, "restaurant"],
   [/\bcoffee ?(shop|house)s?\b/g, "cafe"],
-  [/\bback ?yards?\b/g, "back yard"],
-  // The two ways to add on, where both are named. On their own "up" and "out"
-  // are too common to search for, and "build up" is also what radon, ice and
-  // a floor do. The words stay as they are; a word for the pair is added.
-  [/\b(build|extend|expand)(ing)? up or ((build|extend|expand)(ing)? )?out\b|\b(build|extend|expand)(ing)? out or ((build|extend|expand)(ing)? )?up\b/g, "$& buildup"],
-  [/\bfogg(y|ed|ing)\b/g, "fog"],
-  [/\bsteam(y|ed|ing)\b/g, "steam"],
-  [/\bbrighter\b/g, "bright"],
-  [/\bdarker\b/g, "dark"],
+  // The two ways to add on, where both are named with "build". On their own
+  // "up" and "out" are too common to search for, and "build up" is also what
+  // radon, ice and a floor do. The words stay as they are; a word for the pair
+  // is added.
+  [/\bbuild(ing)? up or (build(ing)? )?out\b|\bbuild(ing)? out or (build(ing)? )?up\b/g, "$& buildup"],
 ];
 
 // Words that end in "ment" without being built on a shorter word.
@@ -86,7 +80,7 @@ const pointsTo = [
   ["tenant", "rent rental"],
   ["apartment", "suite unit"],
   [/\bsuites?\b/, "apartment unit"],
-  [/\bback ?yards?\b|\b(my|our|the|a|your) yard\b/, "garden"],
+  [/\bback ?yards?\b|\b(my|our|the|a|your) yard\b/, "yard garden"],
   ["bright", "light"],
   ["dark", "light"],
   [/\bmov(e|ed|ing) out\b/, "living stay"],
@@ -114,6 +108,16 @@ const pointsTo = [
   [/\b(someone|somebody|a guy|a person|anyone|people) from the city\b|\bcity inspectors?\b/, "inspector inspection"],
   [/\bnext ?door\b/, "neighbour"],
   [/\b(another|extra|third|a second) (floor|level|stor(e)?y)\b|\badd(ing)? (a |an |another )?(floor|level|upstairs) on( top)?\b|\bon top of (the|our|my) house\b/, "storey buildup"],
+  // The two ways to add on with another verb ("extend out or up"). As a
+  // spelling, "expand up or out" made a restaurant's question one about
+  // houses.
+  [/\b(extend|expand|go|add)(ing)? (up|upward|out|outward) or ((build|extend|expand|go|add)(ing)? )?(out|outward|up|upward)\b/, "buildup storey"],
+  // Words that, as spellings, would match in every sense ("drawn out", "a
+  // spiral staircase", "brighter tiles"): for the model only.
+  ["brighter", "bright light"],
+  ["darker", "dark light"],
+  ["drawn", "draw drawings"],
+  [/\bstaircases?\b/, "stairs"],
   [/\b(extend|bump|build)(ing|ed)? out (the |at the )?back\b|\brear (extension|addition)s?\b/, "addition ground foundation"],
   [/\bexceptions? (to|from) (the )?(zoning|by-?laws?|rules?)\b/, "variance"],
   [/\b(get|got|getting|hand(s|ed)? over) the keys\b|\b(take|taking) possession\b|\bmove-?in day\b/, "handed condition"],
@@ -411,6 +415,10 @@ export function fits(index, passage, asked, { type = "", addressed = false, quer
 
   const rightRoom = passage.category === "home" || (Boolean(type) && passage.category === type);
   if (!rightRoom && !titled) return false;
+  // A guide about another kind of room than the one asked about answers only
+  // if every word of the question is found in it: "a coffee shop look in my
+  // kitchen" is not a question for the guide on opening a cafe.
+  if (type && !rightRoom && !all) return false;
   if (known.length === 1) {
     const rare = worth(known[0]) >= 3.9;
     if (addressed || unknown) return rare && titled;
