@@ -30,21 +30,23 @@ How to write:
 
 /**
  * The instructions and reading material for one answer. `facts` is what is
- * always true of TopBuilder. `whole` names the guide that is being read whole,
- * with its summary: the summary goes before that guide's first section, since
- * a section seldom says what its guide is about.
+ * always true of TopBuilder. `summaries` maps a guide's id to its summary:
+ * each guide's summary goes before its first section, since a section seldom
+ * says what its guide is about, and a summary sometimes holds the answer
+ * ("The exhaust system is often the single largest cost in a restaurant build").
  */
-export function chatPrompt(passages, facts = "", whole = null) {
-  let introduced = false;
+export function chatPrompt(passages, facts = "", summaries = new Map()) {
+  const introduced = new Set();
   const excerpts = passages.length
     ? passages
         .map((passage) => {
           // A help answer's "Yes." or "No." is to the help page's wording of the question, not the visitor's.
           if (passage.kind !== "guide") return `[TopBuilder help: ${passage.title}]\n${withoutYesNo(passage.text)}`;
           const section = `[Guide: ${passage.title} / ${passage.heading}]\n${passage.text}`;
-          if (introduced || !whole?.summary || passage.id !== whole.id) return section;
-          introduced = true;
-          return `[Guide: ${passage.title} / In short]\n${whole.summary}\n\n${section}`;
+          const summary = summaries.get(passage.id);
+          if (introduced.has(passage.id) || !summary) return section;
+          introduced.add(passage.id);
+          return `[Guide: ${passage.title} / In short]\n${summary}\n\n${section}`;
         })
         .join("\n\n")
     : "(Nothing in the guides matches this question.)";

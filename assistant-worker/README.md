@@ -9,7 +9,8 @@ It runs on Cloudflare's free plan. There is no API key in the code: the Worker r
 1. The page sends the conversation (`POST /chat`).
 2. The Worker finds the passages of the guides and help answers that bear on the question (`src/retrieval.js` at the repository root, shared with the page) and picks what the model is to read:
    - Four passages, without any that match less than half as well as the best. The two best matches for the visitor's own words always keep their places. The other two go to the best of a wider search, which also follows the visitor's wording to the guides' ("fogs up" to moisture, "move out" to living at home, "before I sign" to the contract; `pointsTo` in `src/retrieval.js`): the model can tell what applies, so it may be shown a guide that is worded differently from the question. Such a word counts for less than the visitor's own, and a passage is never quoted by the page, or linked under an answer, on the strength of one. The wider search also counts the words found only in a guide's summary or takeaways ("restaurant", "handover"), which the page's own search leaves out.
-   - The rest of one guide, up to six passages in all, with that guide's summary. A search finds the right guide more often than the right section of it, so the guide whose passages match best is read whole.
+   - The rest of one guide, up to six passages in all. A search finds the right guide more often than the right section of it, so the guide whose passages match best is read whole.
+   - Each guide's summary, before its first section: a section seldom says what its guide is about, and a summary sometimes holds the answer.
    - A follow-up that leans on the question before it ("and how long would that take?") is searched together with that question; a new question is searched on its own.
 3. It tells the model to answer only from those passages and from a few lines that are always true of TopBuilder (`src/prompt.js`), and passes the reply back as it is written.
 
@@ -60,7 +61,7 @@ Cloudflare retires models from time to time. When the first model in `MODELS` is
 
 ## The free allowance
 
-Workers AI gives 10,000 Neurons a day at no charge. An answer takes 1,100 to 1,650 input tokens, depending on how much of the guides goes with the question, and 20 to 140 output tokens. On Gemma 4 that is 10 to 17 Neurons: about 1,000 of the input tokens are the instructions, which do not change and are billed at half price once Cloudflare has cached them. A day therefore covers some 600 to 900 answers. Questions the page answers itself use none. Without a payment method on the Cloudflare account there is nothing to be charged for: when the allowance is used up, the service answers `quota` until midnight UTC and the page falls back to its scripted replies.
+Workers AI gives 10,000 Neurons a day at no charge. An answer takes 1,100 to 1,900 input tokens, depending on how much of the guides goes with the question, and 20 to 160 output tokens. On Gemma 4 that is 6 to 17 Neurons, about 13 on average: about 1,000 of the input tokens are the instructions, which do not change and are billed at half price once Cloudflare has cached them. A day therefore covers some 750 answers, and at least 580. Questions the page answers itself use none. Without a payment method on the Cloudflare account there is nothing to be charged for: when the allowance is used up, the service answers `quota` until midnight UTC and the page falls back to its scripted replies.
 
 ## Deploying
 

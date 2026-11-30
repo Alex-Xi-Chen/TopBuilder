@@ -57,8 +57,8 @@ const sameAs = (passage) => `${passage.kind}:${passage.id}:${passage.position}`;
 //   "Should the fan vent up or out?" matches the sections on sizing and on
 //   running time, and the answer is in the one on ducting. So one guide is
 //   read whole, as far as six passages go: the one whose passages among the
-//   four match best taken together. Its summary goes with it (see
-//   chatPrompt), since a section seldom says what the guide is about.
+//   four match best taken together. Every guide's summary goes with its
+//   first section (see chatPrompt).
 function passagesFor(question, options) {
   const own = reading(search(index, question, options));
   const wider = reading(search(index, question, { ...options, wide: true }));
@@ -71,14 +71,14 @@ function passagesFor(question, options) {
   const chosen = [...picked.values()].filter((passage) => passage.kind === "guide");
   const share = (passage) => chosen.filter((other) => other.id === passage.id).reduce((sum, other) => sum + other.score, 0);
   const first = chosen.reduce((best, passage) => (best && share(best) >= share(passage) ? best : passage), null);
-  if (!first) return { passages: [...picked.values()], found: [...picked.values()], whole: null };
+  if (!first) return { passages: [...picked.values()], found: [...picked.values()] };
   index.passages.filter((passage) => passage.kind === "guide" && passage.id === first.id).forEach((passage) => take(passage, 6));
   // To read, the guide that is given whole comes first, in its own order, and
   // the others follow. `found` keeps the order of the search, best first: the
   // guides linked under the answer are chosen in that order.
   const found = [...picked.values()];
   const ofFirst = found.filter((passage) => passage.kind === "guide" && passage.id === first.id).sort((a, b) => a.position - b.position);
-  return { passages: [...ofFirst, ...found.filter((passage) => !ofFirst.includes(passage))], found, whole: { id: first.id, summary: summaries.get(first.id) || "" } };
+  return { passages: [...ofFirst, ...found.filter((passage) => !ofFirst.includes(passage))], found };
 }
 
 const summaries = new Map(guides.map((guide) => [guide.id, guide.summary]));
@@ -274,9 +274,9 @@ async function chat(body, env, cors) {
   const leans = Boolean(before) && (!own.length || /^(and|but|so|also|what about|how about|then)\b/i.test(question.trim()) || /\b(that|this|those|them|these)\b/i.test(question) || question.trim().length < 25);
   const context = leans ? before : "";
   const service = serviceKeys.includes(body.service) ? body.service : detectType(question) || detectType(context);
-  const { passages, found, whole } = passagesFor(question, { type: service, limit: 6, context });
+  const { passages, found } = passagesFor(question, { type: service, limit: 6, context });
 
-  const { result, model } = await runModel(env, [{ role: "system", content: chatPrompt(passages, facts, whole) }, ...messages.slice(-7)], { maxTokens: 280, stream: true });
+  const { result, model } = await runModel(env, [{ role: "system", content: chatPrompt(passages, facts, summaries) }, ...messages.slice(-7)], { maxTokens: 280, stream: true });
 
   // The guides the page should link to: those with a passage that answers the
   // question. The rest is background reading for the model, not a recommendation.

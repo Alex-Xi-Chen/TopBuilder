@@ -186,7 +186,14 @@ test("the guide that matches best is read whole, with its summary, and no more t
   const ofGuide = fan.sections.filter((section) => section.startsWith("bathroom-ventilation / "));
   assert.deepEqual(ofGuide, ["Size it to the room", "Send the air outside", "Buy the quiet one", "Make it run long enough"].map((heading) => `bathroom-ventilation / ${heading}`));
   assert.match(fan.excerpts, /^\[Guide: Bathroom fans: sizing, ducting, and noise \/ In short\]\nA bathroom fan has one job, removing moist air/);
-  assert.equal((fan.excerpts.match(/\/ In short\]/g) || []).length, 1);
+  // Every guide in the reading brings its summary once, just before its first section.
+  const blocks = [...fan.excerpts.matchAll(/^\[Guide: (.+?) \/ ([^\]]+)\]$/gm)].map((match) => [match[1], match[2]]);
+  const titles = [...new Set(blocks.map(([title]) => title))];
+  for (const title of titles) {
+    const first = blocks.findIndex(([name]) => name === title);
+    assert.equal(blocks[first][1], "In short", title);
+    assert.equal(blocks.filter(([name, heading]) => name === title && heading === "In short").length, 1, title);
+  }
   for (const [question] of [...questions, ...sections]) {
     const count = (await answerFor(asked(question))).sections.length;
     assert.ok(count <= 6, `${count} passages for: ${question}`);
@@ -202,6 +209,11 @@ test("words that keep company with the question's do not crowd out what it asks"
   const signs = await answerFor(asked("What are the signs of water in a basement?"));
   assert.equal(signs.given[0], "basement-moisture");
   assert.ok(!signs.given.includes("renovation-contract"), signs.given.join(", "));
+});
+
+test("a guide's summary is read with it, since a summary sometimes holds the answer", async () => {
+  const cost = await answerFor(asked("What's the most expensive part of a restaurant build?"));
+  assert.match(cost.excerpts, /\[Guide: Commercial kitchen ventilation basics \/ In short\]\nThe exhaust system is often the single largest cost in a restaurant build/);
 });
 
 test("a phrase in another sense does not bring, or link, the guide named after it", async () => {
