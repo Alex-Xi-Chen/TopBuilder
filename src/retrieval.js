@@ -33,6 +33,7 @@ const spellings = [
   [/\brenos?\b/g, "renovation"],
   [/\bwashrooms?\b/g, "bathroom"],
   [/\bhold(s|ing)? back\b/g, "holdback"],
+  [/\bcontracter/g, "contractor"],
   [/\bcoffee ?(shop|house)s?\b/g, "cafe"],
   [/\bback ?yards?\b/g, "back yard"],
   // The two ways to add on, where both are named. On their own "up" and "out"
@@ -88,6 +89,20 @@ const pointsTo = [
   [/\bmov(e|ed|ing) out\b/, "living stay"],
   [/\brent(s|ed|ing)? (it |them |this |that )?out\b/, "rental unit apartment"],
   [/\b(before|when|once|after|until) (i|we|you) sign\b|\bsign(s|ed|ing)? (a|an|the|my|our|this|that|it|anything|with)\b/, "contract"],
+  // Everyday words for what the guides call by a trade's or a contract's name.
+  ["buffer", "contingency"],
+  ["cushion", "contingency"],
+  ["plumber", "plumbing"],
+  ["electrician", "electrical wiring"],
+  ["renter", "tenant rental"],
+  ["mortgage", "refinance"],
+  ["insurance", "insurers"],
+  [/\btaps?\b/, "fixtures faucet"],
+  [/\bguarante/, "warranty"],
+  [/\b(gut(s|ted|ting)?|demo|tear(ing)? (it |everything |things )?(out|down)|rip(ping)? (it |everything )?out)\b/, "demolition demolishing"],
+  [/\b(dump|dumpster|haul(s|ed|ing)? (it |everything )?away|junk removal)\b/, "disposal demolition"],
+  [/\b(in writing|verbal(ly)?|a handshake|word of mouth)\b/, "written"],
+  [/\b(ask|questions? (to ask|for)) (a|the|my|your|each|every|any) (contractor|builder|bidder)s?\b|\b(paperwork|documents?|credentials?)\b.{0,30}\b(contractor|builder)|\b(contractor|builder)s?\b.{0,30}\b(paperwork|documents?|credentials?)\b/, "insurance wsib certificate updates"],
 ];
 
 // Enough that "quotes" finds "quote", "comparing" finds "compare" and

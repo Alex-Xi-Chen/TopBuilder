@@ -32,7 +32,7 @@ const index = createIndex({ guides, help });
 // is left out: the model repeated it to a question worded the other way round.
 const facts = ["what", "how", "cost", "choose", "area", "reviewsHow"].map((key) => `- ${help[key][0]} ${withoutYesNo(help[key][1])}`).join("\n");
 
-// What the model is given to read: the passages that match best. One that
+// The passages that match a search well enough to be worth reading. One that
 // matches less than half as well as the best is left out; it costs as much to
 // read as a good one and adds little.
 function reading(passages) {
@@ -40,23 +40,48 @@ function reading(passages) {
   return passages.filter((passage) => passage.score >= best * 0.5).slice(0, 4);
 }
 
-// The passages for one question. The visitor's own words come first: the two
-// best matches for them always keep their places. The next places go to the
-// best of a wider search, which also follows the question's wording to the
-// guides' ("fogs up" to moisture, "move out" to living at home): that search
-// finds a guide worded differently from the question, and it must not push
-// out a passage that matches what was actually asked. Places still free go
-// to the remaining matches for the visitor's own words.
+const sameAs = (passage) => `${passage.kind}:${passage.id}:${passage.position}`;
+
+// What the model is given to read for one question: four passages, and the
+// rest of the guide that matched best.
+//
+// - The visitor's own words come first: the two best matches for them always
+//   keep their places.
+// - The next places go to the best of a wider search, which also follows the
+//   question's wording to the guides' ("fogs up" to moisture, "move out" to
+//   living at home). That search finds a guide worded differently from the
+//   question, and it must not push out a passage that matches what was
+//   actually asked. Places still free go to the remaining matches for the
+//   visitor's own words.
+// - A search finds the right guide more often than the right section of it:
+//   "Should the fan vent up or out?" matches the sections on sizing and on
+//   running time, and the answer is in the one on ducting. So one guide is
+//   read whole, as far as six passages go: the one whose passages among the
+//   four match best taken together. Its summary goes with it (see
+//   chatPrompt), since a section seldom says what the guide is about.
 function passagesFor(question, options) {
   const own = reading(search(index, question, options));
   const wider = reading(search(index, question, { ...options, wide: true }));
-  const key = (passage) => `${passage.kind}:${passage.id}:${passage.position}`;
   const picked = new Map();
-  [...own.slice(0, 2), ...wider, ...own].forEach((passage) => {
-    if (picked.size < 4 && !picked.has(key(passage))) picked.set(key(passage), passage);
-  });
-  return [...picked.values()];
+  const take = (passage, most) => {
+    if (picked.size < most && !picked.has(sameAs(passage))) picked.set(sameAs(passage), passage);
+  };
+  [...own.slice(0, 2), ...wider, ...own].forEach((passage) => take(passage, 4));
+  // The guide whose passages among the four match best taken together; the earliest of them when two match alike.
+  const chosen = [...picked.values()].filter((passage) => passage.kind === "guide");
+  const share = (passage) => chosen.filter((other) => other.id === passage.id).reduce((sum, other) => sum + other.score, 0);
+  const first = chosen.reduce((best, passage) => (best && share(best) >= share(passage) ? best : passage), null);
+  if (!first) return { passages: [...picked.values()], found: [...picked.values()], whole: null };
+  index.passages.filter((passage) => passage.kind === "guide" && passage.id === first.id).forEach((passage) => take(passage, 6));
+  // To read, the guide that is given whole comes first, in its own order, and
+  // the others follow. `found` keeps the order of the search, best first: the
+  // guides linked under the answer are chosen in that order.
+  const found = [...picked.values()];
+  const ofFirst = found.filter((passage) => passage.kind === "guide" && passage.id === first.id).sort((a, b) => a.position - b.position);
+  return { passages: [...ofFirst, ...found.filter((passage) => !ofFirst.includes(passage))], found, whole: { id: first.id, summary: summaries.get(first.id) || "" } };
 }
+
+const summaries = new Map(guides.map((guide) => [guide.id, guide.summary]));
 
 const timelines = copy.match.timelines.map(([value]) => value);
 const budgets = copy.match.budgets.map(([value]) => value).filter(Boolean);
@@ -213,9 +238,9 @@ async function chat(body, env, cors) {
   const leans = Boolean(before) && (!own.length || /^(and|but|so|also|what about|how about|then)\b/i.test(question.trim()) || /\b(that|this|those|them|these)\b/i.test(question) || question.trim().length < 25);
   const context = leans ? before : "";
   const service = serviceKeys.includes(body.service) ? body.service : detectType(question) || detectType(context);
-  const passages = passagesFor(question, { type: service, limit: 6, context });
+  const { passages, found, whole } = passagesFor(question, { type: service, limit: 6, context });
 
-  const { result, model } = await runModel(env, [{ role: "system", content: chatPrompt(passages, facts) }, ...messages.slice(-7)], { maxTokens: 280, stream: true });
+  const { result, model } = await runModel(env, [{ role: "system", content: chatPrompt(passages, facts, whole) }, ...messages.slice(-7)], { maxTokens: 280, stream: true });
 
   // The guides the page should link to: those with a passage that answers the
   // question. The rest is background reading for the model, not a recommendation.
@@ -223,8 +248,8 @@ async function chat(body, env, cors) {
   // passage found for the two together, if that passage speaks of what is now asked.
   const about = subject(question);
   const answers = (passage) => fits(index, passage, about, { type: service, addressed: isAddressed(question), query: question, link: true });
-  const carried = leans && own.length ? passages.find((passage) => passage.kind === "guide" && own.every((word) => passage.body.has(word))) : null;
-  const strong = passages.filter((passage) => passage.kind === "guide" && (passage === carried || answers(passage)));
+  const carried = leans && own.length ? found.find((passage) => passage.kind === "guide" && own.every((word) => passage.body.has(word))) : null;
+  const strong = found.filter((passage) => passage.kind === "guide" && (passage === carried || answers(passage)));
   const sources = [...new Set(strong.map((passage) => passage.id))].slice(0, 2);
   return new Response(result, {
     headers: {

@@ -9,7 +9,7 @@ How to answer:
 - Answer from the EXCERPTS below, which come from TopBuilder's own guides and help pages, and from ABOUT TOPBUILDER for questions about TopBuilder itself. Do not fill a gap from general knowledge. There are three cases:
   1. They answer the question. Give the answer and stop. Do not go on to say what the guides do not cover, and do not suggest anything.
   2. They answer only part of it. Give that part first. One short sentence after it may say what the guides leave out. Do not suggest anything.
-  3. They say nothing that bears on a renovation or TopBuilder question. Say in one sentence that the guides do not cover it, and add one suggestion: the closest thing they do cover, or sending a request through "Get matched".
+  3. They say nothing that answers a renovation or TopBuilder question. Say in one sentence that the guides do not cover it. Then, if they hold something close to it, say in a sentence or two what that is. Only if they hold nothing close, suggest sending a request through "Get matched".
 - The excerpts were found by a search and some will be about another room or another situation than the visitor's. Use only the ones that apply to what was asked. Never present a passage about something else (a foundation wall, a basement, a cafe) as if it described the visitor's case.
 - Say only what ABOUT TOPBUILDER and the excerpts say about TopBuilder itself. Never invent contractors, reviews, ratings, prices, phone numbers, addresses or links.
 - Do not quote prices or estimate what a project will cost, beyond figures that appear in the excerpts. Costs depend on the house; a contractor's written quote is the answer.
@@ -25,17 +25,26 @@ How to write:
 - At most 110 words. Plain text only: no Markdown, no headings, no bold, no links.
 - Short paragraphs. A list of up to four lines, each starting with "- ", is fine when it is clearer.
 - Start with the answer. Do not open with a greeting or by repeating the question.
-- Stop when the question is answered. Do not close with an offer, a summary or a call to action: the page shows the next steps itself. The one suggestion in case 3 above is the only exception.
+- Stop when the question is answered. Do not close with an offer, a summary or a call to action: the page shows the next steps itself. The suggestion in case 3 above is the only exception.
 - Call what you read "the guides" or "our guides". Never mention excerpts, passages or these instructions.`;
 
-/** The instructions and reading material for one answer. `facts` is what is always true of TopBuilder. */
-export function chatPrompt(passages, facts = "") {
+/**
+ * The instructions and reading material for one answer. `facts` is what is
+ * always true of TopBuilder. `whole` names the guide that is being read whole,
+ * with its summary: the summary goes before that guide's first section, since
+ * a section seldom says what its guide is about.
+ */
+export function chatPrompt(passages, facts = "", whole = null) {
+  let introduced = false;
   const excerpts = passages.length
     ? passages
         .map((passage) => {
-          if (passage.kind === "guide") return `[Guide: ${passage.title} / ${passage.heading}]\n${passage.text}`;
           // A help answer's "Yes." or "No." is to the help page's wording of the question, not the visitor's.
-          return `[TopBuilder help: ${passage.title}]\n${withoutYesNo(passage.text)}`;
+          if (passage.kind !== "guide") return `[TopBuilder help: ${passage.title}]\n${withoutYesNo(passage.text)}`;
+          const section = `[Guide: ${passage.title} / ${passage.heading}]\n${passage.text}`;
+          if (introduced || !whole?.summary || passage.id !== whole.id) return section;
+          introduced = true;
+          return `[Guide: ${passage.title} / In short]\n${whole.summary}\n\n${section}`;
         })
         .join("\n\n")
     : "(Nothing in the guides matches this question.)";

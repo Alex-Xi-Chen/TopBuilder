@@ -114,7 +114,7 @@ test("an answer is streamed back, grounded in the guides that match the question
   assert.deepEqual(rest, [{ role: "user", content: "Do I need a permit to remove a wall?" }]);
 });
 
-test("the model is always told what is true of TopBuilder, and reads at most four passages", async () => {
+test("the model is always told what is true of TopBuilder, and reads at most six passages", async () => {
   const AI = fakeAI(() => sse("ok"));
   await worker.fetch(post("/chat", ask("Do you check contractors?")), { AI });
   const system = AI.calls[0].inputs.messages[0].content;
@@ -125,8 +125,9 @@ test("the model is always told what is true of TopBuilder, and reads at most fou
 
   await worker.fetch(post("/chat", ask("How long does a kitchen remodel take and what does it cost?")), { AI });
   const excerpts = AI.calls[1].inputs.messages[0].content.split("\n\nEXCERPTS\n")[1];
-  const count = (excerpts.match(/^\[(Guide|TopBuilder help): /gm) || []).length;
-  assert.ok(count >= 1 && count <= 4, `${count} excerpts`);
+  // The summary of the guide that is read whole ("In short") is not a passage of its own.
+  const count = (excerpts.match(/^\[(Guide|TopBuilder help): (?!.* \/ In short\]$)/gm) || []).length;
+  assert.ok(count >= 1 && count <= 6, `${count} excerpts`);
 });
 
 test("a help answer reaches the model without its opening yes or no", async () => {

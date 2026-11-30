@@ -32,8 +32,12 @@ async function answerFor(messages) {
   const response = await worker.fetch(request, { AI });
   assert.equal(response.status, 200);
   const excerpts = system.split("\n\nEXCERPTS\n")[1] ?? "";
+  // A guide's summary ("In short") goes with its first section; it is not a passage of its own.
+  const sections = [...excerpts.matchAll(/^\[Guide: (.+?) \/ ([^\]]+)\]$/gm)].filter((match) => match[2] !== "In short").map((match) => [idOf.get(match[1]) ?? match[1], match[2]]);
   return {
-    given: [...excerpts.matchAll(/^\[Guide: (.+?) \/ [^\]]+\]$/gm)].map((match) => idOf.get(match[1]) ?? match[1]),
+    given: sections.map(([id]) => id),
+    sections: sections.map(([id, heading]) => `${id} / ${heading}`),
+    excerpts,
     linked: (response.headers.get("x-assistant-sources") || "").split(",").filter(Boolean),
   };
 }
@@ -133,6 +137,44 @@ test("a plainly worded question brings the guide that answers it", async () => {
     if (!answer.split("|").some((id) => found.includes(id))) missed.push(`${question}  (wanted ${answer}; got ${found.join(", ") || "nothing"})`);
   }
   assert.deepEqual(missed, []);
+});
+
+// Questions written by independent testers in a visitor's voice, which the
+// search first answered with the wrong section of the right guide, or with
+// another guide. [question, the section that holds the answer]
+const sections = [
+  ["Should the bathroom fan vent up or out?", "bathroom-ventilation / Send the air outside"],
+  ["What kind of vent pipe should a bathroom fan be hooked up to?", "bathroom-ventilation / Send the air outside"],
+  ["If there's no lip on the shower, won't the water run all over the bathroom floor?", "curbless-shower / More of the room gets wet"],
+  ["How much of a buffer should we keep for things going wrong?", "whole-home-budget / Carry a real contingency"],
+  ["What paperwork should a contractor show me before I hire him?", "contractor-estimates / Weigh the things that are not numbers"],
+  ["Is tearing out the old stuff and hauling it to the dump usually in the quote?", "contractor-estimates / Look for what is missing"],
+  ["What comes right after demo?", "renovation-sequence / Structure, then everything inside the walls"],
+  ["Should the contract say how long the work is guaranteed?", "renovation-contract / Dates, warranty, and responsibilities"],
+  ["does the contract need a deadline", "renovation-contract / Dates, warranty, and responsibilities"],
+];
+
+test("the section that holds the answer is among the passages, not only its guide", async () => {
+  const missed = [];
+  for (const [question, section] of sections) {
+    const found = (await answerFor(asked(question))).sections;
+    if (!found.includes(section)) missed.push(`${question}  (wanted ${section}; got ${found.join(", ") || "nothing"})`);
+  }
+  assert.deepEqual(missed, []);
+});
+
+test("the guide that matches best is read whole, with its summary, and no more than six passages are given", async () => {
+  // The question matches the sections on sizing a fan and on how long it should
+  // run; the answer is in the one on ducting.
+  const fan = await answerFor(asked("Should the bathroom fan vent up or out?"));
+  const ofGuide = fan.sections.filter((section) => section.startsWith("bathroom-ventilation / "));
+  assert.deepEqual(ofGuide, ["Size it to the room", "Send the air outside", "Buy the quiet one", "Make it run long enough"].map((heading) => `bathroom-ventilation / ${heading}`));
+  assert.match(fan.excerpts, /^\[Guide: Bathroom fans: sizing, ducting, and noise \/ In short\]\nA bathroom fan has one job, removing moist air/);
+  assert.equal((fan.excerpts.match(/\/ In short\]/g) || []).length, 1);
+  for (const [question] of [...questions, ...sections]) {
+    const count = (await answerFor(asked(question))).sections.length;
+    assert.ok(count <= 6, `${count} passages for: ${question}`);
+  }
 });
 
 test("words that keep company with the question's do not crowd out what it asks", async () => {
