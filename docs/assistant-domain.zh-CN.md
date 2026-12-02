@@ -1,5 +1,7 @@
 # AI 助手：把服务地址换成 assistant.topbuilderhome.com
 
+生产助手已于 2026-12-01 迁至 `https://assistant.topbuilderhome.com`。域名绑定由持有 `topbuilderhome.com` 的 Cloudflare 账号管理。下文保留迁移前的情况和操作步骤。
+
 AI 助手背后的小服务目前的地址是 `https://topbuilder-assistant.<你的子域名>.workers.dev`。这个子域名是你个人的名字，访客的浏览器每次提问都会请求这个地址，公开仓库里也能看到。这份文档说明怎么把它换成网站自己的域名 `assistant.topbuilderhome.com`，或者至少换掉里面的个人名字。
 
 你需要做的只是在 Cloudflare 后台点几下，代码和发布由 Claude 完成。步骤按 Cloudflare 官方文档核对，核对日期：2026-11-30。后台界面可能显示中文，按钮位置相同。
