@@ -67,7 +67,7 @@ Workers AI gives 10,000 Neurons a day at no charge. An answer takes 1,100 to 1,9
 
 `.github/workflows/assistant.yml` tests and deploys the service when anything it is built from changes on `main`. It needs two repository secrets, `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`; `docs/ai-assistant-setup.zh-CN.md` explains how the site owner gets them.
 
-After a deploy the workflow asks the service one real question and prints the answer in its log.
+The production Worker belongs to the Cloudflare account that hosts `topbuilderhome.com`. Attach `assistant.topbuilderhome.com` under the Worker's **Domains and routes** in the dashboard. Wrangler keeps the production and preview `workers.dev` URLs off. After each deploy the workflow checks the custom domain and asks the service a real question.
 
 ## Tests
 

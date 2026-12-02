@@ -3,7 +3,8 @@
   "name": "topbuilder-assistant",
   "main": "src/index.js",
   "compatibility_date": "2026-11-28",
-  "workers_dev": true,
+  // Production uses the custom domain attached in the Cloudflare dashboard.
+  "workers_dev": false,
   "preview_urls": false,
 
   // Workers AI: the model runs on Cloudflare; the Worker needs no API key.
