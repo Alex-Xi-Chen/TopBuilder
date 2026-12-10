@@ -357,12 +357,25 @@ async function draft(body, env, cors) {
   return json(tidyDraft(parsed), 200, cors);
 }
 
+// The TopBuilder mobile app names itself in a header of its own. A browser
+// always sends an Origin with such a call, so this lets in the app and no
+// other web page; like the Origin check, it keeps out pages, not determined
+// scripts, which the per-visitor limit is for. APP_CLIENTS lists the names
+// accepted ("none" accepts none).
+const DEFAULT_APP_CLIENTS = ["topbuilder-mobile"];
+
+function fromApp(request, env) {
+  if (request.headers.get("origin")) return false;
+  const name = request.headers.get("x-topbuilder-app") || "";
+  return Boolean(name) && list(env.APP_CLIENTS, DEFAULT_APP_CLIENTS).includes(name);
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const origin = request.headers.get("origin") || "";
-    const allowed = list(env.ALLOWED_ORIGINS, DEFAULT_ORIGINS).includes(origin);
-    const cors = allowed ? corsHeaders(origin) : {};
+    const allowed = list(env.ALLOWED_ORIGINS, DEFAULT_ORIGINS).includes(origin) || fromApp(request, env);
+    const cors = allowed && origin ? corsHeaders(origin) : {};
 
     if (request.method === "OPTIONS") return new Response(null, { status: allowed ? 204 : 403, headers: cors });
     if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, guides: guides.length, models: list(env.MODELS, DEFAULT_MODELS) }, 200, cors);

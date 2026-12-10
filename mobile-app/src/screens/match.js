@@ -221,6 +221,12 @@ export function MatchScreen() {
       <Card>
         <Stepper current={match.step} />
         {body}
+        {match.step < 3 ? (
+          <Small>
+            {`${copy.assistant.matchPrompt} `}
+            <LinkText onPress={() => app.nav.push("assistant")}>{copy.assistant.launcher}</LinkText>
+          </Small>
+        ) : null}
         <View style={styles.formActions}>
           {match.step > 1 ? (
             <Button variant="secondary" onPress={() => { setMatch((current) => ({ ...current, step: current.step - 1, errors: {} })); toTop(); }}>{copy.match.back}</Button>

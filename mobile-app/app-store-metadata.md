@@ -27,6 +27,7 @@ TopBuilder helps homeowners and small businesses in the Greater Toronto Area pla
 - Read 36 short, practical guides on budgets, permits, layouts, and the questions worth asking before anyone quotes.
 - Work through a checklist for your project type, from planning and hiring to building and finishing. Your ticks are saved on your phone.
 - Tell us about your project in three short steps. We read every request and introduce you by email to a local contractor who does that kind of work. Sending a request is free and commits you to nothing.
+- Ask the assistant about permits, budgets, or hiring. It answers from our guides, and can help you describe your project and fill in your request for you to check.
 - With an account, see the requests you have sent.
 
 TopBuilder is new and starting in the GTA. We are signing up our first contractors now, so a match can take a while, and we tell you if we do not have one in your area yet.
@@ -53,6 +54,8 @@ TopBuilder is a renovation planning app for the Greater Toronto Area. Guides and
 
 The app lists no contractors yet: they are being signed up, and the app says so.
 
+The Ask button at the top of every screen opens an assistant. Its answers are written by an AI model (on Cloudflare Workers AI) from TopBuilder's own guides, and the screen says so. When the model cannot be reached it answers from the guides on the phone. It does not send anything itself: a request it helps write is filled into the Get matched form for the person to check and send.
+
 Review account (check that it exists in Firebase Authentication before submitting, or create one):
 
 - Email: `topbuilder@gmail.com`
@@ -65,7 +68,7 @@ Suggested answers for this version. Confirm them before submitting; they depend 
 - Tracking: No. The app has no analytics, advertising, or tracking.
 - Data collected, all for App Functionality, none used for tracking:
   - Contact Info: name, email address, phone number (optional), from the request, contact, and contractor application forms, and the account.
-  - User Content: the project description, messages, and application text.
+  - User Content: the project description, messages, and application text. Questions typed into the assistant are sent to the assistant service to be answered and are not stored or logged there (Cloudflare does not keep them either); the answers to the request questions (postal code, budget) are not sent to it.
   - Identifiers: User ID (the Firebase account ID), for people who create an account.
 - Linked to the user: Yes for people who are signed in (their requests carry their account ID); a request sent without an account still contains the name and email typed into it.
 - Account deletion: Account → Profile → Delete account deletes the sign-in and the profile from inside the app. Requests already sent are kept for the team to follow up; people can ask for them to be removed through Contact.

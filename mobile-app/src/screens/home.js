@@ -28,9 +28,9 @@ export function HomeScreen() {
   const featureAction = {
     reviews: () => nav.push("how", { section: "reviews" }),
     tour: () => Linking.openURL(`${WEBSITE}#how/compare`),
-    assistant: () => Linking.openURL(WEBSITE),
+    assistant: () => nav.push("assistant"),
   };
-  const featureLabel = { reviews: copy.home.featuresLink.reviews[0], tour: "Try the 3D tour on the website", assistant: "Open the assistant on the website" };
+  const featureLabel = { reviews: copy.home.featuresLink.reviews[0], tour: "Try the 3D tour on the website", assistant: copy.assistant.launcher };
 
   return (
     <Screen contentStyle={{ paddingHorizontal: 0, gap: 0, paddingBottom: 0 }}>

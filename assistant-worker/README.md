@@ -44,7 +44,7 @@ Errors are JSON, `{ "error": code }`:
 
 ## Limits
 
-- A visitor may send 8 messages a minute (`ratelimits` in `wrangler.jsonc`), counted per address. There is no daily limit per visitor: the Origin check stops other websites from using the service in a browser, but a script can call it directly and use up the day's free allowance. Nothing is charged when that happens, and the page falls back to its own replies until midnight UTC. A daily budget per address would need a counter store (a Durable Object or KV) and is not built.
+- A visitor may send 8 messages a minute (`ratelimits` in `wrangler.jsonc`), counted per address. There is no daily limit per visitor: the Origin check stops other websites from using the service in a browser, but a script can call it directly (the app's header name is in the app and is no secret) and use up the day's free allowance. Nothing is charged when that happens, and the page falls back to its own replies until midnight UTC. A daily budget per address would need a counter store (a Durable Object or KV) and is not built.
 - A body is read up to 16,000 characters and no further, whatever length it claims.
 
 ## Settings
@@ -54,6 +54,7 @@ In `wrangler.jsonc`:
 | Setting | What it is |
 | --- | --- |
 | `vars.ALLOWED_ORIGINS` | The pages allowed to call the service, separated by commas |
+| `vars.APP_CLIENTS` | The app names allowed to call without an Origin, in the `x-topbuilder-app` header, separated by commas. `none` turns app calls off |
 | `vars.MODELS` | The models to try, in order |
 | `ratelimits` | The short-term limit per visitor: 8 messages a minute |
 

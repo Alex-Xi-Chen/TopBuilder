@@ -462,7 +462,7 @@ export function conversationFor(messages, starters = []) {
 
 // What a model wrote, as plain text. It is asked for plain text and mostly
 // obliges; whatever Markdown slips through is taken out rather than shown.
-const tidyReply = (reply) =>
+export const tidyReply = (reply) =>
   reply
     .replace(/\r/g, "")
     .replace(/\*\*|__|`/g, "")

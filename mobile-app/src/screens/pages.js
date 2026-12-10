@@ -18,8 +18,8 @@ export function HelpScreen() {
     const matches = (key) => words.every((word) => copy.help.items[key].join(" ").toLowerCase().includes(word));
     return copy.help.groups.map(([title, keys]) => [title, keys.filter(matches)]).filter(([, keys]) => keys.length);
   }, [queryText]);
-  // The web answer about the assistant describes the chat button on the website.
-  const answer = (key) => (key === "assistant" ? [copy.help.items.assistant[0], "Yes, on topbuilderhome.com: choose the chat button at the bottom right of any page. It answers questions from our guides, asks about your project the way a contractor would, and fills in your request for you to check and send. An AI model writes its answers, so check anything important with a professional."] : copy.help.items[key]);
+  // The web answer about the assistant describes where its button is on the website.
+  const answer = (key) => (key === "assistant" ? [copy.help.items.assistant[0], "Yes. Choose Ask at the top of any screen. It answers questions from our guides, asks about your project the way a contractor would, and fills in your request for you to check and send. An AI model writes its answers, so check anything important with a professional."] : copy.help.items[key]);
 
   return (
     <Screen>
@@ -84,13 +84,13 @@ export function HowScreen() {
               {step.status.map(([name, standing]) => (
                 <View key={name} style={styles.statusRow}>
                   <View style={[styles.dot, { backgroundColor: statusTone[standing] }]} />
-                  <Text style={styles.statusText}>{`${name}: ${name === "Assistant" ? "Open on topbuilderhome.com" : statusText[standing]}`}</Text>
+                  <Text style={styles.statusText}>{`${name}: ${statusText[standing]}`}</Text>
                 </View>
               ))}
             </View>
           ) : null}
           {step.id === "plan" ? (
-            <LinkText onPress={() => Linking.openURL(WEBSITE)}>Open the assistant on the website</LinkText>
+            <LinkText onPress={() => nav.push("assistant")}>{copy.assistant.launcher}</LinkText>
           ) : null}
           {step.id === "compare" ? (
             <LinkText onPress={() => Linking.openURL(`${WEBSITE}#how/compare`)}>{copy.how.tourTitle}</LinkText>
@@ -310,10 +310,10 @@ export function ContactScreen() {
 }
 
 // The Privacy Policy describes the website. The app collects the same things,
-// except that it has no assistant and its ticks are kept on the phone, so a
-// short note says how the app differs.
+// except that its ticks are kept on the phone, so a short note says how the
+// app differs.
 const appNote = {
-  privacy: "This policy also covers the TopBuilder app. The app sends the same requests, applications, and messages as the website, to the same place. It keeps your checklist ticks and your sign-in on your phone, has no assistant, and uses no analytics or advertising.",
+  privacy: "This policy also covers the TopBuilder app. The app sends the same requests, applications, and messages as the website, to the same place, and its assistant works as the website's does. It keeps your checklist ticks and your sign-in on your phone, and uses no analytics or advertising.",
   terms: "These terms also apply when you use the TopBuilder app.",
 };
 

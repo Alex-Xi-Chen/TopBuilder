@@ -82,7 +82,7 @@ http://localhost:4173/demo/
 
 The server answers this computer only. To reach it from another device on the same network, start it with `HOST=0.0.0.0 npm run dev`.
 
-The assistant service takes calls from the live site only (`ALLOWED_ORIGINS` in `assistant-worker/wrangler.jsonc`). On a local copy of the public site the assistant therefore answers from the guides in the browser and says that the AI model is not available.
+The assistant service takes calls from the live site (`ALLOWED_ORIGINS` in `assistant-worker/wrangler.jsonc`) and from the mobile app (`APP_CLIENTS`). On a local copy of the public site the assistant therefore answers from the guides in the browser and says that the AI model is not available.
 
 ## Tests
 

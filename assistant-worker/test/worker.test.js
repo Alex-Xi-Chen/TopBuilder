@@ -73,6 +73,23 @@ test("a page on the site may call the service; other pages may not", async () =>
   assert.equal(local.status, 200);
 });
 
+test("the mobile app may call the service with its own name and no Origin; a page may not use that name", async () => {
+  const AI = fakeAI(() => sse("ok"));
+  const fromApp = (headers) =>
+    worker.fetch(new Request("https://assistant.example/chat", { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(ask("Do I need a permit?")) }), { AI });
+  const app = await fromApp({ "x-topbuilder-app": "topbuilder-mobile" });
+  assert.equal(app.status, 200);
+  assert.equal(app.headers.get("access-control-allow-origin"), null);
+  assert.equal((await fromApp({ "x-topbuilder-app": "someone-else" })).status, 403);
+  // A web page that copies the header still sends its own Origin.
+  assert.equal((await fromApp({ "x-topbuilder-app": "topbuilder-mobile", origin: "https://elsewhere.example" })).status, 403);
+  assert.equal(AI.calls.length, 1);
+
+  // The list can be emptied without touching the code.
+  const off = await worker.fetch(new Request("https://assistant.example/chat", { method: "POST", headers: { "x-topbuilder-app": "topbuilder-mobile" }, body: JSON.stringify(ask("Do I need a permit?")) }), { AI, APP_CLIENTS: "none" });
+  assert.equal(off.status, 403);
+});
+
 test("malformed and oversized requests are refused before any model call", async () => {
   const AI = fakeAI(() => assert.fail("no model call expected"));
   const status = async (request) => (await worker.fetch(request, { AI })).status;

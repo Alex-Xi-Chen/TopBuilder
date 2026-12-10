@@ -25,6 +25,7 @@ import { ChecklistsScreen } from "./src/screens/checklists";
 import { MatchScreen, newMatch } from "./src/screens/match";
 import { AccountScreen, AuthScreen } from "./src/screens/account";
 import { AboutScreen, ContactScreen, HelpScreen, HowScreen, LegalScreen, ProsScreen, ReviewScreen } from "./src/screens/pages";
+import { AssistantScreen } from "./src/screens/assistant";
 
 const tabs = [
   ["home", "Home", "home-outline", "home"],
@@ -51,6 +52,7 @@ const screens = {
   contact: ContactScreen,
   privacy: LegalScreen,
   terms: LegalScreen,
+  assistant: AssistantScreen,
 };
 
 let nextKey = 1;
@@ -278,6 +280,12 @@ function TopBuilderApp() {
               <Image source={require("./assets/logo.png")} style={styles.logo} />
             </Pressable>
           )}
+          {current.name !== "assistant" ? (
+            <Pressable onPress={() => nav.push("assistant")} style={({ pressed }) => [styles.ask, pressed && { backgroundColor: colors.sheet }]} accessibilityRole="button" accessibilityLabel={copy.assistant.launcher} hitSlop={6}>
+              <Ionicons name="chatbubble-ellipses-outline" size={20} color={colors.ink} />
+              <Text style={styles.askText}>Ask</Text>
+            </Pressable>
+          ) : null}
         </View>
         <KeyboardAvoidingView style={styles.body} behavior={Platform.OS === "ios" ? "padding" : undefined}>
           <Current key={current.key} route={current.name} params={current.params} />
@@ -339,6 +347,8 @@ const styles = StyleSheet.create({
   logo: { width: 140, height: 34, resizeMode: "contain" },
   back: { flexDirection: "row", alignItems: "center", gap: 2, marginLeft: -6, minHeight: 44 },
   backText: { fontFamily: fonts.semibold, fontSize: 17, color: colors.ink },
+  ask: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 40, paddingHorizontal: 12, borderWidth: 1.5, borderColor: colors.ink, borderRadius: 6 },
+  askText: { fontFamily: fonts.semibold, fontSize: 15, color: colors.ink },
   body: { flex: 1, backgroundColor: colors.paper },
   tabBarWrap: { backgroundColor: colors.paper, borderTopWidth: 1, borderTopColor: colors.line },
   tabBar: { flexDirection: "row", height: 60 },

@@ -15,7 +15,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const webSrc = path.resolve(here, "../../src");
 const target = path.resolve(here, "../src/web");
 
-const files = ["guides.js", "checklists.js", "content.js", "data.js", "drawing.js"];
+const files = ["guides.js", "checklists.js", "content.js", "data.js", "drawing.js", "retrieval.js", "assistant.js", "assistant-config.js"];
 
 await mkdir(target, { recursive: true });
 for (const file of files) {

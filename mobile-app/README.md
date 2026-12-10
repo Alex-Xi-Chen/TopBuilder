@@ -10,7 +10,9 @@ The TopBuilder app for iOS and Android, built with Expo (React Native). It follo
 
 Like the public website, the app lists no contractors, ratings, or reviews, because there are no real ones yet. It is English only, as the website is.
 
-What only the website has: the 3D tour and the assistant. The app links to them on topbuilderhome.com. Google sign-in is not in the app yet; the log-in screen says so.
+- Assistant: the Ask button at the top of every screen opens the same assistant as the website's chat panel (`src/screens/assistant.js`). It uses the website's own engine (`src/web/assistant.js`), so the scripted answers, the guide look-ups, and the request questions are the same; the screen only draws it natively. Its model answers come from the assistant service, which the app calls with the header `x-topbuilder-app: topbuilder-mobile` and no Origin (`APP_CLIENTS` in `assistant-worker/wrangler.jsonc`). When the service cannot be reached the assistant answers from the guides on the phone and says so. A finished request fills in the Get matched form for the person to check and send. React Native's `fetch` cannot read a stream, so the screen reads the reply with `XMLHttpRequest` as it arrives.
+
+What only the website has: the 3D tour. The app links to it on topbuilderhome.com. Google sign-in is not in the app yet; the log-in screen says so.
 
 ## Where the content comes from
 
