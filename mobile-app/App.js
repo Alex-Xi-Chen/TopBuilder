@@ -26,6 +26,7 @@ import { MatchScreen, newMatch } from "./src/screens/match";
 import { AccountScreen, AuthScreen } from "./src/screens/account";
 import { AboutScreen, ContactScreen, HelpScreen, HowScreen, LegalScreen, ProsScreen, ReviewScreen } from "./src/screens/pages";
 import { AssistantScreen } from "./src/screens/assistant";
+import { TourScreen } from "./src/screens/tour";
 
 const tabs = [
   ["home", "Home", "home-outline", "home"],
@@ -53,6 +54,7 @@ const screens = {
   privacy: LegalScreen,
   terms: LegalScreen,
   assistant: AssistantScreen,
+  tour: TourScreen,
 };
 
 let nextKey = 1;

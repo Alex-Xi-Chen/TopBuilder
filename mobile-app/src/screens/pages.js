@@ -3,7 +3,8 @@ import { Linking, StyleSheet, Text, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { copy } from "../web/content";
 import { serviceKeys } from "../web/data";
-import { WEBSITE, useApp } from "../app-context";
+import { useApp } from "../app-context";
+import { TourCard } from "./tour";
 import { sendDocument, displayName } from "../services";
 import { colors, fonts, radius, type } from "../theme";
 import { Actions, Button, Card, Faq, Field, H2, H3, LinkText, MessageArt, Options, P, PageHead, Screen, SidePanel, Small, Steps } from "../ui";
@@ -48,8 +49,7 @@ export function HelpScreen() {
 }
 
 const statusTone = { open: colors.ok, try: colors.ok, demo: colors.line2, preview: colors.line2 };
-// On the web, "try" means the 3D tour on the same page; in the app it is on the website.
-const statusText = { ...copy.how.statusText, try: "Try it on the website" };
+const statusText = copy.how.statusText;
 
 export function HowScreen() {
   const { nav } = useApp();
@@ -92,9 +92,7 @@ export function HowScreen() {
           {step.id === "plan" ? (
             <LinkText onPress={() => nav.push("assistant")}>{copy.assistant.launcher}</LinkText>
           ) : null}
-          {step.id === "compare" ? (
-            <LinkText onPress={() => Linking.openURL(`${WEBSITE}#how/compare`)}>{copy.how.tourTitle}</LinkText>
-          ) : null}
+          {step.id === "compare" ? <TourCard /> : null}
           {step.actions.length ? (
             <Actions>
               {step.actions.map(([label, target], actionIndex) => (

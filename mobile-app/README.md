@@ -12,7 +12,9 @@ Like the public website, the app lists no contractors, ratings, or reviews, beca
 
 - Assistant: the Ask button at the top of every screen opens the same assistant as the website's chat panel (`src/screens/assistant.js`). It uses the website's own engine (`src/web/assistant.js`), so the scripted answers, the guide look-ups, and the request questions are the same; the screen only draws it natively. Its model answers come from the assistant service, which the app calls with the header `x-topbuilder-app: topbuilder-mobile` and no Origin (`APP_CLIENTS` in `assistant-worker/wrangler.jsonc`). When the service cannot be reached the assistant answers from the guides on the phone and says so. A finished request fills in the Get matched form for the person to check and send. React Native's `fetch` cannot read a stream, so the screen reads the reply with `XMLHttpRequest` as it arrives.
 
-What only the website has: the 3D tour. The app links to it on topbuilderhome.com. Google sign-in is not in the app yet; the log-in screen says so.
+- 3D tour: the example kitchen from the website's How it works page, opened from the home page and How it works (`src/screens/tour.js`). It is the website's own viewer (`src/tour.js` and three.js) running in a WebView (`react-native-webview`), built into one page by `npm run sync-web` (`src/web/tour-page.js`), so it needs no connection. The app passes the viewer's notes out of the page and lists them under it, as the website does. While a finger is on the model the screen does not scroll, so every drag turns the model.
+
+Google sign-in is not in the app yet; the log-in screen says so.
 
 ## Where the content comes from
 
@@ -22,7 +24,7 @@ The guides, checklists, all on-screen text, the postal code check, and the line 
 npm run sync-web
 ```
 
-Run it after changing `../src/guides.js`, `checklists.js`, `content.js`, `data.js`, or `drawing.js`, and commit the copies. Do not edit `src/web/` by hand. The drawings are SVG strings styled by CSS classes on the web; `src/svg.js` turns the classes into attributes for `react-native-svg`.
+Run it after changing `../src/guides.js`, `checklists.js`, `content.js`, `data.js`, `drawing.js`, `retrieval.js`, `assistant.js`, `assistant-config.js`, `tour.js`, the tour styles in `styles.css`, or three.js in `vendor/`, and commit the copies. If the example kitchen changes (`exampleTour` in `../src/main.js`), change `exampleTour` in `src/screens/tour.js` and copy `tour-poster-1280.webp` to `assets/tour-poster.webp`. Do not edit `src/web/` by hand. The drawings are SVG strings styled by CSS classes on the web; `src/svg.js` turns the classes into attributes for `react-native-svg`.
 
 ## Design
 

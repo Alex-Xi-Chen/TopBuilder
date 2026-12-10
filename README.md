@@ -159,6 +159,7 @@ The panel says under its title that an AI model writes the answers and that they
 - Colours and sizes are CSS variables at the top of `src/styles.css`.
 - The drawings are SVG generated in `src/drawing.js`. Each room in the home page drawing is a link.
 - The 3D rooms are built in code in `src/tour.js` from simple solids, in the style of an architect's model: an overview with the nearest walls cut away, a view from inside with a few places to stand, a plan, and a before and after. A project's finish colours come from `finishPalette` in `src/drawing.js`. Each room has named points that notes are pinned to; a project passes its own notes as `{ point: [title, text] }`, and without them the room's general notes are shown, as in the example on the "How it works" page.
+- The mobile app shows the same viewer in a WebView, built from `src/tour.js`, `src/vendor/` and the tour styles in `src/styles.css` by `npm run sync-web` in `mobile-app/`. Run it after changing any of them.
 - The picture shown before a tour starts (`src/assets/tour-poster-*.webp`) is the first frame of that example. Retake it when the example kitchen changes.
 - To upgrade three.js, replace the file in `src/vendor/` and change the `r=` number in the import at the top of `src/tour.js`, so browsers fetch the new file.
 - The screens on the "How it works" page (`src/assets/shot-*.webp`) are captures of the demo, except the assistant (`shot-assistant-*.webp`), which is captured on the public site. Retake them when those pages change.

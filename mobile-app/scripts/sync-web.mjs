@@ -26,3 +26,73 @@ for (const file of files) {
   await writeFile(path.join(target, file), header + body);
   console.log(`copied src/${file}`);
 }
+
+// The 3D tour. tour.js draws with the browser (WebGL, DOM controls), so the
+// app shows it in a WebView: this builds one self-contained page from
+// src/tour.js, three.js, and the viewer's own styles in src/styles.css, and
+// writes it to src/web/tour-page.js as a string. Nothing is fetched at run time.
+{
+  const tour = await readFile(path.join(webSrc, "tour.js"), "utf8");
+  const three = await readFile(path.join(webSrc, "vendor/three.module.min.js"), "utf8");
+  const styles = await readFile(path.join(webSrc, "styles.css"), "utf8");
+  const font = await readFile(path.resolve(here, "../assets/fonts/Archivo-SemiBold.ttf"));
+
+  const importLine = /import \* as THREE from "\.\/vendor\/three\.module\.min\.js\?r=\d+";/;
+  if (!importLine.test(tour)) throw new Error("tour.js no longer imports three.js the way this script expects");
+  const start = styles.indexOf("/* The viewer's own controls.");
+  const end = styles.indexOf("@media (forced-colors: active)", start);
+  if (start < 0 || end < 0) throw new Error("styles.css: the tour viewer's styles were not found");
+  const root = styles.match(/:root\s*{[^}]*}/);
+  if (!root) throw new Error("styles.css: :root not found");
+
+  // Inside a <script>, "</" would end it early.
+  const literal = (value) => JSON.stringify(value).replace(/<\//g, "<\\/").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
+
+  const page = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<style>
+@font-face { font-family: "Archivo"; src: url(data:font/ttf;base64,${font.toString("base64")}) format("truetype"); font-weight: 400 800; }
+${root[0]}
+*, *::before, *::after { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; overflow: hidden; background: var(--sheet); color: var(--ink);
+  font-family: "Archivo", system-ui, -apple-system, Roboto, sans-serif; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; }
+button { font: inherit; cursor: pointer; }
+#tour { position: fixed; inset: 0; }
+${styles.slice(start, end)}
+/* The app's screen holds only the viewer, so every swipe belongs to the model. */
+.tour-view { touch-action: none; }
+</style></head>
+<body><div id="tour"></div>
+<script>
+(function () {
+  function send(message) {
+    var text = JSON.stringify(message);
+    if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage(text);
+    else if (window.parent !== window) window.parent.postMessage(text, "*");
+  }
+  window.onerror = function (message) { send({ type: "failed", reason: String(message) }); };
+  // The screen is already the whole viewer; a full-screen button would do nothing useful.
+  try { Object.defineProperty(document, "fullscreenEnabled", { get: function () { return false; } }); } catch (e) {}
+  var three = URL.createObjectURL(new Blob([${literal(three)}], { type: "text/javascript" }));
+  var tour = ${literal(tour)}.replace(${importLine.toString()}, 'import * as THREE from "' + three + '";');
+  var url = URL.createObjectURL(new Blob([tour], { type: "text/javascript" }));
+  window.__startTour = function (spec) {
+    import(url).then(function (module) { return module.mountTour(document.getElementById("tour"), spec); }).then(function (api) {
+      window.tour = api;
+      var box = document.getElementById("tour");
+      box.addEventListener("tour:state", function (event) { send({ type: "state", value: event.detail }); });
+      box.addEventListener("tour:view", function (event) { send({ type: "view", value: event.detail }); });
+      box.addEventListener("tour:hotspot", function (event) { send({ type: "hotspot", value: event.detail }); });
+      send({ type: "ready", hotspots: api.hotspots });
+    }).catch(function (error) {
+      send({ type: error && error.message === "webgl-unavailable" ? "unsupported" : "failed", reason: String(error && error.message) });
+    });
+  };
+})();
+</script></body></html>`;
+
+  const header = "// Built from src/tour.js, src/vendor/three.module.min.js, and src/styles.css by\n// mobile-app/scripts/sync-web.mjs. Do not edit here: change the web files and run\n// `npm run sync-web`. The page waits for window.__startTour(spec).\n\n";
+  await writeFile(path.join(target, "tour-page.js"), `${header}export const tourPage = ${JSON.stringify(page)};\n`);
+  console.log(`built tour-page.js (${Math.round(page.length / 1024)} KB)`);
+}

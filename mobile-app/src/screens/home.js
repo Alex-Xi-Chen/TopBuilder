@@ -1,12 +1,12 @@
 import React from "react";
-import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { copy } from "../web/content";
 import { guides } from "../web/guides";
 import { checklists, stageNames } from "../web/checklists";
 import { serviceKeys } from "../web/data";
 import { houseSection } from "../web/drawing";
-import { WEBSITE, useApp } from "../app-context";
+import { useApp } from "../app-context";
 import { colors, fonts, radius, space, type } from "../theme";
 import { Actions, Button, Check, Chip, ChipRow, Faq, FeatureArt, H2, H3, HouseDrawing, LinkText, ListLink, P, Photo, Progress, Screen, Steps, Tag } from "../ui";
 import { checkId, serviceImage } from "./shared";
@@ -23,14 +23,13 @@ export function HomeScreen() {
   const first = checklists[preview].stages[0];
   const { done, total } = app.progress(preview);
 
-  // What each of the three features links to in the app, or on the website
-  // where the feature runs only there (the 3D tour and the assistant).
+  // What each of the three features opens in the app.
   const featureAction = {
     reviews: () => nav.push("how", { section: "reviews" }),
-    tour: () => Linking.openURL(`${WEBSITE}#how/compare`),
+    tour: () => nav.push("tour"),
     assistant: () => nav.push("assistant"),
   };
-  const featureLabel = { reviews: copy.home.featuresLink.reviews[0], tour: "Try the 3D tour on the website", assistant: copy.assistant.launcher };
+  const featureLabel = { reviews: copy.home.featuresLink.reviews[0], tour: copy.home.featuresLink.tour[0], assistant: copy.assistant.launcher };
 
   return (
     <Screen contentStyle={{ paddingHorizontal: 0, gap: 0, paddingBottom: 0 }}>
