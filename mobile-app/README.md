@@ -87,7 +87,7 @@ Current app identifiers:
 - App name: `TopBuilder Home`
 - Bundle ID: `com.topbuilderhome.app`
 - SKU: `topbuilderhome-ios-001`
-- Version: `1.1.0` (iOS build 8, Android version code 2)
+- Version: `1.1.0` (iOS build 10, Android version code 2)
 
 ```bash
 npx eas login
