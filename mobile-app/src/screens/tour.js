@@ -3,11 +3,24 @@ import { Image, StyleSheet, Text, View, useWindowDimensions } from "react-native
 import { copy } from "../web/content";
 import { useApp } from "../app-context";
 import { colors, fonts, radius } from "../theme";
-import { Button, H2, PageHead, Screen, Small } from "../ui";
+import { Button, Chip, ChipRow, H2, PageHead, Screen, Small } from "../ui";
 import { TourView } from "../tour-view";
 
 // The example kitchen shown on the website's How it works page (exampleTour in src/main.js).
 export const exampleTour = { scene: "kitchen", seed: "topbuilder-example", palette: { wood: "#dbb98d", metal: "#2b2f33", tile: "#ece6da", paint: "#f3efe6" } };
+
+// Every room the viewer can build. The website shows the other five only on
+// the demo's contractor profiles, with notes about those (made-up) projects;
+// here they are examples, so they keep the viewer's own notes from tour.js.
+const tryIt = " Turn the model, step inside, or switch to before.";
+export const rooms = [
+  { scene: "kitchen", label: "Kitchen", lead: copy.how.tourLead, spec: exampleTour },
+  { scene: "bathroom", label: "Bathroom", lead: `An example bathroom: the tub came out and a walk-in shower with no step went in.${tryIt}` },
+  { scene: "basement", label: "Basement", lead: `An example basement: a larger window, one tidy bulkhead, and a warm floor turned storage into a family room.${tryIt}` },
+  { scene: "addition", label: "Addition", lead: `An example rear addition: the old back wall opened onto a new room with a wall of glass.${tryIt}` },
+  { scene: "cafe", label: "Café", lead: `An example café: a narrow shop fitted with a counter by the door, bench seating, and an accessible washroom.${tryIt}` },
+  { scene: "home", label: "Whole floor", lead: `An example main floor: two walls came out, so the kitchen, dining room, and living room became one space.${tryIt}` },
+].map((room) => ({ ...room, spec: room.spec || { scene: room.scene, seed: `topbuilder-example-${room.scene}` } }));
 
 const poster = require("../../assets/tour-poster.webp");
 
@@ -17,7 +30,7 @@ export function TourCard() {
   return (
     <View style={{ gap: 12 }}>
       <H2 style={{ fontSize: 20 }}>{copy.how.tourTitle}</H2>
-      <Small>{copy.how.tourLead}</Small>
+      <Small>{`${copy.how.tourLead} Five more rooms are in the tour: a bathroom, a basement, an addition, a café, and a whole floor.`}</Small>
       <View style={[styles.stage, { aspectRatio: 16 / 10 }]}>
         <Image source={poster} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityLabel={copy.tour.poster} />
         <View style={styles.posterButton}>
@@ -31,13 +44,22 @@ export function TourCard() {
   );
 }
 
-export function TourScreen() {
+export function TourScreen({ params }) {
+  const { nav } = useApp();
   const { width, height } = useWindowDimensions();
+  const room = rooms.find((item) => item.scene === params?.scene) || rooms[0];
   const [status, setStatus] = useState("loading"); // loading, ready, unsupported, failed
   const [notes, setNotes] = useState([]);
   const [attempt, setAttempt] = useState(0);
   // While a finger is on the model, the page does not scroll, so the drag turns the model.
   const [holding, setHolding] = useState(false);
+
+  const choose = (scene) => {
+    if (scene === room.scene) return;
+    setNotes([]);
+    setStatus("loading");
+    nav.setParams({ scene });
+  };
 
   const onMessage = useCallback((message) => {
     if (message.type === "ready") {
@@ -53,7 +75,12 @@ export function TourScreen() {
 
   return (
     <Screen scrollEnabled={!holding}>
-      <PageHead title={copy.how.tourTitle} lead={copy.how.tourLead} />
+      <PageHead title={copy.how.tourTitle} lead={room.lead} />
+      <ChipRow>
+        {rooms.map((item) => (
+          <Chip key={item.scene} active={item.scene === room.scene} onPress={() => choose(item.scene)}>{item.label}</Chip>
+        ))}
+      </ChipRow>
       <View
         style={[styles.stage, { height: stageHeight }]}
         onTouchStart={() => setHolding(true)}
@@ -61,9 +88,9 @@ export function TourScreen() {
         onTouchCancel={() => setHolding(false)}
       >
         {broken ? (
-          <Image source={poster} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityLabel={copy.tour.poster} />
+          room.scene !== "kitchen" ? null : <Image source={poster} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityLabel={copy.tour.poster} />
         ) : (
-          <TourView key={attempt} spec={exampleTour} onMessage={onMessage} style={StyleSheet.absoluteFill} />
+          <TourView key={`${room.scene}-${attempt}`} spec={room.spec} onMessage={onMessage} style={StyleSheet.absoluteFill} />
         )}
         {status === "loading" ? (
           <View style={styles.cover} pointerEvents="none">

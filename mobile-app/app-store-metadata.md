@@ -27,7 +27,7 @@ TopBuilder helps homeowners and small businesses in the Greater Toronto Area pla
 - Read 36 short, practical guides on budgets, permits, layouts, and the questions worth asking before anyone quotes.
 - Work through a checklist for your project type, from planning and hiring to building and finishing. Your ticks are saved on your phone.
 - Tell us about your project in three short steps. We read every request and introduce you by email to a local contractor who does that kind of work. Sending a request is free and commits you to nothing.
-- Try a 3D tour of an example kitchen: turn the model, step inside, and switch between before and after.
+- Try 3D tours of six example rooms, from a kitchen and a bathroom to a basement, an addition, a café, and a whole floor: turn the model, step inside, and switch between before and after.
 - Ask the assistant about permits, budgets, or hiring. It answers from our guides, and can help you describe your project and fill in your request for you to check.
 - With an account, see the requests you have sent.
 
