@@ -6,7 +6,7 @@ Live site: https://topbuilderhome.com/
 
 Demonstration version: https://topbuilderhome.com/demo/
 
-This repository holds the web app (this folder) and the mobile app (`mobile-app/`, see its own README).
+This repository holds the web app (this folder) and the mobile app (`mobile-app/`, see its own README). The mobile app follows the public site: it uses the same guides, checklists, text, and drawings (copied from `src/` with `npm run sync-web` in `mobile-app/`) and the same Firebase project.
 
 ## What is on the public site
 
@@ -106,13 +106,13 @@ Authorized domains: `localhost`, `topbuilderhome.com`, `www.topbuilderhome.com`.
 
 | Collection | Written by | Who can read |
 | --- | --- | --- |
-| `users/{uid}` | The signed-in user (`uid`, `name`, `email`, `photoURL`, `provider`, `createdAt`, `updatedAt`, `savedContractors`) | That user only |
-| `profiles/{uid}` | The mobile app | That user only |
+| `users/{uid}` | The signed-in user, on the website or in the mobile app (`uid`, `name`, `email`, `photoURL`, `provider`, `createdAt`, `updatedAt`, `savedContractors`) | That user only |
+| `profiles/{uid}` | The first version of the mobile app (no longer written) | That user only |
 | `inquiries` | The "Get matched" form, signed in or not | The signed-in sender; staff in the Firebase console |
 | `contractorApplications` | The "For contractors" application form | Staff in the Firebase console |
 | `contactMessages` | Contact page form | Staff in the Firebase console |
 
-Requests from the "Get matched" form have `contractorId` set to `topbuilder-match`. The chosen timeline and budget are added to the end of `message`.
+Every submission has `source` set to `web` or `app` (the mobile app). Requests from the "Get matched" form have `contractorId` set to `topbuilder-match`. The chosen timeline and budget are added to the end of `message`.
 
 The Contact page links to `contact@topbuilderhome.com`. A private Google Apps Script forwards new `contactMessages` to that inbox, including the visitor's name, email and message. Staff can reply to the visitor directly. Lark sends the visitor a separate branded acknowledgement from `contact@topbuilderhome.com`, with replies returning to the same address. Identical submissions from the same visitor within five minutes produce one receipt. The script checks Firestore every minute and tracks the two deliveries independently so it can resume after a mail service error. Match requests and contractor applications are reviewed in the Firebase console.
 

@@ -57,12 +57,15 @@ The Chrome file picker for screenshot upload opens, but the Windows automation l
     - `185.199.111.153`
   - `www` as `CNAME` to `alex-xi-chen.github.io`
 
-## Screenshots Needed
+## Screenshots
 
-App Store Connect requires iPhone screenshots. Capture from the real Expo build or simulator after EAS/dev build is available. Recommended screens:
+`app-store-screenshots/` holds the screenshots for version 1.1.0, taken from the app itself (home, a guide, and the Get matched form) by `scripts/app-store-screenshots.mjs`. See the README.
 
-- Home
-- Search results
-- Contractor profile
-- Community article
-- Account/resources
+## Version 1.1.0
+
+Version 1.1.0 follows the redesigned website (guides, checklists, Get matched, accounts with requests). Before submitting it:
+
+1. Publish `firestore.rules` (they now accept `source: "app"`); without it the app's forms are refused.
+2. Update the description, review notes, and App Privacy answers from `app-store-metadata.md`.
+3. Upload the new screenshots.
+4. Build and submit as before.

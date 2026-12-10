@@ -1,6 +1,61 @@
 # TopBuilder Mobile
 
-This is an isolated Expo React Native app for TopBuilder. It lives under `mobile-app/` so it does not change or depend on the published web app source files.
+The TopBuilder app for iOS and Android, built with Expo (React Native). It follows the public website, topbuilderhome.com, in content and design:
+
+- Home: the house section drawing, the six project types, how it works, the three features, featured guides, a checklist preview, the contractor band, and common questions.
+- Guides: the same 36 guides, with search and the six categories.
+- Checklists: one per project type, in four stages. Ticks are kept on the phone (AsyncStorage, under the same keys the website uses in the browser), and a list can be shared as text.
+- Get matched: the same three-step request as the website. It is written to the `inquiries` collection with `contractorId: "topbuilder-match"`.
+- Account: log in or create an account (email and password, with email verification), see the requests you have sent, change your name, and delete the account. Below it are the help centre, how it works, the contractor application, how contractors are reviewed, about, contact, Privacy Policy, and Terms.
+
+Like the public website, the app lists no contractors, ratings, or reviews, because there are no real ones yet. It is English only, as the website is.
+
+What only the website has: the 3D tour and the assistant. The app links to them on topbuilderhome.com. Google sign-in is not in the app yet; the log-in screen says so.
+
+## Where the content comes from
+
+The guides, checklists, all on-screen text, the postal code check, and the line drawings are the web app's own files, copied into `src/web/`:
+
+```bash
+npm run sync-web
+```
+
+Run it after changing `../src/guides.js`, `checklists.js`, `content.js`, `data.js`, or `drawing.js`, and commit the copies. Do not edit `src/web/` by hand. The drawings are SVG strings styled by CSS classes on the web; `src/svg.js` turns the classes into attributes for `react-native-svg`.
+
+## Design
+
+The colours, radii, and type follow the variables at the top of `../src/styles.css` (`src/theme.js`). The font is Archivo, as on the web, in five static weights made from the web's variable font (`assets/fonts/`, SIL Open Font License). The photos are the web's WebP files.
+
+## Project layout
+
+```text
+index.js                   Registers the app
+App.js                     Tabs, navigation, sign-in state, checklist ticks
+src/theme.js               Colours, fonts, type sizes
+src/ui.js                  Buttons, chips, fields, checkboxes, cards, drawings
+src/svg.js                 Web drawings to react-native-svg
+src/firebase.js            The website's Firebase project; sign-in kept on the phone
+src/services.js            Firestore reads and writes
+src/storage.js             Values kept on the phone
+src/screens/               Home, guides, checklists, Get matched, account, other pages
+src/web/                   Copies of the web app's content (npm run sync-web)
+scripts/                   sync-web.mjs, app-store-screenshots.mjs
+```
+
+## Data
+
+The app uses the same Firebase project and collections as the website (see the root README):
+
+- `users/{uid}`: name, email, photo URL, and sign-in method, shared with the website, so a name changed in one shows in the other.
+- `inquiries`, `contractorApplications`, `contactMessages`: what the forms send, with `source: "app"`.
+
+The security rules accept `source` of `web` or `app`. **Publish `firestore.rules` before releasing this version**, or the app's forms are refused:
+
+```bash
+npx firebase-tools deploy --only firestore:rules --project topbuilder-home
+```
+
+`profiles/{uid}` was written by the first version of the app and is no longer used.
 
 ## Run locally
 
@@ -10,32 +65,30 @@ npm install
 npm run start
 ```
 
-Open the app with Expo Go, or press `i` in the Expo terminal to launch an iOS simulator on macOS.
+Open the app with Expo Go, or press `i` in the Expo terminal to launch an iOS simulator on macOS. `npm run web` shows it in a browser, which is handy for a quick look; the phone is the real test.
+
+## App Store screenshots
+
+```bash
+npx expo export --platform web --output-dir dist
+node scripts/app-store-screenshots.mjs
+```
+
+This needs Playwright with Chromium. It writes the iPhone 6.5" and iPad 12.9" pictures to `app-store-screenshots/`. The browser rendering is close to the phone's, not identical: compare with a simulator before uploading.
 
 ## App Store path
 
 Current app identifiers:
 
-- App name: `TopBuilder`
+- App name: `TopBuilder Home`
 - Bundle ID: `com.topbuilderhome.app`
 - SKU: `topbuilderhome-ios-001`
-- Version: `1.0.0`
-
-Before final submission:
-
-1. Log in to Expo/EAS with your Expo account.
-2. Create the iOS app record in App Store Connect using the bundle ID above.
-3. Fix the custom-domain HTTPS certificate so `https://topbuilderhome.com/#privacy` is valid.
-4. Fill App Store Connect metadata using `app-store-metadata.md`.
-5. Run:
+- Version: `1.1.0` (iOS build 8, Android version code 2)
 
 ```bash
 npx eas login
-npx eas init
 npx eas build --platform ios --profile production
 npx eas submit --platform ios --profile production
 ```
 
-Apple review still requires App Store metadata, screenshots, a privacy policy URL, and account/legal information.
-
-If you prefer App Store Connect API key submission, create an API key in App Store Connect and follow the EAS prompts during `eas submit`.
+Before submitting this version, update App Store Connect from `app-store-metadata.md`: the description, the review notes, and the App Privacy answers all changed, because the app now sends real requests and has real accounts.

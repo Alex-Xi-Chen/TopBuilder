@@ -1,0 +1,403 @@
+import React, { useEffect, useState } from "react";
+import { Alert, Image, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import appConfig from "../../app.json";
+import {
+  createUserWithEmailAndPassword,
+  deleteUser,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signOut,
+  updateProfile,
+} from "firebase/auth";
+import { copy } from "../web/content";
+import { MATCH_ID } from "../web/data";
+import { useApp } from "../app-context";
+import { auth } from "../firebase";
+import { authErrorMessage, deleteUserProfile, displayName, loadInquiries, providerLabel, saveUserProfile } from "../services";
+import { colors, fonts, radius, type } from "../theme";
+import { Button, Card, Check, Chip, ChipRow, Field, H2, H3, LinkText, Notice, P, Photo, Screen, Small } from "../ui";
+import { LegalLinks } from "./match";
+import { formatDate, isEmail } from "./shared";
+
+// The pages the web lists in its footer, in the same groups.
+const moreGroups = [
+  ["Homeowners", [["how", copy.nav.how], ["help", copy.help.title]]],
+  ["Contractors", [["pros", copy.pros.formTitle], ["review", copy.review.title]]],
+  ["Company", [["about", "About"], ["contact", copy.contact.title], ["privacy", copy.legal.privacy.title], ["terms", copy.legal.terms.title]]],
+];
+
+function MoreLinks() {
+  const { nav } = useApp();
+  return (
+    <View style={{ gap: 20 }}>
+      {moreGroups.map(([title, links]) => (
+        <View key={title}>
+          <Text style={styles.groupTitle}>{title}</Text>
+          {links.map(([route, label]) => (
+            <Pressable key={route} onPress={() => nav.push(route)} style={({ pressed }) => [styles.moreLink, pressed && { backgroundColor: colors.sheet }]} accessibilityRole="link">
+              <Text style={styles.moreText}>{label}</Text>
+              <Ionicons name="chevron-forward" size={18} color={colors.ink3} />
+            </Pressable>
+          ))}
+        </View>
+      ))}
+      <Small style={{ textAlign: "center" }}>{`TopBuilder ${appConfig.expo.version}`}</Small>
+    </View>
+  );
+}
+
+export function AccountScreen({ params }) {
+  const app = useApp();
+  const { nav, user } = app;
+
+  if (!app.authReady) {
+    return (
+      <Screen>
+        <P>{copy.account.loading}</P>
+      </Screen>
+    );
+  }
+
+  if (!user) {
+    return (
+      <Screen>
+        <Photo name="auth" style={{ aspectRatio: 1618 / 972 }} />
+        <Text style={type.h1} accessibilityRole="header">{copy.nav.account}</Text>
+        <Text style={type.lead}>{`${copy.auth.aside} ${copy.help.items.account[1].replace(/^No\. /, "")}`}</Text>
+        <View style={{ gap: 12 }}>
+          <Button block onPress={() => nav.push("login")}>{copy.auth.login}</Button>
+          <Button block variant="secondary" onPress={() => nav.push("register")}>{copy.auth.freeSignup}</Button>
+        </View>
+        <View style={styles.rule} />
+        <MoreLinks />
+      </Screen>
+    );
+  }
+
+  const tab = params?.tab === "profile" ? "profile" : "messages";
+  const name = displayName(user, app.profile);
+  return (
+    <Screen>
+      <View style={styles.who}>
+        {user.photoURL ? (
+          <Image source={{ uri: user.photoURL }} style={styles.avatar} />
+        ) : (
+          <View style={styles.avatar}><Text style={styles.avatarText}>{name.trim().charAt(0).toUpperCase() || "T"}</Text></View>
+        )}
+        <View style={{ flex: 1 }}>
+          <Text style={type.h2} accessibilityRole="header">{name}</Text>
+          <Small>{user.email || ""}</Small>
+        </View>
+      </View>
+      {!user.emailVerified && providerLabel(user) !== "Google" ? <VerifyBanner /> : null}
+      <ChipRow>
+        <Chip active={tab === "messages"} onPress={() => nav.setParams({ tab: "messages" })}>{copy.account.messages}</Chip>
+        <Chip active={tab === "profile"} onPress={() => nav.setParams({ tab: "profile" })}>{copy.account.profile}</Chip>
+      </ChipRow>
+      <H2>{tab === "messages" ? copy.account.messagesTitle : copy.account.profileTitle}</H2>
+      {tab === "messages" ? <Requests /> : <ProfileForm />}
+      <Button variant="secondary" icon="log-out-outline" onPress={() => signOut(auth).then(() => app.toast(copy.auth.logoutSuccess)).catch(() => app.toast(copy.errors.generic))}>{copy.account.signOut}</Button>
+      <View style={styles.rule} />
+      <MoreLinks />
+    </Screen>
+  );
+}
+
+function VerifyBanner() {
+  const app = useApp();
+  const [busy, setBusy] = useState(false);
+  async function resend() {
+    setBusy(true);
+    try {
+      await sendEmailVerification(auth.currentUser);
+      app.toast(copy.account.verifySent);
+    } catch (error) {
+      app.toast(authErrorMessage(error));
+    }
+    setBusy(false);
+  }
+  async function refresh() {
+    setBusy(true);
+    try {
+      await auth.currentUser.reload();
+      app.refreshUser();
+      app.toast(auth.currentUser.emailVerified ? copy.account.verifyDone : copy.account.verifyPending);
+    } catch (error) {
+      app.toast(authErrorMessage(error));
+    }
+    setBusy(false);
+  }
+  return (
+    <Notice icon="mail-outline">
+      <View style={{ gap: 8 }}>
+        <Text style={styles.noticeTitle}>{copy.account.verifyTitle}</Text>
+        <Text style={styles.noticeText}>{copy.account.verifyCopy}</Text>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+          <Button size="sm" variant="secondary" onPress={resend} disabled={busy}>{copy.account.verifyResend}</Button>
+          <Button size="sm" variant="secondary" onPress={refresh} disabled={busy}>{copy.account.verifyRefresh}</Button>
+        </View>
+      </View>
+    </Notice>
+  );
+}
+
+function Requests() {
+  const app = useApp();
+  const [state, setState] = useState({ status: "loading", items: [] });
+  const uid = app.user.uid;
+
+  useEffect(() => {
+    let live = true;
+    setState((current) => ({ ...current, status: "loading" }));
+    loadInquiries(uid)
+      .then((items) => live && setState({ status: "ready", items }))
+      .catch(() => live && setState({ status: "error", items: [] }));
+    return () => {
+      live = false;
+    };
+  }, [uid, app.requestsVersion]);
+
+  if (state.status === "loading") return <P>{copy.account.messagesLoading}</P>;
+  if (state.status === "error") {
+    return (
+      <View style={styles.empty}>
+        <P>{copy.account.messagesFailed}</P>
+        <Button variant="secondary" onPress={app.requestsChanged}>Try again</Button>
+      </View>
+    );
+  }
+  if (!state.items.length) {
+    return (
+      <View style={styles.empty}>
+        <P>{copy.account.messagesEmpty}</P>
+        <Button onPress={() => app.nav.openTab("match")}>{copy.account.messagesEmptyButton}</Button>
+      </View>
+    );
+  }
+  return (
+    <View style={{ gap: 12 }}>
+      {state.items.map((item) => {
+        const title = item.contractorId === MATCH_ID ? copy.account.matchRequest : copy.account.requestTo(item.contractorName);
+        const status = copy.account.status[item.status] ? item.status : "new";
+        const meta = [copy.services[item.service], formatDate(item.createdAt?.toDate?.())].filter(Boolean).join("  ·  ");
+        return (
+          <Card key={item.id} style={{ gap: 8, padding: 16 }}>
+            <View style={styles.inquiryHead}>
+              <H3 style={{ flex: 1 }}>{title}</H3>
+              <Text style={[styles.status, status !== "new" && styles.statusOk]}>{copy.account.status[status]}</Text>
+            </View>
+            {meta ? <Small>{meta}</Small> : null}
+            <P numberOfLines={6} style={{ color: colors.ink2 }}>{item.message}</P>
+          </Card>
+        );
+      })}
+    </View>
+  );
+}
+
+function ProfileForm() {
+  const app = useApp();
+  const user = app.user;
+  const [name, setName] = useState(displayName(user, app.profile));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function save() {
+    const clean = name.trim();
+    if (!clean) {
+      setError("Enter your name.");
+      return;
+    }
+    setBusy(true);
+    try {
+      await updateProfile(auth.currentUser, { displayName: clean });
+      const profile = await saveUserProfile(auth.currentUser, { name: clean });
+      app.setProfile(profile);
+      app.toast(copy.account.profileSaved);
+    } catch {
+      app.toast(copy.errors.sendFailed);
+    }
+    setBusy(false);
+  }
+
+  return (
+    <Card>
+      <Field label={copy.account.name} value={name} onChangeText={(value) => { setName(value); setError(""); }} error={error} maxLength={100} autoComplete="name" textContentType="name" />
+      <Field label={copy.account.email} value={user.email || ""} editable={false} />
+      <Field label={copy.account.provider} value={app.profile?.provider || providerLabel(user)} editable={false} />
+      <Button onPress={save} busy={busy}>{busy ? copy.auth.working : copy.account.saveProfile}</Button>
+      <View style={styles.rule} />
+      <H3>Delete account</H3>
+      <Small>Deletes your account and your profile from TopBuilder. Requests you have already sent stay with our team; to have those removed too, write to us through the Contact page.</Small>
+      <Button variant="secondary" icon="trash-outline" onPress={confirmDelete} disabled={busy}>Delete account</Button>
+    </Card>
+  );
+
+  async function remove() {
+    setBusy(true);
+    const current = auth.currentUser;
+    try {
+      await deleteUserProfile(current);
+      await deleteUser(current);
+      app.toast("Your account has been deleted.");
+    } catch (error) {
+      // Firebase asks for a recent log-in before an account can be deleted.
+      app.toast(error?.code === "auth/requires-recent-login" ? "For your security, log out, log in again, then delete the account." : authErrorMessage(error));
+    }
+    setBusy(false);
+  }
+
+  function confirmDelete() {
+    const message = "This deletes your TopBuilder account. It cannot be undone.";
+    if (Platform.OS === "web") {
+      if (globalThis.confirm?.(message)) remove();
+      return;
+    }
+    Alert.alert("Delete account?", message, [
+      { text: "Cancel", style: "cancel" },
+      { text: "Delete", style: "destructive", onPress: remove },
+    ]);
+  }
+}
+
+export function AuthScreen({ route }) {
+  const app = useApp();
+  const { nav } = app;
+  const isLogin = route === "login";
+  const [values, setValues] = useState({ name: "", email: "", password: "", confirm: "" });
+  const [agree, setAgree] = useState(false);
+  const [visible, setVisible] = useState(false);
+  const [errors, setErrors] = useState({});
+  const [busy, setBusy] = useState(false);
+
+  const set = (key) => (value) => {
+    setValues((current) => ({ ...current, [key]: value }));
+    setErrors((current) => ({ ...current, [key]: undefined, form: undefined }));
+  };
+
+  async function submit() {
+    const email = values.email.trim();
+    const name = values.name.trim();
+    const next = {};
+    if (!isLogin && !name) next.name = "Enter your name.";
+    if (!isEmail(email)) next.email = copy.authErrors["auth/invalid-email"];
+    if (values.password.length < 6) next.password = isLogin ? copy.authErrors["auth/missing-password"] : copy.authErrors["auth/weak-password"];
+    if (!isLogin && values.confirm !== values.password) next.confirm = copy.auth.passwordMismatch;
+    if (!isLogin && !agree) next.agree = "Agree to the Terms and Privacy Policy to continue.";
+    if (Object.keys(next).length) {
+      setErrors(next);
+      return;
+    }
+    setBusy(true);
+    try {
+      if (isLogin) {
+        await signInWithEmailAndPassword(auth, email, values.password);
+        app.toast(copy.auth.loginSuccess);
+      } else {
+        const credential = await createUserWithEmailAndPassword(auth, email, values.password);
+        await updateProfile(credential.user, { displayName: name });
+        saveUserProfile(credential.user, { name }).then(app.setProfile).catch(() => {});
+        sendEmailVerification(credential.user).catch(() => {});
+        app.refreshUser();
+        app.toast(copy.auth.registerSuccess);
+      }
+      nav.backTo("account");
+    } catch (error) {
+      setErrors({ form: authErrorMessage(error) });
+    }
+    setBusy(false);
+  }
+
+  async function reset() {
+    const email = values.email.trim();
+    if (!isEmail(email)) {
+      setErrors({ email: copy.auth.resetNeedsEmail });
+      return;
+    }
+    try {
+      await sendPasswordResetEmail(auth, email);
+      app.toast(copy.auth.resetSent);
+    } catch (error) {
+      // Firebase does not say whether the account exists; neither do we.
+      app.toast(error?.code === "auth/invalid-email" ? copy.authErrors["auth/invalid-email"] : copy.auth.resetSent);
+    }
+  }
+
+  return (
+    <Screen>
+      <Image source={require("../../assets/logo.png")} style={styles.logo} accessibilityLabel="TopBuilder" />
+      <Text style={type.h1} accessibilityRole="header">{isLogin ? copy.auth.loginTitle : copy.auth.registerTitle}</Text>
+      {errors.form ? <Notice icon="alert-circle-outline">{errors.form}</Notice> : null}
+      {!isLogin ? <Field label={copy.auth.name} value={values.name} onChangeText={set("name")} error={errors.name} autoComplete="name" textContentType="name" maxLength={100} /> : null}
+      <Field
+        label={copy.auth.email}
+        value={values.email}
+        onChangeText={set("email")}
+        error={errors.email}
+        keyboardType="email-address"
+        autoCapitalize="none"
+        autoCorrect={false}
+        autoComplete="email"
+        textContentType={isLogin ? "username" : "emailAddress"}
+      />
+      <View>
+        <Field
+          label={copy.auth.password}
+          value={values.password}
+          onChangeText={set("password")}
+          error={errors.password}
+          hint={isLogin ? undefined : copy.auth.passwordHint}
+          secureTextEntry={!visible}
+          autoCapitalize="none"
+          autoCorrect={false}
+          autoComplete={isLogin ? "current-password" : "new-password"}
+          textContentType={isLogin ? "password" : "newPassword"}
+        />
+        <Pressable onPress={() => setVisible(!visible)} style={styles.eye} accessibilityRole="button" accessibilityLabel={visible ? copy.auth.hidePassword : copy.auth.showPassword}>
+          <Ionicons name={visible ? "eye-off-outline" : "eye-outline"} size={22} color={colors.ink} />
+        </Pressable>
+      </View>
+      {isLogin ? (
+        <LinkText onPress={reset} style={{ alignSelf: "flex-start" }}>{copy.auth.forgot}</LinkText>
+      ) : (
+        <>
+          <Field label={copy.auth.confirmPassword} value={values.confirm} onChangeText={set("confirm")} error={errors.confirm} secureTextEntry={!visible} autoCapitalize="none" autoComplete="new-password" textContentType="newPassword" />
+          <Check small checked={agree} onToggle={() => { setAgree(!agree); setErrors((current) => ({ ...current, agree: undefined })); }}>
+            <Text style={[type.small, { color: colors.ink }]}>
+              {`${copy.auth.agreePrefix} `}
+              <LegalLinks />
+            </Text>
+          </Check>
+          {errors.agree ? <Text style={styles.errorText}>{errors.agree}</Text> : null}
+        </>
+      )}
+      <Button block onPress={submit} busy={busy}>{busy ? copy.auth.working : isLogin ? copy.auth.login : copy.auth.register}</Button>
+      <P>
+        {`${isLogin ? copy.auth.noAccount : copy.auth.hasAccount} `}
+        <LinkText onPress={() => nav.replace(isLogin ? "register" : "login")}>{isLogin ? copy.auth.freeSignup : copy.auth.login}</LinkText>
+      </P>
+      <Small>Google sign-in is not in the app yet. If you created your account with Google on topbuilderhome.com, keep using it there.</Small>
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  rule: { height: 1, backgroundColor: colors.line, marginVertical: 8 },
+  groupTitle: { fontFamily: fonts.semibold, fontSize: 13, letterSpacing: 0.6, textTransform: "uppercase", color: colors.ink3, marginBottom: 4 },
+  moreLink: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: 50, borderBottomWidth: 1, borderBottomColor: colors.line },
+  moreText: { fontFamily: fonts.medium, fontSize: 17, color: colors.ink },
+  who: { flexDirection: "row", alignItems: "center", gap: 14, paddingTop: 8 },
+  avatar: { width: 60, height: 60, borderRadius: 30, borderWidth: 1.5, borderColor: colors.ink, backgroundColor: colors.brand, alignItems: "center", justifyContent: "center" },
+  avatarText: { fontFamily: fonts.bold, fontSize: 24, color: colors.ink },
+  noticeTitle: { fontFamily: fonts.semibold, fontSize: 16, color: colors.ink },
+  noticeText: { fontFamily: fonts.regular, fontSize: 15, lineHeight: 21, color: colors.ink },
+  empty: { gap: 14, alignItems: "flex-start", padding: 20, borderWidth: 1, borderColor: colors.line, borderRadius: radius.lg, backgroundColor: colors.sheet },
+  inquiryHead: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
+  status: { borderRadius: radius.sm, overflow: "hidden", paddingHorizontal: 8, paddingVertical: 2, backgroundColor: colors.sheet, fontFamily: fonts.semibold, fontSize: 13, color: colors.ink2 },
+  statusOk: { backgroundColor: colors.okWash, color: colors.ok },
+  logo: { width: 165, height: 40, resizeMode: "contain" },
+  eye: { position: "absolute", right: 4, top: 30, width: 44, height: 46, alignItems: "center", justifyContent: "center" },
+  errorText: { fontFamily: fonts.semibold, fontSize: 15, color: colors.danger },
+});

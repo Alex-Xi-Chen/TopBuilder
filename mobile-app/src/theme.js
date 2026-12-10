@@ -1,0 +1,57 @@
+// The web app's design, for React Native. The values mirror the variables at
+// the top of src/styles.css: brand orange, deep slate ink, pale drafting-paper
+// blue, small radii, real borders, and one tactile primary button.
+
+export const colors = {
+  ink: "#16202e",
+  ink2: "#3f4c60",
+  ink3: "#5b687b",
+  line: "#d9e1ea",
+  line2: "#b7c3d1",
+  paper: "#ffffff",
+  sheet: "#eef3f8",
+  sheet2: "#dfe8f2",
+  brand: "#ffad24",
+  brandDeep: "#f59a0c",
+  brandWash: "#fff3d9",
+  brandLine: "#f1cf87",
+  ok: "#17704a",
+  okWash: "#e4f4ec",
+  danger: "#b42318",
+  dangerWash: "#fdeceb",
+  field: "#7b8899",
+  inkSoft: "#c9d3df",
+};
+
+export const radius = { sm: 4, md: 6, lg: 10 };
+
+export const space = { page: 20, gap: 16 };
+
+// Archivo, as on the web, in the static weights the app needs. Each file is a
+// separate family because iOS cannot pick weights out of one variable font.
+export const fontFiles = {
+  "Archivo-Regular": require("../assets/fonts/Archivo-Regular.ttf"),
+  "Archivo-Medium": require("../assets/fonts/Archivo-Medium.ttf"),
+  "Archivo-SemiBold": require("../assets/fonts/Archivo-SemiBold.ttf"),
+  "Archivo-Bold": require("../assets/fonts/Archivo-Bold.ttf"),
+  "Archivo-Display": require("../assets/fonts/Archivo-Display.ttf"),
+};
+
+export const fonts = {
+  regular: "Archivo-Regular",
+  medium: "Archivo-Medium",
+  semibold: "Archivo-SemiBold",
+  bold: "Archivo-Bold",
+  display: "Archivo-Display",
+};
+
+export const type = {
+  display: { fontFamily: fonts.display, fontSize: 36, lineHeight: 38, letterSpacing: -0.6, color: colors.ink },
+  h1: { fontFamily: fonts.bold, fontSize: 30, lineHeight: 34, letterSpacing: -0.35, color: colors.ink },
+  h2: { fontFamily: fonts.bold, fontSize: 23, lineHeight: 27, letterSpacing: -0.25, color: colors.ink },
+  h3: { fontFamily: fonts.semibold, fontSize: 18, lineHeight: 23, color: colors.ink },
+  lead: { fontFamily: fonts.regular, fontSize: 17, lineHeight: 26, color: colors.ink2 },
+  body: { fontFamily: fonts.regular, fontSize: 16, lineHeight: 25, color: colors.ink },
+  small: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, color: colors.ink3 },
+  label: { fontFamily: fonts.semibold, fontSize: 15, lineHeight: 20, color: colors.ink },
+};

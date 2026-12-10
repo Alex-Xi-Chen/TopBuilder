@@ -2,19 +2,19 @@
   "expo": {
     "name": "TopBuilder Home",
     "slug": "topbuilder-mobile",
-    "version": "1.0.0",
-    "description": "TopBuilder helps homeowners compare renovation contractors, review project examples, and plan home improvement conversations with confidence.",
+    "version": "1.1.0",
+    "description": "TopBuilder helps homeowners in the Greater Toronto Area plan a renovation: practical guides, a checklist for each project type, and a request to be introduced to a local contractor.",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "scheme": "topbuilder",
     "assetBundlePatterns": [
-      "assets/*"
+      "assets/**/*"
     ],
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.topbuilderhome.app",
-      "buildNumber": "7",
+      "buildNumber": "8",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       }
@@ -25,7 +25,7 @@
         "backgroundColor": "#ffffff"
       },
       "package": "com.topbuilderhome.app",
-      "versionCode": 1
+      "versionCode": 2
     },
     "plugins": [
       "expo-font"

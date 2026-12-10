@@ -20,9 +20,10 @@ service cloud.firestore {
         || (signedIn() && request.resource.data.uid == request.auth.uid);
     }
 
+    // `source` says where it was sent from: the website or the mobile app.
     function isNewSubmission() {
       return request.resource.data.createdAt == request.time
-        && request.resource.data.source == 'web'
+        && request.resource.data.source in ['web', 'app']
         && ownUidOrNone();
     }
 
@@ -40,7 +41,8 @@ service cloud.firestore {
             && request.resource.data.savedContractors.size() <= 100));
     }
 
-    // Mobile app user profiles.
+    // Profiles written by the first version of the mobile app. The current
+    // app shares users/{uid} with the website.
     match /profiles/{uid} {
       allow read, write: if isOwner(uid);
     }
