@@ -1,7 +1,8 @@
 // Rules for the collections that existed before reviews: these cases pin
 // their behaviour so that adding new collections cannot change it.
-// The emulator starts without rules (firebase-tools refuses a rules path
-// outside this folder); initializeTestEnvironment installs the site's rules.
+// The emulator boots with the site's rules through test/rules/firestore.rules,
+// a symlink to ../../firestore.rules (firebase-tools refuses a rules path
+// outside this folder); initializeTestEnvironment installs the same file.
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
