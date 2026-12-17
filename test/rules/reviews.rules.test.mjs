@@ -1,0 +1,265 @@
+// Rules for two-way reviews: contractors and jobs are written by staff only;
+// reviews are written once by the two parties of a job and stay hidden until
+// both are in or the 14-day window has passed.
+import { after, before, test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { assertFails, assertSucceeds, initializeTestEnvironment } from "@firebase/rules-unit-testing";
+import {
+  addDoc, collection, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, setDoc, setLogLevel,
+  Timestamp, updateDoc, where, writeBatch,
+} from "firebase/firestore";
+
+setLogLevel("error"); // refusals are expected here; the SDK would log each one
+const env = await initializeTestEnvironment({
+  projectId: "demo-topbuilder",
+  firestore: { rules: readFileSync(new URL("../../firestore.rules", import.meta.url), "utf8") },
+});
+after(() => env.cleanup());
+
+const MINUTE = 60 * 1000;
+const DAY = 24 * 60 * MINUTE;
+const REVIEW_MS = 14 * DAY;
+const now = Date.now();
+
+const h1 = env.authenticatedContext("h1").firestore();
+const c1 = env.authenticatedContext("c1").firestore();
+const c2 = env.authenticatedContext("c2").firestore();
+const stranger = env.authenticatedContext("stranger").firestore();
+const guest = env.unauthenticatedContext().firestore();
+// The emulator judges a client's reads with request.time fixed when that
+// client's listen stream opened, so reading a review published during the
+// run takes a new client.
+const fresh = (uid) => (uid ? env.authenticatedContext(uid) : env.unauthenticatedContext()).firestore();
+
+const job = (completedAt, extra = {}) => ({
+  homeownerUid: "h1", contractorUid: "c1", contractorName: "Northline Build Co.", homeownerDisplay: "Alex C.",
+  title: "Basement finish", service: "basement", completedAt, ...extra,
+});
+const daysAgo = (days) => Timestamp.fromMillis(now - days * DAY);
+const jobs = {
+  j1: job(daysAgo(3)),
+  j2: job(daysAgo(3), { title: "Kitchen refresh", service: "kitchen" }),
+  j3: job(daysAgo(3)),
+  old: job(daysAgo(20)),
+  future: job(daysAgo(-2)),
+  closingSoon: job(Timestamp.fromMillis(now - REVIEW_MS + 10 * MINUTE)),
+  justClosed: job(Timestamp.fromMillis(now - REVIEW_MS - 10 * MINUTE)),
+  past: job(daysAgo(20)),
+  hid: job(daysAgo(2)),
+  stored: job(daysAgo(3)),
+};
+
+const otherSide = (side) => (side === "homeowner" ? "contractor" : "homeowner");
+const deadline = (jobId) => Timestamp.fromMillis(jobs[jobId].completedAt.toMillis() + REVIEW_MS);
+
+// A valid review, every field built from the job, as a first review.
+function review(jobId, side, overrides = {}) {
+  const j = jobs[jobId];
+  const home = side === "homeowner";
+  return {
+    jobId, side,
+    authorUid: home ? j.homeownerUid : j.contractorUid,
+    aboutUid: home ? j.contractorUid : j.homeownerUid,
+    rating: 5,
+    scores: home ? [5, 4, 5, 4, 5] : [5, 4, 5, 4],
+    text: "Clear plan, tidy site and finished on the day they promised.",
+    title: j.title, service: j.service,
+    authorDisplay: home ? j.homeownerDisplay : j.contractorName,
+    completedAt: j.completedAt,
+    createdAt: serverTimestamp(),
+    visibleFrom: deadline(jobId),
+    ...overrides,
+  };
+}
+const reviewDoc = (db, jobId, side) => doc(db, `reviews/${jobId}_${side}`);
+const create = (db, jobId, side, overrides) => setDoc(reviewDoc(db, jobId, side), review(jobId, side, overrides));
+
+// The second review: own review at server time plus the other's visibleFrom.
+function sendSecond(db, jobId, side, otherChange = { visibleFrom: serverTimestamp() }, overrides = {}) {
+  const batch = writeBatch(db);
+  batch.set(reviewDoc(db, jobId, side), review(jobId, side, { visibleFrom: serverTimestamp(), ...overrides }));
+  batch.update(reviewDoc(db, jobId, otherSide(side)), otherChange);
+  return batch.commit();
+}
+
+before(() => env.withSecurityRulesDisabled(async (context) => {
+  const db = context.firestore();
+  await setDoc(doc(db, "contractors/c1"), { name: "Northline Build Co.", services: ["basement"], area: "Vaughan", intro: "Basements and kitchens.", active: true });
+  await setDoc(doc(db, "contractors/c2"), { name: "Paused Reno", services: ["kitchen"], area: "Toronto", intro: "", active: false });
+  for (const [id, data] of Object.entries(jobs)) await setDoc(doc(db, `jobs/${id}`), data);
+  const seeded = (jobId, side, createdAt) => setDoc(reviewDoc(db, jobId, side), review(jobId, side, { createdAt }));
+  await seeded("past", "homeowner", daysAgo(18)); // visible since 6 days ago
+  await seeded("past", "contractor", daysAgo(17));
+  await seeded("hid", "homeowner", daysAgo(1)); // hidden for 12 more days
+  // Both stored, the homeowner's still hidden: its update was never sent.
+  await seeded("stored", "homeowner", daysAgo(2));
+  const hourAgo = Timestamp.fromMillis(now - 60 * MINUTE);
+  await setDoc(reviewDoc(db, "stored", "contractor"), review("stored", "contractor", { createdAt: hourAgo, visibleFrom: hourAgo }));
+}));
+
+// ---- contractors: staff write them; anyone reads an active one ----
+test("contractors: anyone gets c1", async () => {
+  await assertSucceeds(getDoc(doc(guest, "contractors/c1")));
+  await assertSucceeds(getDoc(doc(stranger, "contractors/c1")));
+});
+test("contractors: anyone gets a missing id (not exists)", async () => {
+  const snap = await assertSucceeds(getDoc(doc(guest, "contractors/nobody")));
+  assert.equal(snap.exists(), false);
+});
+for (const [who, db] of [["a guest", guest], ["stranger", stranger], ["c1", c1]]) {
+  test(`contractors: ${who} cannot get inactive c2`, () => assertFails(getDoc(doc(db, "contractors/c2"))));
+}
+test("contractors: c2 gets their own inactive profile", () => assertSucceeds(getDoc(doc(c2, "contractors/c2"))));
+test("contractors: nobody lists contractors", async () => {
+  await assertFails(getDocs(collection(guest, "contractors")));
+  await assertFails(getDocs(query(collection(guest, "contractors"), where("active", "==", true))));
+  await assertFails(getDocs(query(collection(c1, "contractors"), where("active", "==", true))));
+});
+test("contractors: nobody writes, not even the contractor", async () => {
+  await assertFails(updateDoc(doc(c1, "contractors/c1"), { intro: "Best in town." }));
+  await assertFails(updateDoc(doc(c2, "contractors/c2"), { active: true }));
+  await assertFails(setDoc(doc(stranger, "contractors/stranger"), { name: "Me", services: [], area: "", intro: "", active: true }));
+  await assertFails(deleteDoc(doc(c1, "contractors/c1")));
+});
+
+// ---- jobs: staff write them; the two parties read them ----
+test("jobs: h1 gets j1 and lists it by homeownerUid", async () => {
+  await assertSucceeds(getDoc(doc(h1, "jobs/j1")));
+  const snap = await assertSucceeds(getDocs(query(collection(h1, "jobs"), where("homeownerUid", "==", "h1"))));
+  assert.ok(snap.docs.some((d) => d.id === "j1"));
+});
+test("jobs: c1 gets j1 and lists it by contractorUid", async () => {
+  await assertSucceeds(getDoc(doc(c1, "jobs/j1")));
+  const snap = await assertSucceeds(getDocs(query(collection(c1, "jobs"), where("contractorUid", "==", "c1"))));
+  assert.ok(snap.docs.some((d) => d.id === "j1"));
+});
+test("jobs: a stranger cannot get or list j1", async () => {
+  await assertFails(getDoc(doc(stranger, "jobs/j1")));
+  await assertFails(getDocs(query(collection(stranger, "jobs"), where("homeownerUid", "==", "h1"))));
+  await assertFails(getDocs(collection(stranger, "jobs")));
+});
+test("jobs: a guest cannot get or list j1", async () => {
+  await assertFails(getDoc(doc(guest, "jobs/j1")));
+  await assertFails(getDocs(query(collection(guest, "jobs"), where("contractorUid", "==", "c1"))));
+});
+test("jobs: nobody writes, not even the parties", async () => {
+  await assertFails(updateDoc(doc(h1, "jobs/j1"), { completedAt: daysAgo(1) }));
+  await assertFails(updateDoc(doc(c1, "jobs/j1"), { title: "Whole house" }));
+  await assertFails(setDoc(doc(h1, "jobs/mine"), job(daysAgo(1))));
+  await assertFails(deleteDoc(doc(c1, "jobs/j1")));
+});
+
+// ---- create: every field checked against the job (j1 has no reviews yet) ----
+test("create: c1 cannot write the homeowner side", () => assertFails(create(c1, "j1", "homeowner", { authorUid: "c1", aboutUid: "h1" })));
+test("create: h1 cannot write the contractor side", () => assertFails(create(h1, "j1", "contractor", { authorUid: "h1", aboutUid: "c1" })));
+test("create: nobody writes as the other party", () => assertFails(create(c1, "j1", "homeowner")));
+test("create: a stranger cannot review the job", async () => {
+  await assertFails(create(stranger, "j1", "homeowner", { authorUid: "stranger" }));
+  await assertFails(create(stranger, "j1", "contractor", { authorUid: "stranger" }));
+});
+test("create: a guest cannot create", () => assertFails(create(guest, "j1", "homeowner")));
+test("create: the doc id must be {jobId}_{side}", async () => {
+  await assertFails(setDoc(doc(h1, "reviews/j1_contractor"), review("j1", "homeowner")));
+  await assertFails(setDoc(doc(h1, "reviews/j1-homeowner"), review("j1", "homeowner")));
+  await assertFails(addDoc(collection(h1, "reviews"), review("j1", "homeowner")));
+});
+test("create: aboutUid must be the other party", async () => {
+  await assertFails(create(h1, "j1", "homeowner", { aboutUid: "stranger" }));
+  await assertFails(create(h1, "j1", "homeowner", { aboutUid: "h1" }));
+  await assertFails(create(c1, "j1", "contractor", { aboutUid: "stranger" }));
+});
+test("create: 4 scores on the homeowner side are refused", () => assertFails(create(h1, "j1", "homeowner", { scores: [5, 4, 5, 4] })));
+test("create: 5 scores on the contractor side are refused", () => assertFails(create(c1, "j1", "contractor", { scores: [5, 4, 5, 4, 5] })));
+for (const bad of [0, 6, 4.5]) {
+  test(`create: a score of ${bad} is refused`, () => assertFails(create(h1, "j1", "homeowner", { scores: [5, 4, bad, 4, 5] })));
+  test(`create: a rating of ${bad} is refused`, () => assertFails(create(h1, "j1", "homeowner", { rating: bad })));
+}
+test("create: text of 19 characters is refused", () => assertFails(create(h1, "j1", "homeowner", { text: "x".repeat(19) })));
+test("create: text of 2,001 characters is refused", () => assertFails(create(h1, "j1", "homeowner", { text: "x".repeat(2001) })));
+test("create: text under 20 characters after trimming is refused", () => assertFails(create(h1, "j1", "homeowner", { text: `   ${"x".repeat(19)}   ` })));
+for (const field of ["title", "service", "authorDisplay"]) {
+  test(`create: ${field} differing from the job is refused`, () => assertFails(create(h1, "j1", "homeowner", { [field]: "Something else" })));
+}
+test("create: authorDisplay on the contractor side must be the job's contractorName", () => assertFails(create(c1, "j1", "contractor", { authorDisplay: "Alex C." })));
+test("create: completedAt differing from the job is refused", () => assertFails(create(h1, "j1", "homeowner", { completedAt: daysAgo(4) })));
+test("create: createdAt not server time is refused", () => assertFails(create(h1, "j1", "homeowner", { createdAt: Timestamp.now() })));
+test("create: an extra field is refused", () => assertFails(create(h1, "j1", "homeowner", { verified: true })));
+test("create: a missing field is refused", () => {
+  const { title, ...rest } = review("j1", "homeowner");
+  return assertFails(setDoc(reviewDoc(h1, "j1", "homeowner"), rest));
+});
+test("create: a job that does not exist is refused", () => assertFails(setDoc(doc(h1, "reviews/nojob_homeowner"), { ...review("j1", "homeowner"), jobId: "nojob" })));
+test("create: jobs/old is refused (window closed)", () => assertFails(create(h1, "old", "homeowner")));
+test("create: jobs/future is refused (not finished)", () => assertFails(create(h1, "future", "homeowner")));
+test("create: a job completed 14 days and 10 minutes ago is refused", () => assertFails(create(h1, "justClosed", "homeowner")));
+test("create: a job completed 10 minutes short of 14 days ago is still open", () => assertSucceeds(create(h1, "closingSoon", "homeowner")));
+test("create: h1 creates reviews/j1_homeowner (text of 20 characters)", () => assertSucceeds(create(h1, "j1", "homeowner", { text: "x".repeat(20) })));
+test("create: a second review on the same id is refused", () => assertFails(create(h1, "j1", "homeowner")));
+test("create: c1 creates reviews/j2_contractor (4 scores, text of 2,000 characters)", () => assertSucceeds(create(c1, "j2", "contractor", { text: "x".repeat(2000) })));
+
+// ---- visibility: hidden until both are in or the window has passed ----
+test("visibility: the first review with server time as visibleFrom is refused", async () => {
+  await assertFails(create(h1, "j3", "homeowner", { visibleFrom: serverTimestamp() }));
+  await assertFails(create(c1, "j3", "contractor", { visibleFrom: serverTimestamp() }));
+});
+test("visibility: the first review with any other visibleFrom is refused", () => assertFails(create(h1, "j3", "homeowner", { visibleFrom: Timestamp.fromMillis(deadline("j3").toMillis() - DAY) })));
+test("visibility: once the other exists, a create with completedAt + 14 days is refused", () => assertFails(create(c1, "j1", "contractor")));
+test("visibility: the update alone, without the updater's own review, is refused", () => assertFails(updateDoc(reviewDoc(c1, "j1", "homeowner"), { visibleFrom: serverTimestamp() })));
+test("visibility: the batch must set the other's visibleFrom to server time", () => assertFails(sendSecond(c1, "j1", "contractor", { visibleFrom: Timestamp.now() })));
+for (const [field, value] of [["rating", 1], ["text", "Changed after reading the other review."], ["aboutUid", "c2"]]) {
+  test(`visibility: the batch cannot change the other's ${field}`, () => assertFails(sendSecond(c1, "j1", "contractor", { visibleFrom: serverTimestamp(), [field]: value })));
+}
+test("visibility: a guest cannot update", () => assertFails(updateDoc(reviewDoc(guest, "j1", "homeowner"), { visibleFrom: serverTimestamp() })));
+test("visibility: the author cannot update their own review", () => assertFails(updateDoc(reviewDoc(h1, "j1", "homeowner"), { visibleFrom: serverTimestamp() })));
+test("visibility: with both reviews stored, only the party a hidden review is about can publish it", async () => {
+  await assertFails(updateDoc(reviewDoc(h1, "stored", "homeowner"), { visibleFrom: serverTimestamp() }));
+  await assertFails(updateDoc(reviewDoc(stranger, "stored", "homeowner"), { visibleFrom: serverTimestamp() }));
+});
+test("visibility: the update alone succeeds once the updater's own review is stored", () => assertSucceeds(updateDoc(reviewDoc(c1, "stored", "homeowner"), { visibleFrom: serverTimestamp() })));
+test("visibility: c1 sends j1_contractor with server time in a batch that publishes j1_homeowner", () => assertSucceeds(sendSecond(c1, "j1", "contractor")));
+test("visibility: after the batch both j1 reviews are published at the same time", async () => {
+  const home = await assertSucceeds(getDoc(reviewDoc(fresh("c1"), "j1", "homeowner")));
+  const contractor = await assertSucceeds(getDoc(reviewDoc(fresh("h1"), "j1", "contractor")));
+  await assertSucceeds(getDoc(reviewDoc(fresh(), "j1", "homeowner")));
+  assert.ok(home.data().visibleFrom.isEqual(contractor.data().visibleFrom));
+  assert.ok(contractor.data().visibleFrom.isEqual(contractor.data().createdAt));
+});
+test("visibility: a published review cannot be updated again", () => assertFails(updateDoc(reviewDoc(c1, "j1", "homeowner"), { visibleFrom: serverTimestamp() })));
+test("visibility: h1 sends j2_homeowner second, publishing j2_contractor", async () => {
+  await assertSucceeds(sendSecond(h1, "j2", "homeowner"));
+  await assertSucceeds(getDoc(reviewDoc(fresh("c1"), "j2", "homeowner")));
+  await assertSucceeds(getDoc(reviewDoc(fresh("h1"), "j2", "contractor")));
+});
+for (const [who, db, path] of [
+  ["the author", h1, "j1_homeowner"], ["the other party", c1, "j1_homeowner"], ["the author", c1, "j1_contractor"],
+  ["the author of a hidden review", h1, "hid_homeowner"], ["a guest", guest, "past_homeowner"],
+]) {
+  test(`visibility: ${who} cannot delete reviews/${path}`, () => assertFails(deleteDoc(doc(db, `reviews/${path}`))));
+}
+
+// ---- reads by id ----
+test("reads: the author gets their hidden review", () => assertSucceeds(getDoc(reviewDoc(h1, "hid", "homeowner"))));
+test("reads: the other party gets a hidden review → refused", () => assertFails(getDoc(reviewDoc(c1, "hid", "homeowner"))));
+test("reads: the other party gets a missing review → not exists", async () => {
+  const snap = await assertSucceeds(getDoc(reviewDoc(h1, "hid", "contractor")));
+  assert.equal(snap.exists(), false);
+});
+test("reads: the other party gets a visible review", () => assertSucceeds(getDoc(reviewDoc(c1, "past", "homeowner"))));
+test("reads: a guest gets a visible homeowner review", () => assertSucceeds(getDoc(reviewDoc(guest, "past", "homeowner"))));
+test("reads: a guest cannot get a hidden homeowner review", () => assertFails(getDoc(reviewDoc(guest, "hid", "homeowner"))));
+test("reads: a guest never gets a contractor review", () => assertFails(getDoc(reviewDoc(guest, "past", "contractor"))));
+test("reads: the homeowner gets a visible contractor review about them", () => assertSucceeds(getDoc(reviewDoc(h1, "past", "contractor"))));
+test("reads: a stranger cannot get a contractor review", () => assertFails(getDoc(reviewDoc(stranger, "past", "contractor"))));
+
+// ---- list: the public profile query ----
+const listTime = () => Timestamp.fromMillis(Date.now() - 5 * MINUTE);
+const reviewsWhere = (db, ...filters) => getDocs(query(collection(db, "reviews"), ...filters));
+test("list: aboutUid c1, side homeowner, visibleFrom <= now − 5 min returns only visible ones", async () => {
+  const snap = await assertSucceeds(reviewsWhere(guest, where("aboutUid", "==", "c1"), where("side", "==", "homeowner"), where("visibleFrom", "<=", listTime())));
+  assert.deepEqual(snap.docs.map((d) => d.id), ["past_homeowner"]);
+});
+test("list: the same without the time filter is refused", () => assertFails(reviewsWhere(guest, where("aboutUid", "==", "c1"), where("side", "==", "homeowner"))));
+test("list: the same without the side filter is refused", () => assertFails(reviewsWhere(guest, where("aboutUid", "==", "c1"), where("visibleFrom", "<=", listTime()))));
+test("list: side contractor is refused, even for the homeowner it is about", () => assertFails(reviewsWhere(h1, where("aboutUid", "==", "h1"), where("side", "==", "contractor"), where("visibleFrom", "<=", listTime()))));
+test("list: a client time 1 hour ahead is refused", () => assertFails(reviewsWhere(guest, where("aboutUid", "==", "c1"), where("side", "==", "homeowner"), where("visibleFrom", "<=", Timestamp.fromMillis(Date.now() + 60 * MINUTE)))));

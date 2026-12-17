@@ -93,5 +93,113 @@ service cloud.firestore {
         && request.resource.data.status == 'new';
       allow read, update, delete: if false;
     }
+
+    // Approved contractors, written by staff in the console. Anyone can read
+    // an active one (the public profile); a missing id reads as "not found".
+    match /contractors/{uid} {
+      allow get: if resource == null || resource.data.active == true || isOwner(uid);
+    }
+
+    // Finished jobs, registered by staff. Only the two parties can read one.
+    match /jobs/{jobId} {
+      allow read: if signedIn()
+        && (resource.data.homeownerUid == request.auth.uid
+          || resource.data.contractorUid == request.auth.uid);
+    }
+
+    // Two-way reviews, one per side of a job: reviews/{jobId}_homeowner is
+    // about the contractor, reviews/{jobId}_contractor about the homeowner.
+    // A review is hidden until visibleFrom: the end of the 14-day window, or
+    // the moment the second review is sent. Staff remove reviews in the console.
+    match /reviews/{reviewId} {
+      function reviewFields() {
+        return ['jobId', 'side', 'authorUid', 'aboutUid', 'rating', 'scores', 'text', 'title',
+          'service', 'authorDisplay', 'completedAt', 'createdAt', 'visibleFrom'];
+      }
+
+      function otherSide(side) {
+        return side == 'homeowner' ? 'contractor' : 'homeowner';
+      }
+
+      function reviewPath(jobId, side) {
+        return /databases/$(database)/documents/reviews/$(jobId + '_' + side);
+      }
+
+      function reviewDeadline(job) {
+        return job.completedAt + duration.value(14, 'd');
+      }
+
+      function score(value) {
+        return value is int && value >= 1 && value <= 5;
+      }
+
+      // Checked index by index: 5 scores from homeowners, 4 from contractors.
+      function scores(values, count) {
+        return values is list && values.size() == count
+          && score(values[0]) && score(values[1]) && score(values[2]) && score(values[3])
+          && (count == 4 || score(values[4]));
+      }
+
+      // The author is the job's party for this side; the review is about the other.
+      function authorFits(data, job) {
+        return (data.side == 'homeowner'
+            && data.authorUid == job.homeownerUid
+            && data.aboutUid == job.contractorUid
+            && data.authorDisplay == job.homeownerDisplay
+            && scores(data.scores, 5))
+          || (data.side == 'contractor'
+            && data.authorUid == job.contractorUid
+            && data.aboutUid == job.homeownerUid
+            && data.authorDisplay == job.contractorName
+            && scores(data.scores, 4));
+      }
+
+      function isNewReview(data, job) {
+        return data.keys().hasOnly(reviewFields())
+          && data.keys().hasAll(reviewFields())
+          && reviewId == data.jobId + '_' + data.side
+          && data.authorUid == request.auth.uid
+          && authorFits(data, job)
+          && score(data.rating)
+          && text(data.text, 20, 2000)
+          && data.text.trim().size() >= 20
+          && data.title == job.title
+          && data['service'] == job['service']
+          && data.completedAt == job.completedAt
+          && data.createdAt == request.time
+          // Open from completion for 14 days.
+          && request.time >= job.completedAt
+          && request.time < reviewDeadline(job)
+          // Hidden until the deadline, unless the other side is already in.
+          && data.visibleFrom == (exists(reviewPath(data.jobId, otherSide(data.side)))
+            ? request.time
+            : reviewDeadline(job));
+      }
+
+      allow create: if signedIn() && isNewReview(request.resource.data,
+        get(/databases/$(database)/documents/jobs/$(request.resource.data.jobId)).data);
+
+      // The only change ever: the second author publishes the first review,
+      // in the same batch as their own review (or once theirs is stored).
+      allow update: if signedIn()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['visibleFrom'])
+        && request.resource.data.visibleFrom == request.time
+        && resource.data.visibleFrom > request.time
+        && request.auth.uid == resource.data.aboutUid
+        && existsAfter(reviewPath(resource.data.jobId, otherSide(resource.data.side)));
+
+      // The author always; anyone else once visible. Reviews about a
+      // homeowner are seen only by that homeowner (and the author). A missing
+      // review reads as "not there yet".
+      allow get: if resource == null
+        || (signedIn() && resource.data.authorUid == request.auth.uid)
+        || (resource.data.visibleFrom <= request.time
+          && (resource.data.side == 'homeowner'
+            || (signedIn() && resource.data.aboutUid == request.auth.uid)));
+
+      // The public profile list: visible reviews about contractors only.
+      allow list: if resource.data.side == 'homeowner'
+        && resource.data.visibleFrom <= request.time;
+    }
   }
 }

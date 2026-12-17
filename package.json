@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "node server.mjs",
     "start": "node server.mjs",
-    "test": "node --test test/*.test.js assistant-worker/test/*.test.js"
+    "test": "node --test test/*.test.js assistant-worker/test/*.test.js",
+    "test:rules": "npm --prefix test/rules test"
   }
 }
