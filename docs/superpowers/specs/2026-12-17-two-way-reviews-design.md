@@ -61,7 +61,7 @@ The owner chose A.
 - When a review is created, `visibleFrom` is the job's `completedAt` plus 14 days, or the time of writing if the other side's review already exists.
 - The second review is sent in one batch with an update to the first review, setting the first review's `visibleFrom` to the time of writing. That update is the only change ever allowed to a review, and only by the second author, only when their own review exists after the batch.
 - A review can be read by its author at any time; by anyone else only when `visibleFrom` is not later than now. Reviews about a contractor are public; reviews about a homeowner can be read only by that homeowner and the author.
-- Lists (a contractor's profile, a homeowner's client rating) query with `visibleFrom <= now minus 5 minutes`. A spike against the emulator confirmed that rules accept a list filtered by a client time that is not ahead of the server's, refuse one without the filter, and refuse one whose client clock runs ahead; the 5 minutes absorb clock differences.
+- The contractor profile lists reviews with a query on `visibleFrom <= now minus 5 minutes`. The Reviews tab reads each job's two reviews by id, so a review published a moment ago shows at once; the client rating is computed from those. A spike against the emulator confirmed that rules accept a list filtered by a client time that is not ahead of the server's, refuse one without the filter, and refuse one whose client clock runs ahead; the 5 minutes absorb clock differences.
 - Writing closes 14 days after completion, as in the demo ("the review period ends"), so nobody can write theirs after reading the other.
 
 ### Pages (public site; the demo is unchanged)
