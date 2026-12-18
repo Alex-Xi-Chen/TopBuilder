@@ -8,6 +8,8 @@
 //                { __s, __ns } (seconds and nanoseconds) for a time finer than a millisecond.
 //                Writes go back into this object, in the same form.
 //   hidden       paths whose getDoc is refused with permission-denied
+//   stale        paths refused on a listen stream but checked afresh by a transaction
+//   notify(path) deliver a remote update to document listeners after changing docs
 //   failQueries  collections whose getDocs is refused (code: queryError, default permission-denied)
 //   failWrites   how many writes are refused before writes succeed (code: writeError,
 //                default permission-denied)
@@ -219,7 +221,7 @@ export function doc(db, ...segments) {
 export const collection = (db, name) => ({ path: name });
 
 export function where(field, op, value) {
-  if (op !== "==" && op !== "<=") throw new Error(`firebase-stub: where() supports == and <=, not ${op}`);
+  if (!["==", "<=", ">"].includes(op)) throw new Error(`firebase-stub: unexpected query operator ${op}`);
   return { field, op, value };
 }
 
@@ -243,17 +245,50 @@ function readable(path, data) {
 }
 
 export async function getDoc(ref) {
+  if (cfg().stale?.includes(ref.path)) throw refused();
+  return serverRead(ref);
+}
+
+async function serverRead(ref) {
   await readDelay();
   const data = store()[ref.path];
   if ((cfg().hidden || []).includes(ref.path) || !readable(ref.path, data)) throw refused();
   return snapshotOf(ref.path, data);
 }
 
+export function runTransaction(db, read) {
+  cfg().transactions = (cfg().transactions || 0) + 1;
+  return read({ get: serverRead });
+}
+
+export function onSnapshot(ref, options, next, fail) {
+  const watches = (cfg().watches ||= new Set());
+  const deliver = async (path) => {
+    if (path !== ref.path) return;
+    try {
+      const snapshot = await getDoc(ref);
+      if (watches.has(deliver)) next(snapshot);
+    } catch (error) {
+      if (watches.delete(deliver)) fail(error);
+    }
+  };
+  watches.add(deliver);
+  cfg().notify = (path) => Promise.all([...watches].map((fn) => fn(path)));
+  deliver(ref.path);
+  return () => watches.delete(deliver);
+}
+
+export async function getCountFromServer(target) {
+  cfg().counts = (cfg().counts || 0) + 1;
+  const snapshot = await getDocs(target);
+  return { data: () => ({ count: snapshot.size }) };
+}
+
 const matches = (data, { field, op, value }) => {
   if (!(field in data)) return false;
   const stored = millis(data[field]);
   const wanted = millis(value);
-  return op === "==" ? stored === wanted : stored <= wanted;
+  return op === "==" ? stored === wanted : op === ">" ? stored > wanted : stored <= wanted;
 };
 
 export async function getDocs(target) {

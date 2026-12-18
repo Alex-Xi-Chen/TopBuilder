@@ -581,6 +581,7 @@ function afterRender() {
   if (!DEMO && state.route === "account" && state.accountTab === "reviews" && state.authUser && state.live.status === "idle") {
     loadLiveReviews();
   }
+  syncReviewUpdates();
   updateReading();
 }
 
@@ -2704,7 +2705,7 @@ async function loadLiveProfile(uid, { keep = false } = {}) {
         area: text(data.area),
         intro: text(data.intro),
       };
-      profile.reviews = await loadPublishedReviews(firebase, uid).catch((error) => {
+      profile.reviews = await loadPublishedReviews(firebase, profile).catch((error) => {
         console.error("Could not load reviews", error);
         profile.reviewsError = true;
         return [];
@@ -2722,24 +2723,32 @@ async function loadLiveProfile(uid, { keep = false } = {}) {
   profile.loadedAt = Date.now();
   // A newer load (another profile, or this one again) replaces this one.
   if (profileLoad !== profile) return;
-  state.liveProfile = profile;
+  // A failed background refresh can retry on the next tick. A missing or
+  // deactivated contractor still comes down immediately.
+  const failed = profile.status === "error" || profile.reviewsError;
+  state.liveProfile = profileLoad = keep && failed ? { ...state.liveProfile, loadedAt: profile.loadedAt } : profile;
   // Redraw only if the visitor is still on this profile.
   if (state.route === "profile" && state.param === uid) render();
 }
 
+function publicReviewsQuery(firebase, uid, through, after = null) {
+  return firebase.query(
+    firebase.collection(firebase.db, "reviews"),
+    firebase.where("aboutUid", "==", uid),
+    firebase.where("side", "==", "homeowner"),
+    firebase.where("visibleFrom", "<=", firebase.Timestamp.fromMillis(through)),
+    ...(after === null ? [] : [firebase.where("visibleFrom", ">", firebase.Timestamp.fromMillis(after))]),
+  );
+}
+
 // Newest first. summarize() needs whole-number ratings and five scores, so a
 // review staff changed by hand into another shape is left out.
-async function loadPublishedReviews(firebase, uid) {
-  const snapshot = await firebase.getDocs(
-    firebase.query(
-      firebase.collection(firebase.db, "reviews"),
-      firebase.where("aboutUid", "==", uid),
-      firebase.where("side", "==", "homeowner"),
-      firebase.where("visibleFrom", "<=", firebase.Timestamp.fromMillis(listTime(Date.now()))),
-    ),
-  );
+async function loadPublishedReviews(firebase, profile) {
+  profile.through = listTime(Date.now());
+  const snapshot = await firebase.getDocs(publicReviewsQuery(firebase, profile.uid, profile.through));
   // Without a connection the SDK answers from an empty local copy; that is not "no reviews".
   if (snapshot.metadata?.fromCache) throw new AppError("app/offline");
+  profile.listed = snapshot.size;
   return snapshot.docs
     .map((item) => ({ id: item.id, ...item.data() }))
     .filter((review) => {
@@ -2747,6 +2756,138 @@ async function loadPublishedReviews(firebase, uid) {
       return wellFormed(review, "homeowner");
     })
     .sort((a, b) => (toMillis(b.createdAt) ?? 0) - (toMillis(a.createdAt) ?? 0));
+}
+
+// Keep one set of subscriptions for the visible view, across redraws. A new
+// account, tab or profile disowns any reads still in flight for the old one.
+let watchingReviews = null;
+
+function stopReviewUpdates() {
+  watchingReviews?.stop();
+  watchingReviews = null;
+}
+
+function syncReviewUpdates() {
+  if (DEMO) return;
+  let target = null;
+  if (!document.hidden && navigator.onLine !== false) {
+    if (state.route === "account" && state.accountTab === "reviews" && state.authUser && state.live.status === "ready") target = state.live;
+    if (state.route === "profile" && state.liveProfile?.status === "ready" && state.liveProfile === profileLoad) target = state.liveProfile;
+  }
+  if (target === (watchingReviews?.target ?? null)) return;
+  stopReviewUpdates();
+  if (!target) return;
+  if (target === state.liveProfile) {
+    watchingReviews = { target, stop: watchPublicReviews(target) };
+  } else {
+    const stops = target.items.map((item) => watchJobReviews(target, item));
+    watchingReviews = { target, stop: () => stops.forEach((stop) => stop()) };
+  }
+}
+
+document.addEventListener("visibilitychange", syncReviewUpdates);
+window.addEventListener("offline", stopReviewUpdates);
+window.addEventListener("online", syncReviewUpdates);
+window.addEventListener("pagehide", stopReviewUpdates);
+window.addEventListener("pageshow", syncReviewUpdates);
+
+// A listener's visibleFrom cutoff would stay fixed forever. Move it forward
+// each minute, using the index count to avoid downloading every review again
+// while the list is unchanged. Keep the last good display on a network error.
+function watchPublicReviews(profile) {
+  let stopped = false;
+  let timer = setTimeout(check, Math.max(0, profile.loadedAt + PROFILE_FRESH_MS - Date.now()));
+  async function check() {
+    if (stopped || profile !== profileLoad) return;
+    try {
+      const through = listTime(Date.now());
+      const count = async (after) => (await fb.getCountFromServer(publicReviewsQuery(fb, profile.uid, through, after))).data().count;
+      // Staff may remove a review in the same minute another becomes visible.
+      // A stable total alone would then miss the new review indefinitely.
+      const changed = profile.reviewsError || await count() !== profile.listed ||
+        (profile.listed > 0 && through > profile.through && await count(profile.through) > 0);
+      if (stopped || profile !== profileLoad) return;
+      if (changed) {
+        loadLiveProfile(profile.uid, { keep: true });
+        return;
+      }
+      profile.through = through;
+    } catch (error) {
+      console.warn("Could not check for published reviews", error);
+    }
+    if (!stopped) timer = setTimeout(check, PROFILE_FRESH_MS);
+  }
+  return () => {
+    stopped = true;
+    clearTimeout(timer);
+  };
+}
+
+// Only listen for a missing counterpart. The first submission can turn an
+// absent document into a protected one, which ends the listener with a
+// refusal. Treat that as a change signal, never as permission to show text.
+// Opening and closing the review period do not write a document, so also
+// wake at those boundaries. Refresh one card without replacing the draft.
+function watchJobReviews(live, item) {
+  const { job, role } = item;
+  const deadline = reviewDeadline(job);
+  const completed = toMillis(job.completedAt);
+  let stopped = false;
+  let unsubscribe;
+  let timer;
+  const current = () => !stopped && state.live === live && live.items.includes(item);
+  function clear() {
+    clearTimeout(timer);
+    unsubscribe?.();
+    unsubscribe = null;
+  }
+  function schedule() {
+    const now = Date.now();
+    if (item.own && item.other.state === "visible") return;
+    if (item.other.state === "hidden" && (item.own || item.checkedAt >= deadline)) {
+      // The other side may still be finishing the publish write, or the
+      // device's clock may have reached the deadline ahead of the server.
+      timer = setTimeout(refresh, 30000);
+    } else if (item.checkedAt < deadline) {
+      const next = item.checkedAt < completed ? completed : deadline;
+      timer = setTimeout(refresh, Math.min(2147483647, Math.max(0, next - now + 100)));
+    }
+    if (item.other.state === "none" && now >= completed && now < deadline) {
+      const ref = fb.doc(fb.db, "reviews", reviewId(job.id, otherSide(role)));
+      unsubscribe = fb.onSnapshot(ref, { includeMetadataChanges: true }, (snap) => {
+        if (!snap.metadata.fromCache && !snap.metadata.hasPendingWrites && snap.exists()) changed();
+      }, (error) => changed(error.code === "permission-denied" ? 250 : 30000));
+    }
+  }
+  function changed(delay = 250) {
+    clear();
+    if (current()) timer = setTimeout(refresh, delay);
+  }
+  async function refresh() {
+    clear();
+    if (!current()) return;
+    try {
+      const updated = await loadJobReviews(fb, job, role);
+      if (!current()) return;
+      const writing = live.draft && live.items.find((entry) => entry.job.id === live.draft.jobId);
+      if (writing && sendingReviews.has(sendKey(state.authUser.uid, writing))) {
+        timer = setTimeout(refresh, 2000);
+        return;
+      }
+      const changedStage = liveStage(item, item.checkedAt) !== liveStage(updated, Date.now());
+      const changedReview = item.other.state !== updated.other.state || Boolean(item.own) !== Boolean(updated.own);
+      Object.assign(item, updated);
+      schedule();
+      if (changedStage || changedReview) render();
+    } catch {
+      if (current()) timer = setTimeout(refresh, 30000);
+    }
+  }
+  schedule();
+  return () => {
+    stopped = true;
+    clear();
+  };
 }
 
 // Public site, Account → Reviews: the signed-in user's finished jobs (as the
@@ -2817,22 +2958,31 @@ async function finishPublishing(firebase, live, uid) {
 }
 
 async function loadJobReviews(firebase, job, role) {
-  const [own, other] = await Promise.all([
+  const checkedAt = Date.now();
+  const [own, peer] = await Promise.all([
     firebase.getDoc(firebase.doc(firebase.db, "reviews", reviewId(job.id, role))),
     readOtherReview(firebase, job, role),
   ]);
+  if (own.metadata?.fromCache) throw new AppError("app/offline");
+  // Visibility depends on request.time. An existing listen stream can still
+  // refuse a just-published review. When both sides have submitted or the
+  // deadline has passed, ask the server again independently of that stream.
+  const recheck = peer.state === "hidden" && (own.exists() || checkedAt >= reviewDeadline(job));
+  const other = recheck ? await readOtherReview(firebase, job, role, true) : peer;
   // Only well-formed reviews count towards the client rating (see LiveReviewsPanel).
   if (role === "homeowner" && other.state === "visible" && !wellFormed(other.review, "contractor")) {
     console.warn("Skipped a malformed review", reviewId(job.id, "contractor"));
   }
-  return { job, role, own: own.exists() ? own.data() : null, other };
+  return { job, role, own: own.exists() ? own.data() : null, other, checkedAt };
 }
 
 // The other side's review of a job: { state: "visible", review }, "none", or
 // "hidden" while the rules keep it from this user (it exists, see firestore.rules).
-async function readOtherReview(firebase, job, role) {
+async function readOtherReview(firebase, job, role, fresh = false) {
+  const ref = firebase.doc(firebase.db, "reviews", reviewId(job.id, otherSide(role)));
   try {
-    const snapshot = await firebase.getDoc(firebase.doc(firebase.db, "reviews", reviewId(job.id, otherSide(role))));
+    const snapshot = fresh ? await firebase.runTransaction(firebase.db, (transaction) => transaction.get(ref)) : await firebase.getDoc(ref);
+    if (snapshot.metadata?.fromCache) throw new AppError("app/offline");
     return snapshot.exists() ? { state: "visible", review: snapshot.data() } : { state: "none" };
   } catch (error) {
     if (error?.code === "permission-denied") return { state: "hidden" };

@@ -416,6 +416,33 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
     await ctx.close();
   }
 
+  // A fixed Firestore query cannot move its time cutoff while the page stays open.
+  {
+    const { ctx, page, errors } = await open(browser, { init: { docs: c1Docs } });
+    await page.clock.install({ time: new Date(NOW) });
+    await go(page, `${BASE}#profile/c1`);
+    const firstCard = await page.locator('main .review').first().elementHandle();
+    await page.clock.fastForward(2 * MINUTE);
+    const early = await profileView(page);
+    check('open profile: checks the index without a redraw or early disclosure', (await page.evaluate(() => window.__fb.counts)) > 0 && await firstCard.evaluate((el) => el.isConnected) && early.reviews.length === 2, early.main);
+    await page.clock.fastForward(3 * MINUTE);
+    const later = await profileView(page);
+    check('open profile: automatically adds the newly eligible review, updates the average and keeps private reviews out', later.reviews.length === 3 && later.rating === '4.7' && later.main.includes('Recent R.') && !/Hidden H\.|Client C\.|Other O\./.test(later.main), later.main);
+    await page.evaluate(([path, doc]) => {
+      delete window.__fb.docs['reviews/j1_homeowner'];
+      window.__fb.docs[path] = doc;
+    }, review('j10', 'c1', { authorDisplay: 'New N.', visibleFrom: at(NOW + MINUTE) }));
+    await page.clock.fastForward(2 * MINUTE);
+    const replaced = await profileView(page);
+    check('open profile: one removal plus one release updates the list even when the count stays the same', replaced.reviews.length === 3 && replaced.main.includes('New N.') && !replaced.main.includes('Alex C.'), replaced.main);
+    await page.evaluate(() => { location.hash = '#how'; });
+    await page.waitForSelector('#how-reviews');
+    const count = await page.evaluate(() => window.__fb.counts);
+    await page.clock.fastForward(2 * MINUTE);
+    check('open profile: stops checking once the visitor leaves', count === await page.evaluate(() => window.__fb.counts) && !errors.length, errors);
+    await ctx.close();
+  }
+
   // ============================================================ account → reviews: nothing to review yet
   {
     const { ctx, page, errors } = await open(browser, { init: { user: { uid: 'u0', email: 'u0@example.com' } } });
@@ -690,6 +717,80 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
     const toast = await toastText(page);
     const f = await formView(page);
     check('a connection error keeps the "check your connection" message and the typed text', toast === copy.errors.sendFailed && f.text === TEXT30 && (await reviewWrites(page)).length === 1, JSON.stringify([toast, f.text]));
+    await ctx.close();
+  }
+
+  // Both submission orders. No re-opening the tab or reloading the page.
+  for (const isClient of [true, false]) {
+    const user = isClient ? homeowner : { uid: 'c1', email: 'c1@example.com' };
+    const [mine, theirs] = isClient ? [ownReview, clientReview] : [clientReview, ownReview];
+    const docs = Object.fromEntries([['contractors/c1', contractor()], job('waiting'), job('draft'), mine('waiting', { visibleFrom: at(NOW + 11 * DAY) })]);
+    const { ctx, page, errors } = await open(browser, { init: { user, docs } });
+    const side = isClient ? 'homeowner' : 'contractor';
+    await openReviews(page);
+    await press(page, '[data-review-start="draft"]');
+    const scores = isClient ? [5, 3, 4, 5, 5] : [5, 3, 4, 5];
+    await fillReview(page, { rating: 4, scores, text: TEXT30 });
+    await page.locator('form[data-form="review"] textarea').evaluate((el) => el.setSelectionRange(3, 7));
+    const hidden = theirs('draft', { visibleFrom: at(NOW + 11 * DAY), text: 'This feedback must not appear in the other account yet.' });
+    await page.evaluate(([path, review]) => {
+      window.__fb.docs[path] = review;
+      return window.__fb.notify(path);
+    }, hidden);
+    await page.waitForTimeout(450);
+    const notice = await page.locator('#review-draft .notice').innerText();
+    check(`auto (${side}): a protected review changes the notice without disclosing its contents`, /already reviewed/.test(notice) && !(await reviewsView(page)).text.includes(hidden[1].text), notice);
+    const peer = theirs('waiting', { visibleFrom: at(NOW - 5000) });
+    await page.evaluate(([path, review]) => {
+      const fb = window.__fb;
+      fb.docs[path] = review;
+      // The original stream still refuses a review the server now allows.
+      fb.stale = [path];
+      return fb.notify(path);
+    }, peer);
+    await page.locator('#review-waiting .pair-theirs').waitFor({ timeout: 4000 });
+    const updated = await reviewsView(page);
+    const field = await page.evaluate(() => {
+      const form = document.querySelector('form[data-form="review"]');
+      const el = form.querySelector('textarea');
+      return [el.value, el === document.activeElement, el.selectionStart, el.selectionEnd, ...[...form.querySelectorAll('input:checked')].map((radio) => Number(radio.value))];
+    });
+    check(`auto (${side}): the waiting pair and rating update without another write`, updated.text.includes(peer[1].text) && (!isClient || updated.rating === '4.0') && (await reviewWrites(page)).length === 0 && (await page.evaluate(() => window.__fb.transactions)) === 1, updated.text);
+    check(`auto (${side}): preserves the other draft, scores, focus and selection`, JSON.stringify(field) === JSON.stringify([TEXT30, true, 3, 7, 4, ...scores]), field);
+    check(`auto (${side}): the completed watches have stopped`, (await page.evaluate(() => window.__fb.watches.size)) === 0 && !errors.length, errors);
+    await ctx.close();
+  }
+
+  // A tab may miss the push notification while hidden or offline.
+  {
+    const docs = Object.fromEntries([job('wait'), ownReview('wait', { visibleFrom: at(NOW + 11 * DAY) }), job('idle')]);
+    const { ctx, page, errors } = await open(browser, { init: { user: homeowner, docs } });
+    await openReviews(page);
+    const watchCount = () => page.evaluate(() => window.__fb.watches.size);
+    await page.evaluate(() => window.dispatchEvent(new Event('offline')));
+    check('auto: offline pauses listeners', (await watchCount()) === 0);
+    await page.evaluate(([path, data]) => {
+      window.__fb.docs[path] = data;
+      window.dispatchEvent(new Event('online'));
+      window.dispatchEvent(new Event('pageshow'));
+    }, clientReview('wait', { visibleFrom: at(NOW - DAY) }));
+    await page.locator('#review-wait .pair-theirs').waitFor({ timeout: 4000 });
+    check('auto: reconnect catches missed changes, with no duplicate listeners', (await watchCount()) === 1);
+    await press(page, '[data-account-tab="messages"]');
+    check('auto: leaving Reviews removes remaining listeners', (await watchCount()) === 0 && !errors.length, errors);
+    await ctx.close();
+  }
+
+  // No document changes when the 14-day clock alone makes a review visible.
+  {
+    const docs = Object.fromEntries([job('ends', { completedAt: at(NOW - 14 * DAY + MINUTE) }), clientReview('ends', { visibleFrom: at(NOW + MINUTE) })]);
+    const { ctx, page, errors } = await open(browser, { init: { user: homeowner, docs } });
+    await page.clock.install({ time: new Date(NOW) });
+    await openReviews(page);
+    const before = await reviewsView(page);
+    await page.clock.fastForward(2 * MINUTE);
+    const after = await reviewsView(page);
+    check('auto: a one-sided review appears at the deadline without a server write', !before.text.includes(docs['reviews/ends_contractor'].text) && after.text.includes(docs['reviews/ends_contractor'].text) && after.rating === '4.0' && !errors.length, [before.text, after.text, errors]);
     await ctx.close();
   }
 
