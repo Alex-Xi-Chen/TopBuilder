@@ -36,7 +36,7 @@ The public site lists no made-up contractors, ratings, or reviews. Contractors a
 - Any email and password log in to the demo account.
 - The page is marked `noindex` and its tab title says "TopBuilder demo".
 
-To list real contractors on the public site later, the contractor data needs a real source in the same shape as `src/demo-data.js` (a Firestore collection, with rules for who may write it), reviews need a collection and security rules of their own, and the `search` and `profile` routes have to be enabled outside demo mode (search for `DEMO` in `src/main.js`).
+Reviews and profiles are already live on the public site for contractors that staff approve (see "Firestore collections" below and `docs/reviews-admin.zh-CN.md`). Only the contractor directory is demo-only: outside demo mode the `search` route redirects to "Get matched". A public directory would need a real contractor source in the same shape as `src/demo-data.js`, and the `search` route enabled outside demo mode (search for `DEMO` in `src/main.js`).
 
 ## Project layout
 
