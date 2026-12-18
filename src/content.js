@@ -67,7 +67,7 @@ export const copy = {
       ["assistant", "An assistant for the first step", "Describe the job in your own words. It asks what a contractor would ask and fills in your request."],
     ],
     // Where each of the three stands on the public site today: [kind, label].
-    featureStatus: { reviews: ["soon", "Opens as contractors join"], tour: ["open", "Try the example now"], assistant: ["open", "Open now"] },
+    featureStatus: { reviews: ["open", "Open for finished projects"], tour: ["open", "Try the example now"], assistant: ["open", "Open now"] },
     featuresLink: { reviews: ["How reviews work", "reviews"], tour: ["Try a 3D tour", "compare"], assistant: ["How the assistant helps", "plan"] },
     guidesTitle: "Read these before you call anyone",
     guidesLead: "Short, practical guides on budgets, permits, layouts, and the questions worth asking.",
@@ -198,10 +198,20 @@ export const copy = {
           "Reviews of contractors are public on their profile. A homeowner's rating is shown only to contractors that homeowner contacts.",
           "A contractor can post one public reply to a review of its work. A published review cannot be edited.",
         ],
-        status: [["Two-way reviews", "demo"]],
+        status: [["Two-way reviews", "open"]],
         actions: [],
       },
     ],
+    // Points shown on the public site in place of a step's own (the demo keeps those), by step id.
+    livePoints: {
+      reviews: [
+        "Homeowners rate workmanship, communication, schedule, budget, and tidiness.",
+        "Contractors rate how clear the scope was, communication, site access, and payment.",
+        "Neither review is shown until both are in, or 14 days after the job is finished. Nobody writes theirs in reply to the other.",
+        "Reviews of contractors are public on their profile. A homeowner's rating is seen only by that homeowner and the contractor who wrote it.",
+        "Reviews are written within 14 days of the job being finished. A published review cannot be edited.",
+      ],
+    },
     statusText: { open: "Open now", try: "Try it on this page", demo: "Not open yet. Opens as contractors join", preview: "In development" },
     figures: {
       assistant: "The assistant drafting a request from a conversation.",
@@ -414,15 +424,15 @@ export const copy = {
       choose: ["How do you choose contractors?", "Before introducing a company we review its business details, the services it offers, the area it covers, and examples of past projects."],
       compare: ["Can I compare more than one contractor?", "Yes. Tell us in your request that you would like more than one introduction. The guide on comparing estimates explains what to look for in each quote."],
       wait: ["How long until I hear back?", "We reply by email. While we are still adding contractors, finding a match takes longer in some areas, and we will tell you if we do not have one yet."],
-      reviewsHow: ["How do reviews work?", "After a project, the homeowner and the contractor review each other. Neither review is shown until both are in, or 14 days after the job is finished, so nobody writes theirs in reply to the other. Reviews open together with contractor profiles."],
-      reviewsClient: ["Can a contractor review me?", "Yes. Contractors rate how clear the scope was, communication, site access, and payment. Your client rating is shown only to contractors you contact, never on a public page."],
+      reviewsHow: ["How do reviews work?", "After a project, the homeowner and the contractor review each other from their account. Neither review is shown until both are in, or 14 days after the job is finished, so nobody writes theirs in reply to the other. Reviews of contractors appear on their profile."],
+      reviewsClient: ["Can a contractor review me?", "Yes. Contractors rate how clear the scope was, communication, site access, and payment. Only you and the contractor who wrote the review can see it. It is never on a public page."],
       tour3d: ["What is a 3D tour?", "A 3D model of a finished project that you can turn, step inside, and switch between before and after. You can try one on the How it works page."],
       assistant: ["Is there an assistant to help me describe my project?", "Yes. Choose the chat button at the bottom right of any page; on a wide screen it says Ask the assistant. It answers questions from our guides, asks about your project the way a contractor would, and fills in your request for you to check and send. An AI model writes its answers, so check anything important with a professional."],
       proFee: ["Is there a fee to join?", "Applying is free. We will share our pricing with you before your profile goes live, and you can decide then."],
       proCheck: ["What do you review?", "Your company details, the services you offer, your service area, and examples of past projects. We may also ask for proof of insurance and any licence your trade requires."],
       proTrades: ["Which trades can apply?", "General contractors and specialist trades working on homes and commercial interiors: kitchens, bathrooms, basements, additions, and commercial fit-outs."],
       proWhen: ["When will my profile be visible?", "Once your company has been reviewed and we are live in your service area. We will email you at each step."],
-      proReviews: ["Can I review my clients?", "Yes. After each project you rate the client on scope, communication, site access, and payment, and they rate you. Both reviews are published together. Before you take on a request you can see how other contractors rated that homeowner."],
+      proReviews: ["Can I review my clients?", "Yes. After each project you rate the client on scope, communication, site access, and payment, and they rate you. Both reviews are published together, or 14 days after the job is finished."],
       account: ["Do I need an account?", "No. You can send a request without one. With an account you can see the requests you send while logged in."],
       password: ["How do I reset my password?", "On the log in page, enter your email address and choose Forgot password. We will email you a reset link."],
       data: ["How is my information used?", "To reply to you and to introduce you to a contractor. We do not sell it. The Privacy Policy has the details."],
@@ -683,7 +693,7 @@ export const copy = {
     privacy: {
       title: "Privacy Policy",
       lead: "What personal information TopBuilder collects, how it is used, and the choices you have.",
-      updated: "Last updated November 29, 2026",
+      updated: "Last updated December 18, 2026",
       sections: [
         ["Information we collect", [
           "Account information: your name and email address and, if you sign in with Google, your Google profile photo.",
@@ -691,6 +701,7 @@ export const copy = {
           "Information stored in your browser: your checklist progress and, if you log in, your sign-in session. The checklist progress stays on your device until you clear your browser data; the session ends when you log out.",
           "When you visit: the site is hosted on GitHub Pages and loads Google's Firebase library, so GitHub and Google receive your IP address and browser details, as with any website. We do not use analytics or advertising cookies.",
           "If you use the assistant: what you type into it, and its answers. They are sent to the assistant service, which runs on Cloudflare, so that an AI model can write a reply; Cloudflare receives your IP address, as any host does. The exception is your answers to the questions it asks while filling in a request with you (project type, postal code, timing, budget, description): those stay in your browser until you send the request yourself. We do not store conversations, and they are gone from the page when you close or reload it. Please leave personal details out of what you type.",
+          "Reviews: when we register a finished project, the homeowner and the contractor can review each other. A review holds your ratings and text, the project's title and service, and the date.",
         ]],
         ["How we use it", [
           "To create and secure your account and let you log in.",
@@ -700,6 +711,7 @@ export const copy = {
         ]],
         ["When we share it", [
           "With a contractor we introduce you to, limited to the details in your request.",
+          "A review of a contractor is public on that contractor's profile, with the homeowner's first name and last initial, the service, the month and the review. A review of a homeowner is seen only by that homeowner and the contractor who wrote it.",
           "With service providers that run TopBuilder for us: GitHub (website hosting), Google (Firebase sign-in and data storage, and the script that forwards contact messages), Lark (our email), and Cloudflare (the assistant and the AI model that writes its answers). These providers may process data outside Canada, including in the United States.",
           "When required by law. We do not sell your personal information.",
         ]],
@@ -718,7 +730,7 @@ export const copy = {
     terms: {
       title: "Terms of Service",
       lead: "These terms apply when you use topbuilderhome.com. By creating an account or sending a request, you agree to them.",
-      updated: "Last updated November 29, 2026",
+      updated: "Last updated December 18, 2026",
       sections: [
         ["What TopBuilder does", [
           "TopBuilder helps people planning a renovation find and contact contractors. We are not a party to any agreement between you and a contractor.",
@@ -735,6 +747,10 @@ export const copy = {
         ["Content and use", [
           "Do not use TopBuilder to send spam, collect data in bulk, or interfere with the site.",
           "Guides, checklists, and the assistant's answers are general information, not professional, legal, or engineering advice. The assistant's answers are written by an AI model and can be wrong.",
+        ]],
+        ["Reviews", [
+          "Write about your own experience of the project, honestly, and leave out personal details such as phone numbers and addresses.",
+          "A review cannot be edited once it is sent. We may remove a review that breaks these terms or the law. Report one through the contact page.",
         ]],
         ["Liability", [
           "TopBuilder is provided as is. To the extent permitted by law, we are not liable for work performed by contractors or for losses arising from your use of the site.",
@@ -770,6 +786,8 @@ export const demoCopy = {
       choose: ["How do you choose contractors?", "Before a company is listed we review its business details, the services it offers, the area it covers, and examples of past projects."],
       wait: ["How long until I hear back?", "Each profile shows how quickly that contractor usually replies. Most answer within a day."],
       reviewsHow: ["How do reviews work?", "After a project, the homeowner and the contractor review each other. Neither review is shown until both are in, or 14 days after the job is finished, so nobody writes theirs in reply to the other."],
+      reviewsClient: ["Can a contractor review me?", "Yes. Contractors rate how clear the scope was, communication, site access, and payment. Your client rating is shown only to contractors you contact, never on a public page."],
+      proReviews: ["Can I review my clients?", "Yes. After each project you rate the client on scope, communication, site access, and payment, and they rate you. Both reviews are published together. Before you take on a request you can see how other contractors rated that homeowner."],
       assistant: ["Is there an assistant to help me describe my project?", "Yes. Choose the chat button at the bottom right of any page; on a wide screen it says Ask the assistant. It asks about your project the way a contractor would, points you to the right guide, and fills in your request for you to check and send."],
     },
   },

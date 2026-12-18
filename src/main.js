@@ -1442,12 +1442,13 @@ function HowPage() {
             .map((step) => {
               const actions = [...step.actions];
               if (DEMO && step.id === "compare") actions.unshift([copy.nav.directory, "search"]);
+              const points = (!DEMO && copy.how.livePoints?.[step.id]) || step.points;
               return `
                 <li class="how-step" id="how-${step.id}">
                   <div class="how-text">
                     <h2>${esc(step.title)}</h2>
                     ${step.body.map((text) => `<p>${esc(text)}</p>`).join("")}
-                    ${step.points ? `<ul class="how-points">${step.points.map((text) => `<li>${icon("check")}<span>${esc(text)}</span></li>`).join("")}</ul>` : ""}
+                    ${points ? `<ul class="how-points">${points.map((text) => `<li>${icon("check")}<span>${esc(text)}</span></li>`).join("")}</ul>` : ""}
                     ${!DEMO && step.status.length ? `<ul class="status-lines">${step.status.map(([label, status]) => `<li class="is-${status}"><b>${esc(label)}</b><span>${copy.how.statusText[status]}</span></li>`).join("")}</ul>` : ""}
                     ${actions.length ? `<div class="actions">${step.id === "plan" ? `<button class="btn btn-secondary" type="button" data-action="assistant-start">${icon("chat")}${copy.assistant.launcher}</button>` : ""}${actions.map(([label, target], index) => `<a class="btn ${step.id === "match" && index === 0 ? "btn-primary" : "btn-secondary"}" href="#${target}">${esc(label)}</a>`).join("")}</div>` : ""}
                   </div>

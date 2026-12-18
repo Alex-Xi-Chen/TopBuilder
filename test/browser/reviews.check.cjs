@@ -698,6 +698,69 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
     await ctx.close();
   }
 
+  // ============================================================ public wording, Privacy Policy and Terms
+  {
+    const PUBLIC_POINTS = [
+      'Homeowners rate workmanship, communication, schedule, budget, and tidiness.',
+      'Contractors rate how clear the scope was, communication, site access, and payment.',
+      'Neither review is shown until both are in, or 14 days after the job is finished. Nobody writes theirs in reply to the other.',
+      'Reviews of contractors are public on their profile. A homeowner\'s rating is seen only by that homeowner and the contractor who wrote it.',
+      'Reviews are written within 14 days of the job being finished. A published review cannot be edited.',
+    ];
+    const DEMO_POINTS = [
+      ...PUBLIC_POINTS.slice(0, 3),
+      'Reviews of contractors are public on their profile. A homeowner\'s rating is shown only to contractors that homeowner contacts.',
+      'A contractor can post one public reply to a review of its work. A published review cannot be edited.',
+    ];
+    const HELP = {
+      reviewsHow: 'After a project, the homeowner and the contractor review each other from their account. Neither review is shown until both are in, or 14 days after the job is finished, so nobody writes theirs in reply to the other. Reviews of contractors appear on their profile.',
+      reviewsClient: 'Yes. Contractors rate how clear the scope was, communication, site access, and payment. Only you and the contractor who wrote the review can see it. It is never on a public page.',
+      proReviews: 'Yes. After each project you rate the client on scope, communication, site access, and payment, and they rate you. Both reviews are published together, or 14 days after the job is finished.',
+    };
+    const DEMO_HELP = {
+      reviewsHow: 'After a project, the homeowner and the contractor review each other. Neither review is shown until both are in, or 14 days after the job is finished, so nobody writes theirs in reply to the other.',
+      reviewsClient: 'Yes. Contractors rate how clear the scope was, communication, site access, and payment. Your client rating is shown only to contractors you contact, never on a public page.',
+      proReviews: 'Yes. After each project you rate the client on scope, communication, site access, and payment, and they rate you. Both reviews are published together. Before you take on a request you can see how other contractors rated that homeowner.',
+    };
+    const reviewsStep = (page) => page.evaluate(() => {
+      const step = document.querySelector('#how-reviews');
+      return { points: [...step.querySelectorAll('.how-points li')].map((li) => li.textContent.trim()), status: step.querySelector('.status-lines')?.textContent.replace(/\s+/g, ' ').trim() || '' };
+    });
+    const answers = (page) => page.evaluate(() => {
+      const out = {};
+      for (const item of document.querySelectorAll('.faq-item')) out[item.querySelector('summary span').textContent.trim()] = item.querySelector('p').textContent.trim();
+      return out;
+    });
+    const { ctx, page, errors } = await open(browser);
+    await go(page, BASE);
+    const feature = await page.evaluate(() => [...document.querySelectorAll('.feature-status')].map((el) => el.textContent.trim()));
+    check('public home: the reviews feature card says "Open for finished projects"', feature.includes('Open for finished projects') && !feature.includes('Opens as contractors join'), feature.join(' | '));
+    await go(page, `${BASE}#how`);
+    const how = await reviewsStep(page);
+    check('public How it works: "Two-way reviews" is Open now, with the public points', how.status.includes('Two-way reviews') && how.status.includes('Open now') && JSON.stringify(how.points) === JSON.stringify(PUBLIC_POINTS), JSON.stringify(how));
+    await go(page, `${BASE}#help`);
+    const help = await answers(page);
+    check('public Help: the three review answers use the public wording', Object.values(HELP).every((text) => Object.values(help).includes(text)), JSON.stringify(Object.values(help).filter((t) => /review/i.test(t))));
+    await go(page, `${BASE}#privacy`);
+    const privacy = await page.evaluate(() => document.querySelector('main').innerText.replace(/\s+/g, ' '));
+    check('public Privacy Policy: collects and shares reviews, dated December 18, 2026', privacy.includes('Reviews: when we register a finished project, the homeowner and the contractor can review each other. A review holds your ratings and text, the project\'s title and service, and the date.') && privacy.includes('A review of a contractor is public on that contractor\'s profile, with the homeowner\'s first name and last initial, the service, the month and the review. A review of a homeowner is seen only by that homeowner and the contractor who wrote it.') && privacy.includes('Last updated December 18, 2026'), privacy.slice(0, 300));
+    await go(page, `${BASE}#terms`);
+    const terms = await page.evaluate(() => document.querySelector('main').innerText.replace(/\s+/g, ' '));
+    check('public Terms: a Reviews section, dated December 18, 2026', /Reviews Write about your own experience of the project, honestly, and leave out personal details such as phone numbers and addresses\. A review cannot be edited once it is sent\. We may remove a review that breaks these terms or the law\. Report one through the contact page\./.test(terms) && terms.includes('Last updated December 18, 2026'), terms.slice(0, 300));
+    check('no console errors (public wording)', errors.length === 0, errors.join(' | '));
+    await ctx.close();
+
+    const demo = await open(browser);
+    await go(demo.page, `${DEMO}#how`);
+    const dhow = await reviewsStep(demo.page);
+    await go(demo.page, `${DEMO}#help`);
+    const dhelp = await answers(demo.page);
+    check('demo How it works: the review step\'s points are the current text, with no status lines', JSON.stringify(dhow.points) === JSON.stringify(DEMO_POINTS) && dhow.status === '', JSON.stringify(dhow));
+    check('demo Help: reviewsHow, reviewsClient and proReviews are the current text', Object.values(DEMO_HELP).every((text) => Object.values(dhelp).includes(text)), JSON.stringify(Object.values(dhelp).filter((t) => /review/i.test(t))));
+    check('no console errors (demo wording)', demo.errors.length === 0, demo.errors.join(' | '));
+    await demo.ctx.close();
+  }
+
   await browser.close();
   results.forEach(({ name, ok, detail }) => console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${ok ? '' : `\n      ${detail}`}`));
   const passed = results.filter((item) => item.ok).length;
