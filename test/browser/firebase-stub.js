@@ -28,7 +28,8 @@
 //
 // Writes to `reviews` are refused as the security rules refuse them, so a check
 // fails if the page sends something the rules would not accept:
-//   create  only once per review, by its author, with exactly the rules' fields;
+//   create  only once per review, by its author, with exactly the rules' fields,
+//           within 14 days of the job's completedAt by the server's clock;
 //           visibleFrom is the server's time when the other side's review is
 //           already stored, otherwise the job's completedAt + 14 days, exactly.
 //   update  visibleFrom at server time, optionally paired on the homeowner side, while still
@@ -336,6 +337,9 @@ function reviewCreateAllowed(path, data) {
   if (store()[path] !== undefined) return false;
   if (Object.keys(data).filter((field) => field !== "paired").sort().join() !== [...REVIEW_FIELDS].sort().join()) return false;
   if (!auth.currentUser || data.authorUid !== auth.currentUser.uid) return false;
+  // Open from completion for 14 days, by the server's clock.
+  const opened = millis(store()[`jobs/${data.jobId}`]?.completedAt);
+  if (typeof opened !== "number" || serverNow() < opened || serverNow() >= opened + 14 * 86400000) return false;
   if (store()[otherReviewPath(path)] !== undefined) return isServerTime(data.visibleFrom)
     && (!("paired" in data) || (data.side === "homeowner" && data.paired === true));
   if ("paired" in data) return false;

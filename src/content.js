@@ -372,6 +372,7 @@ export const copy = {
     clientTextHint: "Only this client and you will see your review.",
     clientScoresError: "Rate each of the four areas.",
     sendNote: "Once sent, a review cannot be changed.",
+    lateNote: "By this device's clock, the review period has ended. You can still send your review, but it may not be accepted.",
     send: "Send review",
     sending: "Sending…",
     sentToast: "Review sent.",

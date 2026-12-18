@@ -2083,6 +2083,13 @@ function liveStage(item, now) {
   return stage === "published" && item.other.state === "hidden" ? "sent" : stage;
 }
 
+// A review being written stays open when this device's clock passes the
+// deadline: the server decides whether it is accepted (see LiveReviewForm).
+function shownStage(item, now) {
+  const stage = liveStage(item, now);
+  return stage === "closed" && state.live.draft?.jobId === item.job.id ? "write" : stage;
+}
+
 // One side of a pair: who wrote it, the stars, the scores and the text.
 function LiveSide(label, review, side, theirs = false) {
   const shaped = wellFormed(review, side);
@@ -2098,6 +2105,7 @@ function LiveReviewForm(item) {
   const draft = state.live.draft;
   const live = copy.liveReviews;
   const homeowner = item.role === "homeowner";
+  const late = Date.now() >= reviewDeadline(item.job);
   return `
     <form class="form review-form" data-form="review" data-job="${esc(item.job.id)}" novalidate>
       <fieldset class="field"${draft.errors.rating ? ' aria-describedby="review-rating-error"' : ""}>
@@ -2114,15 +2122,16 @@ function LiveReviewForm(item) {
         <textarea class="input" name="text" rows="5" maxlength="2000"${draft.errors.text ? ' aria-invalid="true" aria-describedby="review-text-error"' : ' aria-describedby="review-text-hint"'}>${esc(draft.text)}</textarea>
         ${draft.errors.text ? fieldError("review-text-error", draft.errors.text) : `<span class="hint" id="review-text-hint">${homeowner ? copy.reviews.textHint : live.clientTextHint}</span>`}
       </label>
+      ${late ? `<p class="notice" id="review-late-note">${icon("clock")}<span>${live.lateNote}</span></p>` : ""}
       <p class="hint">${live.sendNote}</p>
       <div class="form-actions">
         <button class="btn btn-secondary" type="button" data-action="review-cancel">${copy.reviews.cancel}</button>
-        <button class="btn btn-primary" type="submit">${live.send}</button>
+        <button class="btn btn-primary" type="submit"${late ? ' aria-describedby="review-late-note"' : ""}>${live.send}</button>
       </div>
     </form>`;
 }
 
-function LiveReviewCard(item, stage) {
+function LiveReviewCard(item, stage, now) {
   const live = copy.liveReviews;
   const { job, role, own, other } = item;
   const homeowner = role === "homeowner";
@@ -2143,7 +2152,9 @@ function LiveReviewCard(item, stage) {
     body = `<p class="notice notice-ok">${icon("check")}<span>${esc(live.sent(name, deadline))}</span></p>${mine()}`;
   } else if (stage === "published") {
     const missing = `<div class="pair-side pair-theirs"><p class="pair-label">${esc(copy.reviews.theyWrote(name))}</p><p>${esc(live.didNotReview(name))}</p></div>`;
-    body = `<div class="pair-grid">${mine()}${other.state === "visible" ? theirs() : missing}</div>${homeowner ? `<p class="hint">${live.onProfile}</p>` : ""}`;
+    // Only once the homeowner's own review is visible to everyone (see watchJobReviews).
+    const onProfile = homeowner && toMillis(own.visibleFrom) <= now;
+    body = `<div class="pair-grid">${mine()}${other.state === "visible" ? theirs() : missing}</div>${onProfile ? `<p class="hint">${live.onProfile}</p>` : ""}`;
   } else if (stage === "closed") {
     body = `<p>${esc(live.closed(deadline))}</p>${other.state === "visible" ? theirs() : ""}`;
   } else {
@@ -2170,7 +2181,7 @@ function LiveReviewsPanel() {
   if (!items.length) return `${profile}<div class="empty"><p>${copy.reviews.empty}</p></div>`;
   const now = Date.now();
   const groups = { write: [], sent: [], published: [], closed: [], upcoming: [] };
-  items.forEach((item) => groups[liveStage(item, now)].push(item));
+  items.forEach((item) => groups[shownStage(item, now)].push(item));
   const titles = { write: copy.reviews.waitingTitle, sent: live.sentTitle, published: copy.reviews.publishedTitle, closed: live.closedTitle, upcoming: live.upcomingTitle };
   // What contractors have said about this user as a client, once it can be read.
   const homeownerItems = items.filter((item) => item.role === "homeowner");
@@ -2181,7 +2192,7 @@ function LiveReviewsPanel() {
     ${homeownerItems.length ? ClientRatingCard(rating, live.clientRatingNote, live.clientRatingNone) : ""}
     ${Object.entries(groups)
       .filter(([, list]) => list.length)
-      .map(([stage, list]) => `<h3 class="sub-title">${titles[stage]}</h3><ul class="review-pairs">${list.map((item) => LiveReviewCard(item, stage)).join("")}</ul>`)
+      .map(([stage, list]) => `<h3 class="sub-title">${titles[stage]}</h3><ul class="review-pairs">${list.map((item) => LiveReviewCard(item, stage, now)).join("")}</ul>`)
       .join("")}
   `;
 }
@@ -2954,6 +2965,9 @@ async function reviewsChanged(profile) {
 // refusal. Treat that as a change signal, never as permission to show text.
 // Opening and closing the review period do not write a document, so also
 // wake at those boundaries. Refresh one card without replacing the draft.
+// When both reviews are in but one is still hidden before the deadline (the
+// other side's publish step never arrived), publish it, once per watch, as a
+// load of the tab does (see publishPair).
 function watchJobReviews(live, item) {
   const { job, role } = item;
   const deadline = reviewDeadline(job);
@@ -2961,6 +2975,8 @@ function watchJobReviews(live, item) {
   let stopped = false;
   let unsubscribe;
   let timer;
+  let repairTried = false;
+  let waitingFor = null;
   const current = () => !stopped && state.live === live && live.items.includes(item);
   function clear() {
     clearTimeout(timer);
@@ -2971,9 +2987,10 @@ function watchJobReviews(live, item) {
     const now = Date.now();
     if (item.own && item.other.state === "visible") return;
     if (item.other.state === "hidden" && (item.own || item.checkedAt >= deadline)) {
-      // The other side may still be finishing the publish write, or the
-      // device's clock may have reached the deadline ahead of the server.
-      timer = setTimeout(refresh, 30000);
+      // Past the deadline by this device's clock, the server may still be
+      // catching up. Before it, a pair this watch could not publish waits for it.
+      const wait = repairTried && now < deadline ? deadline - now + 100 : 30000;
+      timer = setTimeout(refresh, Math.min(2147483647, wait));
     } else if (item.checkedAt < deadline) {
       const next = item.checkedAt < completed ? completed : deadline;
       timer = setTimeout(refresh, Math.min(2147483647, Math.max(0, next - now + 100)));
@@ -2989,19 +3006,43 @@ function watchJobReviews(live, item) {
     clear();
     if (current()) timer = setTimeout(refresh, delay);
   }
+  // The open form's review, while it is on its way. A redraw then would undo
+  // the form's "Sending…" state, and the tab is loaded again once it is stored.
+  function pendingSend() {
+    const writing = live.draft && live.items.find((entry) => entry.job.id === live.draft.jobId);
+    return writing ? sendingReviews.get(sendKey(state.authUser.uid, writing)) : null;
+  }
   async function refresh() {
     clear();
     if (!current()) return;
+    const send = pendingSend();
+    if (send) {
+      // Wait for it without reading. After a refusal the card is read then.
+      if (waitingFor !== send) {
+        waitingFor = send;
+        const resume = () => setTimeout(() => {
+          waitingFor = null;
+          refresh();
+        });
+        send.promise.then(resume, resume);
+      }
+      return;
+    }
     try {
-      const updated = await loadJobReviews(fb, job, role);
+      let updated = await loadJobReviews(fb, job, role);
+      if (current() && !pendingSend() && !repairTried && hiddenSides(updated, Date.now()).length) {
+        repairTried = true;
+        updated = (await publishPair(fb, updated, state.authUser.uid)) || updated;
+      }
       if (!current()) return;
-      const writing = live.draft && live.items.find((entry) => entry.job.id === live.draft.jobId);
-      if (writing && sendingReviews.has(sendKey(state.authUser.uid, writing))) {
-        timer = setTimeout(refresh, 2000);
+      // A send started meanwhile: wait for it instead.
+      if (pendingSend()) {
+        refresh();
         return;
       }
       const changedStage = liveStage(item, item.checkedAt) !== liveStage(updated, Date.now());
-      const changedReview = item.other.state !== updated.other.state || Boolean(item.own) !== Boolean(updated.own);
+      const changedReview = item.other.state !== updated.other.state || Boolean(item.own) !== Boolean(updated.own)
+        || toMillis(item.own?.visibleFrom) !== toMillis(updated.own?.visibleFrom);
       Object.assign(item, updated);
       schedule();
       if (changedStage || changedReview) render();
@@ -3058,29 +3099,37 @@ async function loadLiveReviews() {
 // the update that publishes the first review after the second did not get
 // through (the connection dropped, or the form stopped waiting), or both were
 // sent at the same moment and each waits for the deadline. The rules let
-// either party publish either review then, so this finishes it. Best effort,
-// once per load, and not for a review still being sent (that send publishes
-// it): a refusal is only logged, and the pair is read again if anything changed.
+// either party publish either review then, so this finishes it, once per load
+// (and an open tab's watch does the same, see watchJobReviews).
 async function finishPublishing(firebase, live, uid) {
-  const now = Date.now();
-  const changed = await Promise.all(
-    live.items.map(async (item) => {
-      const { job, role, own, other } = item;
-      if (!own || other.state === "none" || now >= reviewDeadline(job) || sendingReviews.has(sendKey(uid, item))) return null;
-      const sides = [];
-      if (other.state === "hidden") sides.push(otherSide(role));
-      if (toMillis(own.visibleFrom) > now) sides.push(role);
-      const published = await Promise.all(sides.map((side) => publishReview(firebase, job, side)));
-      if (!published.some(Boolean)) return null;
-      return loadJobReviews(firebase, job, role).catch((error) => {
-        console.warn("Could not read the reviews again", job.id, error);
-        return null;
-      });
-    }),
-  );
+  const changed = await Promise.all(live.items.map((item) => publishPair(firebase, item, uid)));
   if (state.live !== live || !changed.some(Boolean)) return;
   live.items = live.items.map((item, index) => changed[index] || item);
   if (state.route === "account") render();
+}
+
+// The hidden side or sides of a pair that can be published now: both reviews
+// are in, the deadline has not passed, and one is still hidden.
+function hiddenSides({ job, role, own, other }, now) {
+  if (!own || other.state === "none" || now >= reviewDeadline(job)) return [];
+  const sides = [];
+  if (other.state === "hidden") sides.push(otherSide(role));
+  if (toMillis(own.visibleFrom) > now) sides.push(role);
+  return sides;
+}
+
+// Publishes them, unless this user's review of the job is still being sent
+// (that send publishes the other itself). Best effort: a refusal is only
+// logged. Returns the pair read again, or null when nothing was published.
+async function publishPair(firebase, item, uid) {
+  const sides = hiddenSides(item, Date.now());
+  if (!sides.length || sendingReviews.has(sendKey(uid, item))) return null;
+  const published = await Promise.all(sides.map((side) => publishReview(firebase, item.job, side)));
+  if (!published.some(Boolean)) return null;
+  return loadJobReviews(firebase, item.job, item.role).catch((error) => {
+    console.warn("Could not read the reviews again", item.job.id, error);
+    return null;
+  });
 }
 
 async function loadJobReviews(firebase, job, role) {

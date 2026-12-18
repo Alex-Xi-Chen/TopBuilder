@@ -881,13 +881,16 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
     const notice = await page.locator('#review-draft .notice').innerText();
     check(`auto (${side}): a protected review changes the notice without disclosing its contents`, /already reviewed/.test(notice) && !(await reviewsView(page)).text.includes(hidden[1].text), notice);
     const peer = theirs('waiting', { visibleFrom: at(NOW - 5000) });
-    await page.evaluate(([path, review]) => {
+    // The other side sends theirs second, then publishes this side's (publishFields).
+    const published = { visibleFrom: at(NOW - 4000), ...(isClient ? { paired: true } : {}) };
+    await page.evaluate(([path, review, ownPath, fields]) => {
       const fb = window.__fb;
       fb.docs[path] = review;
+      Object.assign(fb.docs[ownPath], fields);
       // The original stream still refuses a review the server now allows.
       fb.stale = [path];
       return fb.notify(path);
-    }, peer);
+    }, [...peer, `reviews/waiting_${side}`, published]);
     await page.locator('#review-waiting .pair-theirs').waitFor({ timeout: 4000 });
     const updated = await reviewsView(page);
     const field = await page.evaluate(() => {
@@ -931,6 +934,101 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
     await page.clock.fastForward(2 * MINUTE);
     const after = await reviewsView(page);
     check('auto: a one-sided review appears at the deadline without a server write', !before.text.includes(docs['reviews/ends_contractor'].text) && after.text.includes(docs['reviews/ends_contractor'].text) && after.rating === '4.0' && !errors.length, [before.text, after.text, errors]);
+    await ctx.close();
+  }
+
+  // ============================================================ account → reviews: the other side's publish step never arrives
+  // The homeowner's review waits hidden. The contractor's lands, visible, but the
+  // update that should publish the homeowner's does not (their tab closed). The
+  // open tab publishes it, with the public marker, and only then says it is on
+  // the contractor's profile. Refused, the pair shows without that line.
+  for (const refuse of [false, true]) {
+    const docs = Object.fromEntries([job('waiting'), ownReview('waiting', { visibleFrom: at(NOW + 11 * DAY) })]);
+    const { ctx, page, errors, warnings } = await open(browser, { init: { user: homeowner, docs } });
+    await openReviews(page);
+    await page.evaluate(([path, review, refuse]) => {
+      Object.assign(window.__fb, refuse ? { failUpdates: 1 } : { writeDelay: 800 });
+      window.__fb.docs[path] = review;
+      return window.__fb.notify(path);
+    }, [...clientReview('waiting', { createdAt: at(NOW - 5000), visibleFrom: at(NOW - 5000) }), refuse]);
+    await page.waitForTimeout(500);
+    const during = await reviewsView(page);
+    await page.waitForFunction(() => (window.__fb.log || []).length && document.querySelector('#review-waiting .pair-theirs'), null, { timeout: 5000 }).catch(() => {});
+    await page.waitForTimeout(300);
+    const after = await reviewsView(page);
+    const writes = await reviewWrites(page);
+    const mine = await stored(page, 'reviews/waiting_homeowner');
+    if (!refuse) {
+      check('live repair: the open tab publishes the homeowner\'s hidden review once the contractor\'s is visible, with the public marker', writeList(writes) === 'update reviews/waiting_homeowner' && JSON.stringify(writes[0].data) === PUBLISH_PUBLIC && mine?.paired === true && mine.visibleFrom.__ms <= Date.now(), JSON.stringify([writes, mine]));
+      check('live repair: "on the contractor\'s public profile" shows only once the homeowner\'s review is published', !during.text.includes(copy.liveReviews.onProfile) && after.cards[0]?.pair && after.text.includes('paid on the day we finished') && after.text.includes(copy.liveReviews.onProfile), JSON.stringify([during.text, after.text]));
+    } else {
+      check('live repair refused: tried once, and the pair shows without saying the review is on the profile', writeList(writes) === 'update reviews/waiting_homeowner (refused)' && after.cards[0]?.pair && after.text.includes('paid on the day we finished') && !after.text.includes(copy.liveReviews.onProfile) && mine.visibleFrom.__ms > Date.now() && warnings.some((text) => text.includes('waiting_homeowner')), JSON.stringify([writeList(writes), after.text, mine?.visibleFrom]));
+    }
+    check(`no console errors (live repair${refuse ? ' refused' : ''})`, errors.length === 0, errors.join(' | '));
+    await ctx.close();
+  }
+
+  // ============================================================ account → reviews: the review period ends while writing
+  // By this device's clock. The form, the text, the focus and the selection stay,
+  // with a notice above the send button; the server decides on the review.
+  {
+    const T0 = Date.now();
+    const docs = Object.fromEntries([job('late', { completedAt: at(T0 + 2 * MINUTE - 14 * DAY) })]);
+    const { ctx, page } = await open(browser, { init: { user: homeowner, docs } });
+    await page.clock.install({ time: new Date(T0) });
+    await openReviews(page);
+    await press(page, '[data-review-start="late"]');
+    await page.waitForTimeout(150);
+    await fillReview(page, { rating: 4, scores: [4, 4, 5, 3, 4], text: TEXT30 });
+    await page.locator('form[data-form="review"] textarea').evaluate((el) => el.setSelectionRange(3, 7));
+    const noneBefore = await page.locator('#review-late-note').count();
+    await page.clock.fastForward(2 * MINUTE + 1000);
+    await page.waitForTimeout(200);
+    const v = await reviewsView(page);
+    const f = await formView(page);
+    const field = await page.evaluate(() => {
+      const el = document.querySelector('form[data-form="review"] textarea');
+      const note = document.getElementById('review-late-note');
+      const send = document.querySelector('form[data-form="review"] [type="submit"]');
+      return { focus: el === document.activeElement, start: el?.selectionStart, end: el?.selectionEnd, note: note?.textContent.trim() ?? null, above: Boolean(note && send && note.compareDocumentPosition(send) & Node.DOCUMENT_POSITION_FOLLOWING), describes: send?.getAttribute('aria-describedby') };
+    });
+    check('deadline while writing: the form stays with the typed text, focus and selection, not moved to "Review period ended"', f.text === TEXT30 && field.focus && field.start === 3 && field.end === 7 && !v.titles.includes(copy.liveReviews.closedTitle) && v.cards[0]?.id === 'review-late', JSON.stringify([f, field, v.titles]));
+    check('deadline while writing: a notice above the send button says the period has ended by this device\'s clock', noneBefore === 0 && field.note === copy.liveReviews.lateNote && field.above && field.describes === 'review-late-note', JSON.stringify(field));
+    await submitReview(page);
+    const refused = await waitForToast(page, copy.liveReviews.refused);
+    await page.waitForTimeout(100);
+    const sent = await formView(page);
+    check('deadline while writing: it can still be sent; refused by the server, it says it could not be accepted and keeps the text', refused && sent.text === TEXT30 && writeList(await reviewWrites(page)) === 'set reviews/late_homeowner (refused), set reviews/late_homeowner (refused)', JSON.stringify([refused, sent.text, writeList(await reviewWrites(page))]));
+    await ctx.close();
+  }
+
+  // ============================================================ account → reviews: nothing is read while a review is on its way
+  {
+    const docs = Object.fromEntries([job('draft'), job('waiting'), ownReview('waiting', { visibleFrom: at(NOW + 11 * DAY) })]);
+    const { ctx, page, errors } = await open(browser, { init: { user: homeowner, docs } });
+    await openReviews(page);
+    await press(page, '[data-review-start="draft"]');
+    await page.waitForTimeout(150);
+    await fillReview(page, { rating: 5, scores: [5, 5, 5, 5, 5], text: TEXT30 });
+    await page.evaluate(() => { window.__fb.writeDelay = 2500; });
+    await submitReview(page);
+    await page.waitForTimeout(200);
+    const readCount = () => page.evaluate(() => (window.__fb.gets || 0) + (window.__fb.transactions || 0) + (window.__fb.lists || 0));
+    const before = await readCount();
+    // Meanwhile the contractor sends theirs for the other job, and publishes the homeowner's.
+    await page.evaluate(([path, review]) => {
+      const fb = window.__fb;
+      fb.docs[path] = review;
+      Object.assign(fb.docs['reviews/waiting_homeowner'], { visibleFrom: { __ms: Date.now() - 1000 }, paired: true });
+      return fb.notify(path);
+    }, clientReview('waiting', { visibleFrom: at(Date.now() - 1000) }));
+    await page.waitForTimeout(1800);
+    const during = await readCount();
+    check('a review on its way: the other cards read nothing until it is stored (the listener\'s own read only)', during - before <= 1, JSON.stringify([before, during]));
+    await waitForReload(page, 'reviews/draft_homeowner');
+    const v = await reviewsView(page);
+    const byId = Object.fromEntries(v.cards.map((card) => [card.id, card]));
+    check('a review on its way: once it is stored, the tab shows both jobs as they are', byId['review-waiting']?.pair && byId['review-waiting'].text.includes('paid on the day we finished') && byId['review-draft']?.text.includes(TEXT30) && !errors.length, JSON.stringify([v.cards, errors]).slice(0, 600));
     await ctx.close();
   }
 
