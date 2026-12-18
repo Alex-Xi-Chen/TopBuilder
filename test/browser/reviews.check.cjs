@@ -419,6 +419,20 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
     await ctx.close();
   }
 
+  // ============================================================ a service staff typed wrong
+  {
+    // A review copies its job's service as staff typed it: a typo, a name every
+    // JavaScript object has, empty, or missing (undefined is left out of the stored review).
+    const odd = ['constructor', 'toString', '__proto__', 'plumbing', '', undefined];
+    const docs = { 'contractors/c6': contractor({ name: 'Odd Jobs Ltd' }), ...Object.fromEntries(odd.map((service, i) => review(`jo${i}`, 'c6', { daysAgo: 10 + i, authorDisplay: `Odd ${i}.`, service }))) };
+    const { ctx, page, errors } = await open(browser, { init: { docs } });
+    await go(page, `${BASE}#profile/c6`);
+    const v = await profileView(page);
+    check('profile: a review whose service the site does not know shows only its month, with no empty part or function text', v.reviews.length === odd.length && v.reviews.every((item) => item.by.length === 1 && /^[A-Z][a-z]+ \d{4}$/.test(item.by[0])) && !/function|native code|\[object/.test(v.main), JSON.stringify(v.reviews.map((item) => item.by)));
+    check('no console errors (unknown service on the profile)', errors.length === 0, errors.join(' | '));
+    await ctx.close();
+  }
+
   // The same publication reaches the profile whether it is a new homeowner
   // review or the release of one sent earlier. No reload or clock advance.
   for (const first of [true, false]) {
@@ -1239,6 +1253,33 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
     check('upcoming: a job completing in 2 days says when reviews open', byId['review-ju']?.text.includes(await say(page, 'liveReviews.upcoming', { ms: NOW + 2 * DAY })) && !byId['review-ju'].start, JSON.stringify(byId['review-ju']));
     check('jobs whose completion date is text or a number are not shown, with one console warning each', v.cards.length === 2 && !v.text.includes('Typed by hand') && !v.text.includes('Typed as a number') && warnings.length === 2 && warnings.some((text) => text.includes('jx')) && warnings.some((text) => text.includes('jn')), JSON.stringify([v.cards.map((card) => card.id), warnings]));
     check('no console errors (closed and upcoming)', errors.length === 0, errors.join(' | '));
+    await ctx.close();
+  }
+
+  // ============================================================ account: a service staff typed wrong
+  {
+    const done = { completedAt: at(NOW - 20 * DAY) };
+    const docs = Object.fromEntries([
+      job('jq', { title: 'Typo in the service', service: 'kitchn' }),
+      job('jr', { title: 'A name every object has', service: 'constructor', ...done }),
+      job('js', { title: 'Published pair', service: 'toString', ...done }),
+      ownReview('js', { service: 'toString' }),
+      clientReview('js', { ...done, service: 'toString', visibleFrom: at(NOW - 6 * DAY) }),
+      // A request the visitor sent, and one stored with a service the site does not know.
+      ['inquiries/q1', { uid: 'h1', contractorId: 'topbuilder-match', contractorName: 'TopBuilder', service: 'kitchen', status: 'new', message: 'A kitchen request.', createdAt: at(NOW - DAY) }],
+      ['inquiries/q2', { uid: 'h1', contractorId: 'topbuilder-match', contractorName: 'TopBuilder', service: 'constructor', status: 'new', message: 'An odd request.', createdAt: at(NOW - 2 * DAY) }],
+    ]);
+    const { ctx, page, errors } = await open(browser, { init: { user: homeowner, docs } });
+    await go(page, `${BASE}#account`);
+    await page.waitForSelector('.inquiry-item', { timeout: 5000 }).catch(() => {});
+    const requests = await page.evaluate(() => [...document.querySelectorAll('.inquiry-item .inquiry-meta')].map((meta) => [...meta.querySelectorAll('span')].map((span) => span.textContent)));
+    check('requests: one with a service the site does not know shows only its date', requests.length === 2 && requests[0][0] === 'Kitchen remodel' && requests[0].length === 2 && requests[1].length === 1 && requests[1][0] !== '' && !/function|native code/.test(requests.flat().join()), JSON.stringify(requests));
+    await press(page, '[data-account-tab="reviews"]');
+    await settle(page); await page.waitForTimeout(150);
+    const cards = await page.evaluate(() => [...document.querySelectorAll('.account-content .review-pairs > li')].map((card) => ({ id: card.id, spans: [...card.querySelectorAll('.inquiry-meta span')].map((span) => span.textContent), text: card.innerText })));
+    const completed = { 'review-jq': await say(page, 'reviews.completed', { ms: NOW - 3 * DAY }), 'review-jr': await say(page, 'reviews.completed', { ms: NOW - 20 * DAY }), 'review-js': await say(page, 'reviews.completed', { ms: NOW - 20 * DAY }) };
+    check('account reviews: a job whose service the site does not know shows the contractor and the date only, with no empty part or function text', cards.length === 3 && cards.every((card) => card.spans.length === 1 && card.spans[0] === completed[card.id]) && !cards.some((card) => /function|native code/.test(card.text)), JSON.stringify(cards.map((card) => [card.id, card.spans])));
+    check('no console errors (unknown service in the account)', errors.length === 0, errors.join(' | '));
     await ctx.close();
   }
 

@@ -159,8 +159,11 @@ function formatDate(value, format = dayFormat) {
   return Number.isNaN(date.getTime()) ? "" : format.format(date);
 }
 
-const serviceLabel = (key) => copy.services[key] || "";
-const serviceShort = (key) => copy.serviceShort[key] || "";
+// "" for anything but the site's own keys. A job's service is typed by staff
+// in the console and copied into its reviews, so it can be any text, even
+// "constructor", which every object has.
+const serviceLabel = (key) => (serviceKeys.includes(key) ? copy.services[key] : "");
+const serviceShort = (key) => (serviceKeys.includes(key) ? copy.serviceShort[key] : "");
 
 function contractorById(id) {
   return contractors.find((item) => item.id === id) || null;
@@ -740,13 +743,15 @@ function ContractorCard(contractor) {
 
 // `about` adds a link to the contractor (home page); `replyFrom` shows the
 // contractor's public reply under the review (profile page). An empty `area`
-// is left out (reviews on the public site have none).
+// is left out (reviews on the public site have none), and so is a service the
+// site does not know (a public review copies its job's, as staff typed it).
 function ReviewCard(review, { about = null, replyFrom = "" } = {}) {
+  const service = serviceLabel(review.service);
   return `
     <article class="review">
       ${Stars(review.rating)}
       <p class="review-text">${esc(review.text)}</p>
-      <p class="review-by"><b>${esc(review.name)}</b>${review.area ? `<span>${esc(review.area)}</span>` : ""}<span>${serviceLabel(review.service)}</span><span>${formatDate(review.date, monthFormat)}</span></p>
+      <p class="review-by"><b>${esc(review.name)}</b>${review.area ? `<span>${esc(review.area)}</span>` : ""}${service ? `<span>${service}</span>` : ""}<span>${formatDate(review.date, monthFormat)}</span></p>
       ${about ? `<p class="review-for">About <a href="${hrefFor("profile", about.id)}">${esc(about.name)}</a></p>` : ""}
       ${review.reply && replyFrom ? ReplyBlock(replyFrom, review.reply) : ""}
     </article>`;
@@ -2140,7 +2145,9 @@ function LiveReviewCard(item, stage, now) {
   const deadline = formatDate(new Date(reviewDeadline(job)));
   const completed = formatDate(new Date(toMillis(job.completedAt)));
   const who = homeowner ? `<a class="link" href="${hrefFor("profile", job.contractorUid)}">${esc(name)}</a>` : `<span>${esc(name)}</span>`;
-  const meta = `<p class="inquiry-meta">${who}<span>${serviceLabel(job.service)}</span>${stage === "upcoming" ? "" : `<span>${copy.reviews.completed(completed)}</span>`}</p>`;
+  // A service staff typed wrong is left out, not shown as an empty gap.
+  const service = serviceLabel(job.service);
+  const meta = `<p class="inquiry-meta">${who}${service ? `<span>${service}</span>` : ""}${stage === "upcoming" ? "" : `<span>${copy.reviews.completed(completed)}</span>`}</p>`;
   const mine = () => LiveSide(copy.reviews.youWrote, own, role);
   const theirs = () => LiveSide(copy.reviews.theyWrote(name), other.review, otherSide(role), true);
   let body = "";
