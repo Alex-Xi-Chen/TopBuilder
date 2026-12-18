@@ -36,6 +36,23 @@ export function isDocumentId(id) {
   return typeof id === "string" && id !== "" && !id.includes("/") && id !== "." && id !== ".."
     && !/^__.*__$/s.test(id) && new TextEncoder().encode(id).length <= 1500;
 }
+
+// A page's meta description from text staff typed (a contractor's intro): its
+// first paragraph, split at line breaks as the profile shows it, with spaces
+// collapsed, and at most DESCRIPTION_MAX characters (about what search results
+// show). A longer one ends at the last whole word that fits, with "…" after it;
+// a single word longer than that is cut inside it. Characters are counted as
+// code points, so an emoji is never split in half.
+export const DESCRIPTION_MAX = 160;
+export function metaDescription(text, max = DESCRIPTION_MAX) {
+  const first = typeof text === "string" ? text.split(/\n+/).find((line) => line.trim()) || "" : "";
+  const flat = first.replace(/\s+/g, " ").trim();
+  const chars = Array.from(flat);
+  if (chars.length <= max) return flat;
+  const room = chars.slice(0, max - 1).join("");
+  const end = chars[max - 1] === " " ? room.length : room.lastIndexOf(" ");
+  return `${(end > 0 ? room.slice(0, end) : room).replace(/[\s,;:.–—-]+$/, "")}…`;
+}
 export const otherSide = (side) => (side === "homeowner" ? "contractor" : "homeowner");
 
 export function roleIn(job, uid) {

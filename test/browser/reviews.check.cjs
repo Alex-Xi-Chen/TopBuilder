@@ -345,6 +345,43 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
     await ctx.close();
   }
 
+  // ============================================================ the profile's meta description, and a contractor without a name
+  {
+    const FIRST = 'We are a family firm of carpenters and tilers that has rebuilt kitchens, bathrooms and basements in older Toronto houses since 2012, working room by room so that families can stay at home while we work.';
+    const typed = FIRST.replace('family firm', 'family  firm').replace('since 2012,', 'since\t2012,');
+    const docs = {
+      ...c1Docs,
+      'contractors/d1': contractor({ name: 'Long Story Builders', intro: `\n${typed}\n\nWe also take on small additions.\nAsk us about permits.` }),
+      'contractors/d2': contractor({ name: 'Quiet Co', intro: '' }),
+      'contractors/d3': contractor({ name: 'Blank Lines Inc', intro: ' \n \n ' }),
+      'contractors/n1': contractor({ name: '' }),
+      'contractors/n2': contractor({ name: '  \n ' }),
+      'contractors/n3': contractor({ name: undefined }),
+    };
+    const { ctx, page, errors, warnings } = await open(browser, { init: { docs } });
+    const description = () => page.evaluate(() => document.querySelector('meta[name="description"]')?.getAttribute('content') ?? null);
+    await go(page, `${BASE}#profile/d1`);
+    const long = await description();
+    const shown = await profileView(page);
+    check('profile description: the first paragraph of a long intro, spaces collapsed, cut after a whole word with "…", at most 160 characters', long === 'We are a family firm of carpenters and tilers that has rebuilt kitchens, bathrooms and basements in older Toronto houses since 2012, working room by room so…' && long.length <= 160 && shown.h1 === 'Long Story Builders' && shown.main.includes('We also take on small additions.'), JSON.stringify([long, long?.length]));
+    await go(page, `${BASE}#profile/c1`);
+    const short = await description();
+    check('profile description: a short intro is used as it is', short === contractor().intro, JSON.stringify(short));
+    for (const [id, name, why] of [['d2', 'Quiet Co', 'an empty intro'], ['d3', 'Blank Lines Inc', 'an intro of blank lines']]) {
+      await go(page, `${BASE}#profile/${id}`);
+      const fallback = await description();
+      const expected = await say(page, 'liveReviews.profileDescription', name);
+      check(`profile description: ${why} gives a line built from the name`, expected !== null && fallback === expected && fallback.startsWith(name), JSON.stringify([fallback, expected]));
+    }
+    for (const [id, why] of [['n1', 'an empty name'], ['n2', 'a name of spaces and a line break'], ['n3', 'no name']]) {
+      await go(page, `${BASE}#profile/${id}`);
+      const v = await profileView(page);
+      check(`not found: an active contractor with ${why}, with a console warning for staff`, v.h1 === copy.notFound && v.title.startsWith(copy.notFound) && v.request !== copy.liveReviews.request && warnings.some((text) => text.split(' ').includes(id)), JSON.stringify([v.h1, v.title, v.request, warnings]));
+    }
+    check('no console errors (description and name)', errors.length === 0, errors.join(' | '));
+    await ctx.close();
+  }
+
   // ============================================================ a mangled profile link
   {
     // Ids Firestore cannot hold. The SDK's doc() throws for a slash (a leading one

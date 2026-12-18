@@ -3,7 +3,7 @@ import { MATCH_ID, cityFsas, images, parsePostal, serviceImage, serviceKeys } fr
 import { guides, guidesUpdated } from "./guides.js?v=__BUILD__";
 import { checklists, stageNames } from "./checklists.js?v=__BUILD__";
 import { featureArt, finishBoard, finishPalette, houseSection, messageArt, vignette } from "./drawing.js?v=__BUILD__";
-import { isDocumentId, jobStage, listTime, onPublicProfile, otherSide, publishedEarly, publishFields, reviewDeadline, reviewDocument, reviewId, roleIn, summarize, toMillis, validateReview, visibleCount } from "./reviews.js?v=__BUILD__";
+import { isDocumentId, jobStage, listTime, metaDescription, onPublicProfile, otherSide, publishedEarly, publishFields, reviewDeadline, reviewDocument, reviewId, roleIn, summarize, toMillis, validateReview, visibleCount } from "./reviews.js?v=__BUILD__";
 
 // The demo version (served from /demo/) uses made-up contractors and an
 // in-memory backend. The public site has neither.
@@ -321,7 +321,7 @@ if (DEMO) {
   routes.search = { view: DirectoryPage, stable: true, title: () => copy.directory.title, description: () => copy.directory.lead };
   routes.profile = { view: ProfilePage, title: () => contractorById(state.param)?.name, description: () => contractorById(state.param)?.tagline };
 } else {
-  routes.profile = { view: LiveProfilePage, title: () => state.liveProfile?.contractor?.name, description: () => state.liveProfile?.contractor?.intro };
+  routes.profile = { view: LiveProfilePage, title: () => state.liveProfile?.contractor?.name, description: liveProfileDescription };
 }
 
 function parseHash() {
@@ -2528,6 +2528,14 @@ function ProfilePanel(contractor) {
   `;
 }
 
+// The profile's meta description: the first paragraph of the intro, clipped
+// (see metaDescription), or a line built from the name when there is no intro.
+function liveProfileDescription() {
+  const contractor = state.liveProfile?.contractor;
+  if (!contractor) return "";
+  return metaDescription(contractor.intro) || metaDescription(copy.liveReviews.profileDescription(contractor.name));
+}
+
 // The public site's contractor profile (see loadLiveProfile): the business
 // details staff approved and the reviews homeowners have published.
 function LiveProfilePage() {
@@ -2754,10 +2762,10 @@ const PROFILE_WATCH_MS = 7200000;
 let clockOffset = 0;
 
 // Public site: opens a contractor's profile. Only an active contractors/{uid}
-// is shown; the rules refuse an inactive one to everyone but its owner, so a
-// refusal reads as "not found" too, and so does an id the server refuses as
-// invalid (applyRoute already skips ids it can tell, see isDocumentId). Read
-// existing reviews, then subscribe to completed pairs (see
+// with a name is shown; the rules refuse an inactive one to everyone but its
+// owner, so a refusal reads as "not found" too, and so does an id the server
+// refuses as invalid (applyRoute already skips ids it can tell, see
+// isDocumentId). Read existing reviews, then subscribe to completed pairs (see
 // watchPublicReviews). A failed list still shows the contractor.
 async function loadLiveProfile(uid, { keep = false } = {}) {
   const profile = { uid, status: "loading", contractor: null, reviews: [], reviewsError: false, loadedAt: 0, checkedAt: 0, through: listTime(Date.now(), clockOffset), known: new Map() };
@@ -2768,11 +2776,16 @@ async function loadLiveProfile(uid, { keep = false } = {}) {
     const firebase = await requireFirebase();
     const snapshot = await firebase.getDoc(firebase.doc(firebase.db, "contractors", uid));
     const data = snapshot.exists() ? snapshot.data() : null;
+    // Typed by staff in the console: anything unexpected is shown as nothing.
+    const text = (value) => (typeof value === "string" ? value.trim() : "");
     if (data?.active !== true) {
       profile.status = "missing";
+    } else if (!text(data.name)) {
+      // The heading, the page title and the request note need the name, so a
+      // profile without one is not shown. Staff see why in the console.
+      console.warn("Skipped a contractor without a name", uid);
+      profile.status = "missing";
     } else {
-      // Typed by staff in the console: anything unexpected is shown as nothing.
-      const text = (value) => (typeof value === "string" ? value.trim() : "");
       profile.contractor = {
         name: text(data.name),
         services: Array.isArray(data.services) ? data.services.filter((key) => serviceKeys.includes(key)) : [],

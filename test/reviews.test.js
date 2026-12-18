@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import {
   REVIEW_DAYS, LIST_MARGIN_MS, toMillis, reviewDeadline, reviewId, otherSide,
   roleIn, jobStage, validateReview, summarize, publishFields, reviewDocument, listTime, visibleCount,
-  onPublicProfile, publishedEarly, isDocumentId,
+  onPublicProfile, publishedEarly, isDocumentId, metaDescription, DESCRIPTION_MAX,
 } from "../src/reviews.js";
 
 const DAY = 86400000;
@@ -216,4 +216,33 @@ test("isDocumentId: Firestore's rules for a document id, which a profile link mu
   for (const id of ["", "a/b", "/c1", "c1/", "/", ".", "..", "__x__", "____", "__\n__", "x".repeat(1501), "\u00e9".repeat(751), null, undefined, 7, ["c1"]]) {
     assert.equal(isDocumentId(id), false, String(id).slice(0, 20));
   }
+});
+
+test("metaDescription: the first paragraph, spaces collapsed, clipped at a word to 160 characters", () => {
+  assert.equal(DESCRIPTION_MAX, 160);
+  // Short: as it is, with its spaces collapsed; only the first paragraph with text.
+  assert.equal(metaDescription("  A crew\tof  six. "), "A crew of six.");
+  assert.equal(metaDescription("\n \n  First part,\tsaid  once.\n\nSecond part.\nThird."), "First part, said once.");
+  assert.equal(metaDescription("Windows line ends.\r\n\r\nSecond."), "Windows line ends.");
+  for (const empty of ["", "  \n\t\n ", null, undefined, 7]) assert.equal(metaDescription(empty), "");
+  // Exactly 160 characters: not cut.
+  const exact = `${"word ".repeat(31)}abcde`;
+  assert.equal(exact.length, 160);
+  assert.equal(metaDescription(exact), exact);
+  // One more: the word that crosses the limit goes, and "…" marks the cut.
+  assert.equal(metaDescription(`${exact}f`), `${"word ".repeat(31).trim()}…`);
+  // A space right after the 159th character: all 159 fit.
+  const fits = `${"abcdefgh ".repeat(17)}abcdef`;
+  assert.equal(fits.length, 159);
+  assert.equal(metaDescription(`${fits} and more words here`), `${fits}…`);
+  // Punctuation left at the cut is dropped before the "…".
+  assert.equal(metaDescription(`${"word ".repeat(30)}last, ${"x".repeat(20)}`), `${"word ".repeat(30)}last…`);
+  // One word longer than the limit is cut inside it.
+  assert.equal(metaDescription("y".repeat(300)), `${"y".repeat(159)}…`);
+  // Characters, not UTF-16 units: an emoji is never split in half.
+  const clipped = metaDescription("\u{1F3E0}".repeat(200));
+  assert.equal(Array.from(clipped).length, 160);
+  assert.equal(clipped, `${"\u{1F3E0}".repeat(159)}…`);
+  // A custom limit.
+  assert.equal(metaDescription("one two three four", 10), "one two…");
 });

@@ -345,6 +345,8 @@ export const copy = {
     areaLabel: "Area served",
     request: "Send a request",
     requestNote: (name) => `Requests go to TopBuilder, and we match each project with a contractor. To ask for ${name}, mention them by name in your request.`,
+    // The profile's meta description when the contractor has no intro.
+    profileDescription: (name) => `${name} on TopBuilder: services, area and reviews from homeowners.`,
     reviewsTitle: "Reviews",
     reviewCount: (n) => (n === 1 ? "From 1 review" : `From ${n} reviews`),
     noReviews: "No reviews have been published yet.",

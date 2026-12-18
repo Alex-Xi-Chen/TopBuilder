@@ -49,7 +49,7 @@ npx firebase-tools deploy --only firestore:rules,firestore:indexes --project top
 | `name` | string | 公司或承包商名称，会显示在资料页 |
 | `services` | array | 服务类型，每项是 string，只能用：`home`、`kitchen`、`bathroom`、`basement`、`addition`、`commercial` |
 | `area` | string | 服务地区，例如 `Toronto and York Region` |
-| `intro` | string | 简介，英文，空行分段 |
+| `intro` | string | 简介，英文，空行分段；第一段的前 160 个字符左右会作为搜索结果里的介绍 |
 | `active` | boolean | `true` 表示公开；改成 `false` 就下架，资料页显示"未找到" |
 
 保存后，资料页是 `https://topbuilderhome.com/#profile/<UID>`。
@@ -57,7 +57,7 @@ npx firebase-tools deploy --only firestore:rules,firestore:indexes --project top
 注意：
 
 - `contractors` 里的文档是公开的：任何人都能读到 `active` 为 `true` 的承包商文档里的全部字段，不只是资料页上显示的部分。不要在这里放电话、邮箱、地址或内部备注。
-- `name` 不能为空。空的话资料页没有标题，页面上的文字也会缺名字。
+- `name` 不能为空。空的或只有空格的话，资料页显示"未找到"，和 `active` 不是 `true` 时一样。
 - `services` 必须是 array，每项只能是上表列出的 6 个服务类型之一；拼错或不在表里的会被网站忽略，不显示。
 - `active` 不是 `true` 的承包商，登录后在 **Reviews** 里也看不到他作为承包商的工程。
 
