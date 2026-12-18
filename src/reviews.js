@@ -76,12 +76,21 @@ export function summarize(reviews, size) {
 // The contractor profile's time queries (its list and its checks for reviews
 // released since) ask for reviews visible up to a minute before now, by this
 // device's clock corrected by `offset` (from the site's Date header, once a
-// fast clock has been refused). The rules refuse a cutoff later than the
-// server's time, so a clock that runs a little fast is not refused. Paired
-// reviews reach an open profile at once through a listener; this margin only
-// delays one-sided reviews released at their deadline.
+// fast clock has been refused, and measured again while in use, see
+// clockOffsetFrom). The rules refuse a cutoff later than the server's time, so
+// a clock that runs a little fast is not refused. Paired reviews reach an open
+// profile at once through a listener; this margin only delays one-sided
+// reviews released at their deadline.
 export const LIST_MARGIN_MS = 60000;
 export const listTime = (now, offset = 0) => now + (Number.isFinite(offset) ? offset : 0) - LIST_MARGIN_MS;
+
+// The offset in use once the site's clock (`time`) has been read again, at
+// `now` by this device's clock: the device's clock may have been set right
+// since the offset was taken. Within half a minute of the site's clock it
+// needs none, as before any refusal: a cutoff a minute behind its own clock is
+// accepted with half a minute to spare, so it is not refused again at once.
+// Further off, either way, the error as measured.
+export const clockOffsetFrom = (time, now) => (Math.abs(time - now) <= LIST_MARGIN_MS / 2 ? 0 : time - now);
 
 // How many of the times the profile knows (when each listed review became
 // visible) a time query up to `through`, and after `after` if given, counts.

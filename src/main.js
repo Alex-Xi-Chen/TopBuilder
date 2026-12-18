@@ -3,7 +3,7 @@ import { MATCH_ID, cityFsas, images, parsePostal, serviceImage, serviceKeys } fr
 import { guides, guidesUpdated } from "./guides.js?v=__BUILD__";
 import { checklists, stageNames } from "./checklists.js?v=__BUILD__";
 import { featureArt, finishBoard, finishPalette, houseSection, messageArt, vignette } from "./drawing.js?v=__BUILD__";
-import { isDocumentId, jobStage, listTime, metaDescription, onPublicProfile, otherSide, publishedEarly, publishFields, reviewDeadline, reviewDocument, reviewId, roleIn, summarize, toMillis, validateReview, visibleCount } from "./reviews.js?v=__BUILD__";
+import { clockOffsetFrom, isDocumentId, jobStage, listTime, metaDescription, onPublicProfile, otherSide, publishedEarly, publishFields, reviewDeadline, reviewDocument, reviewId, roleIn, summarize, toMillis, validateReview, visibleCount } from "./reviews.js?v=__BUILD__";
 
 // The demo version (served from /demo/) uses made-up contractors and an
 // in-memory backend. The public site has neither.
@@ -2758,7 +2758,8 @@ const PROFILE_FRESH_MS = 60000;
 const PROFILE_CHECK_MS = 600000;
 const PROFILE_WATCH_MS = 7200000;
 // How far this device's clock is behind the server's (negative when it runs
-// fast). Set from the site's Date header once a time query has been refused.
+// fast). Set from the site's Date header once a time query has been refused,
+// then measured again at each load and check while in use (see recheckClock).
 let clockOffset = 0;
 
 // Public site: opens a contractor's profile. Only an active contractors/{uid}
@@ -2766,12 +2767,16 @@ let clockOffset = 0;
 // owner, so a refusal reads as "not found" too, and so does an id the server
 // refuses as invalid (applyRoute already skips ids it can tell, see
 // isDocumentId). Read existing reviews, then subscribe to completed pairs (see
-// watchPublicReviews). A failed list still shows the contractor.
-async function loadLiveProfile(uid, { keep = false } = {}) {
-  const profile = { uid, status: "loading", contractor: null, reviews: [], reviewsError: false, loadedAt: 0, checkedAt: 0, through: listTime(Date.now(), clockOffset), known: new Map() };
+// watchPublicReviews). A failed list still shows the contractor. `ask` is the
+// reading of the site's clock to use (see siteClock): a check passes its own.
+async function loadLiveProfile(uid, { keep = false, ask = siteClock() } = {}) {
+  // `through`, the list's cutoff, is set once the clock has been measured.
+  const profile = { uid, status: "loading", contractor: null, reviews: [], reviewsError: false, loadedAt: 0, checkedAt: 0, through: 0, known: new Map() };
   profileLoad = profile;
   // `keep`: the profile on screen is only being refreshed, and stays until this one is in.
   if (!keep) state.liveProfile = profile;
+  // Measured while the contractor is read, so it adds no wait.
+  const clock = recheckClock(ask);
   try {
     const firebase = await requireFirebase();
     const snapshot = await firebase.getDoc(firebase.doc(firebase.db, "contractors", uid));
@@ -2792,7 +2797,9 @@ async function loadLiveProfile(uid, { keep = false } = {}) {
         area: text(data.area),
         intro: text(data.intro),
       };
-      profile.reviews = await loadPublishedReviews(firebase, profile).catch((error) => {
+      await clock;
+      profile.through = listTime(Date.now(), clockOffset);
+      profile.reviews = await loadPublishedReviews(firebase, profile, ask).catch((error) => {
         console.error("Could not load reviews", error);
         profile.reviewsError = true;
         return [];
@@ -2841,14 +2848,15 @@ function publicReviewsQuery(firebase, uid, through = null, after = null) {
 
 // The time query covers older website versions and one-sided reviews that
 // reach their deadline without a write. The live query needs no device time.
-async function loadPublishedReviews(firebase, profile) {
+async function loadPublishedReviews(firebase, profile, ask) {
   const read = (sdk) => sdk.getDocs(publicReviewsQuery(sdk, profile.uid, profile.through));
   const snapshot = await read(firebase).catch(async (error) => {
     if (error?.code !== "permission-denied") throw error;
     // A device clock more than a minute fast puts the cutoff in the future.
-    // Correct it by the site's HTTP date for the retry. Firestore is still the
-    // authority on visibility.
-    const [fresh, time] = await Promise.all([firebase.freshReader(), siteTime()]);
+    // Correct it by the site's HTTP date for the retry (the load's one reading,
+    // see siteClock), by the error as measured, however small, since this
+    // cutoff was refused. Firestore is still the authority on visibility.
+    const [fresh, time] = await Promise.all([firebase.freshReader(), ask()]);
     if (time !== null) {
       clockOffset = time - Date.now();
       profile.through = listTime(Date.now(), clockOffset);
@@ -2867,6 +2875,28 @@ async function siteTime() {
   const response = await fetch("/", { method: "HEAD", cache: "no-store" }).catch(() => null);
   const time = Date.parse(response?.headers.get("Date"));
   return Number.isFinite(time) ? time : null;
+}
+
+// One reading of the site's clock for a load or a check, a reload it starts
+// included: the first call asks the site, later ones get the same answer, so
+// each asks at most once. An answer used again a moment later only puts the
+// cutoff that much earlier, never ahead of the server.
+function siteClock() {
+  let reading = null;
+  return () => (reading ||= siteTime());
+}
+
+// While an offset is in use, a load or a check measures it again before it
+// sets its cutoff. The device's clock may have been set right since (by a
+// time sync, or by hand), and the old offset would list releases late by the
+// old error until the page is reloaded. Once the clock agrees with the site's,
+// the offset goes back to none (see clockOffsetFrom), and these requests stop:
+// a device whose time query was never refused never asks. Without an answer
+// the offset stays, and a refused query still falls back as before.
+async function recheckClock(ask) {
+  if (clockOffset === 0) return;
+  const time = await ask();
+  if (time !== null) clockOffset = clockOffsetFrom(time, Date.now());
 }
 
 const newestReview = (a, b) => (toMillis(b.createdAt) ?? 0) - (toMillis(a.createdAt) ?? 0);
@@ -2940,7 +2970,8 @@ window.addEventListener("pageshow", syncReviewUpdates);
 // drops deleted ones. A one-sided review released at its deadline, a pair
 // published by an older version of the site, or a review staff delete writes
 // nothing it hears of, so every 10 minutes a count of the time query is
-// compared with what the profile knows: two reads at most. After two hours
+// compared with what the profile knows: two reads at most, and while a clock
+// offset is in use one request to the site for its time. After two hours
 // with no change of page or tab, the checks stop, so a profile left open on a
 // screen costs nothing more; showing the tab again starts them afresh. While
 // the time list could not be loaded there is no listener, whose subset alone
@@ -2979,15 +3010,19 @@ function watchPublicReviews(uid, live) {
     const profile = shown();
     if (!profile) return;
     profile.checkedAt = Date.now();
+    // One reading of the site's clock serves the whole check, a reload included.
+    const ask = siteClock();
+    await recheckClock(ask);
     let reload = profile.reviewsError;
-    if (!reload) {
+    // Nothing to count for a profile left, or loaded afresh, meanwhile.
+    if (!reload && shown() === profile) {
       try {
-        reload = await reviewsChanged(profile);
+        reload = await reviewsChanged(profile, ask);
       } catch (error) {
         console.warn("Could not check for published reviews", error);
       }
     }
-    if (reload && shown() === profile) await loadLiveProfile(uid, { keep: true });
+    if (reload && shown() === profile) await loadLiveProfile(uid, { keep: true, ask });
     if (!stopped) schedule();
   }
   function stop() {
@@ -3000,8 +3035,8 @@ function watchPublicReviews(uid, live) {
 }
 
 // Whether the time query now finds other reviews than the profile knows of,
-// up to a minute ago (see listTime).
-async function reviewsChanged(profile) {
+// up to a minute ago (see listTime), by the clock as the check measured it.
+async function reviewsChanged(profile, ask) {
   let through = listTime(Date.now(), clockOffset);
   const count = async (after = null) => (await fb.getCountFromServer(publicReviewsQuery(fb, profile.uid, through, after))).data().count;
   let total;
@@ -3009,8 +3044,9 @@ async function reviewsChanged(profile) {
     total = await count();
   } catch (error) {
     // Refused when this device's clock runs more than a minute fast: correct
-    // it by the site's clock, as the list does, and ask once more.
-    const time = error?.code === "permission-denied" ? await siteTime() : null;
+    // it by the site's clock (the check's one reading), as the list does, and
+    // ask once more.
+    const time = error?.code === "permission-denied" ? await ask() : null;
     if (time === null) throw error;
     clockOffset = time - Date.now();
     through = listTime(Date.now(), clockOffset);

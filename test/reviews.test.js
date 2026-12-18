@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 
 import {
   REVIEW_DAYS, LIST_MARGIN_MS, toMillis, reviewDeadline, reviewId, otherSide,
-  roleIn, jobStage, validateReview, summarize, publishFields, reviewDocument, listTime, visibleCount,
+  roleIn, jobStage, validateReview, summarize, publishFields, reviewDocument, listTime, clockOffsetFrom, visibleCount,
   onPublicProfile, publishedEarly, isDocumentId, metaDescription, DESCRIPTION_MAX,
 } from "../src/reviews.js";
 
@@ -184,6 +184,16 @@ test("listTime: the profile's time queries stay a minute behind the corrected cl
   assert.equal(listTime(now, -400), now - 60400);
   assert.equal(listTime(now, 5000), now - 55000);
   for (const missing of [undefined, null, NaN]) assert.equal(listTime(now, missing), now - 60000);
+});
+
+test("clockOffsetFrom: the offset in use after the site's clock is read again", () => {
+  // Within half a minute of the site's clock (the device's clock was set right,
+  // give or take the Date header's whole seconds and the trip): none.
+  for (const error of [0, -800, 600, -30000, 30000]) assert.equal(clockOffsetFrom(now + error, now), 0);
+  // Further off, either way: the error as measured.
+  assert.equal(clockOffsetFrom(now - 300000, now), -300000);
+  assert.equal(clockOffsetFrom(now - 30001, now), -30001);
+  assert.equal(clockOffsetFrom(now + 120000, now), 120000);
 });
 
 test("visibleCount: what a time query up to a cutoff should count, from what the profile knows", () => {

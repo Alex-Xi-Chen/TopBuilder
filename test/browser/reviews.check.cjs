@@ -594,6 +594,84 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
     await ctx.close();
   }
 
+  // The site's clock is asked for with a HEAD request to the site root (siteTime).
+  const SITE = new URL('/', BASE).href;
+  const siteAsks = (page) => {
+    const asks = [];
+    page.on('request', (request) => { if (request.method() === 'HEAD' && request.url() === SITE) asks.push(request.url()); });
+    return asks;
+  };
+  // Plays a device clock set right while the page is open: Date.now() is the real time again.
+  const setClockRight = (page) => page.evaluate(() => { Date.now = () => new Date().getTime(); });
+
+  // A device clock 5 minutes fast: the first time list is refused and the offset is
+  // taken from the site's Date header. Then the clock is set right while the profile
+  // is open, as a time sync does. A review whose cutoff (a minute behind) passes 3
+  // seconds later appears at the next check, not 5 minutes late, and never before
+  // its cutoff. Once the clock agrees with the site's, the requests to it stop.
+  {
+    const { ctx, page, errors, warnings } = await open(browser, { init: { docs: quietDocs }, clockAhead: 5 * MINUTE, checkEvery: 1000 });
+    const asks = siteAsks(page);
+    await go(page, `${BASE}#profile/c1`);
+    const loaded = await shownNames(page);
+    const learned = asks.length;
+    await page.waitForTimeout(2500);
+    const fastChecks = asks.length - learned;
+    const fastReads = await reads(page);
+    await setClockRight(page);
+    const visibleFrom = await page.evaluate(([path, doc]) => {
+      const at = Date.now() - 57000;
+      window.__fb.docs[path] = { ...doc, createdAt: { __ms: at - 86400000 }, visibleFrom: { __ms: at } };
+      const seen = () => [...document.querySelectorAll('main .review .review-by b')].some((b) => b.textContent === 'Timed T.');
+      new MutationObserver(() => { if (!window.__seenAt && seen()) window.__seenAt = Date.now(); }).observe(document.body, { childList: true, subtree: true });
+      return at;
+    }, review('jt', 'c1', { authorDisplay: 'Timed T.' }));
+    const seenAt = await page.waitForFunction(() => window.__seenAt, null, { timeout: 10000 }).then((handle) => handle.jsonValue()).catch(() => null);
+    const names = await shownNames(page);
+    const afterRight = asks.length;
+    await page.waitForTimeout(2500);
+    const settled = asks.length - afterRight;
+    const checks = warnings.filter((text) => text.includes('Could not check'));
+    check('clock set right while a profile is open: the offset learned from a refused list is in use, measured again at each check (one request each at most)', loaded.length === 2 && learned === 1 && fastChecks >= 1 && fastChecks <= fastReads.counts, JSON.stringify([loaded, learned, fastChecks, fastReads]));
+    check('clock set right while a profile is open: a review released just after appears at the next check, not only after a reload, and not before its cutoff', seenAt !== null && seenAt - visibleFrom >= 60000 && names.includes('Timed T.') && names.length === 3, JSON.stringify([seenAt && seenAt - visibleFrom, names]));
+    check('clock set right while a profile is open: once it agrees with the site, the page stops asking the site for the time', seenAt !== null && settled === 0 && checks.length === 0 && !errors.length, JSON.stringify([settled, checks, errors]));
+    await ctx.close();
+  }
+
+  // The same correction, then another profile is opened before any check: its list
+  // uses the clock as it is now, not the offset learned before.
+  {
+    const docs = { ...quietDocs, 'contractors/c2': contractor({ name: 'Birch Line Builders' }) };
+    const { ctx, page, errors } = await open(browser, { init: { docs }, clockAhead: 5 * MINUTE });
+    const asks = siteAsks(page);
+    await go(page, `${BASE}#profile/c1`);
+    const learned = asks.length;
+    await setClockRight(page);
+    await page.evaluate(([path, doc]) => {
+      const at = Date.now() - 2 * 60000;
+      window.__fb.docs[path] = { ...doc, createdAt: { __ms: at - 86400000 }, visibleFrom: { __ms: at } };
+    }, review('jb', 'c2', { authorDisplay: 'Timed B.' }));
+    await go(page, `${BASE}#profile/c2`);
+    const v = await profileView(page);
+    check('clock set right, then another profile opened: its list uses the current clock and shows a review released two minutes ago', learned === 1 && v.h1 === 'Birch Line Builders' && v.reviews.length === 1 && v.reviews[0].name === 'Timed B.' && asks.length === 2 && !errors.length, JSON.stringify([learned, v.h1, v.reviews.map((item) => item.name), asks.length, errors]));
+    await ctx.close();
+  }
+
+  // A device whose clock is right never has a time query refused, so it never asks
+  // the site for the time: not at a load, not at a check.
+  {
+    const docs = { ...quietDocs, 'contractors/c2': contractor({ name: 'Birch Line Builders' }) };
+    const { ctx, page, errors } = await open(browser, { init: { docs }, checkEvery: 300 });
+    const asks = siteAsks(page);
+    await go(page, `${BASE}#profile/c1`);
+    await page.waitForFunction(() => (window.__fb.counts || 0) >= 6, null, { timeout: 8000 }).catch(() => {});
+    await go(page, `${BASE}#profile/c2`);
+    await go(page, `${BASE}#profile/c1`);
+    const { counts } = await reads(page);
+    check('a device clock that is right: no requests to the site for the time, at loads or checks', counts >= 6 && asks.length === 0 && !errors.length, JSON.stringify([counts, asks.length, errors]));
+    await ctx.close();
+  }
+
   // Cost of a profile left open: at most two count queries per 10 minutes, no other
   // reads while nothing changes, none for a paired review the listener has shown,
   // and no checking at all after two hours until the tab is shown again.
