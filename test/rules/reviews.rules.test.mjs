@@ -6,10 +6,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { assertFails, assertSucceeds, initializeTestEnvironment } from "@firebase/rules-unit-testing";
 import {
-  addDoc, collection, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, setDoc, setLogLevel,
+  addDoc, collection, deleteDoc, doc, getCountFromServer, getDoc, getDocs, query, serverTimestamp, setDoc, setLogLevel,
   Timestamp, updateDoc, where, writeBatch,
 } from "firebase/firestore";
-import { publishFields, reviewDocument } from "../../src/reviews.js";
+import { listTime as pageListTime, publishFields, reviewDocument } from "../../src/reviews.js";
 
 setLogLevel("error"); // refusals are expected here; the SDK would log each one
 const env = await initializeTestEnvironment({
@@ -55,6 +55,9 @@ const jobs = {
   // at a time with microseconds, which visibleFrom must keep.
   m1: job(new Timestamp(Math.floor((now - 3 * DAY) / 1000), 123456000)),
   m2: job(daysAgo(4), { service: "kitchen" }),
+  // The public marker, pinned to the time of the write (see the end of this file).
+  pin: job(daysAgo(2)),
+  pin2: job(daysAgo(2)),
 };
 
 const otherSide = (side) => (side === "homeowner" ? "contractor" : "homeowner");
@@ -382,3 +385,60 @@ test("list: the same without the time filter is refused", () => assertFails(revi
 test("list: the same without the side filter is refused", () => assertFails(reviewsWhere(guest, where("aboutUid", "==", "c1"), where("visibleFrom", "<=", listTime()))));
 test("list: side contractor is refused, even for the homeowner it is about", () => assertFails(reviewsWhere(h1, where("aboutUid", "==", "h1"), where("side", "==", "contractor"), where("visibleFrom", "<=", listTime()))));
 test("list: a client time 1 hour ahead is refused", () => assertFails(reviewsWhere(guest, where("aboutUid", "==", "c1"), where("side", "==", "homeowner"), where("visibleFrom", "<=", Timestamp.fromMillis(Date.now() + 60 * MINUTE)))));
+
+// ---- the paired marker is only ever written with visibleFrom at the time of the write ----
+// The list rule lets anyone list a paired homeowner review whatever its
+// visibleFrom, so these pin the only ways the marker can be stored.
+test("paired: a second homeowner review with the marker and any visibleFrom but the time of writing is refused", async () => {
+  await assertSucceeds(create(c1, "pin", "contractor"));
+  const second = (visibleFrom) => create(h1, "pin", "homeowner", { visibleFrom, paired: true });
+  await assertFails(second(deadline("pin")));
+  await assertFails(second(Timestamp.fromMillis(Date.now() - MINUTE)));
+  await assertFails(second(Timestamp.fromMillis(Date.now() + DAY)));
+  await assertSucceeds(second(serverTimestamp()));
+});
+test("paired: publishing with the marker and any visibleFrom but the time of writing is refused", async () => {
+  await assertSucceeds(create(h1, "pin2", "homeowner"));
+  await assertSucceeds(create(c1, "pin2", "contractor", { visibleFrom: serverTimestamp() }));
+  const ref = reviewDoc(c1, "pin2", "homeowner");
+  await assertFails(updateDoc(ref, { paired: true }));
+  await assertFails(updateDoc(ref, { paired: true, visibleFrom: deadline("pin2") }));
+  await assertFails(updateDoc(ref, { paired: true, visibleFrom: Timestamp.fromMillis(Date.now() + DAY) }));
+  await assertFails(updateDoc(ref, { paired: true, visibleFrom: Timestamp.fromMillis(Date.now() - MINUTE) }));
+  await assertSucceeds(updateDoc(ref, publishFields("homeowner", serverTimestamp())));
+});
+
+// ---- the open profile's checks: the count queries the page sends, as a guest ----
+// Both shapes of src/main.js (reviewsChanged): the time query up to a cutoff,
+// and the range since the last check; and the listener's paired query.
+const timeCount = (db, through, after) => getCountFromServer(query(collection(db, "reviews"), subject, publicSide,
+  where("visibleFrom", "<=", Timestamp.fromMillis(through)),
+  ...(after === undefined ? [] : [where("visibleFrom", ">", Timestamp.fromMillis(after))])));
+test("count: the time query up to a past cutoff is allowed for a guest, and counts what the list returns", async () => {
+  const counted = await assertSucceeds(timeCount(fresh(), now - MINUTE));
+  const listed = await getDocs(query(collection(fresh(), "reviews"), subject, publicSide, where("visibleFrom", "<=", Timestamp.fromMillis(now - MINUTE))));
+  assert.equal(counted.data().count, 1);
+  assert.equal(listed.size, 1);
+});
+test("count: the range since the last check is allowed with a past cutoff", async () => {
+  assert.equal((await assertSucceeds(timeCount(fresh(), now - MINUTE, now - 30 * DAY))).data().count, 1);
+  assert.equal((await assertSucceeds(timeCount(fresh(), now - MINUTE, now - 2 * DAY))).data().count, 0);
+});
+test("count: either shape with a cutoff in the future is refused, even 3 seconds ahead", async () => {
+  await assertFails(timeCount(fresh(), Date.now() + 60 * MINUTE));
+  await assertFails(timeCount(fresh(), Date.now() + 60 * MINUTE, now - 30 * DAY));
+  await assertFails(timeCount(fresh(), Date.now() + 3000));
+  await assertFails(timeCount(fresh(), Date.now() + 3000, now - 30 * DAY));
+});
+test("count: a minute behind a device clock 30 seconds fast (the page's listTime) is allowed, in both shapes", async () => {
+  await assertSucceeds(timeCount(fresh(), pageListTime(Date.now() + 30000)));
+  await assertSucceeds(timeCount(fresh(), pageListTime(Date.now() + 30000), now - 30 * DAY));
+});
+test("count: the paired query is allowed for a guest and counts what the listener reads", async () => {
+  const counted = await assertSucceeds(getCountFromServer(query(collection(fresh(), "reviews"), subject, publicSide, marked)));
+  const listed = await getDocs(query(collection(fresh(), "reviews"), subject, publicSide, marked));
+  assert.deepEqual(listed.docs.map((d) => d.id).sort(), ["m1_homeowner", "m2_homeowner", "pin2_homeowner", "pin_homeowner"]);
+  assert.equal(counted.data().count, 4);
+  await assertFails(getCountFromServer(query(collection(fresh(), "reviews"), subject, marked)));
+  await assertFails(getCountFromServer(query(collection(fresh(), "reviews"), subject, publicSide)));
+});

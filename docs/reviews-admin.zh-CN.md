@@ -13,6 +13,8 @@
 
 新规则里有 `contractors`、`jobs`、`reviews` 三个集合；评价列表还要一个索引。**没发布之前，评价功能不会工作。**
 
+**以后只要网站更新改了 `firestore.rules`，都要先发布新规则，再让网站上线。** 这一版网站需要含有 `paired` 的规则（在 `firestore.rules` 里搜 `paired` 就能确认）。规则还是旧的而网站先上线了，双方都提交后评价不能马上公开。
+
 方法一（命令行，规则和索引一起发布）：
 
 ```bash
@@ -32,7 +34,7 @@ npx firebase-tools deploy --only firestore:rules,firestore:indexes --project top
 | 字段 3 | `visibleFrom`，Ascending |
 | Query scope | Collection |
 
-也可以先不建：第一次打开承包商资料页时，浏览器控制台（按 F12）会出现一条 Firebase 给的链接，打开它就能一键建好这个索引。没有索引时资料页会显示"评价加载失败"。
+也可以先不建：第一次打开承包商资料页时，浏览器控制台（按 F12）会出现一条 Firebase 给的链接，打开它就能一键建好这个索引。没有索引时，资料页的评价部分只显示一行"评价加载失败"（英文是 The reviews could not be loaded），不显示星级和评价。
 
 ## 第 2 步：批准一个承包商
 
@@ -110,6 +112,8 @@ npx firebase-tools deploy --only firestore:rules,firestore:indexes --project top
 
 删除后评价立即从网站消失。如果评价期（完工后 14 天）还没结束，作者可以重新写一条；已结束则不能再写。
 
+**要隐藏一条已公开的评价，唯一的办法是删除它的文档。** 不要手动改 `visibleFrom`：业主的评价公开时，网站还会写入 `paired: true`，资料页凭这个字段显示评价，只改 `visibleFrom` 的话评价仍然公开。万一你改过 `visibleFrom`，一定要同时删除这条评价的 `paired` 字段。
+
 两条评价都已公开时，只删其中一条，另一条仍然公开，不会跟着隐藏。
 
 ## 有人要求删除账号
@@ -139,7 +143,7 @@ npx firebase-tools deploy --only firestore:rules,firestore:indexes --project top
 | 现象 | 原因和办法 |
 | --- | --- |
 | Reviews 里什么都没有 | 这个账号的 UID 没出现在任何 `jobs` 的 `homeownerUid` 或 `contractorUid` 里，检查 UID 有没有复制错；如果是承包商，再检查 `contractors` 里他的 `active` 是不是 `true`，不是的话他看不到自己作为承包商的工程 |
-| 评价没出现在资料页 | 确认双方都已提交，访客窗口联网且在前台。只有业主提交时，需等到完工满 14 天，网站每分钟检查一次到期情况 |
+| 评价没出现在资料页 | 确认双方都已提交，访客窗口联网且在前台。只有业主提交时，需等到完工满 14 天：打开着的资料页每 10 分钟检查一次到期情况，开着 2 小时后不再检查，切回这个标签页或刷新页面就会重新检查 |
 | 资料页显示"未找到" | `contractors` 里没有这个 UID，或者 `active` 不是 `true` |
-| 资料页显示评价加载失败 | 检查网络连接、Firestore 规则是否已发布，以及评价索引是否已启用 |
+| 资料页只显示一行"评价加载失败" | 检查网络连接、Firestore 规则是否已发布，以及评价索引是否已启用；也检查打开资料页的那台电脑或手机的日期和时间是否正确。资料页开着时每 10 分钟自动重试一次 |
 | 提交评价被拒绝 | 评价期（完工后 14 天内）已过或未开始；或 `jobs` 里的字段类型不对 |
