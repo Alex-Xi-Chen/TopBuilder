@@ -12,7 +12,11 @@
 //   failWrites   how many writes are refused with permission-denied before writes succeed
 //   meanwhile    { "collection/id": data } added to docs when a write is refused (once):
 //                what landed on the server first, such as the other side's review
+//   writeDelay   milliseconds each write takes to reach the server (a slow connection);
+//                it is stored, or refused, only then
 //   log          filled in by the stub: one entry per write, refused ones included
+//
+// Like the rules, a review is written once: setting one that is stored is refused.
 //
 // Like the security rules, a list of `reviews` must ask only for published
 // reviews about contractors: side == "homeowner" and visibleFrom <= a time
@@ -265,9 +269,17 @@ function allowWrite(entry) {
     delete cfg().meanwhile;
     return false;
   }
+  const rewritesReview = (write) => write.op === "set" && write.path.startsWith("reviews/") && store()[write.path] !== undefined;
+  if ((entry.writes || [entry]).some(rewritesReview)) {
+    record({ ...entry, refused: "permission-denied" });
+    return false;
+  }
   record(entry);
   return true;
 }
+
+// On a slow connection (writeDelay), a write reaches the server only after a while.
+const reachServer = () => new Promise((resolve) => setTimeout(resolve, cfg().writeDelay));
 
 function applySet(path, data, options, writeTime) {
   const before = options?.merge ? store()[path] || {} : {};
@@ -284,6 +296,7 @@ function applyUpdate(path, data, writeTime) {
 }
 
 export async function setDoc(ref, data, options) {
+  if (cfg().writeDelay > 0) await reachServer();
   if (!allowWrite({ op: "set", path: ref.path, data: describe(data), merge: Boolean(options?.merge) })) throw refused();
   applySet(ref.path, data, options, serverNow());
 }
@@ -308,6 +321,7 @@ export function writeBatch() {
       return batch;
     },
     async commit() {
+      if (cfg().writeDelay > 0) await reachServer();
       const entry = { op: "batch", writes: writes.map((write) => ({ ...write, data: describe(write.data) })) };
       if (!allowWrite(entry)) throw refused();
       // All or nothing, like the real batch.

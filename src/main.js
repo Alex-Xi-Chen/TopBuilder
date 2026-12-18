@@ -2208,15 +2208,27 @@ async function submitLiveReview(form) {
   }
   const button = form.querySelector('[type="submit"]');
   const uid = state.authUser.uid;
+  let send = null;
   let published = false;
   setBusy(button, true, copy.liveReviews.sending);
   try {
     if (navigator.onLine === false) throw new AppError("app/offline");
     const firebase = await requireFirebase();
-    published = await withTimeout(sendLiveReview(firebase, item, draft, uid), SEND_TIMEOUT);
+    send = liveReviewSend(firebase, item, draft, uid);
+    send.waiting += 1;
+    try {
+      published = await withTimeout(send.promise, SEND_TIMEOUT);
+    } finally {
+      send.waiting -= 1;
+    }
   } catch (error) {
     console.error("Could not send review", error);
-    toast(error?.code === "app/timeout" ? copy.errors.sendSlow : copy.errors.sendFailed);
+    if (error?.code === "app/timeout") {
+      toast(copy.errors.sendSlow);
+      watchLateReview(send, uid);
+    } else {
+      toast(copy.errors.sendFailed);
+    }
     return;
   } finally {
     setBusy(button, false);
@@ -2228,6 +2240,48 @@ async function submitLiveReview(form) {
   if (state.route === "account") render();
   await reload;
   if (state.route === "account" && state.accountTab === "reviews") scrollToId(`review-${item.job.id}`);
+}
+
+// Reviews still on their way, by user and review: { promise, waiting, late }.
+// After "This is taking longer than usual" the form can be sent again; that
+// waits for the same write instead of starting a second one, which the rules
+// would refuse once the first is stored (a review is written once).
+const sendingReviews = new Map();
+
+function liveReviewSend(firebase, item, draft, uid) {
+  const key = `${uid}|${reviewId(item.job.id, item.role)}`;
+  let send = sendingReviews.get(key);
+  if (!send) {
+    send = { promise: sendLiveReview(firebase, item, draft, uid), waiting: 0, late: false };
+    sendingReviews.set(key, send);
+    const done = () => sendingReviews.delete(key);
+    send.promise.then(done, done);
+  }
+  return send;
+}
+
+// A review the form stopped waiting for. When it is stored, the tab is loaded
+// again (now, or on the next visit) so it no longer offers to write it; when
+// it fails, the user is told after all. A form sent again while it is on its
+// way waits for it too, and then reports the result itself.
+function watchLateReview(send, uid) {
+  if (send.late) return;
+  send.late = true;
+  // The result is reported here: no form is waiting for it again, and the same account is signed in.
+  const reportHere = () => !send.waiting && state.authUser?.uid === uid;
+  send.promise.then(
+    () => {
+      if (!reportHere()) return;
+      // A new state, not just "idle": a load still on its way may have read the tab before the review was stored.
+      state.live = newLive();
+      if (state.route === "account") render();
+    },
+    (error) => {
+      if (!reportHere()) return;
+      console.error("Could not send review", error);
+      toast(copy.errors.sendFailed);
+    },
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -2725,6 +2779,8 @@ async function readOtherReview(firebase, job, role) {
 // The second is sent in one batch that also publishes the first: both become
 // visible at the time of writing. If the other review lands between reading it
 // and writing, the rules refuse the write; it is read again and sent once more.
+// Refused again, it may be because the review is already stored (by a send the
+// form stopped waiting for, or from another tab): that counts as sent.
 // Returns true when the review is published straight away.
 async function sendLiveReview(firebase, { job, role }, draft, uid) {
   const own = firebase.doc(firebase.db, "reviews", reviewId(job.id, role));
@@ -2760,7 +2816,14 @@ async function sendLiveReview(firebase, { job, role }, draft, uid) {
       }
       return second;
     } catch (error) {
-      if (error?.code !== "permission-denied" || attempt === 2) throw error;
+      if (error?.code !== "permission-denied") throw error;
+      if (attempt === 2) {
+        const stored = await firebase.getDoc(own);
+        if (!stored.exists()) throw error;
+        // Sent in the batch, it was visible from the time it was written.
+        const { createdAt, visibleFrom } = stored.data();
+        return toMillis(visibleFrom) <= toMillis(createdAt);
+      }
     }
   }
 }

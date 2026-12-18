@@ -115,12 +115,15 @@ const FIELDS = ['jobId', 'side', 'authorUid', 'aboutUid', 'rating', 'scores', 't
 // ----------------------------------------------------------------- browser
 
 // `sdk: false` plays a visitor who cannot reach the Firebase SDK at all.
-async function open(browser, { init = {}, phone = false, clockAhead = 0, sdk = true } = {}) {
+// `sendTimeout` cuts the forms' 15-second wait for a write (SEND_TIMEOUT) to that many
+// milliseconds, so a slow connection (the stub's writeDelay) can be played quickly.
+async function open(browser, { init = {}, phone = false, clockAhead = 0, sdk = true, sendTimeout = 0 } = {}) {
   const ctx = await browser.newContext(phone ? { ...devices['iPhone 13'], reducedMotion: 'reduce' } : { viewport: { width: 1280, height: 860 }, reducedMotion: 'reduce' });
   await ctx.route('https://www.gstatic.com/**', (route) => (sdk ? route.fulfill({ status: 200, contentType: 'text/javascript', body: stub }) : route.abort()));
   await ctx.route('**/src/assistant-config.js*', (route) => route.fulfill({ status: 200, contentType: 'text/javascript', body: 'export const ASSISTANT_SERVICE = "";' }));
   await ctx.addInitScript((value) => { window.__fb = value; }, { user: null, ...init });
   if (clockAhead) await ctx.addInitScript((ms) => { const real = Date.now; Date.now = () => real() + ms; }, clockAhead);
+  if (sendTimeout) await ctx.addInitScript((ms) => { const real = window.setTimeout; window.setTimeout = (callback, delay, ...args) => real(callback, delay === 15000 ? ms : delay, ...args); }, sendTimeout);
   const page = await ctx.newPage();
   const errors = [];
   const warnings = [];
@@ -231,6 +234,8 @@ const submitReview = (page) => press(page, 'form[data-form="review"] [type="subm
 const stored = (page, path) => page.evaluate((path) => window.__fb.docs[path] ?? null, path);
 const reviewWrites = (page) => page.evaluate(() => (window.__fb.log || []).filter((entry) => entry.op === 'batch' || entry.path?.startsWith('reviews/')));
 const toastText = (page) => page.locator('#toast-root .toast').textContent({ timeout: 2500 }).catch(() => null);
+// True once the toast says `text` (a later toast replaces an earlier one).
+const waitForToast = (page, text) => page.waitForFunction((text) => document.querySelector('#toast-root .toast')?.textContent === text, text, { timeout: 5000 }).then(() => true, () => false);
 // Waits for the review to be stored and the tab to show it again.
 const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb.docs[path] && !document.querySelector('main .loading') && !document.querySelector('form[data-form="review"]'), path, { timeout: 8000 }).then(() => page.waitForTimeout(200)).catch(() => {});
 
@@ -478,6 +483,80 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
       const writes = await reviewWrites(page);
       check('race: refused twice, it says the review was not sent and keeps what was typed', toast === copy.errors.sendFailed && f.text === TEXT30 && writes.length === 2 && writes.every((write) => write.refused) && !(await stored(page, 'reviews/j1_homeowner')), JSON.stringify([toast, f.text, writes.length]));
     }
+    await ctx.close();
+  }
+
+  // ============================================================ account → reviews: a slow connection
+  // The form stops waiting after 2 seconds (SEND_TIMEOUT, cut down by `sendTimeout`)
+  // and says the review will be sent; the write reaches the server after 3.
+  const slowSend = async ({ writes = {}, docs = {} } = {}) => {
+    const opened = await open(browser, { init: { user: homeowner, docs: { ...Object.fromEntries([job('j1')]), ...docs } }, sendTimeout: 2000 });
+    await openReviews(opened.page);
+    await press(opened.page, '[data-review-start="j1"]');
+    await opened.page.waitForTimeout(150);
+    await fillReview(opened.page, { rating: 5, scores: [5, 5, 5, 5, 5], text: TEXT30 });
+    await opened.page.evaluate((writes) => Object.assign(window.__fb, { writeDelay: 3000 }, writes), writes);
+    await submitReview(opened.page);
+    return { ...opened, slow: await waitForToast(opened.page, copy.errors.sendSlow) };
+  };
+  const sentLine = (page) => say(page, 'liveReviews.sent', 'Maple & Oak Renovations', { ms: NOW + 11 * DAY });
+  for (const away of [false, true]) {
+    const { ctx, page, slow } = await slowSend();
+    const waiting = { form: await formView(page), stored: await stored(page, 'reviews/j1_homeowner') };
+    if (!away) {
+      check('slow connection: the form stops waiting, says the review will be sent and stays open, with nothing stored yet', slow && waiting.form.text === TEXT30 && !waiting.stored, JSON.stringify([slow, waiting]));
+      await waitForReload(page, 'reviews/j1_homeowner');
+    } else {
+      // Left the account before the review was stored, and came back.
+      await page.evaluate(() => { location.hash = '#how'; });
+      await page.waitForFunction(() => window.__fb.docs['reviews/j1_homeowner'], null, { timeout: 8000 }).catch(() => {});
+      await page.waitForTimeout(200);
+      await openReviews(page);
+    }
+    const v = await reviewsView(page);
+    const writes = await reviewWrites(page);
+    const label = away ? 'on the next visit to the account' : 'the tab shows it';
+    check(`slow connection: once the review is stored, ${label} without sending it again`, slow && writes.length === 1 && !writes[0].refused && v.cards.length === 1 && v.cards[0].text.includes(await sentLine(page)) && v.cards[0].text.includes(TEXT30) && !v.cards[0].start && (await formView(page)).text === null, JSON.stringify([writes, v.cards]).slice(0, 600));
+    await ctx.close();
+  }
+  {
+    const { ctx, page, slow } = await slowSend();
+    // Pressed again while the first is still on its way.
+    await submitReview(page);
+    const sent = await waitForToast(page, copy.liveReviews.sentToast);
+    await waitForReload(page, 'reviews/j1_homeowner');
+    const writes = await reviewWrites(page);
+    const v = await reviewsView(page);
+    check('slow connection: pressing Send again waits for the same review and reports it sent, instead of sending a second one', slow && sent && writes.length === 1 && !writes[0].refused && v.cards.length === 1 && v.cards[0].text.includes(await sentLine(page)) && !v.cards[0].start, JSON.stringify([slow, sent, writes, v.cards]).slice(0, 600));
+    await ctx.close();
+  }
+  {
+    // Refused twice, both after the form stopped waiting.
+    const { ctx, page, slow } = await slowSend({ writes: { writeDelay: 1500, failWrites: 2 } });
+    const failed = await waitForToast(page, copy.errors.sendFailed);
+    const f = await formView(page);
+    const writes = await reviewWrites(page);
+    check('slow connection: a review refused after the form stopped waiting is reported as not sent, and the text is kept', slow && failed && f.text === TEXT30 && writes.length === 2 && writes.every((write) => write.refused) && !(await stored(page, 'reviews/j1_homeowner')), JSON.stringify([slow, failed, f.text, writes.length]));
+    await ctx.close();
+  }
+
+  // ============================================================ account → reviews: the review is already stored
+  {
+    // Stored while the form was open: sent from another tab, or by a send this page stopped waiting for.
+    const earlier = ownReview('j1', { completedAt: at(NOW - 3 * DAY), createdAt: at(NOW - MINUTE), visibleFrom: at(NOW + 11 * DAY), text: 'Sent a minute ago, from another tab.' })[1];
+    const { ctx, page, errors } = await open(browser, { init: { user: homeowner, docs: Object.fromEntries([job('j1')]) } });
+    await openReviews(page);
+    await press(page, '[data-review-start="j1"]');
+    await page.waitForTimeout(150);
+    await fillReview(page, { rating: 5, scores: [5, 5, 5, 5, 5], text: TEXT30 });
+    await page.evaluate((review) => { window.__fb.docs['reviews/j1_homeowner'] = review; }, earlier);
+    await submitReview(page);
+    const sent = await waitForToast(page, copy.liveReviews.sentToast);
+    await waitForReload(page, 'reviews/j1_homeowner');
+    const writes = await reviewWrites(page);
+    const v = await reviewsView(page);
+    check('already stored: the refused send counts as sent, and the tab shows the stored review', sent && writes.length === 2 && writes.every((write) => write.op === 'set' && write.refused) && v.cards.length === 1 && v.cards[0].text.includes('Sent a minute ago, from another tab.') && !v.cards[0].start, JSON.stringify([sent, writes.length, v.cards]).slice(0, 600));
+    check('no console errors (already stored)', errors.length === 0, errors.join(' | '));
     await ctx.close();
   }
 
