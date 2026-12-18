@@ -1,7 +1,7 @@
 // Pure logic for the public site's reviews and contractor profiles:
-// deadlines, stages, validation, averages and ids. No browser APIs, so node
-// tests cover it. The security rules in firestore.rules are the authority;
-// this mirrors them for the UI.
+// deadlines, stages, validation, averages, ids and the profile's description.
+// No browser APIs, so node tests cover it. The security rules in
+// firestore.rules are the authority; this mirrors them for the UI.
 
 export const REVIEW_DAYS = 14;
 const DAY_MS = 86400000;
@@ -27,32 +27,6 @@ export function reviewDeadline(job) {
 
 export const reviewId = (jobId, side) => `${jobId}_${side}`;
 
-// Whether `id` can name a Firestore document, by Firestore's rules for ids:
-// not empty, no "/", not "." or "..", not reserved (__…__), at most 1,500
-// bytes of UTF-8. A profile link that fails names no contractor. Read anyway,
-// the SDK would throw (a slash) or the server refuse it, and a leading slash
-// would even read another contractor: "/c1" is contractors/c1 to the SDK.
-export function isDocumentId(id) {
-  return typeof id === "string" && id !== "" && !id.includes("/") && id !== "." && id !== ".."
-    && !/^__.*__$/s.test(id) && new TextEncoder().encode(id).length <= 1500;
-}
-
-// A page's meta description from text staff typed (a contractor's intro): its
-// first paragraph, split at line breaks as the profile shows it, with spaces
-// collapsed, and at most DESCRIPTION_MAX characters (about what search results
-// show). A longer one ends at the last whole word that fits, with "…" after it;
-// a single word longer than that is cut inside it. Characters are counted as
-// code points, so an emoji is never split in half.
-export const DESCRIPTION_MAX = 160;
-export function metaDescription(text, max = DESCRIPTION_MAX) {
-  const first = typeof text === "string" ? text.split(/\n+/).find((line) => line.trim()) || "" : "";
-  const flat = first.replace(/\s+/g, " ").trim();
-  const chars = Array.from(flat);
-  if (chars.length <= max) return flat;
-  const room = chars.slice(0, max - 1).join("");
-  const end = chars[max - 1] === " " ? room.length : room.lastIndexOf(" ");
-  return `${(end > 0 ? room.slice(0, end) : room).replace(/[\s,;:.–—-]+$/, "")}…`;
-}
 export const otherSide = (side) => (side === "homeowner" ? "contractor" : "homeowner");
 
 export function roleIn(job, uid) {
@@ -173,4 +147,32 @@ export function onPublicProfile(review, now) {
   if (review?.side !== "homeowner") return false;
   const from = toMillis(review.visibleFrom);
   return review.paired === true || (from !== null && from <= now);
+}
+
+// Whether `id` can name a Firestore document, by Firestore's rules for ids:
+// not empty, no "/", not "." or "..", not reserved (__…__), at most 1,500
+// bytes of UTF-8. A profile link that fails names no contractor. Read anyway,
+// the SDK would throw (a slash) or the server refuse it, and a leading slash
+// would even read another contractor: "/c1" is contractors/c1 to the SDK.
+export function isDocumentId(id) {
+  return typeof id === "string" && id !== "" && !id.includes("/") && id !== "." && id !== ".."
+    && !/^__.*__$/s.test(id) && new TextEncoder().encode(id).length <= 1500;
+}
+
+// A page's meta description from text staff typed (a contractor's intro): its
+// first paragraph, split at line breaks as the profile shows it, with spaces
+// collapsed, and at most DESCRIPTION_MAX characters (about what search results
+// show). A longer one ends at the last whole word that fits, less any
+// punctuation left there, with "…" after it; a single word longer than that is
+// cut inside it. Characters are counted as code points, so an emoji is never
+// split in half.
+export const DESCRIPTION_MAX = 160;
+export function metaDescription(text, max = DESCRIPTION_MAX) {
+  const first = typeof text === "string" ? text.split(/\n+/).find((line) => line.trim()) || "" : "";
+  const flat = first.replace(/\s+/g, " ").trim();
+  const chars = Array.from(flat);
+  if (chars.length <= max) return flat;
+  const room = chars.slice(0, max - 1).join("");
+  const end = chars[max - 1] === " " ? room.length : room.lastIndexOf(" ");
+  return `${(end > 0 ? room.slice(0, end) : room).replace(/[\s,;:.–—-]+$/, "")}…`;
 }
