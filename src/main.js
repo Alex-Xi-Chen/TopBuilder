@@ -3,7 +3,7 @@ import { MATCH_ID, cityFsas, images, parsePostal, serviceImage, serviceKeys } fr
 import { guides, guidesUpdated } from "./guides.js?v=__BUILD__";
 import { checklists, stageNames } from "./checklists.js?v=__BUILD__";
 import { featureArt, finishBoard, finishPalette, houseSection, messageArt, vignette } from "./drawing.js?v=__BUILD__";
-import { REVIEW_DAYS, jobStage, listTime, otherSide, reviewDeadline, reviewId, roleIn, summarize, toMillis, validateReview } from "./reviews.js?v=__BUILD__";
+import { jobStage, listTime, otherSide, reviewDeadline, reviewDocument, reviewId, roleIn, summarize, toMillis, validateReview } from "./reviews.js?v=__BUILD__";
 
 // The demo version (served from /demo/) uses made-up contractors and an
 // in-memory backend. The public site has neither.
@@ -400,9 +400,10 @@ function applyRoute({ fromLink = false } = {}) {
   // Following a link to the form after sending a message starts a new one;
   // Back and Forward still return to the confirmation.
   if (route === "contact" && state.contactDone && fromLink) state.contactDone = null;
-  // A list of requests or reviews that failed to load is fetched again on the next visit.
+  // A list of requests that failed to load is fetched again on the next visit,
+  // and the reviews on every visit (see reloadLiveReviews).
   if (route === "account" && state.inquiriesStatus === "error") state.inquiriesStatus = "idle";
-  if (route === "account" && state.live.status === "error") state.live.status = "idle";
+  if (route === "account") reloadLiveReviews();
   if (route === "search") state.dir.service = service;
   if (route === "profile" && previous !== `${route}/${param}`) state.profileTab = "projects";
   // A contractor's public profile is fetched when it is opened, and again on
@@ -2228,7 +2229,7 @@ async function submitLiveReview(form) {
       toast(copy.errors.sendSlow);
       watchLateReview(send, uid);
     } else {
-      toast(copy.errors.sendFailed);
+      toast(reviewSendError(error));
     }
     return;
   } finally {
@@ -2249,8 +2250,10 @@ async function submitLiveReview(form) {
 // would refuse once the first is stored (a review is written once).
 const sendingReviews = new Map();
 
+const sendKey = (uid, { job, role }) => `${uid}|${reviewId(job.id, role)}`;
+
 function liveReviewSend(firebase, item, draft, uid) {
-  const key = `${uid}|${reviewId(item.job.id, item.role)}`;
+  const key = sendKey(uid, item);
   let send = sendingReviews.get(key);
   if (!send) {
     send = { promise: sendLiveReview(firebase, item, draft, uid), waiting: 0, late: false };
@@ -2280,9 +2283,22 @@ function watchLateReview(send, uid) {
     (error) => {
       if (!reportHere()) return;
       console.error("Could not send review", error);
-      toast(copy.errors.sendFailed);
+      toast(reviewSendError(error));
     },
   );
+}
+
+// Refused by the rules (sendLiveReview has already tried twice): trying again
+// will not help, unlike a connection that failed.
+function reviewSendError(error) {
+  return error?.code === "permission-denied" ? copy.liveReviews.refused : copy.errors.sendFailed;
+}
+
+// Account → Reviews is loaded again each time it is opened, so a tab left open
+// does not go on showing what was true then. Not while a review is being
+// written: the form would be lost.
+function reloadLiveReviews() {
+  if (state.live.status === "error" || (state.live.status === "ready" && !state.live.draft)) state.live.status = "idle";
 }
 
 // ---------------------------------------------------------------------------
@@ -2725,8 +2741,9 @@ async function loadLiveReviews() {
   const user = state.authUser;
   const live = newLive("loading");
   state.live = live;
+  let firebase = null;
   try {
-    const firebase = await requireFirebase();
+    firebase = await requireFirebase();
     const contractor = await firebase.getDoc(firebase.doc(firebase.db, "contractors", user.uid));
     live.isContractor = contractor.exists() && contractor.data().active === true;
     const fields = live.isContractor ? ["homeownerUid", "contractorUid"] : ["homeownerUid"];
@@ -2735,9 +2752,11 @@ async function loadLiveReviews() {
     if (snapshots.some((snapshot) => snapshot.metadata?.fromCache)) throw new AppError("app/offline");
     const jobs = new Map();
     snapshots.forEach((snapshot) => snapshot.docs.forEach((item) => jobs.set(item.id, { ...item.data(), id: item.id })));
+    // A review copies completedAt as stored, so it has to be a timestamp (not text, or a number typed in the console).
     const usable = [...jobs.values()].filter((job) => {
-      if (reviewDeadline(job) === null) console.warn("Skipped a job without a completion date", job.id);
-      return reviewDeadline(job) !== null;
+      const dated = typeof job.completedAt?.toMillis === "function" && reviewDeadline(job) !== null;
+      if (!dated) console.warn("Skipped a job without a completion date", job.id);
+      return dated;
     });
     live.items = await Promise.all(usable.map((job) => loadJobReviews(firebase, job, roleIn(job, user.uid))));
     live.items.sort((a, b) => toMillis(b.job.completedAt) - toMillis(a.job.completedAt));
@@ -2749,6 +2768,36 @@ async function loadLiveReviews() {
     live.status = "error";
   }
   if (state.live === live && state.route === "account") render();
+  if (state.live === live && live.status === "ready") finishPublishing(firebase, live, user.uid);
+}
+
+// Pairs where both reviews are in but one is still hidden, before the deadline:
+// the update that publishes the first review after the second did not get
+// through (the connection dropped, or the form stopped waiting), or both were
+// sent at the same moment and each waits for the deadline. The rules let
+// either party publish either review then, so this finishes it. Best effort,
+// once per load, and not for a review still being sent (that send publishes
+// it): a refusal is only logged, and the pair is read again if anything changed.
+async function finishPublishing(firebase, live, uid) {
+  const now = Date.now();
+  const changed = await Promise.all(
+    live.items.map(async (item) => {
+      const { job, role, own, other } = item;
+      if (!own || other.state === "none" || now >= reviewDeadline(job) || sendingReviews.has(sendKey(uid, item))) return null;
+      const sides = [];
+      if (other.state === "hidden") sides.push(otherSide(role));
+      if (toMillis(own.visibleFrom) > now) sides.push(role);
+      const published = await Promise.all(sides.map((side) => publishReview(firebase, job, side)));
+      if (!published.some(Boolean)) return null;
+      return loadJobReviews(firebase, job, role).catch((error) => {
+        console.warn("Could not read the reviews again", job.id, error);
+        return null;
+      });
+    }),
+  );
+  if (state.live !== live || !changed.some(Boolean)) return;
+  live.items = live.items.map((item, index) => changed[index] || item);
+  if (state.route === "account") render();
 }
 
 async function loadJobReviews(firebase, job, role) {
@@ -2775,57 +2824,48 @@ async function readOtherReview(firebase, job, role) {
   }
 }
 
-// Stores the user's review of a job, with exactly the fields the rules check.
-// The first review of a job stays hidden until the end of the review period.
-// The second is sent in one batch that also publishes the first: both become
-// visible at the time of writing. If the other review lands between reading it
-// and writing, the rules refuse the write; it is read again and sent once more.
-// Refused again, it may be because the review is already stored (by a send the
-// form stopped waiting for, or from another tab): that counts as sent.
+// Stores the user's review of a job (reviewDocument builds it). The first
+// review of a job stays hidden until the end of the review period. The second
+// is visible from the time it is written; then, if the first is still hidden
+// from this user, a separate update publishes it. The rules allow that update
+// only once this review is stored, so nobody can learn anything about the other
+// review before committing their own. If the update does not get through, the
+// review still counts as sent: the next load of the tab finishes it (see
+// finishPublishing). If the other review lands between reading it and writing,
+// the rules refuse the write; it is read again and sent once more. Refused
+// again, it may be because the review is already stored (by a send the form
+// stopped waiting for, or from another tab): that counts as sent.
 // Returns true when the review is published straight away.
 async function sendLiveReview(firebase, { job, role }, draft, uid) {
   const own = firebase.doc(firebase.db, "reviews", reviewId(job.id, role));
-  const other = firebase.doc(firebase.db, "reviews", reviewId(job.id, otherSide(role)));
-  const homeowner = role === "homeowner";
-  const fields = {
-    jobId: job.id,
-    side: role,
-    authorUid: uid,
-    aboutUid: homeowner ? job.contractorUid : job.homeownerUid,
-    rating: draft.rating,
-    scores: [...draft.scores],
-    text: draft.text.trim(),
-    // Copied from the job as staff entered it; the rules compare them.
-    title: job.title,
-    service: job.service,
-    authorDisplay: homeowner ? job.homeownerDisplay : job.contractorName,
-    completedAt: job.completedAt,
-    createdAt: firebase.serverTimestamp(),
-  };
+  const time = { server: firebase.serverTimestamp, at: (seconds, nanoseconds) => new firebase.Timestamp(seconds, nanoseconds) };
   for (let attempt = 1; ; attempt += 1) {
-    const second = (await readOtherReview(firebase, job, role)).state !== "none";
+    const other = (await readOtherReview(firebase, job, role)).state;
     try {
-      if (second) {
-        const batch = firebase.writeBatch(firebase.db);
-        batch.set(own, { ...fields, visibleFrom: firebase.serverTimestamp() });
-        batch.update(other, { visibleFrom: firebase.serverTimestamp() });
-        await batch.commit();
-      } else {
-        // Built from the stored seconds and nanoseconds: the rules want exactly 14 days later.
-        const { seconds, nanoseconds } = job.completedAt;
-        await firebase.setDoc(own, { ...fields, visibleFrom: new firebase.Timestamp(seconds + REVIEW_DAYS * 86400, nanoseconds) });
-      }
-      return second;
+      await firebase.setDoc(own, reviewDocument({ job, role, uid, draft, second: other !== "none" }, time));
     } catch (error) {
       if (error?.code !== "permission-denied") throw error;
-      if (attempt === 2) {
-        const stored = await firebase.getDoc(own);
-        if (!stored.exists()) throw error;
-        // Sent in the batch, it was visible from the time it was written.
-        const { createdAt, visibleFrom } = stored.data();
-        return toMillis(visibleFrom) <= toMillis(createdAt);
-      }
+      if (attempt === 1) continue;
+      const stored = await firebase.getDoc(own);
+      if (!stored.exists()) throw error;
+      // Sent as the second review, it was visible from the time it was written.
+      const { createdAt, visibleFrom } = stored.data();
+      return toMillis(visibleFrom) <= toMillis(createdAt);
     }
+    if (other === "hidden") await publishReview(firebase, job, otherSide(role));
+    return other !== "none";
+  }
+}
+
+// Publishes a hidden review of a job once both are in: the only update the
+// rules allow. Returns false, with a warning, when it does not get through.
+async function publishReview(firebase, job, side) {
+  try {
+    await firebase.updateDoc(firebase.doc(firebase.db, "reviews", reviewId(job.id, side)), { visibleFrom: firebase.serverTimestamp() });
+    return true;
+  } catch (error) {
+    console.warn("Could not publish a review yet", reviewId(job.id, side), error);
+    return false;
   }
 }
 
@@ -3253,6 +3293,7 @@ app.addEventListener("click", (event) => {
     state.reviewDraft = null;
     state.live.draft = null;
     state.accountTab = element.dataset.accountTab;
+    if (state.accountTab === "reviews") reloadLiveReviews();
     if (state.accountTab === "messages" && state.inquiriesStatus === "error") state.inquiriesStatus = "idle";
     return void render();
   }

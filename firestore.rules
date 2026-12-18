@@ -113,7 +113,7 @@ service cloud.firestore {
     // the moment the second review is sent. Staff remove reviews in the console.
     match /reviews/{reviewId} {
       function reviewFields() {
-        return ['jobId', 'side', 'authorUid', 'aboutUid', 'rating', 'scores', 'text', 'title',
+        return ['jobId', 'side', 'authorUid', 'aboutUid', 'rating', 'scores', 'text',
           'service', 'authorDisplay', 'completedAt', 'createdAt', 'visibleFrom'];
       }
 
@@ -163,7 +163,6 @@ service cloud.firestore {
           && score(data.rating)
           && text(data.text, 20, 2000)
           && data.text.trim().size() >= 20
-          && data.title == job.title
           && data['service'] == job['service']
           && data.completedAt == job.completedAt
           && data.createdAt == request.time
@@ -179,14 +178,20 @@ service cloud.firestore {
       allow create: if signedIn() && isNewReview(request.resource.data,
         get(/databases/$(database)/documents/jobs/$(request.resource.data.jobId)).data);
 
-      // The only change ever: the second author publishes the first review,
-      // in the same batch as their own review (or once theirs is stored).
+      // The only change ever: publishing a hidden review once both are in.
+      // Either party may do it, but only when the review's counterpart was
+      // stored before this request: exists(), not existsAfter(). For the party
+      // the review is about, the counterpart is their own review, so they have
+      // committed theirs before they can touch the other; a batch that writes
+      // their own review and "publishes" the other with a guessed rating or
+      // score is refused whatever the guess, and so tells them nothing. For the
+      // author, publishing their own review reveals nothing to them.
       allow update: if signedIn()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['visibleFrom'])
         && request.resource.data.visibleFrom == request.time
         && resource.data.visibleFrom > request.time
-        && request.auth.uid == resource.data.aboutUid
-        && existsAfter(reviewPath(resource.data.jobId, otherSide(resource.data.side)));
+        && (request.auth.uid == resource.data.aboutUid || request.auth.uid == resource.data.authorUid)
+        && exists(reviewPath(resource.data.jobId, otherSide(resource.data.side)));
 
       // The author always; anyone else once visible. Reviews about a
       // homeowner are seen only by that homeowner (and the author). A missing

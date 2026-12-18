@@ -120,3 +120,5 @@ test("applications: cannot edit", () => assertFails(updateDoc(doc(bob, "contract
 // ---- everything else is closed ----
 test("other collections: read denied", () => assertFails(getDoc(doc(alice, "admin/settings"))));
 test("other collections: write denied", () => assertFails(setDoc(doc(alice, "contractors/x"), { name: "x" })));
+// contractors/ has rules since the reviews; a path no rule matches is still closed.
+test("other collections: write to a path no rule matches denied", () => assertFails(setDoc(doc(alice, "admin/x"), { name: "x" })));

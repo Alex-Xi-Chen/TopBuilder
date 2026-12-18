@@ -73,3 +73,29 @@ export function summarize(reviews, size) {
 }
 
 export const listTime = (now) => now - LIST_MARGIN_MS;
+
+// The review the page stores: exactly the fields the rules check, with the
+// job's fields copied as staff entered them (the rules compare them). `time`
+// gives the SDK's values: server() is the server's clock (serverTimestamp),
+// at(seconds, nanoseconds) a Timestamp. A first review is hidden until the end
+// of the review period, built from the stored seconds and nanoseconds because
+// the rules want exactly 14 days later. A second review (the other side's is
+// already stored) is visible from the time it is written.
+export function reviewDocument({ job, role, uid, draft, second }, time) {
+  const homeowner = role === "homeowner";
+  const { seconds, nanoseconds } = job.completedAt;
+  return {
+    jobId: job.id,
+    side: role,
+    authorUid: uid,
+    aboutUid: homeowner ? job.contractorUid : job.homeownerUid,
+    rating: draft.rating,
+    scores: [...draft.scores],
+    text: draft.text.trim(),
+    service: job.service,
+    authorDisplay: homeowner ? job.homeownerDisplay : job.contractorName,
+    completedAt: job.completedAt,
+    createdAt: time.server(),
+    visibleFrom: second ? time.server() : time.at(seconds + (REVIEW_DAYS * DAY_MS) / 1000, nanoseconds),
+  };
+}

@@ -9,6 +9,7 @@ import {
   addDoc, collection, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, setDoc, setLogLevel,
   Timestamp, updateDoc, where, writeBatch,
 } from "firebase/firestore";
+import { reviewDocument } from "../../src/reviews.js";
 
 setLogLevel("error"); // refusals are expected here; the SDK would log each one
 const env = await initializeTestEnvironment({
@@ -48,6 +49,11 @@ const jobs = {
   past: job(daysAgo(20)),
   hid: job(daysAgo(2)),
   stored: job(daysAgo(3)),
+  twin: job(daysAgo(3)),
+  // Sent by the page's own document builder (src/reviews.js). m1 was finished
+  // at a time with microseconds, which visibleFrom must keep.
+  m1: job(new Timestamp(Math.floor((now - 3 * DAY) / 1000), 123456000)),
+  m2: job(daysAgo(4), { service: "kitchen" }),
 };
 
 const otherSide = (side) => (side === "homeowner" ? "contractor" : "homeowner");
@@ -64,7 +70,7 @@ function review(jobId, side, overrides = {}) {
     rating: 5,
     scores: home ? [5, 4, 5, 4, 5] : [5, 4, 5, 4],
     text: "Clear plan, tidy site and finished on the day they promised.",
-    title: j.title, service: j.service,
+    service: j.service,
     authorDisplay: home ? j.homeownerDisplay : j.contractorName,
     completedAt: j.completedAt,
     createdAt: serverTimestamp(),
@@ -74,12 +80,16 @@ function review(jobId, side, overrides = {}) {
 }
 const reviewDoc = (db, jobId, side) => doc(db, `reviews/${jobId}_${side}`);
 const create = (db, jobId, side, overrides) => setDoc(reviewDoc(db, jobId, side), review(jobId, side, overrides));
+// The only update there is: publishing a hidden review once both are in.
+const publish = (db, jobId, side) => updateDoc(reviewDoc(db, jobId, side), { visibleFrom: serverTimestamp() });
 
-// The second review: own review at server time plus the other's visibleFrom.
-function sendSecond(db, jobId, side, otherChange = { visibleFrom: serverTimestamp() }, overrides = {}) {
+// The probe the final review found: one batch that writes one's own review and
+// "publishes" the other's with a guessed field. If a right guess committed and
+// a wrong one did not, each refusal would rule out a value.
+function probe(db, jobId, side, guess) {
   const batch = writeBatch(db);
-  batch.set(reviewDoc(db, jobId, side), review(jobId, side, { visibleFrom: serverTimestamp(), ...overrides }));
-  batch.update(reviewDoc(db, jobId, otherSide(side)), otherChange);
+  batch.set(reviewDoc(db, jobId, side), review(jobId, side, { visibleFrom: serverTimestamp() }));
+  batch.update(reviewDoc(db, jobId, otherSide(side)), { ...guess, visibleFrom: serverTimestamp() });
   return batch.commit();
 }
 
@@ -96,6 +106,9 @@ before(() => env.withSecurityRulesDisabled(async (context) => {
   await seeded("stored", "homeowner", daysAgo(2));
   const hourAgo = Timestamp.fromMillis(now - 60 * MINUTE);
   await setDoc(reviewDoc(db, "stored", "contractor"), review("stored", "contractor", { createdAt: hourAgo, visibleFrom: hourAgo }));
+  // Both first reviews committed at the same moment: each waits for the deadline.
+  await seeded("twin", "homeowner", daysAgo(1));
+  await seeded("twin", "contractor", daysAgo(1));
 }));
 
 // ---- contractors: staff write them; anyone reads an active one ----
@@ -178,15 +191,16 @@ for (const bad of [0, 6, 4.5]) {
 test("create: text of 19 characters is refused", () => assertFails(create(h1, "j1", "homeowner", { text: "x".repeat(19) })));
 test("create: text of 2,001 characters is refused", () => assertFails(create(h1, "j1", "homeowner", { text: "x".repeat(2001) })));
 test("create: text under 20 characters after trimming is refused", () => assertFails(create(h1, "j1", "homeowner", { text: `   ${"x".repeat(19)}   ` })));
-for (const field of ["title", "service", "authorDisplay"]) {
+for (const field of ["service", "authorDisplay"]) {
   test(`create: ${field} differing from the job is refused`, () => assertFails(create(h1, "j1", "homeowner", { [field]: "Something else" })));
 }
 test("create: authorDisplay on the contractor side must be the job's contractorName", () => assertFails(create(c1, "j1", "contractor", { authorDisplay: "Alex C." })));
 test("create: completedAt differing from the job is refused", () => assertFails(create(h1, "j1", "homeowner", { completedAt: daysAgo(4) })));
 test("create: createdAt not server time is refused", () => assertFails(create(h1, "j1", "homeowner", { createdAt: Timestamp.now() })));
 test("create: an extra field is refused", () => assertFails(create(h1, "j1", "homeowner", { verified: true })));
+test("create: the job's title is refused (reviews are public; the title stays in the job)", () => assertFails(create(h1, "j1", "homeowner", { title: "Basement finish" })));
 test("create: a missing field is refused", () => {
-  const { title, ...rest } = review("j1", "homeowner");
+  const { service, ...rest } = review("j1", "homeowner");
   return assertFails(setDoc(reviewDoc(h1, "j1", "homeowner"), rest));
 });
 test("create: a job that does not exist is refused", () => assertFails(setDoc(doc(h1, "reviews/nojob_homeowner"), { ...review("j1", "homeowner"), jobId: "nojob" })));
@@ -205,31 +219,67 @@ test("visibility: the first review with server time as visibleFrom is refused", 
 });
 test("visibility: the first review with any other visibleFrom is refused", () => assertFails(create(h1, "j3", "homeowner", { visibleFrom: Timestamp.fromMillis(deadline("j3").toMillis() - DAY) })));
 test("visibility: once the other exists, a create with completedAt + 14 days is refused", () => assertFails(create(c1, "j1", "contractor")));
-test("visibility: the update alone, without the updater's own review, is refused", () => assertFails(updateDoc(reviewDoc(c1, "j1", "homeowner"), { visibleFrom: serverTimestamp() })));
-test("visibility: the batch must set the other's visibleFrom to server time", () => assertFails(sendSecond(c1, "j1", "contractor", { visibleFrom: Timestamp.now() })));
-for (const [field, value] of [["rating", 1], ["text", "Changed after reading the other review."], ["aboutUid", "c2"]]) {
-  test(`visibility: the batch cannot change the other's ${field}`, () => assertFails(sendSecond(c1, "j1", "contractor", { visibleFrom: serverTimestamp(), [field]: value })));
-}
-test("visibility: a guest cannot update", () => assertFails(updateDoc(reviewDoc(guest, "j1", "homeowner"), { visibleFrom: serverTimestamp() })));
-test("visibility: the author cannot update their own review", () => assertFails(updateDoc(reviewDoc(h1, "j1", "homeowner"), { visibleFrom: serverTimestamp() })));
-test("visibility: with both reviews stored, only the party a hidden review is about can publish it", async () => {
-  await assertFails(updateDoc(reviewDoc(h1, "stored", "homeowner"), { visibleFrom: serverTimestamp() }));
-  await assertFails(updateDoc(reviewDoc(stranger, "stored", "homeowner"), { visibleFrom: serverTimestamp() }));
+// j1_homeowner is stored and hidden, with rating 5 and scores 5,4,5,4,5; c1 has not written j1_contractor yet.
+test("visibility: a batch that writes one's own review and probes the other's hidden rating is refused, with the stored value too", async () => {
+  await assertFails(probe(c1, "j1", "contractor", { rating: 5 }));
+  for (const rating of [1, 2, 3, 4]) await assertFails(probe(c1, "j1", "contractor", { rating }));
 });
-test("visibility: the update alone succeeds once the updater's own review is stored", () => assertSucceeds(updateDoc(reviewDoc(c1, "stored", "homeowner"), { visibleFrom: serverTimestamp() })));
-test("visibility: c1 sends j1_contractor with server time in a batch that publishes j1_homeowner", () => assertSucceeds(sendSecond(c1, "j1", "contractor")));
-test("visibility: after the batch both j1 reviews are published at the same time", async () => {
+test("visibility: a batch that probes the other's hidden scores is refused, with the stored scores too", async () => {
+  await assertFails(probe(c1, "j1", "contractor", { scores: [5, 4, 5, 4, 5] }));
+  await assertFails(probe(c1, "j1", "contractor", { scores: [1, 1, 1, 1, 1] }));
+});
+test("visibility: one's own review and the other's visibleFrom in one batch is refused", () => assertFails(probe(c1, "j1", "contractor", {})));
+test("visibility: publishing the other's hidden review before one's own exists is refused", () => assertFails(publish(c1, "j1", "homeowner")));
+test("visibility: the author cannot publish their own hidden review while the other does not exist", async () => {
+  await assertFails(publish(h1, "j1", "homeowner"));
+  await assertFails(publish(h1, "hid", "homeowner"));
+});
+test("visibility: a guest cannot update", () => assertFails(publish(guest, "j1", "homeowner")));
+test("visibility: c1 sends j1_contractor second, on its own, visible from the time of writing", () => assertSucceeds(create(c1, "j1", "contractor", { visibleFrom: serverTimestamp() })));
+test("visibility: the second review is visible at once; the first stays hidden until it is published", async () => {
+  await assertSucceeds(getDoc(reviewDoc(fresh("h1"), "j1", "contractor")));
+  await assertFails(getDoc(reviewDoc(fresh("c1"), "j1", "homeowner")));
+  await assertFails(getDoc(reviewDoc(fresh(), "j1", "homeowner")));
+});
+test("visibility: a stranger cannot publish the first review", () => assertFails(publish(stranger, "j1", "homeowner")));
+for (const [field, value] of [["rating", 1], ["text", "Changed after reading the other review."], ["aboutUid", "c2"]]) {
+  test(`visibility: publishing cannot change the other's ${field}`, () => assertFails(updateDoc(reviewDoc(c1, "j1", "homeowner"), { visibleFrom: serverTimestamp(), [field]: value })));
+}
+test("visibility: publishing must set visibleFrom to server time", () => assertFails(updateDoc(reviewDoc(c1, "j1", "homeowner"), { visibleFrom: Timestamp.now() })));
+test("visibility: c1 then publishes j1_homeowner", () => assertSucceeds(publish(c1, "j1", "homeowner")));
+test("visibility: after the two writes both j1 reviews are visible", async () => {
   const home = await assertSucceeds(getDoc(reviewDoc(fresh("c1"), "j1", "homeowner")));
   const contractor = await assertSucceeds(getDoc(reviewDoc(fresh("h1"), "j1", "contractor")));
   await assertSucceeds(getDoc(reviewDoc(fresh(), "j1", "homeowner")));
-  assert.ok(home.data().visibleFrom.isEqual(contractor.data().visibleFrom));
   assert.ok(contractor.data().visibleFrom.isEqual(contractor.data().createdAt));
+  assert.ok(home.data().visibleFrom.toMillis() >= contractor.data().visibleFrom.toMillis());
+  assert.ok(home.data().visibleFrom.toMillis() <= Date.now() + MINUTE);
 });
-test("visibility: a published review cannot be updated again", () => assertFails(updateDoc(reviewDoc(c1, "j1", "homeowner"), { visibleFrom: serverTimestamp() })));
-test("visibility: h1 sends j2_homeowner second, publishing j2_contractor", async () => {
-  await assertSucceeds(sendSecond(h1, "j2", "homeowner"));
+test("visibility: publishing a review that is already visible is refused", async () => {
+  await assertFails(publish(c1, "j1", "homeowner"));
+  await assertFails(publish(h1, "j1", "homeowner"));
+  await assertFails(publish(h1, "j1", "contractor"));
+  await assertFails(publish(c1, "j1", "contractor"));
+});
+test("visibility: h1 sends j2_homeowner second, then publishes j2_contractor", async () => {
+  await assertSucceeds(create(h1, "j2", "homeowner", { visibleFrom: serverTimestamp() }));
+  await assertSucceeds(publish(h1, "j2", "contractor"));
   await assertSucceeds(getDoc(reviewDoc(fresh("c1"), "j2", "homeowner")));
   await assertSucceeds(getDoc(reviewDoc(fresh("h1"), "j2", "contractor")));
+});
+// stored: both reviews stored, the homeowner's still hidden (the publish step never arrived).
+test("visibility: with both reviews stored, a stranger cannot publish the hidden one", () => assertFails(publish(stranger, "stored", "homeowner")));
+test("visibility: with both reviews stored, the author publishes their own hidden review", async () => {
+  await assertSucceeds(publish(h1, "stored", "homeowner"));
+  await assertSucceeds(getDoc(reviewDoc(fresh("c1"), "stored", "homeowner")));
+});
+// twin: both first reviews were stored at the same moment, so both wait for the deadline.
+test("visibility: two hidden first reviews: either party publishes both (the other's as its subject, their own as its author)", async () => {
+  await assertSucceeds(publish(h1, "twin", "contractor"));
+  await assertSucceeds(publish(h1, "twin", "homeowner"));
+  await assertSucceeds(getDoc(reviewDoc(fresh("c1"), "twin", "homeowner")));
+  await assertSucceeds(getDoc(reviewDoc(fresh("h1"), "twin", "contractor")));
+  await assertFails(publish(c1, "twin", "homeowner"));
 });
 for (const [who, db, path] of [
   ["the author", h1, "j1_homeowner"], ["the other party", c1, "j1_homeowner"], ["the author", c1, "j1_contractor"],
@@ -237,6 +287,40 @@ for (const [who, db, path] of [
 ]) {
   test(`visibility: ${who} cannot delete reviews/${path}`, () => assertFails(deleteDoc(doc(db, `reviews/${path}`))));
 }
+
+// ---- what the page sends: documents built by src/reviews.js ----
+// The page reads the job, builds its review with reviewDocument(), and sends
+// the first with the deadline as visibleFrom and the second with server time,
+// then publishes the first with one update.
+const time = { server: serverTimestamp, at: (seconds, nanoseconds) => new Timestamp(seconds, nanoseconds) };
+const drafts = {
+  homeowner: { rating: 4, scores: [4, 5, 4, 3, 4], text: "  Kept to the quote, and the site was tidy every evening.  " },
+  contractor: { rating: 5, scores: [5, 4, 5, 5], text: "  Clear about the scope, and paid on the day we finished.  " },
+};
+async function sendBuilt(db, uid, jobId, role, second) {
+  const snap = await getDoc(doc(db, `jobs/${jobId}`));
+  const built = reviewDocument({ job: { ...snap.data(), id: snap.id }, role, uid, draft: drafts[role], second }, time);
+  return setDoc(reviewDoc(db, jobId, role), built);
+}
+test("page documents: a first review built as a second one is refused", () => assertFails(sendBuilt(h1, "h1", "m1", "homeowner", true)));
+test("page documents: the homeowner's first review is accepted (hidden until completedAt + 14 days, to the microsecond)", () => assertSucceeds(sendBuilt(h1, "h1", "m1", "homeowner", false)));
+test("page documents: a second review built as a first one is refused", () => assertFails(sendBuilt(c1, "c1", "m1", "contractor", false)));
+test("page documents: the contractor's second review is accepted, then publishes the homeowner's", async () => {
+  await assertSucceeds(sendBuilt(c1, "c1", "m1", "contractor", true));
+  await assertSucceeds(publish(c1, "m1", "homeowner"));
+});
+test("page documents: the contractor's first review is accepted", () => assertSucceeds(sendBuilt(c1, "c1", "m2", "contractor", false)));
+test("page documents: the homeowner's second review is accepted, then publishes the contractor's", async () => {
+  await assertSucceeds(sendBuilt(h1, "h1", "m2", "homeowner", true));
+  await assertSucceeds(publish(h1, "m2", "contractor"));
+});
+test("page documents: what is stored holds the trimmed text and no title, and all four are visible", async () => {
+  for (const [db, id] of [[fresh(), "m1_homeowner"], [fresh("h1"), "m1_contractor"], [fresh(), "m2_homeowner"], [fresh("h1"), "m2_contractor"]]) {
+    const data = (await assertSucceeds(getDoc(doc(db, `reviews/${id}`)))).data();
+    assert.equal(data.text, drafts[data.side].text.trim());
+    assert.equal("title" in data, false);
+  }
+});
 
 // ---- reads by id ----
 test("reads: the author gets their hidden review", () => assertSucceeds(getDoc(reviewDoc(h1, "hid", "homeowner"))));

@@ -372,6 +372,7 @@ export const copy = {
     send: "Send review",
     sending: "Sending…",
     sentToast: "Review sent.",
+    refused: "This review could not be accepted. If this keeps happening, contact TopBuilder.",
   },
   guides: {
     title: "Renovation guides",

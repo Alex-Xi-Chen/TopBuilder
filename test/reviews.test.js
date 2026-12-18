@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 
 import {
   REVIEW_DAYS, LIST_MARGIN_MS, toMillis, reviewDeadline, reviewId, otherSide,
-  roleIn, jobStage, validateReview, summarize, listTime,
+  roleIn, jobStage, validateReview, summarize, listTime, reviewDocument,
 } from "../src/reviews.js";
 
 const DAY = 86400000;
@@ -73,6 +73,46 @@ test("summarize", () => {
     { rating: 5, scores: [5, 5, 5, 5, 3] },
   ];
   assert.deepEqual(summarize(reviews, 5), { count: 2, rating: 4.5, scores: [4.5, 4.5, 4.5, 4.5, 3.5] });
+});
+
+test("reviewDocument: exactly the fields the rules check, copied from the job", () => {
+  const stored = { seconds: 1765800000, nanoseconds: 123456000, toMillis: () => 1765800000123.456 };
+  const staffJob = {
+    id: "j1", homeownerUid: "h1", contractorUid: "c1", contractorName: "Maple & Oak", homeownerDisplay: "Alex C.",
+    title: "Kitchen remodel in Leslieville", service: "kitchen", completedAt: stored,
+  };
+  const time = { server: () => "SERVER", at: (seconds, nanoseconds) => ({ seconds, nanoseconds }) };
+  const draft = { rating: 4, scores: [4, 5, 4, 3, 4], text: `  ${"x".repeat(30)}\n\nSecond paragraph.  ` };
+  const first = reviewDocument({ job: staffJob, role: "homeowner", uid: "h1", draft, second: false }, time);
+  assert.deepEqual(Object.keys(first).sort(), [
+    "aboutUid", "authorDisplay", "authorUid", "completedAt", "createdAt", "jobId", "rating", "scores", "service", "side", "text", "visibleFrom",
+  ]);
+  assert.equal("title" in first, false);
+  assert.deepEqual(
+    { ...first, completedAt: null },
+    {
+      jobId: "j1", side: "homeowner", authorUid: "h1", aboutUid: "c1", rating: 4, scores: [4, 5, 4, 3, 4],
+      text: `${"x".repeat(30)}\n\nSecond paragraph.`, service: "kitchen", authorDisplay: "Alex C.", completedAt: null,
+      createdAt: "SERVER", visibleFrom: { seconds: 1765800000 + REVIEW_DAYS * 86400, nanoseconds: 123456000 },
+    },
+  );
+  assert.equal(first.completedAt, stored);
+  assert.notEqual(first.scores, draft.scores);
+});
+
+test("reviewDocument: the contractor's side, and a second review visible from the time of writing", () => {
+  const staffJob = { id: "j2", homeownerUid: "h1", contractorUid: "c1", contractorName: "Maple & Oak", homeownerDisplay: "Alex C.", service: "bathroom", completedAt: { seconds: 100, nanoseconds: 0 } };
+  const time = { server: () => "SERVER", at: () => "DEADLINE" };
+  const draft = { rating: 5, scores: [5, 4, 5, 5], text: "Clear scope, and paid on the day." };
+  const second = reviewDocument({ job: staffJob, role: "contractor", uid: "c1", draft, second: true }, time);
+  assert.equal(second.side, "contractor");
+  assert.equal(second.authorUid, "c1");
+  assert.equal(second.aboutUid, "h1");
+  assert.equal(second.authorDisplay, "Maple & Oak");
+  assert.deepEqual(second.scores, [5, 4, 5, 5]);
+  assert.equal(second.createdAt, "SERVER");
+  assert.equal(second.visibleFrom, "SERVER");
+  assert.equal(reviewDocument({ job: staffJob, role: "contractor", uid: "c1", draft, second: false }, time).visibleFrom, "DEADLINE");
 });
 
 test("roles, ids and the list margin", () => {

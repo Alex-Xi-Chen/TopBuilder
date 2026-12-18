@@ -9,14 +9,25 @@
 //                Writes go back into this object, in the same form.
 //   hidden       paths whose getDoc is refused with permission-denied
 //   failQueries  collections whose getDocs is refused (code: queryError, default permission-denied)
-//   failWrites   how many writes are refused with permission-denied before writes succeed
+//   failWrites   how many writes are refused before writes succeed (code: writeError,
+//                default permission-denied)
+//   failUpdates  how many updateDoc calls are refused with permission-denied (after failWrites)
 //   meanwhile    { "collection/id": data } added to docs when a write is refused (once):
 //                what landed on the server first, such as the other side's review
 //   writeDelay   milliseconds each write takes to reach the server (a slow connection);
 //                it is stored, or refused, only then
+//   readDelay    milliseconds each getDoc and getDocs takes
 //   log          filled in by the stub: one entry per write, refused ones included
 //
-// Like the rules, a review is written once: setting one that is stored is refused.
+// Writes to `reviews` are refused as the security rules refuse them, so a check
+// fails if the page sends something the rules would not accept:
+//   create  only once per review, by its author, with exactly the rules' fields;
+//           visibleFrom is the server's time when the other side's review is
+//           already stored, otherwise the job's completedAt + 14 days, exactly.
+//   update  only visibleFrom, set to the server's time, while the review is still
+//           hidden, by the review's author or the party it is about, and only when
+//           the other side's review was stored before this write.
+// There is no writeBatch: the page sends no batches.
 //
 // Like the security rules, a list of `reviews` must ask only for published
 // reviews about contractors: side == "homeowner" and visibleFrom <= a time
@@ -198,6 +209,8 @@ export async function sendPasswordResetEmail() {}
 
 export const getFirestore = () => ({});
 
+const readDelay = () => (cfg().readDelay > 0 ? new Promise((resolve) => setTimeout(resolve, cfg().readDelay)) : null);
+
 export function doc(db, ...segments) {
   const path = segments.join("/");
   return { path, id: path.split("/").pop() };
@@ -230,6 +243,7 @@ function readable(path, data) {
 }
 
 export async function getDoc(ref) {
+  await readDelay();
   const data = store()[ref.path];
   if ((cfg().hidden || []).includes(ref.path) || !readable(ref.path, data)) throw refused();
   return snapshotOf(ref.path, data);
@@ -243,6 +257,7 @@ const matches = (data, { field, op, value }) => {
 };
 
 export async function getDocs(target) {
+  await readDelay();
   const name = target.path;
   const filters = target.filters || [];
   if ((cfg().failQueries || []).includes(name)) throw refused(cfg().queryError);
@@ -260,22 +275,62 @@ export async function getDocs(target) {
 
 // --------------------------------------------------------------- firestore: writes
 
-// A refused write changes nothing. Returns true when the write may go ahead.
-function allowWrite(entry) {
+const REVIEW_FIELDS = ['jobId', 'side', 'authorUid', 'aboutUid', 'rating', 'scores', 'text', 'service', 'authorDisplay', 'completedAt', 'createdAt', 'visibleFrom'];
+const otherReviewPath = (path) => (path.endsWith('_homeowner') ? path.replace(/_homeowner$/, '_contractor') : path.replace(/_contractor$/, '_homeowner'));
+const isServerTime = (value) => value instanceof Sentinel && value.kind === 'serverTimestamp';
+
+// The rules' create on reviews (see the top of this file). `data` is what the page sent.
+function reviewCreateAllowed(path, data) {
+  if (store()[path] !== undefined) return false;
+  if (Object.keys(data).sort().join() !== [...REVIEW_FIELDS].sort().join()) return false;
+  if (!auth.currentUser || data.authorUid !== auth.currentUser.uid) return false;
+  if (store()[otherReviewPath(path)] !== undefined) return isServerTime(data.visibleFrom);
+  const completed = store()[`jobs/${data.jobId}`]?.completedAt;
+  if (!isStoredTime(completed) || !(data.visibleFrom instanceof Timestamp)) return false;
+  const { seconds, nanoseconds } = fromStored(completed);
+  return data.visibleFrom.isEqual(new Timestamp(seconds + 14 * 86400, nanoseconds));
+}
+
+// The rules' update on reviews: publishing a hidden review once both are in.
+function reviewUpdateAllowed(path, data) {
+  const stored = store()[path];
+  const uid = auth.currentUser?.uid;
+  return stored !== undefined
+    && Object.keys(data).join() === 'visibleFrom' && isServerTime(data.visibleFrom)
+    && millis(stored.visibleFrom) > serverNow()
+    && Boolean(uid) && (uid === stored.authorUid || uid === stored.aboutUid)
+    && store()[otherReviewPath(path)] !== undefined;
+}
+
+// Returns the code a write is refused with, or null when it may go ahead. A
+// refused write changes nothing. `data` is what the page sent.
+function refusal(entry, data) {
   if (cfg().failWrites > 0) {
     cfg().failWrites -= 1;
-    record({ ...entry, refused: "permission-denied" });
+    const code = cfg().writeError || 'permission-denied';
+    record({ ...entry, refused: code });
     Object.assign(store(), cfg().meanwhile);
     delete cfg().meanwhile;
-    return false;
+    return code;
   }
-  const rewritesReview = (write) => write.op === "set" && write.path.startsWith("reviews/") && store()[write.path] !== undefined;
-  if ((entry.writes || [entry]).some(rewritesReview)) {
-    record({ ...entry, refused: "permission-denied" });
-    return false;
+  const review = entry.path.startsWith('reviews/');
+  let allowed = true;
+  if (entry.op === 'update' && cfg().failUpdates > 0) {
+    cfg().failUpdates -= 1;
+    allowed = false;
+  } else if (review && entry.op === 'set') {
+    allowed = reviewCreateAllowed(entry.path, data);
+  } else if (review && entry.op === 'update') {
+    allowed = reviewUpdateAllowed(entry.path, data);
+  } else if (entry.op === 'update') {
+    allowed = store()[entry.path] !== undefined;
+  }
+  if (!allowed) {
+    record({ ...entry, refused: 'permission-denied' });
+    return 'permission-denied';
   }
   record(entry);
-  return true;
+  return null;
 }
 
 // On a slow connection (writeDelay), a write reaches the server only after a while.
@@ -290,50 +345,25 @@ function applySet(path, data, options, writeTime) {
   store()[path] = next;
 }
 
-function applyUpdate(path, data, writeTime) {
-  if (!store()[path]) throw refused("not-found");
-  applySet(path, data, { merge: true }, writeTime);
-}
-
 export async function setDoc(ref, data, options) {
   if (cfg().writeDelay > 0) await reachServer();
-  if (!allowWrite({ op: "set", path: ref.path, data: describe(data), merge: Boolean(options?.merge) })) throw refused();
+  const code = refusal({ op: 'set', path: ref.path, data: describe(data), merge: Boolean(options?.merge) }, data);
+  if (code) throw refused(code);
   applySet(ref.path, data, options, serverNow());
+}
+
+export async function updateDoc(ref, data) {
+  if (cfg().writeDelay > 0) await reachServer();
+  const code = refusal({ op: 'update', path: ref.path, data: describe(data) }, data);
+  if (code) throw refused(code);
+  applySet(ref.path, data, { merge: true }, serverNow());
 }
 
 let nextId = 1;
 export async function addDoc(ref, data) {
   const path = `${ref.path}/auto-${nextId++}`;
-  if (!allowWrite({ op: "add", path, data: describe(data) })) throw refused();
+  const code = refusal({ op: 'add', path, data: describe(data) }, data);
+  if (code) throw refused(code);
   applySet(path, data, null, serverNow());
   return doc(null, path);
-}
-
-export function writeBatch() {
-  const writes = [];
-  const batch = {
-    set(ref, data, options) {
-      writes.push({ op: "set", path: ref.path, data, merge: Boolean(options?.merge) });
-      return batch;
-    },
-    update(ref, data) {
-      writes.push({ op: "update", path: ref.path, data });
-      return batch;
-    },
-    async commit() {
-      if (cfg().writeDelay > 0) await reachServer();
-      const entry = { op: "batch", writes: writes.map((write) => ({ ...write, data: describe(write.data) })) };
-      if (!allowWrite(entry)) throw refused();
-      // All or nothing, like the real batch.
-      const writeTime = serverNow();
-      const before = JSON.stringify(store());
-      try {
-        writes.forEach((write) => (write.op === "set" ? applySet(write.path, write.data, { merge: write.merge }, writeTime) : applyUpdate(write.path, write.data, writeTime)));
-      } catch (error) {
-        cfg().docs = JSON.parse(before);
-        throw error;
-      }
-    },
-  };
-  return batch;
 }
