@@ -155,8 +155,12 @@ service cloud.firestore {
       }
 
       function isNewReview(data, job) {
-        return data.keys().hasOnly(reviewFields())
+        let second = exists(reviewPath(data.jobId, otherSide(data.side)));
+        return data.keys().hasOnly(reviewFields().concat(['paired']))
           && data.keys().hasAll(reviewFields())
+          // A listener can select paired homeowner reviews without comparing
+          // a fixed client timestamp. Older clients may omit the marker.
+          && (!('paired' in data) || (second && data.side == 'homeowner' && data.paired == true))
           && reviewId == data.jobId + '_' + data.side
           && data.authorUid == request.auth.uid
           && authorFits(data, job)
@@ -170,9 +174,7 @@ service cloud.firestore {
           && request.time >= job.completedAt
           && request.time < reviewDeadline(job)
           // Hidden until the deadline, unless the other side is already in.
-          && data.visibleFrom == (exists(reviewPath(data.jobId, otherSide(data.side)))
-            ? request.time
-            : reviewDeadline(job));
+          && data.visibleFrom == (second ? request.time : reviewDeadline(job));
       }
 
       allow create: if signedIn() && isNewReview(request.resource.data,
@@ -187,7 +189,9 @@ service cloud.firestore {
       // score is refused whatever the guess, and so tells them nothing. For the
       // author, publishing their own review reveals nothing to them.
       allow update: if signedIn()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['visibleFrom'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['visibleFrom', 'paired'])
+        && (!('paired' in request.resource.data)
+          || (resource.data.side == 'homeowner' && request.resource.data.paired == true))
         && request.resource.data.visibleFrom == request.time
         && resource.data.visibleFrom > request.time
         && (request.auth.uid == resource.data.aboutUid || request.auth.uid == resource.data.authorUid)
@@ -204,7 +208,7 @@ service cloud.firestore {
 
       // The public profile list: visible reviews about contractors only.
       allow list: if resource.data.side == 'homeowner'
-        && resource.data.visibleFrom <= request.time;
+        && (resource.data.visibleFrom <= request.time || resource.data.paired == true);
     }
   }
 }

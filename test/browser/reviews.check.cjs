@@ -53,9 +53,9 @@ const c1Docs = Object.fromEntries([
   ['contractors/c1', contractor()],
   review('j1', 'c1', { daysAgo: 40, rating: 4, scores: [4, 5, 4, 3, 4], authorDisplay: 'Alex C.', service: 'kitchen', createdAt: at(NOW - 40 * DAY) }),
   review('j2', 'c1', { daysAgo: 9, rating: 5, scores: [5, 5, 5, 5, 4], authorDisplay: 'Priya S.', service: 'bathroom' }),
-  // Not on the profile: still hidden, published less than 5 minutes ago, a review about c1 as a client, a review of someone else.
+  // Not on the profile: still hidden, a future deadline, a review about c1 as a client, a review of someone else.
   review('j3', 'c1', { authorDisplay: 'Hidden H.', visibleFrom: at(NOW + 3 * DAY) }),
-  review('j4', 'c1', { authorDisplay: 'Recent R.', visibleFrom: at(NOW - MINUTE) }),
+  review('j4', 'c1', { authorDisplay: 'Recent R.', visibleFrom: at(NOW + 3 * MINUTE) }),
   ['reviews/j5_contractor', { ...review('j5', 'c1')[1], side: 'contractor', scores: [5, 5, 5, 5], authorDisplay: 'Client C.' }],
   review('j6', 'c9', { authorDisplay: 'Other O.' }),
   // Malformed (staff edited them by hand): skipped with a console warning.
@@ -240,6 +240,7 @@ const stored = (page, path) => page.evaluate((path) => window.__fb.docs[path] ??
 const reviewWrites = (page) => page.evaluate(() => (window.__fb.log || []).filter((entry) => entry.path?.startsWith('reviews/')));
 // "set reviews/j1_homeowner", "update reviews/j1_contractor (refused)", ... in the order sent.
 const writeList = (writes) => writes.map((write) => `${write.op} ${write.path}${write.refused ? ' (refused)' : ''}`).join(', ');
+const PUBLISH_PUBLIC = '{"visibleFrom":{"__serverTimestamp":true},"paired":true}';
 const PUBLISH = '{"visibleFrom":{"__serverTimestamp":true}}';
 const toastText = (page) => page.locator('#toast-root .toast').textContent({ timeout: 2500 }).catch(() => null);
 // True once the toast says `text` (a later toast replaces an earlier one).
@@ -271,7 +272,7 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
     check('profile: the five area scores are averaged', v.scores.join() === '4.5,5.0,4.5,4.0,4.0', v.scores.join());
     check('profile: two review cards, newest first, with the homeowners\' display names', v.reviews.length === 2 && v.reviews.map((item) => item.name).join() === 'Priya S.,Alex C.', JSON.stringify(v.reviews));
     check('profile: each card shows the stars, the text, the service and the month, with no empty area', v.reviews.length === 2 && v.reviews[0].stars === 5 && v.reviews[1].stars === 4 && v.reviews[0].by.length === 2 && v.reviews[0].by[0] === 'Bathroom remodel' && /^[A-Z][a-z]+ \d{4}$/.test(v.reviews[0].by[1]) && v.reviews.every((item) => item.by.every(Boolean) && item.text.length > 20), JSON.stringify(v.reviews));
-    check('profile: hidden, just-published, client and other contractors\' reviews are not listed', !/Hidden H\.|Recent R\.|Client C\.|Other O\./.test(v.main), v.main);
+    check('profile: hidden, future, client and other contractors\' reviews are not listed', !/Hidden H\.|Recent R\.|Client C\.|Other O\./.test(v.main), v.main);
     check('profile: malformed reviews are skipped with a console warning', !/Broken B\.|Short S\./.test(v.main) && warnings.some((text) => text.includes('j7_homeowner')) && warnings.some((text) => text.includes('j8_homeowner')), warnings.join(' | '));
     check('profile: a "Send a request" link goes to the request form, no save button, no tabs', v.request === copy.liveReviews.request && v.save === 0 && v.tabs === 0, JSON.stringify([v.request, v.save, v.tabs]));
     check('profile: next to it, requests go to TopBuilder and can name this contractor', v.main.includes(await say(page, 'liveReviews.requestNote', 'Maple & Oak Renovations')), v.main.slice(0, 600));
@@ -345,7 +346,6 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
   for (const [label, options] of [
     ['the query fails', { init: { docs: c1Docs, failQueries: ['reviews'] } }],
     ['the index is missing (failed-precondition)', { init: { docs: c1Docs, failQueries: ['reviews'], queryError: 'failed-precondition' } }],
-    ['the visitor\'s clock runs 10 minutes ahead', { init: { docs: c1Docs }, clockAhead: 10 * MINUTE }],
   ]) {
     const { ctx, page } = await open(browser, options);
     await go(page, `${BASE}#profile/c1`);
@@ -372,7 +372,7 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
     const { ctx, page, errors } = await open(browser, { init: { docs: c1Docs } });
     await go(page, `${BASE}#profile/c1`);
     const first = await profileView(page);
-    // A review published since (more than five minutes ago, so the list includes it).
+    // A timed release that did not involve a second submission.
     await page.evaluate((entry) => { window.__fb.docs[entry[0]] = entry[1]; }, review('j11', 'c1', { daysAgo: 0, authorDisplay: 'New N.', createdAt: at(NOW - 20 * MINUTE), visibleFrom: at(NOW - 10 * MINUTE) }));
     const away = async () => {
       await page.evaluate(() => { location.hash = '#how'; });
@@ -416,7 +416,33 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
     await ctx.close();
   }
 
-  // A fixed Firestore query cannot move its time cutoff while the page stays open.
+  // The same publication reaches the profile whether it is a new homeowner
+  // review or the release of one sent earlier. No reload or clock advance.
+  for (const first of [true, false]) {
+    const docs = { ...c1Docs };
+    const [path, posted] = review('just', 'c1', { daysAgo: 0, paired: true, authorDisplay: 'Just In.' });
+    if (first) docs[path] = review('just', 'c1', { visibleFrom: at(NOW + DAY), authorDisplay: 'Just In.' })[1];
+    const { ctx, page, errors } = await open(browser, { init: { docs }, phone: first, clockAhead: (first ? 10 : -10) * MINUTE });
+    await go(page, `${BASE}#profile/c1`);
+    const initial = await profileView(page);
+    check('live profile: clock skew still shows history and keeps unpaired reviews hidden', !initial.failed && initial.reviews.length === 2 && !initial.main.includes('Just In.'), initial.main);
+    await page.evaluate(async ([path, doc]) => {
+      window.__fb.docs[path] = doc;
+      await window.__fb.notify(path);
+      await window.__fb.notify(path);
+    }, [path, posted]);
+    const live = await profileView(page);
+    check(`live profile: homeowner ${first ? 'first' : 'second'} updates once without a timer or reload`, live.reviews.length === 3 && live.reviews[0].name === 'Just In.' && live.rating === '4.7' && !(await page.evaluate(() => window.__fb.counts)), live.main);
+    await page.evaluate(async (path) => {
+      delete window.__fb.docs[path];
+      await window.__fb.notify(path);
+    }, path);
+    const removed = await profileView(page);
+    check('live profile: a removed review leaves the list and the average immediately', removed.reviews.length === 2 && removed.rating === '4.5' && !errors.length, [removed.main, errors]);
+    await ctx.close();
+  }
+
+  // A one-sided review becomes eligible without a Firestore write.
   {
     const { ctx, page, errors } = await open(browser, { init: { docs: c1Docs } });
     await page.clock.install({ time: new Date(NOW) });
@@ -431,7 +457,7 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
     await page.evaluate(([path, doc]) => {
       delete window.__fb.docs['reviews/j1_homeowner'];
       window.__fb.docs[path] = doc;
-    }, review('j10', 'c1', { authorDisplay: 'New N.', visibleFrom: at(NOW + MINUTE) }));
+    }, review('j10', 'c1', { authorDisplay: 'New N.', visibleFrom: at(NOW + 6 * MINUTE) }));
     await page.clock.fastForward(2 * MINUTE);
     const replaced = await profileView(page);
     check('open profile: one removal plus one release updates the list even when the count stays the same', replaced.reviews.length === 3 && replaced.main.includes('New N.') && !replaced.main.includes('Alex C.'), replaced.main);
@@ -439,7 +465,7 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
     await page.waitForSelector('#how-reviews');
     const count = await page.evaluate(() => window.__fb.counts);
     await page.clock.fastForward(2 * MINUTE);
-    check('open profile: stops checking once the visitor leaves', count === await page.evaluate(() => window.__fb.counts) && !errors.length, errors);
+    check('open profile: stops checking and listening once the visitor leaves', count === await page.evaluate(() => window.__fb.counts) && !(await page.evaluate(() => window.__fb.watches.size)) && !errors.length, errors);
     await ctx.close();
   }
 
@@ -520,11 +546,11 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
     check('homeowner second: sets j1_homeowner on its own, then updates only visibleFrom of j1_contractor', writeList(writes) === 'set reviews/j1_homeowner, update reviews/j1_contractor' && writes[0].data.visibleFrom?.__serverTimestamp === true && JSON.stringify(writes[1].data) === PUBLISH, JSON.stringify(writes));
     const mine = await stored(page, 'reviews/j1_homeowner');
     const theirs = await stored(page, 'reviews/j1_contractor');
-    check('homeowner second: both reviews visible from the time of writing', mine?.visibleFrom?.__ms >= before - 1000 && mine.visibleFrom.__ms <= Date.now() && theirs?.visibleFrom?.__ms >= mine.visibleFrom.__ms && theirs.visibleFrom.__ms <= Date.now() && Object.keys(mine).sort().join() === [...FIELDS].sort().join(), JSON.stringify([mine?.visibleFrom, theirs?.visibleFrom]));
+    check('homeowner second: both reviews visible from the time of writing', mine?.visibleFrom?.__ms >= before - 1000 && mine.visibleFrom.__ms <= Date.now() && theirs?.visibleFrom?.__ms >= mine.visibleFrom.__ms && theirs.visibleFrom.__ms <= Date.now() && mine.paired === true && Object.keys(mine).sort().join() === [...FIELDS, 'paired'].sort().join(), JSON.stringify([mine?.visibleFrom, theirs?.visibleFrom]));
     v = await reviewsView(page);
     const pair = v.cards[0] || {};
     check('homeowner second: the published pair shows both texts', v.cards.length === 1 && pair.pair && pair.text.includes(TEXT30) && pair.text.includes('paid on the day we finished') && v.titles.includes(copy.reviews.publishedTitle) && pair.text.includes(await say(page, 'reviews.theyWrote', 'Maple & Oak Renovations')), JSON.stringify(v).slice(0, 600));
-    check('homeowner second: the card says the review reaches the contractor\'s profile within a few minutes', pair.text.includes(copy.liveReviews.onProfile), pair.text);
+    check('homeowner second: the card says the review reaches the contractor\'s profile as soon as it is published', pair.text.includes(copy.liveReviews.onProfile), pair.text);
     check('homeowner second: the client rating now comes from that review', v.rating === '4.0' && v.ratingScores.join() === '4.0,5.0,3.0,5.0', JSON.stringify([v.rating, v.ratingScores]));
     check('no console errors (homeowner, second review)', errors.length === 0, errors.join(' | '));
     await ctx.close();
@@ -689,7 +715,7 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
       const byId = Object.fromEntries(v.cards.map((card) => [card.id, card]));
       const sent = writeList(writes).split(', ').sort().join(', ');
       if (!refuse) {
-        check('repair: on load, the tab publishes the other\'s hidden review, and both of a pair sent at the same moment, once each', sent === 'update reviews/jr1_contractor, update reviews/jr2_contractor, update reviews/jr2_homeowner' && writes.every((write) => JSON.stringify(write.data) === PUBLISH), JSON.stringify(writes));
+        check('repair: on load, the tab publishes the other\'s hidden review, and both of a pair sent at the same moment, once each', sent === 'update reviews/jr1_contractor, update reviews/jr2_contractor, update reviews/jr2_homeowner' && writes.every((write) => JSON.stringify(write.data) === (write.path.endsWith('_homeowner') ? PUBLISH_PUBLIC : PUBLISH)), JSON.stringify(writes));
         check('repair: the tab then shows the published pairs, with nothing left to send', ['review-jr1', 'review-jr2', 'review-jr3'].every((id) => byId[id]?.pair) && byId['review-jr1'].text.includes('Sent first, still hidden') && byId['review-jr2'].text.includes('Also sent at that moment'), JSON.stringify(v.cards).slice(0, 700));
         // Opened again: everything is published, so nothing is sent.
         await page.evaluate(() => { location.hash = '#how'; });
@@ -869,7 +895,7 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
     const writes = await reviewWrites(page);
     v = await reviewsView(page);
     const written = await stored(page, 'reviews/j6_contractor');
-    check('contractor second: sets j6_contractor on its own, then publishes j6_homeowner', writeList(writes) === 'set reviews/j6_contractor, update reviews/j6_homeowner' && writes[0].data.visibleFrom?.__serverTimestamp === true && JSON.stringify(writes[1].data) === PUBLISH && written?.aboutUid === 'h9' && Object.keys(written).sort().join() === [...FIELDS].sort().join(), JSON.stringify(writes));
+    check('contractor second: sets j6_contractor on its own, then publishes j6_homeowner', writeList(writes) === 'set reviews/j6_contractor, update reviews/j6_homeowner' && writes[0].data.visibleFrom?.__serverTimestamp === true && JSON.stringify(writes[1].data) === PUBLISH_PUBLIC && written?.aboutUid === 'h9' && Object.keys(written).sort().join() === [...FIELDS].sort().join(), JSON.stringify(writes));
     check('contractor second: the published pair shows both texts, with no line about a profile', v.cards[0]?.pair && v.cards[0].text.includes(TEXT30) && v.cards[0].text.includes('kept us posted') && !v.cards[0].text.includes(copy.liveReviews.onProfile), JSON.stringify(v.cards).slice(0, 500));
     check('no console errors (contractor second)', errors.length === 0, errors.join(' | '));
     await ctx.close();

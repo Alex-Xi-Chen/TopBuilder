@@ -26,14 +26,14 @@
 //   create  only once per review, by its author, with exactly the rules' fields;
 //           visibleFrom is the server's time when the other side's review is
 //           already stored, otherwise the job's completedAt + 14 days, exactly.
-//   update  only visibleFrom, set to the server's time, while the review is still
+//   update  visibleFrom at server time, optionally paired on the homeowner side, while still
 //           hidden, by the review's author or the party it is about, and only when
 //           the other side's review was stored before this write.
 // There is no writeBatch: the page sends no batches.
 //
 // Like the security rules, a list of `reviews` must ask only for published
-// reviews about contractors: side == "homeowner" and visibleFrom <= a time
-// that has passed on the server. Reading one review is refused while it is
+// reviews about contractors: side == "homeowner" and paired == true or a
+// visibleFrom cutoff approved by the server. A review is refused while it is
 // hidden: to anyone but its author before visibleFrom, and a review about a
 // homeowner to anyone but that homeowner. The server clock is the page's
 // monotonic clock, so a check can move Date.now() ahead to play a visitor
@@ -264,9 +264,9 @@ export function runTransaction(db, read) {
 export function onSnapshot(ref, options, next, fail) {
   const watches = (cfg().watches ||= new Set());
   const deliver = async (path) => {
-    if (path !== ref.path) return;
+    if (path !== ref.path && !(ref.filters && path.startsWith(ref.path + "/"))) return;
     try {
-      const snapshot = await getDoc(ref);
+      const snapshot = ref.filters ? await getDocs(ref) : await getDoc(ref);
       if (watches.has(deliver)) next(snapshot);
     } catch (error) {
       if (watches.delete(deliver)) fail(error);
@@ -299,7 +299,8 @@ export async function getDocs(target) {
   if (name === "reviews") {
     const side = filters.find((item) => item.field === "side" && item.op === "==");
     const visible = filters.find((item) => item.field === "visibleFrom" && item.op === "<=");
-    if (side?.value !== "homeowner" || !visible || millis(visible.value) > serverNow()) throw refused();
+    const paired = filters.some((item) => item.field === "paired" && item.op === "==" && item.value === true);
+    if (side?.value !== "homeowner" || (!paired && (!visible || millis(visible.value) > serverNow()))) throw refused();
   }
   const docs = Object.entries(store())
     .filter(([path]) => path.startsWith(`${name}/`) && !path.slice(name.length + 1).includes("/"))
@@ -317,9 +318,11 @@ const isServerTime = (value) => value instanceof Sentinel && value.kind === 'ser
 // The rules' create on reviews (see the top of this file). `data` is what the page sent.
 function reviewCreateAllowed(path, data) {
   if (store()[path] !== undefined) return false;
-  if (Object.keys(data).sort().join() !== [...REVIEW_FIELDS].sort().join()) return false;
+  if (Object.keys(data).filter((field) => field !== "paired").sort().join() !== [...REVIEW_FIELDS].sort().join()) return false;
   if (!auth.currentUser || data.authorUid !== auth.currentUser.uid) return false;
-  if (store()[otherReviewPath(path)] !== undefined) return isServerTime(data.visibleFrom);
+  if (store()[otherReviewPath(path)] !== undefined) return isServerTime(data.visibleFrom)
+    && (!("paired" in data) || (data.side === "homeowner" && data.paired === true));
+  if ("paired" in data) return false;
   const completed = store()[`jobs/${data.jobId}`]?.completedAt;
   if (!isStoredTime(completed) || !(data.visibleFrom instanceof Timestamp)) return false;
   const { seconds, nanoseconds } = fromStored(completed);
@@ -331,7 +334,8 @@ function reviewUpdateAllowed(path, data) {
   const stored = store()[path];
   const uid = auth.currentUser?.uid;
   return stored !== undefined
-    && Object.keys(data).join() === 'visibleFrom' && isServerTime(data.visibleFrom)
+    && Object.keys(data).every((k) => k === "visibleFrom" || (k === "paired" && stored.side === "homeowner" && data.paired === true))
+    && isServerTime(data.visibleFrom)
     && millis(stored.visibleFrom) > serverNow()
     && Boolean(uid) && (uid === stored.authorUid || uid === stored.aboutUid)
     && store()[otherReviewPath(path)] !== undefined;

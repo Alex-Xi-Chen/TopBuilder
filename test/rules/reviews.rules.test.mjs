@@ -9,7 +9,7 @@ import {
   addDoc, collection, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, setDoc, setLogLevel,
   Timestamp, updateDoc, where, writeBatch,
 } from "firebase/firestore";
-import { reviewDocument } from "../../src/reviews.js";
+import { publishFields, reviewDocument } from "../../src/reviews.js";
 
 setLogLevel("error"); // refusals are expected here; the SDK would log each one
 const env = await initializeTestEnvironment({
@@ -50,6 +50,7 @@ const jobs = {
   hid: job(daysAgo(2)),
   stored: job(daysAgo(3)),
   twin: job(daysAgo(3)),
+  guarded: job(daysAgo(1)),
   // Sent by the page's own document builder (src/reviews.js). m1 was finished
   // at a time with microseconds, which visibleFrom must keep.
   m1: job(new Timestamp(Math.floor((now - 3 * DAY) / 1000), 123456000)),
@@ -307,7 +308,7 @@ test("page documents: the homeowner's first review is accepted (hidden until com
 test("page documents: a second review built as a first one is refused", () => assertFails(sendBuilt(c1, "c1", "m1", "contractor", false)));
 test("page documents: the contractor's second review is accepted, then publishes the homeowner's", async () => {
   await assertSucceeds(sendBuilt(c1, "c1", "m1", "contractor", true));
-  await assertSucceeds(publish(c1, "m1", "homeowner"));
+  await assertSucceeds(updateDoc(reviewDoc(c1, "m1", "homeowner"), publishFields("homeowner", serverTimestamp())));
 });
 test("page documents: the contractor's first review is accepted", () => assertSucceeds(sendBuilt(c1, "c1", "m2", "contractor", false)));
 test("page documents: the homeowner's second review is accepted, then publishes the contractor's", async () => {
@@ -336,12 +337,46 @@ test("reads: a guest never gets a contractor review", () => assertFails(getDoc(r
 test("reads: the homeowner gets a visible contractor review about them", () => assertSucceeds(getDoc(reviewDoc(h1, "past", "contractor"))));
 test("reads: a stranger cannot get a contractor review", () => assertFails(getDoc(reviewDoc(stranger, "past", "contractor"))));
 
-// ---- list: the public profile query ----
-const listTime = () => Timestamp.fromMillis(Date.now() - 5 * MINUTE);
+// ---- list: the public profile queries ----
+// Use a point before this test run for a deterministic historical list.
+const listTime = () => Timestamp.fromMillis(now - MINUTE);
 const reviewsWhere = (db, ...filters) => getDocs(query(collection(db, "reviews"), ...filters));
-test("list: aboutUid c1, side homeowner, visibleFrom <= now − 5 min returns only visible ones", async () => {
+test("list: the historical time query still returns only eligible homeowner reviews", async () => {
   const snap = await assertSucceeds(reviewsWhere(guest, where("aboutUid", "==", "c1"), where("side", "==", "homeowner"), where("visibleFrom", "<=", listTime())));
   assert.deepEqual(snap.docs.map((d) => d.id), ["past_homeowner"]);
+});
+const marked = where("paired", "==", true);
+const publicSide = where("side", "==", "homeowner");
+const subject = where("aboutUid", "==", "c1");
+test("profile: neither party can mark a first review as paired", async () => {
+  await assertFails(create(h1, "guarded", "homeowner", { paired: true }));
+  await assertFails(create(c1, "guarded", "contractor", { paired: true }));
+  await assertSucceeds(create(h1, "guarded", "homeowner"));
+  await assertFails(updateDoc(reviewDoc(h1, "guarded", "homeowner"), { paired: true }));
+  await assertFails(updateDoc(reviewDoc(c1, "guarded", "homeowner"), publishFields("homeowner", serverTimestamp())));
+});
+test("profile: cannot batch a private submission with the public marker", async () => {
+  const batch = writeBatch(c1);
+  batch.set(reviewDoc(c1, "guarded", "contractor"), review("guarded", "contractor", { visibleFrom: serverTimestamp() }));
+  batch.update(reviewDoc(c1, "guarded", "homeowner"), publishFields("homeowner", serverTimestamp()));
+  await assertFails(batch.commit());
+});
+test("profile: the marker is unavailable on private reviews and cannot override the timestamp or rating", async () => {
+  await assertFails(create(c1, "guarded", "contractor", { visibleFrom: serverTimestamp(), paired: true }));
+  await assertSucceeds(create(c1, "guarded", "contractor", { visibleFrom: serverTimestamp() }));
+  const ref = reviewDoc(c1, "guarded", "homeowner");
+  const fields = publishFields("homeowner", serverTimestamp());
+  await assertFails(updateDoc(ref, { ...fields, paired: "true" }));
+  await assertFails(updateDoc(ref, { ...fields, visibleFrom: daysAgo(2) }));
+  await assertFails(updateDoc(ref, { ...fields, rating: 1 }));
+  await assertFails(updateDoc(reviewDoc(stranger, "guarded", "homeowner"), fields));
+});
+test("profile: public listener can read only paired homeowner reviews, in either order", async () => {
+  const snap = await assertSucceeds(reviewsWhere(guest, subject, publicSide, marked));
+  assert.deepEqual(snap.docs.map((d) => d.id).sort(), ["m1_homeowner", "m2_homeowner"]);
+  await assertFails(reviewsWhere(guest, subject, marked));
+  await assertFails(reviewsWhere(guest, where("side", "==", "contractor"), marked));
+  await assertFails(reviewsWhere(guest, subject, publicSide, where("paired", "==", false)));
 });
 test("list: the same without the time filter is refused", () => assertFails(reviewsWhere(guest, where("aboutUid", "==", "c1"), where("side", "==", "homeowner"))));
 test("list: the same without the side filter is refused", () => assertFails(reviewsWhere(guest, where("aboutUid", "==", "c1"), where("visibleFrom", "<=", listTime()))));

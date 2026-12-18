@@ -4,8 +4,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import {
-  REVIEW_DAYS, LIST_MARGIN_MS, toMillis, reviewDeadline, reviewId, otherSide,
-  roleIn, jobStage, validateReview, summarize, listTime, reviewDocument,
+  REVIEW_DAYS, toMillis, reviewDeadline, reviewId, otherSide,
+  roleIn, jobStage, validateReview, summarize, publishFields, reviewDocument,
 } from "../src/reviews.js";
 
 const DAY = 86400000;
@@ -115,12 +115,26 @@ test("reviewDocument: the contractor's side, and a second review visible from th
   assert.equal(reviewDocument({ job: staffJob, role: "contractor", uid: "c1", draft, second: false }, time).visibleFrom, "DEADLINE");
 });
 
-test("roles, ids and the list margin", () => {
+test("only a paired homeowner review gets the live public marker", () => {
+  const job = { id: "j", homeownerUid: "hh", contractorUid: "cc", completedAt: { seconds: 1, nanoseconds: 0 } };
+  const time = { server: () => "NOW", at: () => "DEADLINE" };
+  const draft = { text, rating: 5, scores: [5, 5, 5, 5, 5] };
+  for (const role of ["homeowner", "contractor"]) {
+    const args = { job, role, uid: job[role + "Uid"], draft };
+    const first = reviewDocument({ ...args, second: false }, time);
+    const second = reviewDocument({ ...args, second: true }, time);
+    assert.equal("paired" in first, false);
+    assert.equal(second.paired, role === "homeowner" ? true : undefined);
+    assert.equal(second.visibleFrom, "NOW");
+    assert.deepEqual({ ...first, ...publishFields(role, "NOW") }, second);
+  }
+});
+
+test("roles and ids", () => {
   assert.equal(roleIn(job, "h1"), "homeowner");
   assert.equal(roleIn(job, "c1"), "contractor");
   assert.equal(roleIn(job, "zz"), null);
   assert.equal(reviewId("j1", "homeowner"), "j1_homeowner");
   assert.equal(otherSide("homeowner"), "contractor");
   assert.equal(otherSide("contractor"), "homeowner");
-  assert.equal(listTime(now), now - LIST_MARGIN_MS);
 });

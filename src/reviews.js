@@ -3,7 +3,6 @@
 // rules in firestore.rules are the authority; this mirrors them for the UI.
 
 export const REVIEW_DAYS = 14;
-export const LIST_MARGIN_MS = 300000;
 const DAY_MS = 86400000;
 const SCORE_COUNT = { homeowner: 5, contractor: 4 };
 
@@ -72,8 +71,6 @@ export function summarize(reviews, size) {
   };
 }
 
-export const listTime = (now) => now - LIST_MARGIN_MS;
-
 // The review the page stores: exactly the fields the rules check, with the
 // job's fields copied as staff entered them (the rules compare them). `time`
 // gives the SDK's values: server() is the server's clock (serverTimestamp),
@@ -97,5 +94,12 @@ export function reviewDocument({ job, role, uid, draft, second }, time) {
     completedAt: job.completedAt,
     createdAt: time.server(),
     visibleFrom: second ? time.server() : time.at(seconds + (REVIEW_DAYS * DAY_MS) / 1000, nanoseconds),
+    ...(second && homeowner ? { paired: true } : {}),
   };
+}
+
+// Only the homeowner's side belongs on the public profile. The rules accept
+// this marker only in the same write that publishes a completed pair.
+export function publishFields(side, serverTime) {
+  return side === "homeowner" ? { visibleFrom: serverTime, paired: true } : { visibleFrom: serverTime };
 }

@@ -367,7 +367,7 @@ export const copy = {
     closed: (date) => `The review period ended on ${date}.`,
     upcoming: (date) => `You can write your review from ${date}.`,
     didNotReview: (name) => `${name} did not write a review.`,
-    onProfile: "Your review appears on the contractor's public profile within a few minutes of being published.",
+    onProfile: "Your published review is now on the contractor's public profile.",
     clientText: "How was this client to work with?",
     clientTextHint: "Only this client and you will see your review.",
     clientScoresError: "Rate each of the four areas.",

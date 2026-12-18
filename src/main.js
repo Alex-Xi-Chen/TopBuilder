@@ -3,7 +3,7 @@ import { MATCH_ID, cityFsas, images, parsePostal, serviceImage, serviceKeys } fr
 import { guides, guidesUpdated } from "./guides.js?v=__BUILD__";
 import { checklists, stageNames } from "./checklists.js?v=__BUILD__";
 import { featureArt, finishBoard, finishPalette, houseSection, messageArt, vignette } from "./drawing.js?v=__BUILD__";
-import { jobStage, listTime, otherSide, reviewDeadline, reviewDocument, reviewId, roleIn, summarize, toMillis, validateReview } from "./reviews.js?v=__BUILD__";
+import { jobStage, otherSide, publishFields, reviewDeadline, reviewDocument, reviewId, roleIn, summarize, toMillis, validateReview } from "./reviews.js?v=__BUILD__";
 
 // The demo version (served from /demo/) uses made-up contractors and an
 // in-memory backend. The public site has neither.
@@ -2681,12 +2681,10 @@ const PROFILE_FRESH_MS = 60000;
 
 // Public site: opens a contractor's profile. Only an active contractors/{uid}
 // is shown; the rules refuse an inactive one to everyone but its owner, so a
-// refusal reads as "not found" too. The reviews are the published homeowner
-// reviews about them, listed a few minutes behind this device's clock (see
-// listTime) so a clock that runs a little fast is not refused. A failed list
-// still shows the contractor.
+// refusal reads as "not found" too. Read existing reviews, then subscribe
+// to completed pairs. A failed list still shows the contractor.
 async function loadLiveProfile(uid, { keep = false } = {}) {
-  const profile = { uid, status: "loading", contractor: null, reviews: [], reviewsError: false, loadedAt: 0 };
+  const profile = { uid, status: "loading", contractor: null, reviews: [], reviewsError: false, loadedAt: 0, through: Date.now() };
   profileLoad = profile;
   // `keep`: the profile on screen is only being refreshed, and stays until this one is in.
   if (!keep) state.liveProfile = profile;
@@ -2731,31 +2729,50 @@ async function loadLiveProfile(uid, { keep = false } = {}) {
   if (state.route === "profile" && state.param === uid) render();
 }
 
-function publicReviewsQuery(firebase, uid, through, after = null) {
+function publicReviewsQuery(firebase, uid, through = null, after = null) {
   return firebase.query(
     firebase.collection(firebase.db, "reviews"),
     firebase.where("aboutUid", "==", uid),
     firebase.where("side", "==", "homeowner"),
-    firebase.where("visibleFrom", "<=", firebase.Timestamp.fromMillis(through)),
+    through === null ? firebase.where("paired", "==", true) : firebase.where("visibleFrom", "<=", firebase.Timestamp.fromMillis(through)),
     ...(after === null ? [] : [firebase.where("visibleFrom", ">", firebase.Timestamp.fromMillis(after))]),
   );
 }
 
-// Newest first. summarize() needs whole-number ratings and five scores, so a
-// review staff changed by hand into another shape is left out.
+// The time query covers older website versions and one-sided reviews that
+// reach their deadline without a write. The live query needs no device time.
 async function loadPublishedReviews(firebase, profile) {
-  profile.through = listTime(Date.now());
-  const snapshot = await firebase.getDocs(publicReviewsQuery(firebase, profile.uid, profile.through));
+  const read = (sdk) => sdk.getDocs(publicReviewsQuery(sdk, profile.uid, profile.through));
+  const snapshot = await read(firebase).catch(async (error) => {
+    if (error.code !== "permission-denied") throw error;
+    // A fast device clock can put the cutoff in the future. Use the site's
+    // HTTP date for the retry. Firestore is still the authority on visibility.
+    const [fresh, response] = await Promise.all([
+      firebase.freshReader(),
+      fetch("/", { method: "HEAD", cache: "no-store" }).catch(() => null),
+    ]);
+    const time = Date.parse(response?.headers.get("Date"));
+    if (Number.isFinite(time)) {
+      profile.through = time;
+      profile.clockOffset = time - Date.now();
+    }
+    return read(fresh);
+  });
   // Without a connection the SDK answers from an empty local copy; that is not "no reviews".
   if (snapshot.metadata?.fromCache) throw new AppError("app/offline");
   profile.listed = snapshot.size;
+  return publicReviewRows(snapshot).sort(newestReview);
+}
+
+const newestReview = (a, b) => (toMillis(b.createdAt) ?? 0) - (toMillis(a.createdAt) ?? 0);
+
+function publicReviewRows(snapshot) {
   return snapshot.docs
     .map((item) => ({ id: item.id, ...item.data() }))
     .filter((review) => {
       if (!wellFormed(review, "homeowner")) console.warn("Skipped a malformed review", review.id);
       return wellFormed(review, "homeowner");
-    })
-    .sort((a, b) => (toMillis(b.createdAt) ?? 0) - (toMillis(a.createdAt) ?? 0));
+    });
 }
 
 // Keep one set of subscriptions for the visible view, across redraws. A new
@@ -2791,22 +2808,39 @@ window.addEventListener("online", syncReviewUpdates);
 window.addEventListener("pagehide", stopReviewUpdates);
 window.addEventListener("pageshow", syncReviewUpdates);
 
-// A listener's visibleFrom cutoff would stay fixed forever. Move it forward
-// each minute, using the index count to avoid downloading every review again
-// while the list is unchanged. Keep the last good display on a network error.
+// The paired marker is written alongside the server publication timestamp.
+// Replace just that subset on each confirmed snapshot, including deletions.
+// A review previously listed by time may also appear in the live snapshot.
 function watchPublicReviews(profile) {
   let stopped = false;
+  const current = () => !stopped && profile === profileLoad;
+  const unsubscribe = fb.onSnapshot(publicReviewsQuery(fb, profile.uid), { includeMetadataChanges: true }, (snapshot) => {
+    if (!current() || snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites) return;
+    const paired = publicReviewRows(snapshot);
+    const ids = new Set(paired.map((review) => review.id));
+    const existing = profile.reviews.filter((review) => !review.paired && !ids.has(review.id));
+    const reviews = [...existing, ...paired].sort(newestReview);
+    if (reviews.length === profile.reviews.length && reviews.every((review, i) =>
+      review.id === profile.reviews[i].id && toMillis(review.createdAt) === toMillis(profile.reviews[i].createdAt))) return;
+    profile.reviews = reviews;
+    render();
+  }, (error) => {
+    if (current()) console.warn("Could not listen for published reviews", error);
+  });
+
+  // The passage of the 14-day deadline generates no snapshot. Keep a
+  // lightweight time check for that case and for older clients.
   let timer = setTimeout(check, Math.max(0, profile.loadedAt + PROFILE_FRESH_MS - Date.now()));
   async function check() {
-    if (stopped || profile !== profileLoad) return;
+    if (!current()) return;
     try {
-      const through = listTime(Date.now());
+      const through = Date.now() + (profile.clockOffset || 0);
       const count = async (after) => (await fb.getCountFromServer(publicReviewsQuery(fb, profile.uid, through, after))).data().count;
       // Staff may remove a review in the same minute another becomes visible.
       // A stable total alone would then miss the new review indefinitely.
       const changed = profile.reviewsError || await count() !== profile.listed ||
         (profile.listed > 0 && through > profile.through && await count(profile.through) > 0);
-      if (stopped || profile !== profileLoad) return;
+      if (!current()) return;
       if (changed) {
         loadLiveProfile(profile.uid, { keep: true });
         return;
@@ -2819,6 +2853,7 @@ function watchPublicReviews(profile) {
   }
   return () => {
     stopped = true;
+    unsubscribe();
     clearTimeout(timer);
   };
 }
@@ -3027,7 +3062,7 @@ async function sendLiveReview(firebase, { job, role }, draft, uid) {
 // rules allow. Returns false, with a warning, when it does not get through.
 async function publishReview(firebase, job, side) {
   try {
-    await firebase.updateDoc(firebase.doc(firebase.db, "reviews", reviewId(job.id, side)), { visibleFrom: firebase.serverTimestamp() });
+    await firebase.updateDoc(firebase.doc(firebase.db, "reviews", reviewId(job.id, side)), publishFields(side, firebase.serverTimestamp()));
     return true;
   } catch (error) {
     console.warn("Could not publish a review yet", reviewId(job.id, side), error);

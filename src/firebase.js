@@ -47,6 +47,13 @@ export const auth = app ? getAuth(app) : null;
 export const db = app ? getFirestore(app) : null;
 export const googleProvider = app ? new GoogleAuthProvider() : null;
 
+// A long-lived listen stream can evaluate a time-bound list against its
+// opening time. Only on a refusal, retry that public query as a fresh RPC.
+export async function freshReader() {
+  const lite = await import("https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-lite.js");
+  return { ...lite, db: lite.getFirestore(app) };
+}
+
 // How long a sign-in lasts. A remembered sign-in has to live in the same store
 // the SDK chooses for itself (IndexedDB when it works, otherwise localStorage).
 // Forcing localStorage while IndexedDB works makes the next tab that loads the
