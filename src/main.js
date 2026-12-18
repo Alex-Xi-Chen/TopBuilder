@@ -3,7 +3,7 @@ import { MATCH_ID, cityFsas, images, parsePostal, serviceImage, serviceKeys } fr
 import { guides, guidesUpdated } from "./guides.js?v=__BUILD__";
 import { checklists, stageNames } from "./checklists.js?v=__BUILD__";
 import { featureArt, finishBoard, finishPalette, houseSection, messageArt, vignette } from "./drawing.js?v=__BUILD__";
-import { jobStage, listTime, onPublicProfile, otherSide, publishedEarly, publishFields, reviewDeadline, reviewDocument, reviewId, roleIn, summarize, toMillis, validateReview, visibleCount } from "./reviews.js?v=__BUILD__";
+import { isDocumentId, jobStage, listTime, onPublicProfile, otherSide, publishedEarly, publishFields, reviewDeadline, reviewDocument, reviewId, roleIn, summarize, toMillis, validateReview, visibleCount } from "./reviews.js?v=__BUILD__";
 
 // The demo version (served from /demo/) uses made-up contractors and an
 // in-memory backend. The public site has neither.
@@ -412,8 +412,10 @@ function applyRoute({ fromLink = false } = {}) {
   // A contractor's public profile is fetched when it is opened, again on the
   // next visit if it could not be loaded, and again when it is more than a
   // minute old (kept on screen meanwhile), so reviews published since appear.
+  // An id Firestore cannot hold (a mangled link) is not read: it is not found
+  // (see resolveRedirects).
   const live = state.liveProfile;
-  if (route === "profile" && !DEMO && param) {
+  if (route === "profile" && !DEMO && isDocumentId(param)) {
     if (live?.uid !== param || live.status === "error" || live.reviewsError) loadLiveProfile(param);
     else if (live.status === "ready" && profileLoad === live && Date.now() - live.loadedAt > PROFILE_FRESH_MS) loadLiveProfile(param, { keep: true });
   }
@@ -436,7 +438,7 @@ function resolveRedirects() {
   if (route === "profile" && !param) replaceRoute(DEMO ? "search" : "match");
   else if (route === "guide" && !param) replaceRoute("guides");
   else if (route === "profile" && DEMO && !contractorById(param)) state.route = "notfound";
-  else if (route === "profile" && !DEMO && state.liveProfile?.uid === param && state.liveProfile.status === "missing") state.route = "notfound";
+  else if (route === "profile" && !DEMO && (!isDocumentId(param) || (state.liveProfile?.uid === param && state.liveProfile.status === "missing"))) state.route = "notfound";
   else if (route === "guide" && !guideById(param)) state.route = "notfound";
   else if (!Object.prototype.hasOwnProperty.call(routes, route)) state.route = "notfound";
 
@@ -2753,9 +2755,10 @@ let clockOffset = 0;
 
 // Public site: opens a contractor's profile. Only an active contractors/{uid}
 // is shown; the rules refuse an inactive one to everyone but its owner, so a
-// refusal reads as "not found" too. Read existing reviews, then subscribe
-// to completed pairs (see watchPublicReviews). A failed list still shows the
-// contractor.
+// refusal reads as "not found" too, and so does an id the server refuses as
+// invalid (applyRoute already skips ids it can tell, see isDocumentId). Read
+// existing reviews, then subscribe to completed pairs (see
+// watchPublicReviews). A failed list still shows the contractor.
 async function loadLiveProfile(uid, { keep = false } = {}) {
   const profile = { uid, status: "loading", contractor: null, reviews: [], reviewsError: false, loadedAt: 0, checkedAt: 0, through: listTime(Date.now(), clockOffset), known: new Map() };
   profileLoad = profile;
@@ -2784,7 +2787,7 @@ async function loadLiveProfile(uid, { keep = false } = {}) {
       profile.status = "ready";
     }
   } catch (error) {
-    if (error?.code === "permission-denied") {
+    if (error?.code === "permission-denied" || error?.code === "invalid-argument") {
       profile.status = "missing";
     } else {
       console.error("Could not load profile", error);

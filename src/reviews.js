@@ -1,6 +1,7 @@
-// Pure review logic for the public site: deadlines, stages, validation,
-// averages and ids. No browser APIs, so node tests cover it. The security
-// rules in firestore.rules are the authority; this mirrors them for the UI.
+// Pure logic for the public site's reviews and contractor profiles:
+// deadlines, stages, validation, averages and ids. No browser APIs, so node
+// tests cover it. The security rules in firestore.rules are the authority;
+// this mirrors them for the UI.
 
 export const REVIEW_DAYS = 14;
 const DAY_MS = 86400000;
@@ -25,6 +26,16 @@ export function reviewDeadline(job) {
 }
 
 export const reviewId = (jobId, side) => `${jobId}_${side}`;
+
+// Whether `id` can name a Firestore document, by Firestore's rules for ids:
+// not empty, no "/", not "." or "..", not reserved (__…__), at most 1,500
+// bytes of UTF-8. A profile link that fails names no contractor. Read anyway,
+// the SDK would throw (a slash) or the server refuse it, and a leading slash
+// would even read another contractor: "/c1" is contractors/c1 to the SDK.
+export function isDocumentId(id) {
+  return typeof id === "string" && id !== "" && !id.includes("/") && id !== "." && id !== ".."
+    && !/^__.*__$/s.test(id) && new TextEncoder().encode(id).length <= 1500;
+}
 export const otherSide = (side) => (side === "homeowner" ? "contractor" : "homeowner");
 
 export function roleIn(job, uid) {

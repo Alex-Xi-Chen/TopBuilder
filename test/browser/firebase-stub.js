@@ -7,7 +7,7 @@
 //   docs         { "collection/id": data }, timestamps written as { __ms: number }, or as
 //                { __s, __ns } (seconds and nanoseconds) for a time finer than a millisecond.
 //                Writes go back into this object, in the same form.
-//   hidden       paths whose getDoc is refused with permission-denied
+//   hidden       paths whose getDoc is refused (code: readError, default permission-denied)
 //   stale        paths refused on a listen stream but checked afresh by a transaction
 //   notify(path) deliver a remote update to document listeners after changing docs
 //   failQueries  collections whose getDocs is refused (code: queryError, default permission-denied)
@@ -44,12 +44,17 @@
 // homeowner to anyone but that homeowner. The server clock is the page's
 // monotonic clock, so a check can move Date.now() ahead to play a visitor
 // whose clock runs fast.
+//
+// Document paths are checked as SDK 10.12.5 and the server check them: doc()
+// throws invalid-argument at once for a path with "//" or an odd number of
+// parts (an id "a/b"), and a read of an id Firestore reserves ("__x__", "."
+// or "..") or of one over 1,500 bytes is refused with invalid-argument.
 
 const cfg = () => (window.__fb ||= {});
 const store = () => (cfg().docs ||= {});
 const record = (entry) => (cfg().log ||= []).push(entry);
 const serverNow = () => performance.timeOrigin + performance.now();
-const refused = (code = "permission-denied") => Object.assign(new Error(code), { code });
+const refused = (code = "permission-denied", message = code) => Object.assign(new Error(message), { code });
 
 // --------------------------------------------------------------- values
 
@@ -219,10 +224,22 @@ export const getFirestore = () => ({});
 
 const readDelay = () => (cfg().readDelay > 0 ? new Promise((resolve) => setTimeout(resolve, cfg().readDelay)) : null);
 
+// As the SDK's doc(): each argument is split at "/" with empty parts dropped,
+// so an id "/c1" names contractors/c1 and an id "a/b" names no document.
 export function doc(db, ...segments) {
-  const path = segments.join("/");
-  return { path, id: path.split("/").pop() };
+  if (!segments[0]) throw refused("invalid-argument", "Function doc() cannot be called with an empty path.");
+  const parts = [];
+  for (const segment of segments) {
+    if (segment.includes("//")) throw refused("invalid-argument", `Invalid segment (${segment}). Paths must not contain // in them.`);
+    parts.push(...segment.split("/").filter(Boolean));
+  }
+  const path = parts.join("/");
+  if (parts.length % 2) throw refused("invalid-argument", `Invalid document reference. Document references must have an even number of segments, but ${path} has ${parts.length}.`);
+  return { path, id: parts[parts.length - 1] };
 }
+
+// Ids the server refuses to read: reserved, a dot or two, or over 1,500 bytes.
+const serverRefusesId = (id) => /^__.*__$/s.test(id) || id === "." || id === ".." || new TextEncoder().encode(id).length > 1500;
 
 export const collection = (db, name) => ({ path: name });
 
@@ -260,8 +277,10 @@ export async function getDoc(ref) {
 
 async function serverRead(ref) {
   await readDelay();
+  if (ref.path.split("/").some(serverRefusesId)) throw refused("invalid-argument");
   const data = store()[ref.path];
-  if ((cfg().hidden || []).includes(ref.path) || !readable(ref.path, data)) throw refused();
+  if ((cfg().hidden || []).includes(ref.path)) throw refused(cfg().readError);
+  if (!readable(ref.path, data)) throw refused();
   return snapshotOf(ref.path, data);
 }
 

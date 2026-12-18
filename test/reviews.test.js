@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import {
   REVIEW_DAYS, LIST_MARGIN_MS, toMillis, reviewDeadline, reviewId, otherSide,
   roleIn, jobStage, validateReview, summarize, publishFields, reviewDocument, listTime, visibleCount,
-  onPublicProfile, publishedEarly,
+  onPublicProfile, publishedEarly, isDocumentId,
 } from "../src/reviews.js";
 
 const DAY = 86400000;
@@ -203,4 +203,17 @@ test("roles and ids", () => {
   assert.equal(reviewId("j1", "homeowner"), "j1_homeowner");
   assert.equal(otherSide("homeowner"), "contractor");
   assert.equal(otherSide("contractor"), "homeowner");
+});
+
+test("isDocumentId: Firestore's rules for a document id, which a profile link must meet to be read", () => {
+  // Uids and ordinary ids; dots and underscores are fine short of the reserved forms.
+  for (const id of ["c1", "Xk9_-z", "a.b", "...", "___", "__x", "x__", "_x_", "x".repeat(1500), "\u00e9".repeat(750)]) {
+    assert.equal(isDocumentId(id), true, id.slice(0, 20));
+  }
+  // Empty, a slash anywhere (the SDK would read another path or throw), a dot
+  // or two, reserved, over 1,500 bytes of UTF-8 (751 two-byte characters is
+  // 1,502), and anything but a string.
+  for (const id of ["", "a/b", "/c1", "c1/", "/", ".", "..", "__x__", "____", "__\n__", "x".repeat(1501), "\u00e9".repeat(751), null, undefined, 7, ["c1"]]) {
+    assert.equal(isDocumentId(id), false, String(id).slice(0, 20));
+  }
 });

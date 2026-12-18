@@ -345,6 +345,48 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
     await ctx.close();
   }
 
+  // ============================================================ a mangled profile link
+  {
+    // Ids Firestore cannot hold. The SDK's doc() throws for a slash (a leading one
+    // would read contractors/c1 instead), and the server refuses a reserved, dot
+    // or over-long id. Each is not found, and nothing is read.
+    const bad = [
+      ['a%2Fb', 'a slash'],
+      ['a%2F%2Fb', 'two slashes'],
+      ['%2F', 'only a slash'],
+      ['%2Fc1', 'a slash before a real id'],
+      ['__x__', 'a reserved id'],
+      ['.', 'a single dot'],
+      ['..', 'two dots'],
+      ['x'.repeat(1501), '1,501 characters'],
+      [encodeURIComponent('\u00e9'.repeat(751)), '751 characters but 1,502 bytes'],
+    ];
+    const { ctx, page, errors } = await open(browser, { init: { docs: c1Docs } });
+    const gets = () => page.evaluate(() => window.__fb.gets || 0);
+    for (const [id, why] of bad) {
+      const before = await gets();
+      await go(page, `${BASE}#profile/${id}`);
+      const v = await profileView(page);
+      const read = (await gets()) - before;
+      check(`mangled profile link (${why}): the not-found page, with nothing read`, v.h1 === copy.notFound && v.title.startsWith(copy.notFound) && !v.profileFailed && read === 0, JSON.stringify([v.h1, v.title, v.profileFailed, read]));
+    }
+    await go(page, `${BASE}#profile/c1`);
+    const real = await profileView(page);
+    check('mangled profile link: a real profile opened next still shows', real.h1 === 'Maple & Oak Renovations' && real.reviews.length === 2, JSON.stringify([real.h1, real.reviews.length]));
+    check('no console errors (mangled profile links)', errors.length === 0, errors.join(' | '));
+    await ctx.close();
+  }
+  {
+    // An id that passes the page's check but that the server refuses as invalid.
+    const docs = { 'contractors/c8': contractor({ name: 'Refused Ltd' }) };
+    const { ctx, page, errors } = await open(browser, { init: { docs, hidden: ['contractors/c8'], readError: 'invalid-argument' } });
+    await go(page, `${BASE}#profile/c8`);
+    const v = await profileView(page);
+    check('not found: a read refused as invalid-argument, not a connection error', v.h1 === copy.notFound && v.title.startsWith(copy.notFound) && !v.profileFailed && !v.main.includes('Ltd'), JSON.stringify([v.h1, v.title, v.profileFailed]));
+    check('no console errors (read refused as invalid-argument)', errors.length === 0, errors.join(' | '));
+    await ctx.close();
+  }
+
   // ============================================================ the reviews cannot be loaded
   for (const [label, options] of [
     ['the query fails', { init: { docs: c1Docs, failQueries: ['reviews'] } }],
