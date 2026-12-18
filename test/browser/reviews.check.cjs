@@ -942,29 +942,46 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
   // update that should publish the homeowner's does not (their tab closed). The
   // open tab publishes it, with the public marker, and only then says it is on
   // the contractor's profile. Refused, the pair shows without that line.
-  for (const refuse of [false, true]) {
-    const docs = Object.fromEntries([job('waiting'), ownReview('waiting', { visibleFrom: at(NOW + 11 * DAY) })]);
-    const { ctx, page, errors, warnings } = await open(browser, { init: { user: homeowner, docs } });
+  // The published review's visibleFrom is the server's time, which a device
+  // clock behind the server's (by 5 s here; by a fraction of a millisecond
+  // happens too) has not reached yet: the line still shows at once. When the
+  // contractor's own publish step lands first, this tab's update is refused;
+  // the pair is read again and the card says what is stored.
+  const waiting = ownReview('waiting', { visibleFrom: at(NOW + 11 * DAY) });
+  for (const mode of ['slow write', 'refused', 'slow clock', 'published first']) {
+    const docs = Object.fromEntries([job('waiting'), waiting]);
+    const { ctx, page, errors, warnings } = await open(browser, { init: { user: homeowner, docs }, clockAhead: mode === 'slow clock' ? -5000 : 0 });
     await openReviews(page);
-    await page.evaluate(([path, review, refuse]) => {
-      Object.assign(window.__fb, refuse ? { failUpdates: 1 } : { writeDelay: 800 });
+    const setup = {
+      'slow write': { writeDelay: 800 },
+      refused: { failUpdates: 1 },
+      'slow clock': {},
+      'published first': { failWrites: 1, meanwhile: { [waiting[0]]: { ...waiting[1], visibleFrom: at(NOW - 1000), paired: true } } },
+    }[mode];
+    await page.evaluate(([path, review, setup]) => {
+      Object.assign(window.__fb, setup);
       window.__fb.docs[path] = review;
       return window.__fb.notify(path);
-    }, [...clientReview('waiting', { createdAt: at(NOW - 5000), visibleFrom: at(NOW - 5000) }), refuse]);
+    }, [...clientReview('waiting', { createdAt: at(NOW - 5000), visibleFrom: at(NOW - 5000) }), setup]);
     await page.waitForTimeout(500);
     const during = await reviewsView(page);
-    await page.waitForFunction(() => (window.__fb.log || []).length && document.querySelector('#review-waiting .pair-theirs'), null, { timeout: 5000 }).catch(() => {});
+    // The repair's update has been answered and the pair is drawn.
+    await page.waitForFunction(() => (window.__fb.log || []).some((entry) => entry.path === 'reviews/waiting_homeowner') && document.querySelector('#review-waiting .pair-theirs'), null, { timeout: 5000 }).catch(() => {});
     await page.waitForTimeout(300);
     const after = await reviewsView(page);
     const writes = await reviewWrites(page);
     const mine = await stored(page, 'reviews/waiting_homeowner');
-    if (!refuse) {
+    if (mode === 'slow write') {
       check('live repair: the open tab publishes the homeowner\'s hidden review once the contractor\'s is visible, with the public marker', writeList(writes) === 'update reviews/waiting_homeowner' && JSON.stringify(writes[0].data) === PUBLISH_PUBLIC && mine?.paired === true && mine.visibleFrom.__ms <= Date.now(), JSON.stringify([writes, mine]));
       check('live repair: "on the contractor\'s public profile" shows only once the homeowner\'s review is published', !during.text.includes(copy.liveReviews.onProfile) && after.cards[0]?.pair && after.text.includes('paid on the day we finished') && after.text.includes(copy.liveReviews.onProfile), JSON.stringify([during.text, after.text]));
-    } else {
+    } else if (mode === 'refused') {
       check('live repair refused: tried once, and the pair shows without saying the review is on the profile', writeList(writes) === 'update reviews/waiting_homeowner (refused)' && after.cards[0]?.pair && after.text.includes('paid on the day we finished') && !after.text.includes(copy.liveReviews.onProfile) && mine.visibleFrom.__ms > Date.now() && warnings.some((text) => text.includes('waiting_homeowner')), JSON.stringify([writeList(writes), after.text, mine?.visibleFrom]));
+    } else if (mode === 'slow clock') {
+      check('live repair, device clock 5 s behind the server: "on the contractor\'s public profile" shows as soon as the pair is published', writeList(writes) === 'update reviews/waiting_homeowner' && mine?.paired === true && after.cards[0]?.pair && after.text.includes('paid on the day we finished') && after.text.includes(copy.liveReviews.onProfile), JSON.stringify([writeList(writes), after.text, mine?.visibleFrom]));
+    } else {
+      check('live repair refused because the contractor published the pair first: read again, the card says the review is on the profile', writeList(writes) === 'update reviews/waiting_homeowner (refused)' && mine?.paired === true && after.cards[0]?.pair && after.text.includes('paid on the day we finished') && after.text.includes(copy.liveReviews.onProfile) && warnings.some((text) => text.includes('waiting_homeowner')), JSON.stringify([writeList(writes), after.text, mine?.visibleFrom]));
     }
-    check(`no console errors (live repair${refuse ? ' refused' : ''})`, errors.length === 0, errors.join(' | '));
+    check(`no console errors (live repair${mode === 'slow write' ? '' : mode === 'refused' ? ' refused' : `, ${mode}`})`, errors.length === 0, errors.join(' | '));
     await ctx.close();
   }
 

@@ -119,3 +119,15 @@ export function reviewDocument({ job, role, uid, draft, second }, time) {
 export function publishFields(side, serverTime) {
   return side === "homeowner" ? { visibleFrom: serverTime, paired: true } : { visibleFrom: serverTime };
 }
+
+// Whether a homeowner's review is on the contractor's public profile, as the
+// rules' list allows it: paired, or visible by `now`. The marker is written
+// only with visibleFrom at the server's time of that same write, so a pair
+// just published counts at once, also on a device whose clock is behind the
+// server's (by seconds, or by a fraction of a millisecond). A review published
+// without it (by an older version of the site) is judged by the clock.
+export function onPublicProfile(review, now) {
+  if (review?.side !== "homeowner") return false;
+  const from = toMillis(review.visibleFrom);
+  return review.paired === true || (from !== null && from <= now);
+}

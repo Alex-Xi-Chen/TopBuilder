@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import {
   REVIEW_DAYS, LIST_MARGIN_MS, toMillis, reviewDeadline, reviewId, otherSide,
   roleIn, jobStage, validateReview, summarize, publishFields, reviewDocument, listTime, visibleCount,
+  onPublicProfile,
 } from "../src/reviews.js";
 
 const DAY = 86400000;
@@ -128,6 +129,23 @@ test("only a paired homeowner review gets the live public marker", () => {
     assert.equal(second.visibleFrom, "NOW");
     assert.deepEqual({ ...first, ...publishFields(role, "NOW") }, second);
   }
+});
+
+test("onPublicProfile: a homeowner review the rules' public list allows, paired or visible by now", () => {
+  const at = (ms) => ({ toMillis: () => ms });
+  const hidden = { side: "homeowner", visibleFrom: at(deadline) };
+  assert.equal(onPublicProfile(hidden, now), false);
+  assert.equal(onPublicProfile(hidden, deadline), true);
+  // Just published as a pair, at the server's time, on a device whose clock is
+  // 5 seconds behind (or a fraction of a millisecond, in whole milliseconds).
+  assert.equal(onPublicProfile({ ...hidden, visibleFrom: at(now + 5000), paired: true }, now), true);
+  assert.equal(onPublicProfile({ ...hidden, visibleFrom: at(now + 0.2), paired: true }, now), true);
+  // Published without the marker (an older version of the site): by the clock.
+  assert.equal(onPublicProfile({ ...hidden, visibleFrom: at(now - 1000) }, now), true);
+  assert.equal(onPublicProfile({ ...hidden, visibleFrom: at(now + 5000) }, now), false);
+  // Reviews of homeowners are never on a public profile.
+  assert.equal(onPublicProfile({ side: "contractor", visibleFrom: at(now - DAY), paired: true }, now), false);
+  for (const missing of [null, undefined, { side: "homeowner" }]) assert.equal(onPublicProfile(missing, now), false);
 });
 
 test("listTime: the profile's time queries stay a minute behind the corrected clock", () => {

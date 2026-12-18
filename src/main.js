@@ -3,7 +3,7 @@ import { MATCH_ID, cityFsas, images, parsePostal, serviceImage, serviceKeys } fr
 import { guides, guidesUpdated } from "./guides.js?v=__BUILD__";
 import { checklists, stageNames } from "./checklists.js?v=__BUILD__";
 import { featureArt, finishBoard, finishPalette, houseSection, messageArt, vignette } from "./drawing.js?v=__BUILD__";
-import { jobStage, listTime, otherSide, publishFields, reviewDeadline, reviewDocument, reviewId, roleIn, summarize, toMillis, validateReview, visibleCount } from "./reviews.js?v=__BUILD__";
+import { jobStage, listTime, onPublicProfile, otherSide, publishFields, reviewDeadline, reviewDocument, reviewId, roleIn, summarize, toMillis, validateReview, visibleCount } from "./reviews.js?v=__BUILD__";
 
 // The demo version (served from /demo/) uses made-up contractors and an
 // in-memory backend. The public site has neither.
@@ -2152,8 +2152,9 @@ function LiveReviewCard(item, stage, now) {
     body = `<p class="notice notice-ok">${icon("check")}<span>${esc(live.sent(name, deadline))}</span></p>${mine()}`;
   } else if (stage === "published") {
     const missing = `<div class="pair-side pair-theirs"><p class="pair-label">${esc(copy.reviews.theyWrote(name))}</p><p>${esc(live.didNotReview(name))}</p></div>`;
-    // Only once the homeowner's own review is visible to everyone (see watchJobReviews).
-    const onProfile = homeowner && toMillis(own.visibleFrom) <= now;
+    // Only once the homeowner's own review is on the profile (see watchJobReviews):
+    // paired, which a device clock behind the server's cannot hide, or visible by now.
+    const onProfile = homeowner && onPublicProfile(own, now);
     body = `<div class="pair-grid">${mine()}${other.state === "visible" ? theirs() : missing}</div>${onProfile ? `<p class="hint">${live.onProfile}</p>` : ""}`;
   } else if (stage === "closed") {
     body = `<p>${esc(live.closed(deadline))}</p>${other.state === "visible" ? theirs() : ""}`;
@@ -2967,7 +2968,8 @@ async function reviewsChanged(profile) {
 // wake at those boundaries. Refresh one card without replacing the draft.
 // When both reviews are in but one is still hidden before the deadline (the
 // other side's publish step never arrived), publish it, once per watch, as a
-// load of the tab does (see publishPair).
+// load of the tab does (see publishPair). Refused, the pair is read again: the
+// other side's publish step may have landed first.
 function watchJobReviews(live, item) {
   const { job, role } = item;
   const deadline = reviewDeadline(job);
@@ -3032,7 +3034,9 @@ function watchJobReviews(live, item) {
       let updated = await loadJobReviews(fb, job, role);
       if (current() && !pendingSend() && !repairTried && hiddenSides(updated, Date.now()).length) {
         repairTried = true;
-        updated = (await publishPair(fb, updated, state.authUser.uid)) || updated;
+        const repaired = await publishPair(fb, updated, state.authUser.uid);
+        // Refused: read it again, unless a send began meanwhile (it is read after that, below).
+        updated = repaired || (current() && !pendingSend() ? await loadJobReviews(fb, job, role) : updated);
       }
       if (!current()) return;
       // A send started meanwhile: wait for it instead.
