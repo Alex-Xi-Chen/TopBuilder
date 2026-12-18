@@ -22,7 +22,7 @@ This repository holds the web app (this folder) and the mobile app (`mobile-app/
 
 The site is English only.
 
-The public site lists no contractors, ratings, or reviews, because there are no real ones yet. The directory, profiles, two-way reviews, and the assistant are already built and are switched on only in the demonstration version (see below). The "How it works" page shows screens from the demo and captions them as demo screens with example data. Keep those captions while the data behind the screens is made up.
+The public site lists no made-up contractors, ratings, or reviews. Contractors approved by staff (see `docs/reviews-admin.zh-CN.md`) get a public profile at `#profile/<uid>` with their published reviews, and homeowners and contractors review each other after a staff-registered job (Account → Reviews). Until staff approve a contractor, nothing about contractors appears. The directory and the assistant's scripted mode are switched on only in the demonstration version (see below). The "How it works" page shows screens from the demo and captions them as demo screens with example data. Keep those captions while the data behind the screens is made up.
 
 ## Demonstration version
 
@@ -90,7 +90,20 @@ The assistant service takes calls from the live site (`ALLOWED_ORIGINS` in `assi
 npm test
 ```
 
-This runs the checks that need no browser: the assistant's replies in the browser (`test/`) and the assistant service (`assistant-worker/test/`).
+This runs the checks that need no browser: the assistant's replies and the review logic in the browser code (`test/`) and the assistant service (`assistant-worker/test/`).
+
+```bash
+npm run test:rules
+```
+
+Tests the Firestore security rules against the Firestore emulator (needs Java).
+
+```bash
+npm run dev    # in one terminal
+node test/browser/reviews.check.cjs http://localhost:4173/
+```
+
+Checks the public profile and Account → Reviews pages in a browser (Playwright) against a fake Firebase.
 
 ## Firebase
 
@@ -111,6 +124,9 @@ Authorized domains: `localhost`, `topbuilderhome.com`, `www.topbuilderhome.com`.
 | `inquiries` | The "Get matched" form, signed in or not | The signed-in sender; staff in the Firebase console |
 | `contractorApplications` | The "For contractors" application form | Staff in the Firebase console |
 | `contactMessages` | Contact page form | Staff in the Firebase console |
+| `contractors/{uid}` | Staff in the Firebase console, one per approved contractor (`name`, `services`, `area`, `intro`, `active`) | Anyone, for an active contractor |
+| `jobs` | Staff in the Firebase console, one per finished job (`homeownerUid`, `contractorUid`, `contractorName`, `homeownerDisplay`, `title`, `service`, `completedAt`) | The job's homeowner and contractor |
+| `reviews/{jobId}_{side}` | The job's homeowner (`homeowner`) or contractor (`contractor`), within 14 days of `completedAt` | The author; everyone else once `visibleFrom` has passed (reviews about a homeowner are read only by that homeowner). Staff remove them in the console |
 
 Every submission has `source` set to `web` or `app` (the mobile app). Requests from the "Get matched" form have `contractorId` set to `topbuilder-match`. The chosen timeline and budget are added to the end of `message`.
 
@@ -127,10 +143,10 @@ Direct messages to the company inbox receive a reply through Lark Mail's auto-re
 The website deploy does **not** publish `firestore.rules`. After changing the rules, publish them with the Firebase CLI:
 
 ```bash
-npx firebase-tools deploy --only firestore:rules --project topbuilder-home
+npx firebase-tools deploy --only firestore:rules,firestore:indexes --project topbuilder-home
 ```
 
-or paste the file into Firebase console → Firestore Database → Rules → Publish.
+or paste the file into Firebase console → Firestore Database → Rules → Publish. The profile's review list also needs the composite index in `firestore.indexes.json` (`reviews`: `aboutUid`, `side`, `visibleFrom`, all ascending). Create it under Firestore Database → Indexes, or open the link Firebase prints in the browser console the first time the query runs without it. `docs/reviews-admin.zh-CN.md` is the owner's guide.
 
 ## Assistant
 
