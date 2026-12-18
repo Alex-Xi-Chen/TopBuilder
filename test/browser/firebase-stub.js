@@ -11,6 +11,11 @@
 //   stale        paths refused on a listen stream but checked afresh by a transaction
 //   notify(path) deliver a remote update to document listeners after changing docs
 //   failQueries  collections whose getDocs is refused (code: queryError, default permission-denied)
+//   failTimeQueries  kinds of `reviews` query with a visibleFrom filter that are refused
+//                (code: queryError): "list" (getDocs) and "count" (getCountFromServer), as
+//                without the composite index. The paired listener's query has no such filter.
+//   counts, lists, gets, listens  filled in by the stub: how many count queries, getDocs
+//                calls, getDoc reads and query or document listeners the page started
 //   failWrites   how many writes are refused before writes succeed (code: writeError,
 //                default permission-denied)
 //   failUpdates  how many updateDoc calls are refused with permission-denied (after failWrites)
@@ -244,7 +249,10 @@ function readable(path, data) {
   return millis(data.visibleFrom) <= serverNow() && (data.side === "homeowner" || (Boolean(uid) && data.aboutUid === uid));
 }
 
+const tally = (name) => (cfg()[name] = (cfg()[name] || 0) + 1);
+
 export async function getDoc(ref) {
+  tally("gets");
   if (cfg().stale?.includes(ref.path)) throw refused();
   return serverRead(ref);
 }
@@ -262,11 +270,12 @@ export function runTransaction(db, read) {
 }
 
 export function onSnapshot(ref, options, next, fail) {
+  tally("listens");
   const watches = (cfg().watches ||= new Set());
   const deliver = async (path) => {
     if (path !== ref.path && !(ref.filters && path.startsWith(ref.path + "/"))) return;
     try {
-      const snapshot = ref.filters ? await getDocs(ref) : await getDoc(ref);
+      const snapshot = ref.filters ? await runQuery(ref, "listen") : await getDoc(ref);
       if (watches.has(deliver)) next(snapshot);
     } catch (error) {
       if (watches.delete(deliver)) fail(error);
@@ -279,8 +288,8 @@ export function onSnapshot(ref, options, next, fail) {
 }
 
 export async function getCountFromServer(target) {
-  cfg().counts = (cfg().counts || 0) + 1;
-  const snapshot = await getDocs(target);
+  tally("counts");
+  const snapshot = await runQuery(target, "count");
   return { data: () => ({ count: snapshot.size }) };
 }
 
@@ -291,11 +300,18 @@ const matches = (data, { field, op, value }) => {
   return op === "==" ? stored === wanted : op === ">" ? stored > wanted : stored <= wanted;
 };
 
-export async function getDocs(target) {
+export function getDocs(target) {
+  tally("lists");
+  return runQuery(target, "list");
+}
+
+// `kind`: "list", "count" or "listen", for failTimeQueries.
+async function runQuery(target, kind) {
   await readDelay();
   const name = target.path;
   const filters = target.filters || [];
   if ((cfg().failQueries || []).includes(name)) throw refused(cfg().queryError);
+  if (name === "reviews" && (cfg().failTimeQueries || []).includes(kind) && filters.some((item) => item.field === "visibleFrom")) throw refused(cfg().queryError);
   if (name === "reviews") {
     const side = filters.find((item) => item.field === "side" && item.op === "==");
     const visible = filters.find((item) => item.field === "visibleFrom" && item.op === "<=");

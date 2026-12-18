@@ -3,7 +3,7 @@ import { MATCH_ID, cityFsas, images, parsePostal, serviceImage, serviceKeys } fr
 import { guides, guidesUpdated } from "./guides.js?v=__BUILD__";
 import { checklists, stageNames } from "./checklists.js?v=__BUILD__";
 import { featureArt, finishBoard, finishPalette, houseSection, messageArt, vignette } from "./drawing.js?v=__BUILD__";
-import { jobStage, otherSide, publishFields, reviewDeadline, reviewDocument, reviewId, roleIn, summarize, toMillis, validateReview } from "./reviews.js?v=__BUILD__";
+import { jobStage, listTime, otherSide, publishFields, reviewDeadline, reviewDocument, reviewId, roleIn, summarize, toMillis, validateReview, visibleCount } from "./reviews.js?v=__BUILD__";
 
 // The demo version (served from /demo/) uses made-up contractors and an
 // in-memory backend. The public site has neither.
@@ -2472,8 +2472,9 @@ function LiveProfilePage() {
     const body = status === "error" ? `<div class="empty"><p>${live.failed}</p></div>` : `<p class="loading">${live.loading}</p>`;
     return `<main id="main" tabindex="-1" class="page"><div class="container">${body}</div></main>`;
   }
-  // Null when there is nothing to average, including when the list could not be loaded.
-  const summary = summarize(reviews, copy.reviews.categories.length);
+  // Null when there is nothing to average, and when the list could not be
+  // loaded: then nothing but the "could not be loaded" line is shown.
+  const summary = reviewsError ? null : summarize(reviews, copy.reviews.categories.length);
   const services = contractor.services.map(serviceLabel).join(", ");
   const facts = [
     services ? `<div><dt>${live.servicesLabel}</dt><dd>${services}</dd></div>` : "",
@@ -2675,16 +2676,25 @@ async function loadInquiries() {
 }
 
 // The newest load of a contractor's profile (see loadLiveProfile), and how long
-// a loaded one is shown again before it is loaded afresh.
+// a loaded one is shown again before it is loaded afresh when it is opened again.
 let profileLoad = null;
 const PROFILE_FRESH_MS = 60000;
+// While a profile is open, how often it checks for reviews released without a
+// write, and for how long it goes on with no change of page or tab (see
+// watchPublicReviews).
+const PROFILE_CHECK_MS = 600000;
+const PROFILE_WATCH_MS = 7200000;
+// How far this device's clock is behind the server's (negative when it runs
+// fast). Set from the site's Date header once a time query has been refused.
+let clockOffset = 0;
 
 // Public site: opens a contractor's profile. Only an active contractors/{uid}
 // is shown; the rules refuse an inactive one to everyone but its owner, so a
 // refusal reads as "not found" too. Read existing reviews, then subscribe
-// to completed pairs. A failed list still shows the contractor.
+// to completed pairs (see watchPublicReviews). A failed list still shows the
+// contractor.
 async function loadLiveProfile(uid, { keep = false } = {}) {
-  const profile = { uid, status: "loading", contractor: null, reviews: [], reviewsError: false, loadedAt: 0, through: Date.now() };
+  const profile = { uid, status: "loading", contractor: null, reviews: [], reviewsError: false, loadedAt: 0, checkedAt: 0, through: listTime(Date.now(), clockOffset), known: new Map() };
   profileLoad = profile;
   // `keep`: the profile on screen is only being refreshed, and stays until this one is in.
   if (!keep) state.liveProfile = profile;
@@ -2718,13 +2728,24 @@ async function loadLiveProfile(uid, { keep = false } = {}) {
       profile.status = "error";
     }
   }
-  profile.loadedAt = Date.now();
+  profile.loadedAt = profile.checkedAt = Date.now();
   // A newer load (another profile, or this one again) replaces this one.
   if (profileLoad !== profile) return;
-  // A failed background refresh can retry on the next tick. A missing or
-  // deactivated contractor still comes down immediately.
-  const failed = profile.status === "error" || profile.reviewsError;
-  state.liveProfile = profileLoad = keep && failed ? { ...state.liveProfile, loadedAt: profile.loadedAt } : profile;
+  const shown = state.liveProfile;
+  if (keep && (profile.status === "error" || profile.reviewsError)) {
+    // A failed background refresh keeps what is on screen, and its listener.
+    // The next check tries again. A missing or deactivated contractor still
+    // comes down immediately.
+    shown.loadedAt = shown.checkedAt = profile.loadedAt;
+    profileLoad = shown;
+  } else {
+    // A background refresh keeps the profile's listener (see syncReviewUpdates),
+    // which has nothing new to say: carry its paired reviews over.
+    if (keep && profile.status === "ready" && watchingReviews?.target === profileTarget(profile) && watchingReviews.paired) {
+      applyPaired(profile, watchingReviews.paired);
+    }
+    state.liveProfile = profileLoad = profile;
+  }
   // Redraw only if the visitor is still on this profile.
   if (state.route === "profile" && state.param === uid) render();
 }
@@ -2744,27 +2765,33 @@ function publicReviewsQuery(firebase, uid, through = null, after = null) {
 async function loadPublishedReviews(firebase, profile) {
   const read = (sdk) => sdk.getDocs(publicReviewsQuery(sdk, profile.uid, profile.through));
   const snapshot = await read(firebase).catch(async (error) => {
-    if (error.code !== "permission-denied") throw error;
-    // A fast device clock can put the cutoff in the future. Use the site's
-    // HTTP date for the retry. Firestore is still the authority on visibility.
-    const [fresh, response] = await Promise.all([
-      firebase.freshReader(),
-      fetch("/", { method: "HEAD", cache: "no-store" }).catch(() => null),
-    ]);
-    const time = Date.parse(response?.headers.get("Date"));
-    if (Number.isFinite(time)) {
-      profile.through = time;
-      profile.clockOffset = time - Date.now();
+    if (error?.code !== "permission-denied") throw error;
+    // A device clock more than a minute fast puts the cutoff in the future.
+    // Correct it by the site's HTTP date for the retry. Firestore is still the
+    // authority on visibility.
+    const [fresh, time] = await Promise.all([firebase.freshReader(), siteTime()]);
+    if (time !== null) {
+      clockOffset = time - Date.now();
+      profile.through = listTime(Date.now(), clockOffset);
     }
     return read(fresh);
   });
   // Without a connection the SDK answers from an empty local copy; that is not "no reviews".
   if (snapshot.metadata?.fromCache) throw new AppError("app/offline");
-  profile.listed = snapshot.size;
+  profile.known = knownReviews(snapshot);
   return publicReviewRows(snapshot).sort(newestReview);
 }
 
+// The site's clock, from the Date header of a request to it: whole seconds,
+// so never ahead of the server. Null when it cannot be had.
+async function siteTime() {
+  const response = await fetch("/", { method: "HEAD", cache: "no-store" }).catch(() => null);
+  const time = Date.parse(response?.headers.get("Date"));
+  return Number.isFinite(time) ? time : null;
+}
+
 const newestReview = (a, b) => (toMillis(b.createdAt) ?? 0) - (toMillis(a.createdAt) ?? 0);
+const sameReviews = (a, b) => a.length === b.length && a.every((review, i) => review.id === b[i].id && toMillis(review.createdAt) === toMillis(b[i].createdAt));
 
 function publicReviewRows(snapshot) {
   return snapshot.docs
@@ -2775,9 +2802,29 @@ function publicReviewRows(snapshot) {
     });
 }
 
+// What the profile knows of the reviews a time query can count, by id: when
+// each became visible, and whether the listener follows it. Malformed reviews
+// are in it too, because the server counts them.
+function knownReviews(snapshot) {
+  return new Map(snapshot.docs.map((item) => [item.id, { at: toMillis(item.data().visibleFrom), paired: item.data().paired === true }]));
+}
+
+// Shows the listener's latest paired reviews with the ones the time query
+// listed. A paired review missing from the snapshot was deleted.
+function applyPaired(profile, paired) {
+  const ids = new Set(paired.known.keys());
+  profile.reviews = [...profile.reviews.filter((review) => review.paired !== true && !ids.has(review.id)), ...paired.rows].sort(newestReview);
+  for (const [id, entry] of profile.known) if (entry.paired && !ids.has(id)) profile.known.delete(id);
+  paired.known.forEach((entry, id) => profile.known.set(id, entry));
+}
+
 // Keep one set of subscriptions for the visible view, across redraws. A new
 // account, tab or profile disowns any reads still in flight for the old one.
 let watchingReviews = null;
+
+// A profile is watched by uid, so a background refresh keeps its listener.
+// Without a list there is no listener (see watchPublicReviews).
+const profileTarget = (profile) => `profile/${profile.uid}${profile.reviewsError ? "/unlisted" : ""}`;
 
 function stopReviewUpdates() {
   watchingReviews?.stop();
@@ -2787,15 +2834,16 @@ function stopReviewUpdates() {
 function syncReviewUpdates() {
   if (DEMO) return;
   let target = null;
+  const profile = state.liveProfile;
   if (!document.hidden && navigator.onLine !== false) {
     if (state.route === "account" && state.accountTab === "reviews" && state.authUser && state.live.status === "ready") target = state.live;
-    if (state.route === "profile" && state.liveProfile?.status === "ready" && state.liveProfile === profileLoad) target = state.liveProfile;
+    if (state.route === "profile" && profile?.status === "ready" && profile.uid === state.param) target = profileTarget(profile);
   }
   if (target === (watchingReviews?.target ?? null)) return;
   stopReviewUpdates();
   if (!target) return;
-  if (target === state.liveProfile) {
-    watchingReviews = { target, stop: watchPublicReviews(target) };
+  if (typeof target === "string") {
+    watchingReviews = Object.assign(watchPublicReviews(profile.uid, !profile.reviewsError), { target });
   } else {
     const stops = target.items.map((item) => watchJobReviews(target, item));
     watchingReviews = { target, stop: () => stops.forEach((stop) => stop()) };
@@ -2808,54 +2856,97 @@ window.addEventListener("online", syncReviewUpdates);
 window.addEventListener("pagehide", stopReviewUpdates);
 window.addEventListener("pageshow", syncReviewUpdates);
 
-// The paired marker is written alongside the server publication timestamp.
-// Replace just that subset on each confirmed snapshot, including deletions.
-// A review previously listed by time may also appear in the live snapshot.
-function watchPublicReviews(profile) {
+// An open profile's updates. The listener shows paired reviews as soon as
+// they are published (its query has no time filter, so no device clock), and
+// drops deleted ones. A one-sided review released at its deadline, a pair
+// published by an older version of the site, or a review staff delete writes
+// nothing it hears of, so every 10 minutes a count of the time query is
+// compared with what the profile knows: two reads at most. After two hours
+// with no change of page or tab, the checks stop, so a profile left open on a
+// screen costs nothing more; showing the tab again starts them afresh. While
+// the time list could not be loaded there is no listener, whose subset alone
+// would misstate the reviews; each check loads the profile again instead.
+function watchPublicReviews(uid, live) {
   let stopped = false;
-  const current = () => !stopped && profile === profileLoad;
-  const unsubscribe = fb.onSnapshot(publicReviewsQuery(fb, profile.uid), { includeMetadataChanges: true }, (snapshot) => {
-    if (!current() || snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites) return;
-    const paired = publicReviewRows(snapshot);
-    const ids = new Set(paired.map((review) => review.id));
-    const existing = profile.reviews.filter((review) => !review.paired && !ids.has(review.id));
-    const reviews = [...existing, ...paired].sort(newestReview);
-    if (reviews.length === profile.reviews.length && reviews.every((review, i) =>
-      review.id === profile.reviews[i].id && toMillis(review.createdAt) === toMillis(profile.reviews[i].createdAt))) return;
-    profile.reviews = reviews;
-    render();
+  let timer = null;
+  const startedAt = Date.now();
+  const shown = () => {
+    const profile = state.liveProfile;
+    return !stopped && profile?.uid === uid && profile.status === "ready" ? profile : null;
+  };
+  const watch = { paired: null, stop };
+  const unsubscribe = live && fb.onSnapshot(publicReviewsQuery(fb, uid), { includeMetadataChanges: true }, (snapshot) => {
+    if (stopped || snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites) return;
+    watch.paired = { rows: publicReviewRows(snapshot), known: knownReviews(snapshot) };
+    const profile = shown();
+    if (!profile || profile.reviewsError) return;
+    const before = profile.reviews;
+    applyPaired(profile, watch.paired);
+    if (!sameReviews(before, profile.reviews)) render();
   }, (error) => {
-    if (current()) console.warn("Could not listen for published reviews", error);
+    if (!stopped) console.warn("Could not listen for published reviews", error);
   });
 
-  // The passage of the 14-day deadline generates no snapshot. Keep a
-  // lightweight time check for that case and for older clients.
-  let timer = setTimeout(check, Math.max(0, profile.loadedAt + PROFILE_FRESH_MS - Date.now()));
-  async function check() {
-    if (!current()) return;
-    try {
-      const through = Date.now() + (profile.clockOffset || 0);
-      const count = async (after) => (await fb.getCountFromServer(publicReviewsQuery(fb, profile.uid, through, after))).data().count;
-      // Staff may remove a review in the same minute another becomes visible.
-      // A stable total alone would then miss the new review indefinitely.
-      const changed = profile.reviewsError || await count() !== profile.listed ||
-        (profile.listed > 0 && through > profile.through && await count(profile.through) > 0);
-      if (!current()) return;
-      if (changed) {
-        loadLiveProfile(profile.uid, { keep: true });
-        return;
-      }
-      profile.through = through;
-    } catch (error) {
-      console.warn("Could not check for published reviews", error);
-    }
-    if (!stopped) timer = setTimeout(check, PROFILE_FRESH_MS);
+  function schedule() {
+    const profile = shown();
+    if (!profile) return;
+    // A full interval after the last check, or now when that was longer ago.
+    const delay = Date.now() - profile.checkedAt >= PROFILE_CHECK_MS ? 0 : PROFILE_CHECK_MS;
+    if (Date.now() + delay - startedAt > PROFILE_WATCH_MS) return;
+    timer = setTimeout(check, delay);
   }
-  return () => {
+  async function check() {
+    timer = null;
+    const profile = shown();
+    if (!profile) return;
+    profile.checkedAt = Date.now();
+    let reload = profile.reviewsError;
+    if (!reload) {
+      try {
+        reload = await reviewsChanged(profile);
+      } catch (error) {
+        console.warn("Could not check for published reviews", error);
+      }
+    }
+    if (reload && shown() === profile) await loadLiveProfile(uid, { keep: true });
+    if (!stopped) schedule();
+  }
+  function stop() {
     stopped = true;
-    unsubscribe();
+    if (unsubscribe) unsubscribe();
     clearTimeout(timer);
-  };
+  }
+  schedule();
+  return watch;
+}
+
+// Whether the time query now finds other reviews than the profile knows of,
+// up to a minute ago (see listTime).
+async function reviewsChanged(profile) {
+  let through = listTime(Date.now(), clockOffset);
+  const count = async (after = null) => (await fb.getCountFromServer(publicReviewsQuery(fb, profile.uid, through, after))).data().count;
+  let total;
+  try {
+    total = await count();
+  } catch (error) {
+    // Refused when this device's clock runs more than a minute fast: correct
+    // it by the site's clock, as the list does, and ask once more.
+    const time = error?.code === "permission-denied" ? await siteTime() : null;
+    if (time === null) throw error;
+    clockOffset = time - Date.now();
+    through = listTime(Date.now(), clockOffset);
+    total = await count();
+  }
+  const known = [...profile.known.values()];
+  const times = known.map((entry) => entry.at);
+  if (total !== visibleCount(times, through)) return true;
+  // A review staff deleted and one released since the last check leave the
+  // total as it was. The listener reports deleted paired reviews, so this
+  // second count is needed only while the profile lists others.
+  const unfollowed = known.some((entry) => !entry.paired && entry.at <= profile.through);
+  if (unfollowed && through > profile.through && await count(profile.through) !== visibleCount(times, through, profile.through)) return true;
+  profile.through = through;
+  return false;
 }
 
 // Only listen for a missing counterpart. The first submission can turn an

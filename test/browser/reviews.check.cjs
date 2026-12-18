@@ -120,13 +120,16 @@ const FIELDS = ['jobId', 'side', 'authorUid', 'aboutUid', 'rating', 'scores', 't
 // `sdk: false` plays a visitor who cannot reach the Firebase SDK at all.
 // `sendTimeout` cuts the forms' 15-second wait for a write (SEND_TIMEOUT) to that many
 // milliseconds, so a slow connection (the stub's writeDelay) can be played quickly.
-async function open(browser, { init = {}, phone = false, clockAhead = 0, sdk = true, sendTimeout = 0 } = {}) {
+// `checkEvery` cuts an open profile's 10-minute count check (PROFILE_CHECK_MS) to that
+// many milliseconds of real time, for checks that need the real clock (a fast device clock).
+async function open(browser, { init = {}, phone = false, clockAhead = 0, sdk = true, sendTimeout = 0, checkEvery = 0 } = {}) {
   const ctx = await browser.newContext(phone ? { ...devices['iPhone 13'], reducedMotion: 'reduce' } : { viewport: { width: 1280, height: 860 }, reducedMotion: 'reduce' });
   await ctx.route('https://www.gstatic.com/**', (route) => (sdk ? route.fulfill({ status: 200, contentType: 'text/javascript', body: stub }) : route.abort()));
   await ctx.route('**/src/assistant-config.js*', (route) => route.fulfill({ status: 200, contentType: 'text/javascript', body: 'export const ASSISTANT_SERVICE = "";' }));
   await ctx.addInitScript((value) => { window.__fb = value; }, { user: null, ...init });
   if (clockAhead) await ctx.addInitScript((ms) => { const real = Date.now; Date.now = () => real() + ms; }, clockAhead);
   if (sendTimeout) await ctx.addInitScript((ms) => { const real = window.setTimeout; window.setTimeout = (callback, delay, ...args) => real(callback, delay === 15000 ? ms : delay, ...args); }, sendTimeout);
+  if (checkEvery) await ctx.addInitScript((ms) => { const real = window.setTimeout; window.setTimeout = (callback, delay, ...args) => real(callback, delay === 600000 ? ms : delay, ...args); }, checkEvery);
   const page = await ctx.newPage();
   const errors = [];
   const warnings = [];
@@ -442,30 +445,141 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
     await ctx.close();
   }
 
-  // A one-sided review becomes eligible without a Firestore write.
+  // A one-sided review becomes eligible without a Firestore write. The open
+  // profile counts every 10 minutes, a minute behind the clock.
+  const TICK = 10 * MINUTE + 1000;
+  const reads = (page) => page.evaluate(() => ({ counts: window.__fb.counts || 0, lists: window.__fb.lists || 0, gets: window.__fb.gets || 0, listens: window.__fb.listens || 0 }));
+  const shownNames = (page) => page.evaluate(() => [...document.querySelectorAll('main .review .review-by b')].map((b) => b.textContent));
+  // Without j4 (released three minutes after NOW): nothing changes on its own.
+  const quietDocs = Object.fromEntries(Object.entries(c1Docs).filter(([path]) => path !== 'reviews/j4_homeowner'));
   {
-    const { ctx, page, errors } = await open(browser, { init: { docs: c1Docs } });
+    const docs = { ...quietDocs, ...Object.fromEntries([review('j4', 'c1', { authorDisplay: 'Recent R.', visibleFrom: at(NOW + 13 * MINUTE) })]) };
+    const { ctx, page, errors } = await open(browser, { init: { docs } });
     await page.clock.install({ time: new Date(NOW) });
     await go(page, `${BASE}#profile/c1`);
     const firstCard = await page.locator('main .review').first().elementHandle();
-    await page.clock.fastForward(2 * MINUTE);
+    await page.clock.fastForward(9 * MINUTE);
+    const none = await reads(page);
+    await page.clock.fastForward(MINUTE + 1000);
     const early = await profileView(page);
-    check('open profile: checks the index without a redraw or early disclosure', (await page.evaluate(() => window.__fb.counts)) > 0 && await firstCard.evaluate((el) => el.isConnected) && early.reviews.length === 2, early.main);
-    await page.clock.fastForward(3 * MINUTE);
+    const first = await reads(page);
+    check('open profile: nothing is checked for 10 minutes; then the index is checked without a redraw or early disclosure', none.counts === 0 && first.counts > 0 && first.counts <= 2 && await firstCard.evaluate((el) => el.isConnected) && early.reviews.length === 2, JSON.stringify([none, first, early.reviews.length]));
+    await page.clock.fastForward(TICK);
     const later = await profileView(page);
     check('open profile: automatically adds the newly eligible review, updates the average and keeps private reviews out', later.reviews.length === 3 && later.rating === '4.7' && later.main.includes('Recent R.') && !/Hidden H\.|Client C\.|Other O\./.test(later.main), later.main);
     await page.evaluate(([path, doc]) => {
       delete window.__fb.docs['reviews/j1_homeowner'];
       window.__fb.docs[path] = doc;
-    }, review('j10', 'c1', { authorDisplay: 'New N.', visibleFrom: at(NOW + 6 * MINUTE) }));
-    await page.clock.fastForward(2 * MINUTE);
+    }, review('j10', 'c1', { authorDisplay: 'New N.', visibleFrom: at(NOW + 25 * MINUTE) }));
+    await page.clock.fastForward(TICK);
     const replaced = await profileView(page);
     check('open profile: one removal plus one release updates the list even when the count stays the same', replaced.reviews.length === 3 && replaced.main.includes('New N.') && !replaced.main.includes('Alex C.'), replaced.main);
     await page.evaluate(() => { location.hash = '#how'; });
     await page.waitForSelector('#how-reviews');
     const count = await page.evaluate(() => window.__fb.counts);
-    await page.clock.fastForward(2 * MINUTE);
+    await page.clock.fastForward(TICK);
     check('open profile: stops checking and listening once the visitor leaves', count === await page.evaluate(() => window.__fb.counts) && !(await page.evaluate(() => window.__fb.watches.size)) && !errors.length, errors);
+    await ctx.close();
+  }
+
+  // A device clock that runs a little fast, or jumps ahead while the profile is open:
+  // the count check still works (a minute behind, and corrected by the site's Date header
+  // when refused), and a review released at its deadline appears.
+  for (const [label, clockAhead, jump] of [['a clock 400 ms fast', 400, 0], ['a clock that jumps 2 minutes ahead after the load', 0, 2 * MINUTE]]) {
+    const { ctx, page, errors, warnings } = await open(browser, { init: { docs: quietDocs, readDelay: 700 }, clockAhead, checkEvery: 1000 });
+    await go(page, `${BASE}#profile/c1`);
+    await page.evaluate((jump) => {
+      window.__fb.readDelay = 0;
+      if (jump) { const real = Date.now; Date.now = () => real() + jump; }
+    }, jump);
+    const released = Date.now() - 2 * MINUTE;
+    await page.evaluate(([path, doc]) => { window.__fb.docs[path] = doc; }, review('jt', 'c1', { authorDisplay: 'Timed T.', createdAt: at(released - DAY), visibleFrom: at(released) }));
+    await page.waitForFunction(() => [...document.querySelectorAll('main .review .review-by b')].some((b) => b.textContent === 'Timed T.'), null, { timeout: 8000 }).catch(() => {});
+    const names = await shownNames(page);
+    const checks = warnings.filter((text) => text.includes('Could not check'));
+    check(`fast clock (${label}): the open profile's count check is not refused and shows a review released at its deadline`, names.includes('Timed T.') && names.length === 3 && checks.length === 0 && (await reads(page)).counts > 0 && !errors.length, JSON.stringify([names, checks.length, errors]));
+    await ctx.close();
+  }
+
+  // Cost of a profile left open: at most two count queries per 10 minutes, no other
+  // reads while nothing changes, none for a paired review the listener has shown,
+  // and no checking at all after two hours until the tab is shown again.
+  {
+    const { ctx, page, errors } = await open(browser, { init: { docs: quietDocs } });
+    await page.clock.install({ time: new Date(NOW) });
+    await go(page, `${BASE}#profile/c1`);
+    const steps = async (n) => { for (let i = 0; i < n; i += 1) { await page.clock.fastForward(TICK); await page.waitForTimeout(30); } };
+    const start = await reads(page);
+    await steps(3);
+    const idle = await reads(page);
+    check('open profile, idle for 30 minutes: at most 2 count queries per 10 minutes and no other reads', start.listens === 1 && idle.counts > start.counts && idle.counts - start.counts <= 6 && idle.lists === start.lists && idle.gets === start.gets && idle.listens === start.listens, JSON.stringify([start, idle]));
+    await page.evaluate(async ([path, doc]) => { window.__fb.docs[path] = doc; await window.__fb.notify(path); }, review('jp', 'c1', { paired: true, authorDisplay: 'Paired P.', createdAt: at(NOW + 31 * MINUTE), visibleFrom: at(NOW + 31 * MINUTE) }));
+    const shown = await shownNames(page);
+    await steps(2);
+    const paired = await reads(page);
+    check('open profile: a paired review the listener showed causes no reload at the next checks', shown[0] === 'Paired P.' && paired.lists === start.lists && paired.gets === start.gets && paired.listens === start.listens && paired.counts - idle.counts <= 4 && (await shownNames(page))[0] === 'Paired P.', JSON.stringify([shown, idle, paired]));
+    await steps(9);
+    const capped = await reads(page);
+    await steps(3);
+    const after = await reads(page);
+    check('open profile: checks stop after two hours with no change of page or tab', after.counts === capped.counts && capped.counts - start.counts <= 24 && after.lists === start.lists, JSON.stringify([start, capped, after]));
+    await page.evaluate(() => {
+      for (const hidden of [true, false]) {
+        Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+        document.dispatchEvent(new Event('visibilitychange'));
+      }
+    });
+    await page.waitForTimeout(100);
+    await steps(1);
+    const resumed = await reads(page);
+    check('open profile: checking resumes when the tab is shown again', resumed.counts > after.counts && resumed.counts - after.counts <= 4 && !errors.length, JSON.stringify([after, resumed, errors]));
+    await ctx.close();
+  }
+
+  // The time list is refused (no composite index) while the paired query works:
+  // only the "could not be loaded" line, as before the listener existed, and no
+  // listener until a later check loads the list.
+  {
+    const docs = { ...quietDocs, ...Object.fromEntries([review('jp', 'c1', { daysAgo: 1, paired: true, authorDisplay: 'Paired P.', rating: 2, scores: [2, 1, 2, 2, 3] })]) };
+    const { ctx, page } = await open(browser, { init: { docs, failTimeQueries: ['list', 'count'], queryError: 'failed-precondition' } });
+    await page.clock.install({ time: new Date(NOW) });
+    await go(page, `${BASE}#profile/c1`);
+    await page.waitForTimeout(100);
+    const v = await profileView(page);
+    const start = await reads(page);
+    check('time list refused, paired query allowed: only the "could not be loaded" line, with no breakdown, no cards and no listener', v.failed && v.rating === null && v.scores.length === 0 && v.reviews.length === 0 && !v.main.includes('Paired P.') && start.listens === 0, JSON.stringify([v.failed, v.rating, v.scores, v.reviews, start]));
+    for (let i = 0; i < 2; i += 1) { await page.clock.fastForward(TICK); await page.waitForTimeout(30); }
+    const retried = await reads(page);
+    const still = await profileView(page);
+    check('time list refused: tried again every 10 minutes, still with no listener and no cards', retried.listens === 0 && retried.lists - start.lists === 2 && still.failed && still.reviews.length === 0, JSON.stringify([start, retried]));
+    await page.evaluate(() => { window.__fb.failTimeQueries = []; });
+    await page.clock.fastForward(TICK);
+    await page.waitForTimeout(100);
+    const loaded = await profileView(page);
+    check('time list refused: once a later check loads it, the reviews and the listener are back', !loaded.failed && loaded.reviews.length === 3 && loaded.main.includes('Paired P.') && (await reads(page)).listens === 1, JSON.stringify([loaded.failed, loaded.reviews.map((item) => item.name)]));
+    await ctx.close();
+  }
+
+  // A background refresh that fails keeps the profile and its listener; one that
+  // succeeds keeps the listener too, with the paired reviews it has shown.
+  {
+    const { ctx, page } = await open(browser, { init: { docs: quietDocs } });
+    await page.clock.install({ time: new Date(NOW) });
+    await go(page, `${BASE}#profile/c1`);
+    // Published as a pair just now by the server's clock: shown by the listener, later than any time list's cutoff.
+    await page.evaluate(async ([path, doc]) => { window.__fb.docs[path] = doc; await window.__fb.notify(path); }, review('jp', 'c1', { paired: true, authorDisplay: 'Paired P.', createdAt: at(NOW + 100 * MINUTE), visibleFrom: at(NOW + 100 * MINUTE) }));
+    // Released at its deadline, which the count check notices; the list then fails twice.
+    await page.evaluate(([path, doc]) => { window.__fb.docs[path] = doc; window.__fb.failTimeQueries = ['list']; window.__fb.queryError = 'unavailable'; }, review('jt', 'c1', { authorDisplay: 'Timed T.', visibleFrom: at(NOW + 2 * MINUTE) }));
+    const start = await reads(page);
+    for (let i = 0; i < 2; i += 1) { await page.clock.fastForward(TICK); await page.waitForTimeout(30); }
+    const failed = await reads(page);
+    const kept = await profileView(page);
+    check('a failed background refresh keeps the profile and its listener, with no new subscription', failed.lists - start.lists === 2 && failed.listens === 1 && (await page.evaluate(() => window.__fb.watches.size)) === 1 && !kept.failed && kept.reviews.length === 3 && kept.main.includes('Paired P.'), JSON.stringify([start, failed, kept.failed, kept.reviews.map((item) => item.name)]));
+    await page.evaluate(() => { window.__fb.failTimeQueries = []; });
+    await page.clock.fastForward(TICK);
+    await page.waitForTimeout(100);
+    const names = await shownNames(page);
+    check('a background refresh that succeeds keeps the listener and the paired review it showed', names.includes('Timed T.') && names.includes('Paired P.') && names.length === 4 && (await reads(page)).listens === 1, JSON.stringify(names));
     await ctx.close();
   }
 

@@ -4,8 +4,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import {
-  REVIEW_DAYS, toMillis, reviewDeadline, reviewId, otherSide,
-  roleIn, jobStage, validateReview, summarize, publishFields, reviewDocument,
+  REVIEW_DAYS, LIST_MARGIN_MS, toMillis, reviewDeadline, reviewId, otherSide,
+  roleIn, jobStage, validateReview, summarize, publishFields, reviewDocument, listTime, visibleCount,
 } from "../src/reviews.js";
 
 const DAY = 86400000;
@@ -128,6 +128,26 @@ test("only a paired homeowner review gets the live public marker", () => {
     assert.equal(second.visibleFrom, "NOW");
     assert.deepEqual({ ...first, ...publishFields(role, "NOW") }, second);
   }
+});
+
+test("listTime: the profile's time queries stay a minute behind the corrected clock", () => {
+  assert.equal(LIST_MARGIN_MS, 60000);
+  assert.equal(listTime(now), now - 60000);
+  assert.equal(listTime(now, 0), now - 60000);
+  // A device clock found to run 400 ms fast (offset from the site's Date header).
+  assert.equal(listTime(now, -400), now - 60400);
+  assert.equal(listTime(now, 5000), now - 55000);
+  for (const missing of [undefined, null, NaN]) assert.equal(listTime(now, missing), now - 60000);
+});
+
+test("visibleCount: what a time query up to a cutoff should count, from what the profile knows", () => {
+  const times = [now - 3 * DAY, now - 10000, now - 1000, now + 5000, null];
+  assert.equal(visibleCount(times, now), 3);
+  assert.equal(visibleCount(times, now - 10000), 2);
+  assert.equal(visibleCount(times, now, now - 10000), 1);
+  assert.equal(visibleCount(times, now + 5000, now - 1000), 1);
+  assert.equal(visibleCount(times, now - 4 * DAY), 0);
+  assert.equal(visibleCount([], now), 0);
 });
 
 test("roles and ids", () => {

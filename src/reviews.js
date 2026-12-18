@@ -71,6 +71,22 @@ export function summarize(reviews, size) {
   };
 }
 
+// The contractor profile's time queries (its list and its checks for reviews
+// released since) ask for reviews visible up to a minute before now, by this
+// device's clock corrected by `offset` (from the site's Date header, once a
+// fast clock has been refused). The rules refuse a cutoff later than the
+// server's time, so a clock that runs a little fast is not refused. Paired
+// reviews reach an open profile at once through a listener; this margin only
+// delays one-sided reviews released at their deadline.
+export const LIST_MARGIN_MS = 60000;
+export const listTime = (now, offset = 0) => now + (Number.isFinite(offset) ? offset : 0) - LIST_MARGIN_MS;
+
+// How many of the times the profile knows (when each listed review became
+// visible) a time query up to `through`, and after `after` if given, counts.
+export function visibleCount(times, through, after = -Infinity) {
+  return times.filter((at) => at !== null && at > after && at <= through).length;
+}
+
 // The review the page stores: exactly the fields the rules check, with the
 // job's fields copied as staff entered them (the rules compare them). `time`
 // gives the SDK's values: server() is the server's clock (serverTimestamp),
