@@ -52,6 +52,13 @@ npx firebase-tools deploy --only firestore:rules,firestore:indexes --project top
 
 保存后，资料页是 `https://topbuilderhome.com/#profile/<UID>`。
 
+注意：
+
+- `contractors` 里的文档是公开的：任何人都能读到 `active` 为 `true` 的承包商文档里的全部字段，不只是资料页上显示的部分。不要在这里放电话、邮箱、地址或内部备注。
+- `name` 不能为空。空的话资料页没有标题，页面上的文字也会缺名字。
+- `services` 必须是 array，每项只能是上表列出的 6 个服务类型之一；拼错或不在表里的会被网站忽略，不显示。
+- `active` 不是 `true` 的承包商，登录后在 **Reviews** 里也看不到他作为承包商的工程。
+
 ## 第 3 步：登记一个完工的工程
 
 工程完工后，在 `jobs` 里加一条，评价才能开始。
@@ -66,14 +73,17 @@ npx firebase-tools deploy --only firestore:rules,firestore:indexes --project top
 | `contractorUid` | string | 承包商的 User UID，与 `contractors` 的 Document ID 相同 |
 | `contractorName` | string | 承包商名称，与 `contractors` 里的 `name` 一致；它会作为承包商评价的署名 |
 | `homeownerDisplay` | string | 业主的名字加姓的首字母，例如 `Alex C.`；它会作为业主评价的署名 |
-| `title` | string | 工程名称，例如 `Kitchen remodel in Leslieville` |
+| `title` | string | 工程名称，例如 `Kitchen remodel in Leslieville`；只有业主和承包商两人能看到，但也不要写街道地址 |
 | `service` | string | 服务类型，只能用：`home`、`kitchen`、`bathroom`、`basement`、`addition`、`commercial` |
 | `completedAt` | **timestamp** | 完工日期和时间。类型一定要选 **timestamp**，不能填成 string |
 
 注意：
 
-- `completedAt` 填成文字的话，这个工程会被网站跳过，评价无法开始。
+- `jobs` 里的文档，业主和承包商两人都能读到全部字段，其他人读不到。
+- `completedAt` 填成文字或数字的话，这个工程会被网站跳过，评价无法开始。
+- `completedAt` 在控制台里按你电脑浏览器的时区输入。请填工程在多伦多当地的完工日期，时间填中午前后（例如 12:00），这样评价期不会差一天。
 - 评价从 `completedAt` 起开放，到 14 天后结束。填将来的日期，工程在 Reviews 里显示为"即将开始"。
+- 晚登记也要填真实的完工日期，评价期仍从完工日算起：晚几天登记，双方能写评价的时间就少几天；完工超过 14 天才登记，评价期已经结束，双方都不能再写。
 - 登记后不要再改这些字段：评价会复制一份工程信息，改了会对不上。
 
 ## 第 4 步：通知双方
@@ -98,6 +108,19 @@ npx firebase-tools deploy --only firestore:rules,firestore:indexes --project top
 
 删除后评价立即从网站消失。如果评价期（完工后 14 天）还没结束，作者可以重新写一条；已结束则不能再写。
 
+两条评价都已公开时，只删其中一条，另一条仍然公开，不会跟着隐藏。
+
+## 有人要求删除账号
+
+除了平时删除账号要做的事，还要在 **Firestore Database** → **Data** 里删除下面这些文档。在集合上用 **Filter**（筛选）按字段找，条件选 `==`，值填这个人的 User UID：
+
+1. `reviews` 里他写的评价：`authorUid` 等于他的 UID。
+2. `reviews` 里关于他的评价：`aboutUid` 等于他的 UID。
+3. `jobs` 里他参与的工程：`homeownerUid` 等于他的 UID 的，和 `contractorUid` 等于他的 UID 的，分两次筛选。
+4. 如果他是承包商：`contractors` 里 Document ID 是他 UID 的那个文档。
+
+隐私政策写明了删除账号时会删这些评价和工程记录，所以每一项都要删干净。
+
 ## 试运行（正式使用前做一次）
 
 用你自己的两个账号走完整个流程：
@@ -106,14 +129,15 @@ npx firebase-tools deploy --only firestore:rules,firestore:indexes --project top
 2. 按第 2 步批准"承包商"账号，按第 3 步登记一个 `completedAt` 是现在或稍早的工程（业主和承包商就是这两个账号）。
 3. 用业主账号登录，**Account** → **Reviews**，写评价并提交。此时评价还是隐藏的。
 4. 用承包商账号登录，在 **Reviews** 里写对业主的评价并提交。两条评价同时公开。
-5. 打开承包商的资料页 `#profile/<UID>`，确认业主的评价出现。
+5. 两条评价都提交后，至少等 5 分钟，再打开（已经开着的话就刷新）承包商的资料页 `#profile/<UID>`，确认业主的评价出现。资料页比实际时间晚 5 分钟列出评价，所以刚公开的评价不会马上出现，这是正常的。
 6. 试完后清理：删除 `reviews` 里的两个测试文档（`<工程ID>_homeowner` 和 `<工程ID>_contractor`）、`jobs` 里的测试工程和 `contractors` 里的测试承包商。
 
 ## 出问题时
 
 | 现象 | 原因和办法 |
 | --- | --- |
-| Reviews 里什么都没有 | 这个账号的 UID 没出现在任何 `jobs` 的 `homeownerUid` 或 `contractorUid` 里，检查 UID 有没有复制错 |
+| Reviews 里什么都没有 | 这个账号的 UID 没出现在任何 `jobs` 的 `homeownerUid` 或 `contractorUid` 里，检查 UID 有没有复制错；如果是承包商，再检查 `contractors` 里他的 `active` 是不是 `true`，不是的话他看不到自己作为承包商的工程 |
+| 刚公开的评价没出现在资料页 | 正常：资料页比实际时间晚 5 分钟列出评价。至少等 5 分钟后刷新 |
 | 资料页显示"未找到" | `contractors` 里没有这个 UID，或者 `active` 不是 `true` |
 | 资料页显示评价加载失败 | 索引还没建好，或者访问者的电脑时钟快了 5 分钟以上 |
 | 提交评价被拒绝 | 评价期（完工后 14 天内）已过或未开始；或 `jobs` 里的字段类型不对 |

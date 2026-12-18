@@ -100,10 +100,10 @@ Tests the Firestore security rules against the Firestore emulator (needs Java).
 
 ```bash
 npm run dev    # in one terminal
-node test/browser/reviews.check.cjs http://localhost:4173/
+npm run check:browser
 ```
 
-Checks the public profile and Account → Reviews pages in a browser (Playwright) against a fake Firebase.
+Checks the public profile and Account → Reviews pages in a browser (Playwright) against a fake Firebase. It needs Playwright with Chromium installed, and the dev server running on port 4173 (pass another address as an argument: `node test/browser/reviews.check.cjs http://localhost:4173/`).
 
 ## Firebase
 
@@ -126,7 +126,7 @@ Authorized domains: `localhost`, `topbuilderhome.com`, `www.topbuilderhome.com`.
 | `contactMessages` | Contact page form | Staff in the Firebase console |
 | `contractors/{uid}` | Staff in the Firebase console, one per approved contractor (`name`, `services`, `area`, `intro`, `active`) | Anyone, for an active contractor |
 | `jobs` | Staff in the Firebase console, one per finished job (`homeownerUid`, `contractorUid`, `contractorName`, `homeownerDisplay`, `title`, `service`, `completedAt`) | The job's homeowner and contractor |
-| `reviews/{jobId}_{side}` | The job's homeowner (`homeowner`) or contractor (`contractor`), within 14 days of `completedAt` | The author; everyone else once `visibleFrom` has passed (reviews about a homeowner are read only by that homeowner). Staff remove them in the console |
+| `reviews/{jobId}_{side}` | The job's homeowner (`homeowner`) or contractor (`contractor`), within 14 days of `completedAt` (`jobId`, `side`, `authorUid`, `aboutUid`, `rating`, `scores`, `text`, `service`, `authorDisplay`, `completedAt`, `createdAt`, `visibleFrom`; no project title). Once both reviews of a job are in, either party sets a hidden one's `visibleFrom` to the time of the write | The author; everyone else once `visibleFrom` has passed (reviews about a homeowner are read only by that homeowner). Staff remove them in the console |
 
 Every submission has `source` set to `web` or `app` (the mobile app). Requests from the "Get matched" form have `contractorId` set to `topbuilder-match`. The chosen timeline and budget are added to the end of `message`.
 

@@ -217,7 +217,7 @@ export const copy = {
       assistant: "The assistant drafting a request from a conversation.",
       profile: "A contractor profile: projects, materials, and a 3D tour.",
       reviewsWrite: "Writing a review. The contractor's review of you stays hidden until yours is in.",
-      reviewsProfile: "Reviews on a contractor's profile, with scores for each area and the contractor's reply.",
+      reviewsProfile: "Reviews on a contractor's profile, with scores for each area.",
     },
     tourTitle: "Try a 3D tour",
     tourLead: "An example kitchen: a wall came out and an island went in. Turn the model, step inside, or switch to before.",
@@ -705,7 +705,7 @@ export const copy = {
           "Information stored in your browser: your checklist progress and, if you log in, your sign-in session. The checklist progress stays on your device until you clear your browser data; the session ends when you log out.",
           "When you visit: the site is hosted on GitHub Pages and loads Google's Firebase library, so GitHub and Google receive your IP address and browser details, as with any website. We do not use analytics or advertising cookies.",
           "If you use the assistant: what you type into it, and its answers. They are sent to the assistant service, which runs on Cloudflare, so that an AI model can write a reply; Cloudflare receives your IP address, as any host does. The exception is your answers to the questions it asks while filling in a request with you (project type, postal code, timing, budget, description): those stay in your browser until you send the request yourself. We do not store conversations, and they are gone from the page when you close or reload it. Please leave personal details out of what you type.",
-          "Reviews: when we register a finished project, the homeowner and the contractor can review each other. A review holds your ratings and text, the project's title and service, and the date.",
+          "Reviews: when we register a finished project, the homeowner and the contractor can review each other. The project record holds a short title, the service and the date the project was finished, and only the two of them see it. A review holds your ratings and text, the project's service and completion date, and the date it was written.",
         ]],
         ["How we use it", [
           "To create and secure your account and let you log in.",
@@ -715,12 +715,12 @@ export const copy = {
         ]],
         ["When we share it", [
           "With a contractor we introduce you to, limited to the details in your request.",
-          "A review of a contractor is public on that contractor's profile, with the homeowner's first name and last initial, the service, the month and the review. A review of a homeowner is seen only by that homeowner and the contractor who wrote it.",
+          "A review of a contractor is public on that contractor's profile, with the homeowner's first name and last initial, the service, the month and the review. Each public review is stored with the date the project was finished, the date it was written and an identifier of the account that wrote it, and these are public as well. A review of a homeowner is seen only by that homeowner and the contractor who wrote it.",
           "With service providers that run TopBuilder for us: GitHub (website hosting), Google (Firebase sign-in and data storage, and the script that forwards contact messages), Lark (our email), and Cloudflare (the assistant and the AI model that writes its answers). These providers may process data outside Canada, including in the United States.",
           "When required by law. We do not sell your personal information.",
         ]],
         ["How long we keep it", [
-          "We keep account information while your account is open, and requests and messages for as long as needed to follow up and keep basic records. You can ask us to delete your information at any time.",
+          "We keep account information while your account is open, and requests and messages for as long as needed to follow up and keep basic records. When you ask us to delete your account, we also remove the reviews you wrote, the reviews about you, and the records of your projects. You can ask us to delete your information at any time.",
         ]],
         ["Your choices", [
           "You can update your name from your account profile.",
@@ -783,6 +783,11 @@ export const demoCopy = {
       ["Send a request", "Describe the project once. The contractor replies by email and you take it from there."],
     ],
     prosLead: "Join the contractors already receiving requests from homeowners in their area. Every company is checked before it is listed.",
+  },
+  how: {
+    figures: {
+      reviewsProfile: "Reviews on a contractor's profile, with scores for each area and the contractor's reply.",
+    },
   },
   help: {
     items: {

@@ -914,6 +914,15 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
       reviewsClient: 'Yes. Contractors rate how clear the scope was, communication, site access, and payment. Your client rating is shown only to contractors you contact, never on a public page.',
       proReviews: 'Yes. After each project you rate the client on scope, communication, site access, and payment, and they rate you. Both reviews are published together. Before you take on a request you can see how other contractors rated that homeowner.',
     };
+    // The public site has no replies to reviews; the demo keeps its caption word for word.
+    const PROFILE_CAPTION = 'Reviews on a contractor\'s profile, with scores for each area.';
+    const DEMO_PROFILE_CAPTION = 'Reviews on a contractor\'s profile, with scores for each area and the contractor\'s reply.';
+    const captions = (page) => page.evaluate(() => [...document.querySelectorAll('#how-reviews figcaption')].map((el) => el.textContent.replace(/\s+/g, ' ').trim()));
+    const PRIVACY = [
+      'Reviews: when we register a finished project, the homeowner and the contractor can review each other. The project record holds a short title, the service and the date the project was finished, and only the two of them see it. A review holds your ratings and text, the project\'s service and completion date, and the date it was written.',
+      'A review of a contractor is public on that contractor\'s profile, with the homeowner\'s first name and last initial, the service, the month and the review. Each public review is stored with the date the project was finished, the date it was written and an identifier of the account that wrote it, and these are public as well. A review of a homeowner is seen only by that homeowner and the contractor who wrote it.',
+      'When you ask us to delete your account, we also remove the reviews you wrote, the reviews about you, and the records of your projects.',
+    ];
     const reviewsStep = (page) => page.evaluate(() => {
       const step = document.querySelector('#how-reviews');
       return { points: [...step.querySelectorAll('.how-points li')].map((li) => li.textContent.trim()), status: step.querySelector('.status-lines')?.textContent.replace(/\s+/g, ' ').trim() || '' };
@@ -930,12 +939,14 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
     await go(page, `${BASE}#how`);
     const how = await reviewsStep(page);
     check('public How it works: "Two-way reviews" is Open now, with the public points', how.status.includes('Two-way reviews') && how.status.includes('Open now') && JSON.stringify(how.points) === JSON.stringify(PUBLIC_POINTS), JSON.stringify(how));
+    const howCaptions = await captions(page);
+    check('public How it works: the profile caption has no reply in it', howCaptions.includes(`${PROFILE_CAPTION} Demo screen with example data.`) && !howCaptions.some((text) => /reply/i.test(text)), JSON.stringify(howCaptions));
     await go(page, `${BASE}#help`);
     const help = await answers(page);
     check('public Help: the three review answers use the public wording', Object.values(HELP).every((text) => Object.values(help).includes(text)), JSON.stringify(Object.values(help).filter((t) => /review/i.test(t))));
     await go(page, `${BASE}#privacy`);
     const privacy = await page.evaluate(() => document.querySelector('main').innerText.replace(/\s+/g, ' '));
-    check('public Privacy Policy: collects and shares reviews, dated December 18, 2026', privacy.includes('Reviews: when we register a finished project, the homeowner and the contractor can review each other. A review holds your ratings and text, the project\'s title and service, and the date.') && privacy.includes('A review of a contractor is public on that contractor\'s profile, with the homeowner\'s first name and last initial, the service, the month and the review. A review of a homeowner is seen only by that homeowner and the contractor who wrote it.') && privacy.includes('Last updated December 18, 2026'), privacy.slice(0, 300));
+    check('public Privacy Policy: collects, shares and deletes reviews as they are stored, dated December 18, 2026', PRIVACY.every((text) => privacy.includes(text)) && !privacy.includes('title and service') && privacy.includes('Last updated December 18, 2026'), PRIVACY.filter((text) => !privacy.includes(text)).join(' | ') || privacy.slice(0, 300));
     await go(page, `${BASE}#terms`);
     const terms = await page.evaluate(() => document.querySelector('main').innerText.replace(/\s+/g, ' '));
     check('public Terms: a Reviews section, dated December 18, 2026', /Reviews Write about your own experience of the project, honestly, and leave out personal details such as phone numbers and addresses\. A review cannot be edited once it is sent\. We may remove a review that breaks these terms or the law\. Report one through the contact page\./.test(terms) && terms.includes('Last updated December 18, 2026'), terms.slice(0, 300));
@@ -945,6 +956,8 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
     const demo = await open(browser);
     await go(demo.page, `${DEMO}#how`);
     const dhow = await reviewsStep(demo.page);
+    const dcaptions = await captions(demo.page);
+    check('demo How it works: the profile caption is the current text, with the reply', dcaptions.includes(DEMO_PROFILE_CAPTION), JSON.stringify(dcaptions));
     await go(demo.page, `${DEMO}#help`);
     const dhelp = await answers(demo.page);
     check('demo How it works: the review step\'s points are the current text, with no status lines', JSON.stringify(dhow.points) === JSON.stringify(DEMO_POINTS) && dhow.status === '', JSON.stringify(dhow));
