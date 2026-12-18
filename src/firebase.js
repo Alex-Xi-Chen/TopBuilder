@@ -29,7 +29,9 @@ import {
   query,
   serverTimestamp,
   setDoc,
+  Timestamp,
   where,
+  writeBatch,
 } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
 import { firebaseConfig } from "../firebase-config.js?v=__BUILD__";
 
@@ -98,6 +100,8 @@ export {
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
+  Timestamp,
   updateProfile,
   where,
+  writeBatch,
 };

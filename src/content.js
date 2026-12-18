@@ -328,6 +328,17 @@ export const copy = {
     completed: (date) => `Completed ${date}`,
     empty: "Reviews appear here after a project is finished.",
   },
+  // The public profile of an approved contractor, with the reviews published about them.
+  liveReviews: {
+    servicesLabel: "Services",
+    areaLabel: "Area served",
+    request: "Send a request",
+    reviewCount: (n) => (n === 1 ? "From 1 review" : `From ${n} reviews`),
+    noReviews: "No reviews have been published yet.",
+    reviewsFailed: "The reviews could not be loaded. Try again later. If this keeps happening, check that the date and time on your device are right.",
+    loading: "Loading the profile…",
+    failed: "This profile could not be loaded. Check your connection and try again.",
+  },
   guides: {
     title: "Renovation guides",
     lead: "Practical guides for Ontario homeowners and small-business owners. They are general information, not advice about your particular building.",

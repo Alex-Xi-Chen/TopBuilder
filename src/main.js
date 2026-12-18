@@ -3,6 +3,7 @@ import { MATCH_ID, cityFsas, images, parsePostal, serviceImage, serviceKeys } fr
 import { guides, guidesUpdated } from "./guides.js?v=__BUILD__";
 import { checklists, stageNames } from "./checklists.js?v=__BUILD__";
 import { featureArt, finishBoard, finishPalette, houseSection, messageArt, vignette } from "./drawing.js?v=__BUILD__";
+import { listTime, summarize, toMillis, validateReview } from "./reviews.js?v=__BUILD__";
 
 // The demo version (served from /demo/) uses made-up contractors and an
 // in-memory backend. The public site has neither.
@@ -61,6 +62,8 @@ const state = {
   finished: demoData ? demoData.demoProjects.map((item) => ({ ...item })) : [],
   reviewDraft: null,
   revealed: "",
+  // Public site: the contractor profile last opened, see loadLiveProfile().
+  liveProfile: null,
 };
 
 function newMatch(service = "") {
@@ -306,6 +309,8 @@ const routes = {
 if (DEMO) {
   routes.search = { view: DirectoryPage, stable: true, title: () => copy.directory.title, description: () => copy.directory.lead };
   routes.profile = { view: ProfilePage, title: () => contractorById(state.param)?.name, description: () => contractorById(state.param)?.tagline };
+} else {
+  routes.profile = { view: LiveProfilePage, title: () => state.liveProfile?.contractor?.name, description: () => state.liveProfile?.contractor?.intro };
 }
 
 function parseHash() {
@@ -391,6 +396,10 @@ function applyRoute({ fromLink = false } = {}) {
   if (route === "account" && state.inquiriesStatus === "error") state.inquiriesStatus = "idle";
   if (route === "search") state.dir.service = service;
   if (route === "profile" && previous !== `${route}/${param}`) state.profileTab = "projects";
+  // A contractor's public profile is fetched when it is opened, and again on
+  // the next visit if it could not be loaded.
+  const live = state.liveProfile;
+  if (route === "profile" && !DEMO && param && (live?.uid !== param || live.status === "error" || live.reviewsError)) loadLiveProfile(param);
   // A dialog belongs to the page it was opened on.
   if (previous !== `${route}/${param}`) closeDialog(modalRoot.querySelector("dialog"));
   if (route !== "login" && route !== "register") state.passwordVisible = false;
@@ -407,10 +416,10 @@ function onHashChange() {
 
 function resolveRedirects() {
   const { route, param } = state;
-  if (route === "profile" && !DEMO) replaceRoute("match");
-  else if (route === "profile" && !param) replaceRoute("search");
+  if (route === "profile" && !param) replaceRoute(DEMO ? "search" : "match");
   else if (route === "guide" && !param) replaceRoute("guides");
-  else if (route === "profile" && !contractorById(param)) state.route = "notfound";
+  else if (route === "profile" && DEMO && !contractorById(param)) state.route = "notfound";
+  else if (route === "profile" && !DEMO && state.liveProfile?.uid === param && state.liveProfile.status === "missing") state.route = "notfound";
   else if (route === "guide" && !guideById(param)) state.route = "notfound";
   else if (!Object.prototype.hasOwnProperty.call(routes, route)) state.route = "notfound";
 
@@ -712,13 +721,14 @@ function ContractorCard(contractor) {
 }
 
 // `about` adds a link to the contractor (home page); `replyFrom` shows the
-// contractor's public reply under the review (profile page).
+// contractor's public reply under the review (profile page). An empty `area`
+// is left out (reviews on the public site have none).
 function ReviewCard(review, { about = null, replyFrom = "" } = {}) {
   return `
     <article class="review">
       ${Stars(review.rating)}
       <p class="review-text">${esc(review.text)}</p>
-      <p class="review-by"><b>${esc(review.name)}</b><span>${esc(review.area)}</span><span>${serviceLabel(review.service)}</span><span>${formatDate(review.date, monthFormat)}</span></p>
+      <p class="review-by"><b>${esc(review.name)}</b>${review.area ? `<span>${esc(review.area)}</span>` : ""}<span>${serviceLabel(review.service)}</span><span>${formatDate(review.date, monthFormat)}</span></p>
       ${about ? `<p class="review-for">About <a href="${hrefFor("profile", about.id)}">${esc(about.name)}</a></p>` : ""}
       ${review.reply && replyFrom ? ReplyBlock(replyFrom, review.reply) : ""}
     </article>`;
@@ -2182,6 +2192,64 @@ function ProfilePanel(contractor) {
   `;
 }
 
+// The public site's contractor profile (see loadLiveProfile): the business
+// details staff approved and the reviews homeowners have published.
+function LiveProfilePage() {
+  const { status, contractor, reviews, reviewsError } = state.liveProfile || {};
+  const live = copy.liveReviews;
+  if (status !== "ready") {
+    const body = status === "error" ? `<div class="empty"><p>${live.failed}</p></div>` : `<p class="loading">${live.loading}</p>`;
+    return `<main id="main" tabindex="-1" class="page"><div class="container">${body}</div></main>`;
+  }
+  // Null when there is nothing to average, including when the list could not be loaded.
+  const summary = summarize(reviews, copy.reviews.categories.length);
+  const services = contractor.services.map(serviceLabel).join(", ");
+  const facts = [
+    services ? `<div><dt>${live.servicesLabel}</dt><dd>${services}</dd></div>` : "",
+    contractor.area ? `<div><dt>${live.areaLabel}</dt><dd>${esc(contractor.area)}</dd></div>` : "",
+  ].join("");
+  // A colour of its own for each contractor, the same on every visit.
+  const tone = [...state.liveProfile.uid].reduce((sum, char) => sum + char.charCodeAt(0), 0) % 6;
+  let total = `<p>${live.noReviews}</p>`;
+  if (reviewsError) total = `<p class="notice">${icon("info")}<span>${live.reviewsFailed}</span></p>`;
+  else if (summary) total = `<p class="big-rating">${icon("star")}<b>${summary.rating.toFixed(1)}</b></p><p class="result-count">${live.reviewCount(summary.count)}</p>`;
+  return `
+    <main id="main" tabindex="-1" class="page">
+      <div class="container">
+        <section class="about-panel">
+          <div class="prose">
+            <div class="profile-title">${monogram({ name: contractor.name, tone })}<h1>${esc(contractor.name)}</h1></div>
+            ${contractor.intro.split(/\n+/).filter((text) => text.trim()).map((text) => `<p>${esc(text)}</p>`).join("")}
+            <div class="actions"><a class="btn btn-primary" href="#match">${live.request}</a></div>
+          </div>
+          ${facts ? `<dl class="spec">${facts}</dl>` : ""}
+        </section>
+        <section class="reviews-panel">
+          <div class="reviews-summary">
+            <div class="reviews-total">${total}</div>
+            ${summary ? `<div><h2 class="mini-title">${copy.reviews.breakdown}</h2>${ScoreList(copy.reviews.categories, summary.scores)}</div>` : ""}
+            <div class="reviews-how">
+              <h2 class="mini-title">${copy.reviews.howTitle}</h2>
+              <p>${copy.reviews.howText}</p>
+              <a class="link" href="${hrefFor("how", "reviews")}">${copy.reviews.howLink}</a>
+            </div>
+          </div>
+          ${
+            summary
+              ? `<div class="review-list">${reviews
+                  .map((review) => {
+                    const created = toMillis(review.createdAt);
+                    return ReviewCard({ name: review.authorDisplay, area: "", service: review.service, date: created === null ? null : new Date(created), rating: review.rating, text: review.text });
+                  })
+                  .join("")}</div>`
+              : ""
+          }
+        </section>
+      </div>
+    </main>
+  `;
+}
+
 function InquiryDialog(contractor) {
   const user = state.authUser;
   const defaultService = contractor.services.includes(state.dir.service) ? state.dir.service : contractor.services[0];
@@ -2332,6 +2400,72 @@ async function loadInquiries() {
     state.inquiriesStatus = "error";
   }
   render();
+}
+
+// Public site: opens a contractor's profile. Only an active contractors/{uid}
+// is shown; the rules refuse an inactive one to everyone but its owner, so a
+// refusal reads as "not found" too. The reviews are the published homeowner
+// reviews about them, listed a few minutes behind this device's clock (see
+// listTime) so a clock that runs a little fast is not refused. A failed list
+// still shows the contractor.
+async function loadLiveProfile(uid) {
+  const profile = { uid, status: "loading", contractor: null, reviews: [], reviewsError: false };
+  state.liveProfile = profile;
+  try {
+    const firebase = await requireFirebase();
+    const snapshot = await firebase.getDoc(firebase.doc(firebase.db, "contractors", uid));
+    const data = snapshot.exists() ? snapshot.data() : null;
+    if (data?.active !== true) {
+      profile.status = "missing";
+    } else {
+      // Typed by staff in the console: anything unexpected is shown as nothing.
+      const text = (value) => (typeof value === "string" ? value.trim() : "");
+      profile.contractor = {
+        name: text(data.name),
+        services: Array.isArray(data.services) ? data.services.filter((key) => serviceKeys.includes(key)) : [],
+        area: text(data.area),
+        intro: text(data.intro),
+      };
+      profile.reviews = await loadPublishedReviews(firebase, uid).catch((error) => {
+        console.error("Could not load reviews", error);
+        profile.reviewsError = true;
+        return [];
+      });
+      profile.status = "ready";
+    }
+  } catch (error) {
+    if (error?.code === "permission-denied") {
+      profile.status = "missing";
+    } else {
+      console.error("Could not load profile", error);
+      profile.status = "error";
+    }
+  }
+  // Redraw only if the visitor is still waiting for this profile.
+  if (state.liveProfile === profile && state.route === "profile" && state.param === uid) render();
+}
+
+// Newest first. summarize() needs whole-number ratings and five scores, so a
+// review staff changed by hand into another shape is left out.
+async function loadPublishedReviews(firebase, uid) {
+  const snapshot = await firebase.getDocs(
+    firebase.query(
+      firebase.collection(firebase.db, "reviews"),
+      firebase.where("aboutUid", "==", uid),
+      firebase.where("side", "==", "homeowner"),
+      firebase.where("visibleFrom", "<=", firebase.Timestamp.fromMillis(listTime(Date.now()))),
+    ),
+  );
+  // Without a connection the SDK answers from an empty local copy; that is not "no reviews".
+  if (snapshot.metadata?.fromCache) throw new AppError("app/offline");
+  return snapshot.docs
+    .map((item) => ({ id: item.id, ...item.data() }))
+    .filter((review) => {
+      const errors = validateReview(review, "homeowner");
+      if (errors.rating || errors.scores) console.warn("Skipped a malformed review", review.id);
+      return !errors.rating && !errors.scores;
+    })
+    .sort((a, b) => (toMillis(b.createdAt) ?? 0) - (toMillis(a.createdAt) ?? 0));
 }
 
 // Reads a form into an object. Text is trimmed, except fields listed in
