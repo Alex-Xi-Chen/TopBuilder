@@ -328,7 +328,8 @@ export const copy = {
     completed: (date) => `Completed ${date}`,
     empty: "Reviews appear here after a project is finished.",
   },
-  // The public profile of an approved contractor, with the reviews published about them.
+  // The public site's reviews: the profile of an approved contractor, with the
+  // reviews published about them, and Account → Reviews for both sides of a job.
   liveReviews: {
     servicesLabel: "Services",
     areaLabel: "Area served",
@@ -338,6 +339,29 @@ export const copy = {
     reviewsFailed: "The reviews could not be loaded. Try again later. If this keeps happening, check that the date and time on your device are right.",
     loading: "Loading the profile…",
     failed: "This profile could not be loaded. Check your connection and try again.",
+    // Account → Reviews.
+    reviewsLoading: "Loading your reviews…",
+    loadFailed: "Your reviews could not be loaded. Check your connection and try again.",
+    retry: "Try again",
+    yourProfile: "Your public profile",
+    clientRatingNote: "Only you see this rating. Each review in it is seen only by you and the contractor who wrote it.",
+    clientRatingNone: "No contractor's review of you has been published yet.",
+    sentTitle: "Waiting to be published",
+    closedTitle: "Review period ended",
+    upcomingTitle: "Coming up",
+    deadline: (date) => `You can write your review until ${date}, when the review period ends.`,
+    theyWroteHidden: (name, date) => `${name} has already reviewed you. Their review stays hidden until you send yours, or until ${date}, when the review period ends.`,
+    sent: (name, date) => `Your review is in. It is published when ${name} sends theirs, or on ${date} at the latest.`,
+    closed: (date) => `The review period ended on ${date}.`,
+    upcoming: (date) => `You can write your review from ${date}.`,
+    didNotReview: (name) => `${name} did not write a review.`,
+    clientText: "How was this client to work with?",
+    clientTextHint: "Only this client and you will see your review.",
+    clientScoresError: "Rate each of the four areas.",
+    sendNote: "Once sent, a review cannot be changed.",
+    send: "Send review",
+    sending: "Sending…",
+    sentToast: "Review sent.",
   },
   guides: {
     title: "Renovation guides",

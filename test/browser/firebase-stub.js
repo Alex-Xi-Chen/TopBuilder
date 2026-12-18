@@ -4,17 +4,23 @@
 //
 // It is driven by window.__fb, set by the check before the page loads:
 //   user         the signed-in user ({ uid, email, ... }) or null
-//   docs         { "collection/id": data }, timestamps written as { __ms: number }.
+//   docs         { "collection/id": data }, timestamps written as { __ms: number }, or as
+//                { __s, __ns } (seconds and nanoseconds) for a time finer than a millisecond.
 //                Writes go back into this object, in the same form.
 //   hidden       paths whose getDoc is refused with permission-denied
 //   failQueries  collections whose getDocs is refused (code: queryError, default permission-denied)
 //   failWrites   how many writes are refused with permission-denied before writes succeed
+//   meanwhile    { "collection/id": data } added to docs when a write is refused (once):
+//                what landed on the server first, such as the other side's review
 //   log          filled in by the stub: one entry per write, refused ones included
 //
 // Like the security rules, a list of `reviews` must ask only for published
 // reviews about contractors: side == "homeowner" and visibleFrom <= a time
-// that has passed on the server. The server clock is the page's monotonic
-// clock, so a check can move Date.now() ahead to play a visitor whose clock runs fast.
+// that has passed on the server. Reading one review is refused while it is
+// hidden: to anyone but its author before visibleFrom, and a review about a
+// homeowner to anyone but that homeowner. The server clock is the page's
+// monotonic clock, so a check can move Date.now() ahead to play a visitor
+// whose clock runs fast.
 
 const cfg = () => (window.__fb ||= {});
 const store = () => (cfg().docs ||= {});
@@ -61,11 +67,18 @@ export const serverTimestamp = () => new Sentinel("serverTimestamp");
 export const arrayUnion = (...ids) => new Sentinel("arrayUnion", ids);
 export const arrayRemove = (...ids) => new Sentinel("arrayRemove", ids);
 
-const isStoredTime = (value) => value && typeof value === "object" && !Array.isArray(value) && Object.keys(value).length === 1 && typeof value.__ms === "number";
+const isStoredTime = (value) => {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const keys = Object.keys(value).sort().join();
+  return (keys === "__ms" && typeof value.__ms === "number") || (keys === "__ns,__s" && Number.isInteger(value.__s) && Number.isInteger(value.__ns));
+};
+const fromStored = (value) => ("__ms" in value ? Timestamp.fromMillis(value.__ms) : new Timestamp(value.__s, value.__ns));
+// Whole milliseconds stay { __ms }; anything finer keeps its exact seconds and nanoseconds.
+const toStored = (time) => (time.nanoseconds % 1e6 === 0 ? { __ms: time.toMillis() } : { __s: time.seconds, __ns: time.nanoseconds });
 
 // Stored form -> what the SDK hands the page.
 function decode(value) {
-  if (isStoredTime(value)) return Timestamp.fromMillis(value.__ms);
+  if (isStoredTime(value)) return fromStored(value);
   if (Array.isArray(value)) return value.map(decode);
   if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, decode(item)]));
   return value;
@@ -73,7 +86,7 @@ function decode(value) {
 
 // What the page sent -> stored form. `previous` is the field's stored value (for array operations).
 function encode(value, writeTime, previous) {
-  if (value instanceof Timestamp) return { __ms: value.toMillis() };
+  if (value instanceof Timestamp) return toStored(value);
   if (value instanceof Date) return { __ms: value.getTime() };
   if (value instanceof Sentinel) {
     if (value.kind === "serverTimestamp") return { __ms: writeTime };
@@ -87,7 +100,7 @@ function encode(value, writeTime, previous) {
 
 // What the page sent, as JSON for the log: a server timestamp stays recognisable.
 function describe(value) {
-  if (value instanceof Timestamp) return { __ms: value.toMillis() };
+  if (value instanceof Timestamp) return toStored(value);
   if (value instanceof Date) return { __ms: value.getTime() };
   if (value instanceof Sentinel) return value.kind === "serverTimestamp" ? { __serverTimestamp: true } : { [`__${value.kind}`]: value.ids };
   if (Array.isArray(value)) return value.map(describe);
@@ -95,14 +108,16 @@ function describe(value) {
   return value;
 }
 
-const millis = (value) => (value instanceof Timestamp ? value.toMillis() : isStoredTime(value) ? value.__ms : value);
+const millis = (value) => (value instanceof Timestamp ? value.toMillis() : isStoredTime(value) ? fromStored(value).toMillis() : value);
 
 // --------------------------------------------------------------- app and auth
 
 export const initializeApp = (config) => ({ options: config });
 
 const listeners = [];
-const auth = { currentUser: null };
+// Shared through window: each gstatic URL loads its own copy of this module,
+// and the firestore copy needs to know who the auth copy has signed in.
+const auth = (window.__fbAuth ||= { currentUser: null });
 let authStarted = false;
 
 function makeUser(fields) {
@@ -201,9 +216,19 @@ const snapshotOf = (path, data) => ({
   metadata: { fromCache: false },
 });
 
+// The rules' get on reviews: the author always; anyone else once visibleFrom
+// has passed, and a review about a homeowner only that homeowner.
+function readable(path, data) {
+  if (!path.startsWith("reviews/") || data === undefined) return true;
+  const uid = auth.currentUser?.uid;
+  if (uid && data.authorUid === uid) return true;
+  return millis(data.visibleFrom) <= serverNow() && (data.side === "homeowner" || (Boolean(uid) && data.aboutUid === uid));
+}
+
 export async function getDoc(ref) {
-  if ((cfg().hidden || []).includes(ref.path)) throw refused();
-  return snapshotOf(ref.path, store()[ref.path]);
+  const data = store()[ref.path];
+  if ((cfg().hidden || []).includes(ref.path) || !readable(ref.path, data)) throw refused();
+  return snapshotOf(ref.path, data);
 }
 
 const matches = (data, { field, op, value }) => {
@@ -236,6 +261,8 @@ function allowWrite(entry) {
   if (cfg().failWrites > 0) {
     cfg().failWrites -= 1;
     record({ ...entry, refused: "permission-denied" });
+    Object.assign(store(), cfg().meanwhile);
+    delete cfg().meanwhile;
     return false;
   }
   record(entry);

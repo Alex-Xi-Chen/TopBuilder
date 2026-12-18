@@ -3,7 +3,7 @@ import { MATCH_ID, cityFsas, images, parsePostal, serviceImage, serviceKeys } fr
 import { guides, guidesUpdated } from "./guides.js?v=__BUILD__";
 import { checklists, stageNames } from "./checklists.js?v=__BUILD__";
 import { featureArt, finishBoard, finishPalette, houseSection, messageArt, vignette } from "./drawing.js?v=__BUILD__";
-import { listTime, summarize, toMillis, validateReview } from "./reviews.js?v=__BUILD__";
+import { REVIEW_DAYS, jobStage, listTime, otherSide, reviewDeadline, reviewId, roleIn, summarize, toMillis, validateReview } from "./reviews.js?v=__BUILD__";
 
 // The demo version (served from /demo/) uses made-up contractors and an
 // in-memory backend. The public site has neither.
@@ -64,10 +64,18 @@ const state = {
   revealed: "",
   // Public site: the contractor profile last opened, see loadLiveProfile().
   liveProfile: null,
+  // Public site: Account → Reviews, see loadLiveReviews().
+  live: newLive(),
 };
 
 function newMatch(service = "") {
   return { step: 1, service, postal: "", timeline: "", description: "", budget: "", name: "", email: "", phone: "", errors: {}, sending: false, done: null };
+}
+
+// The signed-in user's finished jobs, each with { job, role, own, other }, and
+// the review being written ({ jobId, rating, scores, text, errors } or null).
+function newLive(status = "idle") {
+  return { status, isContractor: false, items: [], draft: null };
 }
 
 // ---------------------------------------------------------------------------
@@ -392,8 +400,9 @@ function applyRoute({ fromLink = false } = {}) {
   // Following a link to the form after sending a message starts a new one;
   // Back and Forward still return to the confirmation.
   if (route === "contact" && state.contactDone && fromLink) state.contactDone = null;
-  // A list of requests that failed to load is fetched again on the next visit.
+  // A list of requests or reviews that failed to load is fetched again on the next visit.
   if (route === "account" && state.inquiriesStatus === "error") state.inquiriesStatus = "idle";
+  if (route === "account" && state.live.status === "error") state.live.status = "idle";
   if (route === "search") state.dir.service = service;
   if (route === "profile" && previous !== `${route}/${param}`) state.profileTab = "projects";
   // A contractor's public profile is fetched when it is opened, and again on
@@ -563,6 +572,9 @@ function afterRender() {
   if (state.route === "how" && state.param) scrollToId(`how-${state.param}`);
   if (state.route === "account" && state.accountTab === "messages" && state.authUser && state.inquiriesStatus === "idle") {
     loadInquiries();
+  }
+  if (!DEMO && state.route === "account" && state.accountTab === "reviews" && state.authUser && state.live.status === "idle") {
+    loadLiveReviews();
   }
   updateReading();
 }
@@ -1769,7 +1781,7 @@ function AuthPage() {
 }
 
 function accountTabs() {
-  return contractors.length ? ["saved", "messages", "reviews", "profile"] : ["messages", "profile"];
+  return DEMO ? ["saved", "messages", "reviews", "profile"] : ["messages", "reviews", "profile"];
 }
 
 function AccountPage() {
@@ -1845,7 +1857,7 @@ function AccountPanel() {
       </ul>
     `;
   }
-  if (state.accountTab === "reviews") return ReviewsPanel();
+  if (state.accountTab === "reviews") return DEMO ? ReviewsPanel() : LiveReviewsPanel();
   if (state.accountTab === "profile") {
     return `
       <form class="card form" data-form="profile">
@@ -1919,22 +1931,29 @@ function ReviewForm(item, contractor) {
     </form>`;
 }
 
-function ReviewsPanel() {
-  const rating = clientRating();
-  const waiting = state.finished.filter((item) => !item.yours);
-  const pairs = publishedPairs();
-  const projectMeta = (item, contractor) => `<p class="inquiry-meta"><a class="link" href="${hrefFor("profile", contractor.id)}">${esc(contractor.name)}</a><span>${serviceLabel(item.service)}</span><span>${copy.reviews.completed(formatDate(item.completed))}</span></p>`;
+// The homeowner's rating as a client: `rating` is { count, rating, scores } or
+// null before any review. `note` says who sees it; `none` replaces it without one.
+function ClientRatingCard(rating, note, none) {
   return `
     <div class="card client-rating">
       <div class="client-rating-main">
         ${rating ? `<p class="big-rating">${icon("star")}<b>${rating.rating.toFixed(1)}</b></p>` : ""}
         <div>
           <h3>${copy.reviews.clientRating}</h3>
-          <p>${rating ? `${copy.reviews.clientRatingCount(rating.count)} ${copy.reviews.clientRatingNote}` : copy.reviews.clientRatingNone}</p>
+          <p>${rating ? `${copy.reviews.clientRatingCount(rating.count)} ${note}` : none}</p>
         </div>
       </div>
       ${rating ? ScoreList(copy.reviews.clientCategories, rating.scores) : ""}
-    </div>
+    </div>`;
+}
+
+function ReviewsPanel() {
+  const rating = clientRating();
+  const waiting = state.finished.filter((item) => !item.yours);
+  const pairs = publishedPairs();
+  const projectMeta = (item, contractor) => `<p class="inquiry-meta"><a class="link" href="${hrefFor("profile", contractor.id)}">${esc(contractor.name)}</a><span>${serviceLabel(item.service)}</span><span>${copy.reviews.completed(formatDate(item.completed))}</span></p>`;
+  return `
+    ${ClientRatingCard(rating, copy.reviews.clientRatingNote, copy.reviews.clientRatingNone)}
     ${
       waiting.length
         ? `<h3 class="sub-title">${copy.reviews.waitingTitle}</h3>
@@ -2033,6 +2052,182 @@ async function submitReview(form) {
   card?.scrollIntoView({ block: "start" });
   card?.setAttribute("tabindex", "-1");
   card?.focus({ preventScroll: true });
+}
+
+// ---------------------------------------------------------------------------
+// Public site: two-way reviews in the account (data in loadLiveReviews)
+// ---------------------------------------------------------------------------
+
+// Homeowners rate the contractor in five areas, contractors the client in four.
+const scoreLabels = (side) => (side === "homeowner" ? copy.reviews.categories : copy.reviews.clientCategories);
+
+// Stars and scores can be shown, and averaged, only when they have the shape
+// the rules give them; staff could have changed a review by hand.
+function wellFormed(review, side) {
+  const errors = validateReview(review, side);
+  return !errors.rating && !errors.scores;
+}
+
+// jobStage() counts a sent review as published once this device's clock passes
+// the deadline. A clock running ahead gets there before the server does, and
+// the server still hides the other review: the job is shown as waiting until then.
+function liveStage(item, now) {
+  const stage = jobStage({ ...item, now });
+  return stage === "published" && item.other.state === "hidden" ? "sent" : stage;
+}
+
+// One side of a pair: who wrote it, the stars, the scores and the text.
+function LiveSide(label, review, side, theirs = false) {
+  const shaped = wellFormed(review, side);
+  return `
+    <div class="pair-side${theirs ? " pair-theirs" : ""}">
+      <p class="pair-label">${esc(label)}</p>
+      ${shaped ? `${Stars(review.rating)}${ScoreChips(scoreLabels(side), review.scores)}` : ""}
+      <p class="review-text">${esc(review.text)}</p>
+    </div>`;
+}
+
+function LiveReviewForm(item) {
+  const draft = state.live.draft;
+  const live = copy.liveReviews;
+  const homeowner = item.role === "homeowner";
+  return `
+    <form class="form review-form" data-form="review" data-job="${esc(item.job.id)}" novalidate>
+      <fieldset class="field"${draft.errors.rating ? ' aria-describedby="review-rating-error"' : ""}>
+        <legend>${copy.reviews.overall}</legend>
+        ${fieldError("review-rating-error", draft.errors.rating)}
+        ${StarInput("rating", draft.rating, copy.reviews.overall)}
+      </fieldset>
+      <div class="score-inputs"${draft.errors.scores ? ' aria-describedby="review-scores-error"' : ""}>
+        ${scoreLabels(item.role).map((label, index) => `<div class="score-input"><span class="label" id="score-label-${index}">${label}</span>${StarInput(`score${index}`, draft.scores[index], label)}</div>`).join("")}
+      </div>
+      ${fieldError("review-scores-error", draft.errors.scores)}
+      <label class="field">
+        <span class="label">${homeowner ? copy.reviews.text : live.clientText}</span>
+        <textarea class="input" name="text" rows="5" maxlength="2000"${draft.errors.text ? ' aria-invalid="true" aria-describedby="review-text-error"' : ' aria-describedby="review-text-hint"'}>${esc(draft.text)}</textarea>
+        ${draft.errors.text ? fieldError("review-text-error", draft.errors.text) : `<span class="hint" id="review-text-hint">${homeowner ? copy.reviews.textHint : live.clientTextHint}</span>`}
+      </label>
+      <p class="hint">${live.sendNote}</p>
+      <div class="form-actions">
+        <button class="btn btn-secondary" type="button" data-action="review-cancel">${copy.reviews.cancel}</button>
+        <button class="btn btn-primary" type="submit">${live.send}</button>
+      </div>
+    </form>`;
+}
+
+function LiveReviewCard(item, stage) {
+  const live = copy.liveReviews;
+  const { job, role, own, other } = item;
+  const homeowner = role === "homeowner";
+  // The other side of the job, by the name staff entered for it.
+  const name = homeowner ? job.contractorName : job.homeownerDisplay;
+  const deadline = formatDate(new Date(reviewDeadline(job)));
+  const completed = formatDate(new Date(toMillis(job.completedAt)));
+  const who = homeowner ? `<a class="link" href="${hrefFor("profile", job.contractorUid)}">${esc(name)}</a>` : `<span>${esc(name)}</span>`;
+  const meta = `<p class="inquiry-meta">${who}<span>${serviceLabel(job.service)}</span>${stage === "upcoming" ? "" : `<span>${copy.reviews.completed(completed)}</span>`}</p>`;
+  const mine = () => LiveSide(copy.reviews.youWrote, own, role);
+  const theirs = () => LiveSide(copy.reviews.theyWrote(name), other.review, otherSide(role), true);
+  let body = "";
+  if (stage === "write") {
+    body = `
+      ${other.state === "hidden" ? `<p class="notice">${icon("hidden")}<span>${esc(live.theyWroteHidden(name, deadline))}</span></p>` : `<p class="notice">${icon("clock")}<span>${esc(live.deadline(deadline))}</span></p>`}
+      ${state.live.draft?.jobId === job.id ? LiveReviewForm(item) : `<button class="btn btn-primary" type="button" data-review-start="${esc(job.id)}">${copy.reviews.write}</button>`}`;
+  } else if (stage === "sent") {
+    body = `<p class="notice notice-ok">${icon("check")}<span>${esc(live.sent(name, deadline))}</span></p>${mine()}`;
+  } else if (stage === "published") {
+    const missing = `<div class="pair-side pair-theirs"><p class="pair-label">${esc(copy.reviews.theyWrote(name))}</p><p>${esc(live.didNotReview(name))}</p></div>`;
+    body = `<div class="pair-grid">${mine()}${other.state === "visible" ? theirs() : missing}</div>`;
+  } else if (stage === "closed") {
+    body = `<p>${esc(live.closed(deadline))}</p>${other.state === "visible" ? theirs() : ""}`;
+  } else {
+    body = `<p>${esc(live.upcoming(completed))}</p>`;
+  }
+  return `
+    <li class="card ${stage === "published" ? "review-pair" : "review-pending"}" id="review-${esc(job.id)}">
+      <h4>${esc(job.title)}</h4>
+      ${meta}
+      ${body}
+    </li>`;
+}
+
+// Account → Reviews on the public site. Jobs are grouped by where their
+// reviews stand; a contractor who is also a homeowner sees both kinds of job.
+function LiveReviewsPanel() {
+  const live = copy.liveReviews;
+  const { status, isContractor, items } = state.live;
+  if (status === "error") {
+    return `<div class="empty"><p>${live.loadFailed}</p><button class="btn btn-secondary" type="button" data-action="live-retry">${live.retry}</button></div>`;
+  }
+  if (status !== "ready") return `<p class="loading">${live.reviewsLoading}</p>`;
+  const profile = isContractor ? `<p><a class="link" href="${hrefFor("profile", state.authUser.uid)}">${live.yourProfile}</a></p>` : "";
+  if (!items.length) return `${profile}<div class="empty"><p>${copy.reviews.empty}</p></div>`;
+  const now = Date.now();
+  const groups = { write: [], sent: [], published: [], closed: [], upcoming: [] };
+  items.forEach((item) => groups[liveStage(item, now)].push(item));
+  const titles = { write: copy.reviews.waitingTitle, sent: live.sentTitle, published: copy.reviews.publishedTitle, closed: live.closedTitle, upcoming: live.upcomingTitle };
+  // What contractors have said about this user as a client, once it can be read.
+  const homeownerItems = items.filter((item) => item.role === "homeowner");
+  const aboutMe = homeownerItems.filter((item) => item.other.state === "visible" && wellFormed(item.other.review, "contractor")).map((item) => item.other.review);
+  const rating = summarize(aboutMe, copy.reviews.clientCategories.length);
+  return `
+    ${profile}
+    ${homeownerItems.length ? ClientRatingCard(rating, live.clientRatingNote, live.clientRatingNone) : ""}
+    ${Object.entries(groups)
+      .filter(([, list]) => list.length)
+      .map(([stage, list]) => `<h3 class="sub-title">${titles[stage]}</h3><ul class="review-pairs">${list.map((item) => LiveReviewCard(item, stage)).join("")}</ul>`)
+      .join("")}
+  `;
+}
+
+function startLiveReview(jobId) {
+  const item = state.live.items.find((entry) => entry.job.id === jobId);
+  if (!item) return;
+  state.live.draft = { jobId, rating: 0, scores: scoreLabels(item.role).map(() => 0), text: "", errors: {} };
+  render();
+  app.querySelector(`#review-${CSS.escape(jobId)} .star-input input`)?.focus();
+}
+
+// Checks the review, sends it (see sendLiveReview), then reloads the tab so
+// it shows what is stored, and moves to the job's card.
+async function submitLiveReview(form) {
+  const draft = state.live.draft;
+  const item = state.live.items.find((entry) => entry.job.id === form.dataset.job);
+  if (!draft || !item || draft.jobId !== item.job.id) return;
+  draft.text = formValues(form).text || "";
+  const messages = {
+    rating: copy.reviews.errors.rating,
+    scores: item.role === "homeowner" ? copy.reviews.errors.scores : copy.liveReviews.clientScoresError,
+    text: copy.reviews.errors.text,
+  };
+  draft.errors = Object.fromEntries(Object.keys(validateReview(draft, item.role)).map((key) => [key, messages[key]]));
+  if (Object.keys(draft.errors).length) {
+    render();
+    const first = draft.errors.rating ? '[name="rating"]' : draft.errors.scores ? `[name="score${draft.scores.findIndex((score) => !score)}"]` : '[name="text"]';
+    app.querySelector(`form[data-form="review"] ${first}`)?.focus();
+    return;
+  }
+  const button = form.querySelector('[type="submit"]');
+  const uid = state.authUser.uid;
+  let published = false;
+  setBusy(button, true, copy.liveReviews.sending);
+  try {
+    if (navigator.onLine === false) throw new AppError("app/offline");
+    const firebase = await requireFirebase();
+    published = await withTimeout(sendLiveReview(firebase, item, draft, uid), SEND_TIMEOUT);
+  } catch (error) {
+    console.error("Could not send review", error);
+    toast(error?.code === "app/timeout" ? copy.errors.sendSlow : copy.errors.sendFailed);
+    return;
+  } finally {
+    setBusy(button, false);
+  }
+  toast(published ? copy.reviews.published : copy.liveReviews.sentToast);
+  if (state.authUser?.uid !== uid) return;
+  // Starts again from "loading", which also drops the finished draft.
+  const reload = loadLiveReviews();
+  if (state.route === "account") render();
+  await reload;
+  if (state.route === "account" && state.accountTab === "reviews") scrollToId(`review-${item.job.id}`);
 }
 
 // ---------------------------------------------------------------------------
@@ -2461,11 +2656,113 @@ async function loadPublishedReviews(firebase, uid) {
   return snapshot.docs
     .map((item) => ({ id: item.id, ...item.data() }))
     .filter((review) => {
-      const errors = validateReview(review, "homeowner");
-      if (errors.rating || errors.scores) console.warn("Skipped a malformed review", review.id);
-      return !errors.rating && !errors.scores;
+      if (!wellFormed(review, "homeowner")) console.warn("Skipped a malformed review", review.id);
+      return wellFormed(review, "homeowner");
     })
     .sort((a, b) => (toMillis(b.createdAt) ?? 0) - (toMillis(a.createdAt) ?? 0));
+}
+
+// Public site, Account → Reviews: the signed-in user's finished jobs (as the
+// homeowner, and as the contractor when staff have approved them as one), each
+// with the user's own review and the other side's. Staff register jobs by hand,
+// so one without a usable completion date is left out with a warning.
+async function loadLiveReviews() {
+  const user = state.authUser;
+  const live = newLive("loading");
+  state.live = live;
+  try {
+    const firebase = await requireFirebase();
+    const contractor = await firebase.getDoc(firebase.doc(firebase.db, "contractors", user.uid));
+    live.isContractor = contractor.exists() && contractor.data().active === true;
+    const fields = live.isContractor ? ["homeownerUid", "contractorUid"] : ["homeownerUid"];
+    const snapshots = await Promise.all(fields.map((field) => firebase.getDocs(firebase.query(firebase.collection(firebase.db, "jobs"), firebase.where(field, "==", user.uid)))));
+    // Without a connection the SDK answers from an empty local copy; that is not "no jobs".
+    if (snapshots.some((snapshot) => snapshot.metadata?.fromCache)) throw new AppError("app/offline");
+    const jobs = new Map();
+    snapshots.forEach((snapshot) => snapshot.docs.forEach((item) => jobs.set(item.id, { ...item.data(), id: item.id })));
+    const usable = [...jobs.values()].filter((job) => {
+      if (reviewDeadline(job) === null) console.warn("Skipped a job without a completion date", job.id);
+      return reviewDeadline(job) !== null;
+    });
+    live.items = await Promise.all(usable.map((job) => loadJobReviews(firebase, job, roleIn(job, user.uid))));
+    live.items.sort((a, b) => toMillis(b.job.completedAt) - toMillis(a.job.completedAt));
+    live.status = "ready";
+  } catch (error) {
+    // Signed out, or reloaded, while this was on its way: drop it.
+    if (state.live !== live) return;
+    console.error("Could not load reviews", error);
+    live.status = "error";
+  }
+  if (state.live === live && state.route === "account") render();
+}
+
+async function loadJobReviews(firebase, job, role) {
+  const [own, other] = await Promise.all([
+    firebase.getDoc(firebase.doc(firebase.db, "reviews", reviewId(job.id, role))),
+    readOtherReview(firebase, job, role),
+  ]);
+  // Only well-formed reviews count towards the client rating (see LiveReviewsPanel).
+  if (role === "homeowner" && other.state === "visible" && !wellFormed(other.review, "contractor")) {
+    console.warn("Skipped a malformed review", reviewId(job.id, "contractor"));
+  }
+  return { job, role, own: own.exists() ? own.data() : null, other };
+}
+
+// The other side's review of a job: { state: "visible", review }, "none", or
+// "hidden" while the rules keep it from this user (it exists, see firestore.rules).
+async function readOtherReview(firebase, job, role) {
+  try {
+    const snapshot = await firebase.getDoc(firebase.doc(firebase.db, "reviews", reviewId(job.id, otherSide(role))));
+    return snapshot.exists() ? { state: "visible", review: snapshot.data() } : { state: "none" };
+  } catch (error) {
+    if (error?.code === "permission-denied") return { state: "hidden" };
+    throw error;
+  }
+}
+
+// Stores the user's review of a job, with exactly the fields the rules check.
+// The first review of a job stays hidden until the end of the review period.
+// The second is sent in one batch that also publishes the first: both become
+// visible at the time of writing. If the other review lands between reading it
+// and writing, the rules refuse the write; it is read again and sent once more.
+// Returns true when the review is published straight away.
+async function sendLiveReview(firebase, { job, role }, draft, uid) {
+  const own = firebase.doc(firebase.db, "reviews", reviewId(job.id, role));
+  const other = firebase.doc(firebase.db, "reviews", reviewId(job.id, otherSide(role)));
+  const homeowner = role === "homeowner";
+  const fields = {
+    jobId: job.id,
+    side: role,
+    authorUid: uid,
+    aboutUid: homeowner ? job.contractorUid : job.homeownerUid,
+    rating: draft.rating,
+    scores: [...draft.scores],
+    text: draft.text.trim(),
+    // Copied from the job as staff entered it; the rules compare them.
+    title: job.title,
+    service: job.service,
+    authorDisplay: homeowner ? job.homeownerDisplay : job.contractorName,
+    completedAt: job.completedAt,
+    createdAt: firebase.serverTimestamp(),
+  };
+  for (let attempt = 1; ; attempt += 1) {
+    const second = (await readOtherReview(firebase, job, role)).state !== "none";
+    try {
+      if (second) {
+        const batch = firebase.writeBatch(firebase.db);
+        batch.set(own, { ...fields, visibleFrom: firebase.serverTimestamp() });
+        batch.update(other, { visibleFrom: firebase.serverTimestamp() });
+        await batch.commit();
+      } else {
+        // Built from the stored seconds and nanoseconds: the rules want exactly 14 days later.
+        const { seconds, nanoseconds } = job.completedAt;
+        await firebase.setDoc(own, { ...fields, visibleFrom: new firebase.Timestamp(seconds + REVIEW_DAYS * 86400, nanoseconds) });
+      }
+      return second;
+    } catch (error) {
+      if (error?.code !== "permission-denied" || attempt === 2) throw error;
+    }
+  }
 }
 
 // Reads a form into an object. Text is trimmed, except fields listed in
@@ -2886,10 +3183,11 @@ app.addEventListener("click", (event) => {
     state.profileTab = element.dataset.profileTab;
     return void render();
   }
-  if (element.dataset.reviewStart) return void startReview(element.dataset.reviewStart);
+  if (element.dataset.reviewStart) return void (DEMO ? startReview : startLiveReview)(element.dataset.reviewStart);
   if (element.dataset.tourOpen) return void openTour(element.dataset.tourOpen, element);
   if (element.dataset.accountTab) {
     state.reviewDraft = null;
+    state.live.draft = null;
     state.accountTab = element.dataset.accountTab;
     if (state.accountTab === "messages" && state.inquiriesStatus === "error") state.inquiriesStatus = "idle";
     return void render();
@@ -2935,6 +3233,11 @@ app.addEventListener("click", (event) => {
       break;
     case "review-cancel":
       state.reviewDraft = null;
+      state.live.draft = null;
+      render();
+      break;
+    case "live-retry":
+      state.live.status = "idle";
       render();
       break;
     case "start-tour":
@@ -2997,11 +3300,12 @@ app.addEventListener("change", (event) => {
     render();
     return;
   }
-  if (field.type === "radio" && field.closest(".star-input") && state.reviewDraft) {
+  const draft = DEMO ? state.reviewDraft : state.live.draft;
+  if (field.type === "radio" && field.closest(".star-input") && draft) {
     // Stars: remember the choice and fill the stars up to it, without a redraw.
     const value = Number(field.value);
-    if (field.name === "rating") state.reviewDraft.rating = value;
-    else state.reviewDraft.scores[Number(field.name.replace("score", ""))] = value;
+    if (field.name === "rating") draft.rating = value;
+    else draft.scores[Number(field.name.replace("score", ""))] = value;
     field.closest(".star-input").querySelectorAll(".star").forEach((star, index) => star.classList.toggle("on", index < value));
     return;
   }
@@ -3018,8 +3322,9 @@ app.addEventListener("change", (event) => {
 });
 
 app.addEventListener("input", (event) => {
-  if (event.target.name === "text" && state.reviewDraft && event.target.closest('form[data-form="review"]')) {
-    state.reviewDraft.text = event.target.value;
+  const draft = DEMO ? state.reviewDraft : state.live.draft;
+  if (event.target.name === "text" && draft && event.target.closest('form[data-form="review"]')) {
+    draft.text = event.target.value;
     return;
   }
   // Answers in the request form are remembered as they are typed, so leaving
@@ -3061,7 +3366,8 @@ app.addEventListener("submit", (event) => {
   } else if (kind === "auth") {
     if (form.reportValidity()) submitAuth(form);
   } else if (kind === "review") {
-    submitReview(form);
+    if (DEMO) submitReview(form);
+    else submitLiveReview(form);
   } else if (kind === "profile") {
     saveProfileForm(form);
   } else if (kind === "join") {
@@ -3217,6 +3523,7 @@ firebasePromise.then((firebase) => {
       signedInUid = uid;
       state.inquiries = [];
       state.inquiriesStatus = "idle";
+      state.live = newLive();
     }
     state.authUser = user;
     state.authReady = true;

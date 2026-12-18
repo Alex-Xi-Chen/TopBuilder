@@ -64,6 +64,54 @@ const c1Docs = Object.fromEntries([
   review('j8', 'c1', { authorDisplay: 'Short S.', scores: [5, 5, 5, 5] }),
 ]);
 
+// Account → Reviews. A finished job between homeowner h1 and contractor c1,
+// completed three days ago unless `fields` say otherwise.
+const job = (id, fields = {}) => [
+  `jobs/${id}`,
+  {
+    homeownerUid: 'h1',
+    contractorUid: 'c1',
+    contractorName: 'Maple & Oak Renovations',
+    homeownerDisplay: 'Alex C.',
+    title: 'Kitchen remodel',
+    service: 'kitchen',
+    completedAt: at(NOW - 3 * DAY),
+    ...fields,
+  },
+];
+
+// The contractor's review of the homeowner for job `jobId`, hidden until the
+// end of the review period unless `fields` say otherwise.
+const clientReview = (jobId, fields = {}) => [
+  `reviews/${jobId}_contractor`,
+  {
+    jobId,
+    side: 'contractor',
+    authorUid: 'c1',
+    aboutUid: 'h1',
+    rating: 4,
+    scores: [4, 5, 3, 5],
+    text: 'Clear about what they wanted, and paid on the day we finished.',
+    title: 'Kitchen remodel',
+    service: 'kitchen',
+    authorDisplay: 'Maple & Oak Renovations',
+    completedAt: at(NOW - 3 * DAY),
+    createdAt: at(NOW - 2 * DAY),
+    visibleFrom: at(NOW + 11 * DAY),
+    ...fields,
+  },
+];
+
+// The homeowner's review of the contractor for job `jobId`.
+const ownReview = (jobId, fields = {}) => [
+  `reviews/${jobId}_homeowner`,
+  { ...review(jobId, 'c1', { authorUid: 'h1', authorDisplay: 'Alex C.' })[1], ...fields },
+];
+
+const homeowner = { uid: 'h1', email: 'alex@example.com', displayName: 'Alex Chen' };
+const TEXT30 = 'Tidy work, on time, on budget.';
+const FIELDS = ['jobId', 'side', 'authorUid', 'aboutUid', 'rating', 'scores', 'text', 'title', 'service', 'authorDisplay', 'completedAt', 'createdAt', 'visibleFrom'];
+
 // ----------------------------------------------------------------- browser
 
 // `sdk: false` plays a visitor who cannot reach the Firebase SDK at all.
@@ -121,6 +169,71 @@ const profileView = (page, live = copy.liveReviews) => page.evaluate((live) => {
   };
 }, live);
 
+// A string from content.js that takes arguments ("reviews.completed", say),
+// made in the page. `{ ms }` arguments become dates written as the site writes them.
+const say = (page, key, ...args) => page.evaluate(async ({ key, args }) => {
+  const { copy } = await import(new URL('src/content.js', location.href).href);
+  const day = new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: 'short', day: 'numeric' });
+  const make = key.split('.').reduce((value, part) => value?.[part], copy);
+  return typeof make === 'function' ? make(...args.map((arg) => (arg && typeof arg === 'object' ? day.format(new Date(arg.ms)) : arg))) : null;
+}, { key, args });
+
+// Opens Account → Reviews and waits until it has loaded.
+async function openReviews(page) {
+  await go(page, `${BASE}#account`);
+  await page.waitForSelector('[data-account-tab]', { timeout: 5000 }).catch(() => {});
+  await press(page, '[data-account-tab="reviews"]');
+  await settle(page);
+  await page.waitForTimeout(150);
+}
+
+const reviewsView = (page) => page.evaluate(() => {
+  const panel = document.querySelector('.account-content');
+  return {
+    tabs: [...document.querySelectorAll('[data-account-tab]')].map((button) => button.textContent.trim()),
+    text: panel?.innerText || '',
+    titles: [...document.querySelectorAll('.account-content .sub-title')].map((title) => title.textContent.trim()),
+    cards: [...document.querySelectorAll('.account-content .review-pairs > li')].map((card) => ({
+      id: card.id,
+      pair: card.classList.contains('review-pair'),
+      text: card.innerText,
+      start: card.querySelector('[data-review-start]')?.textContent.trim() || null,
+      links: [...card.querySelectorAll('a[href^="#profile/"]')].map((link) => link.getAttribute('href')),
+    })),
+    profileLinks: [...document.querySelectorAll('.account-content a[href^="#profile/"]')].map((link) => [link.getAttribute('href'), link.textContent.trim()]),
+    rating: document.querySelector('.account-content .client-rating .big-rating b')?.textContent ?? null,
+    ratingText: document.querySelector('.account-content .client-rating')?.innerText ?? null,
+    ratingLabels: [...document.querySelectorAll('.account-content .client-rating .score-list dt')].map((label) => label.textContent),
+    ratingScores: [...document.querySelectorAll('.account-content .client-rating .score-list b')].map((score) => score.textContent),
+    focus: document.activeElement?.id || document.activeElement?.name || null,
+  };
+});
+
+const formView = (page) => page.evaluate(() => ({
+  labels: [...document.querySelectorAll('form[data-form="review"] .score-input .label')].map((label) => label.textContent),
+  errors: ['#review-rating-error', '#review-scores-error', '#review-text-error'].map((id) => document.querySelector(id)?.textContent.trim() || null),
+  text: document.querySelector('form[data-form="review"] textarea')?.value ?? null,
+  focus: document.activeElement?.name || null,
+}));
+
+// Overall rating, then one score per area, then the text.
+async function fillReview(page, { rating, scores, text }) {
+  const form = page.locator('form[data-form="review"]');
+  if (!(await form.count())) return;
+  await form.locator('.star-input').first().locator('.star').nth(rating - 1).click();
+  for (const [index, score] of scores.entries()) await form.locator('.score-input').nth(index).locator('.star').nth(score - 1).click();
+  await form.locator('textarea').fill(text);
+}
+
+// Clicks, or does nothing if the control is not there (the check then fails on what it finds).
+const press = (page, selector) => page.locator(selector).first().click({ timeout: 2000 }).catch(() => {});
+const submitReview = (page) => press(page, 'form[data-form="review"] [type="submit"]');
+const stored = (page, path) => page.evaluate((path) => window.__fb.docs[path] ?? null, path);
+const reviewWrites = (page) => page.evaluate(() => (window.__fb.log || []).filter((entry) => entry.op === 'batch' || entry.path?.startsWith('reviews/')));
+const toastText = (page) => page.locator('#toast-root .toast').textContent({ timeout: 2500 }).catch(() => null);
+// Waits for the review to be stored and the tab to show it again.
+const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb.docs[path] && !document.querySelector('main .loading') && !document.querySelector('form[data-form="review"]'), path, { timeout: 8000 }).then(() => page.waitForTimeout(200)).catch(() => {});
+
 (async () => {
   const browser = await chromium.launch();
   copy = await (async () => {
@@ -128,7 +241,7 @@ const profileView = (page, live = copy.liveReviews) => page.evaluate((live) => {
     await go(page, BASE);
     const strings = await page.evaluate(async () => {
       const { copy } = await import(new URL('src/content.js', location.href).href);
-      return { liveReviews: copy.liveReviews || {}, notFound: copy.notFound.title, count2: copy.liveReviews?.reviewCount?.(2) ?? null };
+      return { liveReviews: copy.liveReviews || {}, reviews: copy.reviews, errors: copy.errors, notFound: copy.notFound.title, count2: copy.liveReviews?.reviewCount?.(2) ?? null };
     });
     await ctx.close();
     return strings;
@@ -252,6 +365,243 @@ const profileView = (page, live = copy.liveReviews) => page.evaluate((live) => {
     const v = await profileView(page);
     check('no reviews yet: says so, with no average and no scores', v.h1 === 'New Leaf Contracting' && v.noReviews && v.main.includes(copy.liveReviews.noReviews) && v.rating === null && v.scores.length === 0 && v.reviews.length === 0 && !v.failed, JSON.stringify(v).slice(0, 500));
     check('no console errors (no reviews)', errors.length === 0, errors.join(' | '));
+    await ctx.close();
+  }
+
+  // ============================================================ account → reviews: nothing to review yet
+  {
+    const { ctx, page, errors } = await open(browser, { init: { user: { uid: 'u0', email: 'u0@example.com' } } });
+    await openReviews(page);
+    const v = await reviewsView(page);
+    check('account: the public account has a Reviews tab', v.tabs.join('|') === 'Requests|Reviews|Profile', v.tabs.join('|'));
+    check('account reviews, no jobs: says reviews appear after a project, with no profile link and no client rating', v.text.includes(copy.reviews.empty) && v.cards.length === 0 && v.profileLinks.length === 0 && v.ratingText === null, JSON.stringify(v).slice(0, 500));
+    check('no console errors (no jobs)', errors.length === 0, errors.join(' | '));
+    await ctx.close();
+  }
+  {
+    // A contractor whose approval was withdrawn: no contractor view, and their jobs as a contractor are not listed.
+    const docs = Object.fromEntries([['contractors/c2', contractor({ active: false })], job('jz', { contractorUid: 'c2', homeownerUid: 'h9' })]);
+    const { ctx, page } = await open(browser, { init: { user: { uid: 'c2', email: 'c2@example.com' }, docs } });
+    await openReviews(page);
+    const v = await reviewsView(page);
+    check('account reviews, inactive contractor: the empty state without a contractor view', v.text.includes(copy.reviews.empty) && v.cards.length === 0 && v.profileLinks.length === 0, JSON.stringify(v).slice(0, 500));
+    await ctx.close();
+  }
+
+  // ============================================================ account → reviews: a homeowner writes the first review
+  {
+    // Completed three days ago, at a time with nanoseconds: visibleFrom must be exactly 14 days later.
+    const completed = { __s: Math.floor((NOW - 3 * DAY) / 1000), __ns: 123456789 };
+    const deadline = completed.__s * 1000 + 14 * DAY;
+    const { ctx, page, errors } = await open(browser, { init: { user: homeowner, docs: Object.fromEntries([job('j1', { completedAt: completed })]) } });
+    await openReviews(page);
+    let v = await reviewsView(page);
+    const card = v.cards[0] || {};
+    check('homeowner: a job waiting for a review shows the deadline and a "Write your review" button', v.cards.length === 1 && card.id === 'review-j1' && card.text.includes('Kitchen remodel') && card.text.includes(await say(page, 'liveReviews.deadline', { ms: deadline })) && card.start === copy.reviews.write && v.titles[0] === copy.reviews.waitingTitle, JSON.stringify(v).slice(0, 600));
+    check('homeowner: the card links to the contractor\'s profile; there is no profile of their own', card.links?.join() === '#profile/c1' && v.profileLinks.every(([, label]) => label !== copy.liveReviews.yourProfile), JSON.stringify(v.profileLinks));
+    check('homeowner: the client rating card shows, with no rating yet', v.ratingText?.includes(copy.reviews.clientRating) && v.ratingText.includes(copy.liveReviews.clientRatingNone) && v.rating === null, v.ratingText);
+
+    await press(page, '[data-review-start="j1"]');
+    await page.waitForTimeout(150);
+    let f = await formView(page);
+    check('homeowner: the form asks for the overall rating and the five areas, starting at the stars', f.labels.join('|') === copy.reviews.categories.join('|') && f.focus === 'rating', JSON.stringify(f));
+    await submitReview(page);
+    await page.waitForTimeout(200);
+    f = await formView(page);
+    check('homeowner: an empty form shows the three errors and sends nothing', f.errors.join('|') === [copy.reviews.errors.rating, copy.reviews.errors.scores, copy.reviews.errors.text].join('|') && (await reviewWrites(page)).length === 0, JSON.stringify(f));
+
+    await fillReview(page, { rating: 5, scores: [5, 4, 5, 4, 5], text: `  ${TEXT30}  ` });
+    await submitReview(page);
+    await waitForReload(page, 'reviews/j1_homeowner');
+    const written = await stored(page, 'reviews/j1_homeowner');
+    const writes = await reviewWrites(page);
+    check('homeowner: writes reviews/j1_homeowner once, on its own', writes.length === 1 && writes[0].op === 'set' && writes[0].path === 'reviews/j1_homeowner' && !writes[0].refused, JSON.stringify(writes));
+    check('homeowner: the review holds exactly the fields the rules ask for', written && Object.keys(written).sort().join() === [...FIELDS].sort().join(), JSON.stringify(written));
+    check('homeowner: side, author, subject, rating, five scores and the trimmed text', written?.jobId === 'j1' && written.side === 'homeowner' && written.authorUid === 'h1' && written.aboutUid === 'c1' && written.rating === 5 && JSON.stringify(written.scores) === '[5,4,5,4,5]' && written.text === TEXT30, JSON.stringify(written));
+    check('homeowner: title, service, completion date and display name copied from the job', written?.title === 'Kitchen remodel' && written.service === 'kitchen' && JSON.stringify(written.completedAt) === JSON.stringify(completed) && written.authorDisplay === 'Alex C.', JSON.stringify(written));
+    check('homeowner: hidden until the end of the review period (completion + 14 days to the nanosecond), created at write time', JSON.stringify(written?.visibleFrom) === JSON.stringify({ __s: completed.__s + 14 * 86400, __ns: completed.__ns }) && writes[0]?.data?.createdAt?.__serverTimestamp === true, JSON.stringify(written?.visibleFrom));
+    v = await reviewsView(page);
+    const sent = v.cards[0] || {};
+    check('homeowner: the card then says the review is in and when it is published, and shows it', v.cards.length === 1 && sent.text.includes(await say(page, 'liveReviews.sent', 'Maple & Oak Renovations', { ms: deadline })) && sent.text.includes(TEXT30) && !sent.start && !sent.pair, JSON.stringify(v).slice(0, 600));
+    check('homeowner: the focus moves to the card', v.focus === 'review-j1', v.focus);
+    check('no console errors (homeowner, first review)', errors.length === 0, errors.join(' | '));
+    await ctx.close();
+  }
+
+  // ============================================================ account → reviews: the contractor has already reviewed the homeowner
+  {
+    const docs = Object.fromEntries([job('j1'), clientReview('j1')]);
+    const { ctx, page, errors } = await open(browser, { init: { user: homeowner, docs } });
+    await openReviews(page);
+    let v = await reviewsView(page);
+    check('homeowner: the card says the contractor has already reviewed you, without showing it', v.cards.length === 1 && v.cards[0].text.includes(await say(page, 'liveReviews.theyWroteHidden', 'Maple & Oak Renovations', { ms: NOW + 11 * DAY })) && !v.text.includes('paid on the day'), JSON.stringify(v).slice(0, 600));
+    await press(page, '[data-review-start="j1"]');
+    await page.waitForTimeout(150);
+    await fillReview(page, { rating: 4, scores: [4, 4, 5, 3, 4], text: TEXT30 });
+    const before = Date.now();
+    await submitReview(page);
+    await waitForReload(page, 'reviews/j1_homeowner');
+    const writes = await reviewWrites(page);
+    const batch = writes[0]?.writes || [];
+    check('homeowner second: one batch that sets j1_homeowner and updates only visibleFrom of j1_contractor', writes.length === 1 && writes[0].op === 'batch' && batch.length === 2 && batch[0].op === 'set' && batch[0].path === 'reviews/j1_homeowner' && batch[0].data.visibleFrom?.__serverTimestamp === true && batch[1].op === 'update' && batch[1].path === 'reviews/j1_contractor' && JSON.stringify(batch[1].data) === '{"visibleFrom":{"__serverTimestamp":true}}', JSON.stringify(writes));
+    const mine = await stored(page, 'reviews/j1_homeowner');
+    const theirs = await stored(page, 'reviews/j1_contractor');
+    check('homeowner second: both reviews visible from the time of writing', mine?.visibleFrom?.__ms >= before - 1000 && mine.visibleFrom.__ms <= Date.now() && theirs?.visibleFrom?.__ms === mine.visibleFrom.__ms && Object.keys(mine).sort().join() === [...FIELDS].sort().join(), JSON.stringify([mine?.visibleFrom, theirs?.visibleFrom]));
+    v = await reviewsView(page);
+    const pair = v.cards[0] || {};
+    check('homeowner second: the published pair shows both texts', v.cards.length === 1 && pair.pair && pair.text.includes(TEXT30) && pair.text.includes('paid on the day we finished') && v.titles.includes(copy.reviews.publishedTitle) && pair.text.includes(await say(page, 'reviews.theyWrote', 'Maple & Oak Renovations')), JSON.stringify(v).slice(0, 600));
+    check('homeowner second: the client rating now comes from that review', v.rating === '4.0' && v.ratingScores.join() === '4.0,5.0,3.0,5.0', JSON.stringify([v.rating, v.ratingScores]));
+    check('no console errors (homeowner, second review)', errors.length === 0, errors.join(' | '));
+    await ctx.close();
+  }
+
+  // ============================================================ account → reviews: both send within seconds
+  for (const failWrites of [1, 2]) {
+    const { ctx, page } = await open(browser, { init: { user: homeowner, docs: Object.fromEntries([job('j1')]) } });
+    await openReviews(page);
+    await press(page, '[data-review-start="j1"]');
+    await page.waitForTimeout(150);
+    await fillReview(page, { rating: 5, scores: [5, 5, 5, 5, 5], text: TEXT30 });
+    // The contractor's review lands first, so the rules refuse a review that waits for the deadline.
+    await page.evaluate(({ failWrites, other }) => Object.assign(window.__fb, { failWrites, meanwhile: { 'reviews/j1_contractor': other } }), { failWrites, other: clientReview('j1')[1] });
+    await submitReview(page);
+    if (failWrites === 1) {
+      await waitForReload(page, 'reviews/j1_homeowner');
+      const writes = await reviewWrites(page);
+      const v = await reviewsView(page);
+      check('race: a refused write is checked again and sent once more as the batch', writes.length === 2 && writes[0].op === 'set' && writes[0].refused && writes[1].op === 'batch' && !writes[1].refused && writes[1].writes.map((write) => `${write.op} ${write.path}`).join() === 'set reviews/j1_homeowner,update reviews/j1_contractor', JSON.stringify(writes));
+      check('race: both reviews end up published', v.cards[0]?.pair && v.cards[0].text.includes(TEXT30) && v.cards[0].text.includes('paid on the day we finished'), JSON.stringify(v).slice(0, 600));
+    } else {
+      const toast = await toastText(page);
+      await page.waitForTimeout(200);
+      const f = await formView(page);
+      const writes = await reviewWrites(page);
+      check('race: refused twice, it says the review was not sent and keeps what was typed', toast === copy.errors.sendFailed && f.text === TEXT30 && writes.length === 2 && writes.every((write) => write.refused) && !(await stored(page, 'reviews/j1_homeowner')), JSON.stringify([toast, f.text, writes.length]));
+    }
+    await ctx.close();
+  }
+
+  // ============================================================ account → reviews: a contractor
+  {
+    const docs = Object.fromEntries([['contractors/c1', contractor()], job('j5', { homeownerUid: 'h9', homeownerDisplay: 'Jo P.', completedAt: at(NOW - 2 * DAY) })]);
+    const { ctx, page, errors } = await open(browser, { init: { user: { uid: 'c1', email: 'c1@example.com' }, docs } });
+    await openReviews(page);
+    const v = await reviewsView(page);
+    check('contractor: a link to their own public profile', v.profileLinks.some(([href, label]) => href === '#profile/c1' && label === copy.liveReviews.yourProfile), JSON.stringify(v.profileLinks));
+    check('contractor: the job names the homeowner, with no client rating card', v.cards.length === 1 && v.cards[0].text.includes('Jo P.') && v.cards[0].links.length === 0 && v.ratingText === null, JSON.stringify(v).slice(0, 600));
+    await press(page, '[data-review-start="j5"]');
+    await page.waitForTimeout(150);
+    let f = await formView(page);
+    check('contractor: the form asks for the four client areas', f.labels.join('|') === copy.reviews.clientCategories.join('|'), f.labels.join('|'));
+    await submitReview(page);
+    await page.waitForTimeout(200);
+    f = await formView(page);
+    check('contractor: an empty form asks for each of the four areas', f.errors[1] === copy.liveReviews.clientScoresError && Boolean(f.errors[0]) && Boolean(f.errors[2]), JSON.stringify(f.errors));
+    await fillReview(page, { rating: 4, scores: [4, 5, 4, 5], text: TEXT30 });
+    await submitReview(page);
+    await waitForReload(page, 'reviews/j5_contractor');
+    const written = await stored(page, 'reviews/j5_contractor');
+    check('contractor: writes reviews/j5_contractor about the homeowner, with four scores and the business name', written?.side === 'contractor' && written.authorUid === 'c1' && written.aboutUid === 'h9' && JSON.stringify(written.scores) === '[4,5,4,5]' && written.authorDisplay === 'Maple & Oak Renovations' && written.visibleFrom?.__ms === NOW + 12 * DAY && Object.keys(written).sort().join() === [...FIELDS].sort().join(), JSON.stringify(written));
+    check('no console errors (contractor)', errors.length === 0, errors.join(' | '));
+    await ctx.close();
+  }
+
+  // ============================================================ account → reviews: closed, upcoming, and a job staff typed wrong
+  {
+    const docs = Object.fromEntries([
+      job('jc', { title: 'Basement finish', completedAt: at(NOW - 20 * DAY) }),
+      job('ju', { title: 'Deck rebuild', completedAt: at(NOW + 2 * DAY) }),
+      job('jx', { title: 'Typed by hand', completedAt: '2026-12-01' }),
+    ]);
+    const { ctx, page, errors, warnings } = await open(browser, { init: { user: homeowner, docs } });
+    await openReviews(page);
+    const v = await reviewsView(page);
+    const byId = Object.fromEntries(v.cards.map((card) => [card.id, card]));
+    check('closed: a job completed 20 days ago without a review says the review period has ended', byId['review-jc']?.text.includes(await say(page, 'liveReviews.closed', { ms: NOW - 6 * DAY })) && !byId['review-jc'].start, JSON.stringify(byId['review-jc']));
+    check('upcoming: a job completing in 2 days says when reviews open', byId['review-ju']?.text.includes(await say(page, 'liveReviews.upcoming', { ms: NOW + 2 * DAY })) && !byId['review-ju'].start, JSON.stringify(byId['review-ju']));
+    check('a job whose completion date is text is not shown, with one console warning', v.cards.length === 2 && !v.text.includes('Typed by hand') && warnings.length === 1 && warnings[0].includes('jx'), JSON.stringify([v.cards.map((card) => card.id), warnings]));
+    check('no console errors (closed and upcoming)', errors.length === 0, errors.join(' | '));
+    await ctx.close();
+  }
+
+  // ============================================================ account → reviews: a device clock past the deadline before the server
+  {
+    // Both reviews were sent on their own, so both wait for the deadline, five minutes away on the server.
+    const completed = { completedAt: at(NOW - 14 * DAY + 5 * MINUTE) };
+    const deadline = NOW + 5 * MINUTE;
+    const docs = Object.fromEntries([job('jt', completed), ownReview('jt', { ...completed, visibleFrom: at(deadline) }), clientReview('jt', { ...completed, visibleFrom: at(deadline) })]);
+    const { ctx, page } = await open(browser, { init: { user: homeowner, docs }, clockAhead: 10 * MINUTE });
+    await openReviews(page);
+    const v = await reviewsView(page);
+    check('a clock 10 minutes ahead, past the deadline: the job stays waiting while the server hides the other review', v.cards.length === 1 && !v.cards[0].pair && v.cards[0].text.includes(await say(page, 'liveReviews.sent', 'Maple & Oak Renovations', { ms: deadline })) && !v.text.includes(await say(page, 'liveReviews.didNotReview', 'Maple & Oak Renovations')), JSON.stringify(v.cards).slice(0, 500));
+    await ctx.close();
+  }
+
+  // ============================================================ account → reviews: published pairs and the client rating
+  {
+    const done = { completedAt: at(NOW - 20 * DAY) };
+    const xss = '<img src=x onerror="window.__xss=1">';
+    const docs = Object.fromEntries([
+      job('ja', { title: 'Kitchen remodel', ...done }),
+      job('jb', { title: '<b>Bathroom</b> refit', service: 'bathroom', ...done }),
+      job('jm', { title: 'Hall closet', ...done }),
+      ownReview('ja', { text: 'They kept to the quote and cleaned up every day.' }),
+      ownReview('jb', { text: 'Good work on the tile, a few days late.' }),
+      ownReview('jm', { text: 'Fine job on a small closet, would hire again.' }),
+      clientReview('ja', { ...done, visibleFrom: at(NOW - 6 * DAY) }),
+      clientReview('jb', { ...done, rating: 5, scores: [5, 5, 4, 5], text: `Clear brief. ${xss}`, visibleFrom: at(NOW - 6 * DAY) }),
+      // Changed by hand into five scores: shown, but not counted.
+      clientReview('jm', { ...done, rating: 1, scores: [1, 1, 1, 1, 1], text: 'Malformed scores from a hand edit.', visibleFrom: at(NOW - 6 * DAY) }),
+    ]);
+    for (const phone of [false, true]) {
+      const { ctx, page, errors, warnings } = await open(browser, { init: { user: homeowner, docs }, phone });
+      await openReviews(page);
+      const v = await reviewsView(page);
+      if (phone) {
+        const wide = await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+        check('phone: Account → Reviews fits the screen', wide && v.cards.length === 3, JSON.stringify([wide, v.cards.length]));
+      } else {
+        check('client rating: two well-formed contractor reviews give the average and four area scores', v.rating === '4.5' && v.ratingScores.join() === '4.5,5.0,3.5,5.0' && v.ratingLabels.join('|') === copy.reviews.clientCategories.join('|') && v.ratingText.includes(await say(page, 'reviews.clientRatingCount', 2)) && v.ratingText.includes(copy.liveReviews.clientRatingNote), JSON.stringify([v.rating, v.ratingScores, v.ratingText]));
+        check('client rating: a malformed review is left out with a console warning', warnings.some((text) => text.includes('jm_contractor')) && v.cards.some((card) => card.id === 'review-jm' && card.text.includes('Malformed scores')), warnings.join(' | '));
+        check('published pairs: each shows what you wrote and what the contractor wrote', v.cards.length === 3 && v.cards.every((card) => card.pair) && v.cards.find((card) => card.id === 'review-ja')?.text.includes('cleaned up every day') && v.cards.find((card) => card.id === 'review-ja')?.text.includes('paid on the day we finished'), JSON.stringify(v.cards).slice(0, 600));
+        const raw = await page.evaluate(() => ({ images: document.querySelectorAll('main img').length, bold: [...document.querySelectorAll('.account-content b')].some((item) => item.textContent === 'Bathroom'), xss: window.__xss }));
+        check('published pairs: titles and texts with HTML are shown as text', v.text.includes(xss) && v.text.includes('<b>Bathroom</b> refit') && raw.images === 0 && !raw.bold && raw.xss === undefined, JSON.stringify(raw));
+      }
+      check(`no console errors (published pairs${phone ? ', phone' : ''})`, errors.length === 0, errors.join(' | '));
+      await ctx.close();
+    }
+  }
+
+  // ============================================================ account → reviews: the jobs cannot be loaded
+  {
+    const { ctx, page } = await open(browser, { init: { user: homeowner, docs: Object.fromEntries([job('j1')]), failQueries: ['jobs'] } });
+    await openReviews(page);
+    const v = await reviewsView(page);
+    const retry = await page.locator('.account-content button[data-action="live-retry"]').textContent().catch(() => null);
+    check('jobs not loaded: an error line with a "Try again" button', v.text.includes(copy.liveReviews.loadFailed) && retry?.trim() === copy.liveReviews.retry && v.cards.length === 0, JSON.stringify([v.text, retry]));
+    await page.evaluate(() => { window.__fb.failQueries = []; });
+    await press(page, '.account-content button[data-action="live-retry"]');
+    await settle(page);
+    await page.waitForTimeout(150);
+    const after = await reviewsView(page);
+    check('jobs not loaded: "Try again" loads them', after.cards.length === 1 && after.cards[0].id === 'review-j1' && !after.text.includes(copy.liveReviews.loadFailed), JSON.stringify(after).slice(0, 400));
+    await ctx.close();
+  }
+
+  // ============================================================ the demo account's Reviews tab is unchanged
+  {
+    const { ctx, page, errors } = await open(browser);
+    await go(page, `${DEMO}#login`);
+    await page.fill('[name=email]', 'alex.morgan@example.com');
+    await page.fill('[name=password]', 'demo-password');
+    await page.click('.auth-submit');
+    await page.waitForFunction(() => location.hash === '#account', null, { timeout: 5000 }).catch(() => {});
+    await page.waitForTimeout(450);
+    await press(page, '[data-account-tab="reviews"]');
+    await page.waitForTimeout(300);
+    const v = await reviewsView(page);
+    check('demo account: its tabs and its Reviews tab are unchanged (one waiting project, two published pairs, rating 5.0)', v.tabs.join('|') === 'Saved|Requests|Reviews|Profile' && v.cards.filter((card) => !card.pair).length === 1 && v.cards.filter((card) => card.pair).length === 2 && v.rating === '5.0' && /stays hidden until you send yours/.test(v.text) && v.ratingText.includes('Contractors see this when you send them a request.'), JSON.stringify(v).slice(0, 600));
+    check('no console errors (demo account)', errors.length === 0, errors.join(' | '));
     await ctx.close();
   }
 
