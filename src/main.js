@@ -406,10 +406,14 @@ function applyRoute({ fromLink = false } = {}) {
   if (route === "account") reloadLiveReviews();
   if (route === "search") state.dir.service = service;
   if (route === "profile" && previous !== `${route}/${param}`) state.profileTab = "projects";
-  // A contractor's public profile is fetched when it is opened, and again on
-  // the next visit if it could not be loaded.
+  // A contractor's public profile is fetched when it is opened, again on the
+  // next visit if it could not be loaded, and again when it is more than a
+  // minute old (kept on screen meanwhile), so reviews published since appear.
   const live = state.liveProfile;
-  if (route === "profile" && !DEMO && param && (live?.uid !== param || live.status === "error" || live.reviewsError)) loadLiveProfile(param);
+  if (route === "profile" && !DEMO && param) {
+    if (live?.uid !== param || live.status === "error" || live.reviewsError) loadLiveProfile(param);
+    else if (live.status === "ready" && profileLoad === live && Date.now() - live.loadedAt > PROFILE_FRESH_MS) loadLiveProfile(param, { keep: true });
+  }
   // A dialog belongs to the page it was opened on.
   if (previous !== `${route}/${param}`) closeDialog(modalRoot.querySelector("dialog"));
   if (route !== "login" && route !== "register") state.passwordVisible = false;
@@ -2138,7 +2142,7 @@ function LiveReviewCard(item, stage) {
     body = `<p class="notice notice-ok">${icon("check")}<span>${esc(live.sent(name, deadline))}</span></p>${mine()}`;
   } else if (stage === "published") {
     const missing = `<div class="pair-side pair-theirs"><p class="pair-label">${esc(copy.reviews.theyWrote(name))}</p><p>${esc(live.didNotReview(name))}</p></div>`;
-    body = `<div class="pair-grid">${mine()}${other.state === "visible" ? theirs() : missing}</div>`;
+    body = `<div class="pair-grid">${mine()}${other.state === "visible" ? theirs() : missing}</div>${homeowner ? `<p class="hint">${live.onProfile}</p>` : ""}`;
   } else if (stage === "closed") {
     body = `<p>${esc(live.closed(deadline))}</p>${other.state === "visible" ? theirs() : ""}`;
   } else {
@@ -2478,7 +2482,7 @@ function LiveProfilePage() {
   const tone = [...state.liveProfile.uid].reduce((sum, char) => sum + char.charCodeAt(0), 0) % 6;
   let total = `<p>${live.noReviews}</p>`;
   if (reviewsError) total = `<p class="notice">${icon("info")}<span>${live.reviewsFailed}</span></p>`;
-  else if (summary) total = `<p class="big-rating">${icon("star")}<b>${summary.rating.toFixed(1)}</b></p><p class="result-count">${live.reviewCount(summary.count)}</p>`;
+  else if (summary) total = `<p class="big-rating">${icon("star")}<b>${summary.rating.toFixed(1)}</b><span class="sr-only"> ${copy.reviews.outOfFive("")}</span></p><p class="result-count">${live.reviewCount(summary.count)}</p>`;
   return `
     <main id="main" tabindex="-1" class="page">
       <div class="container">
@@ -2487,6 +2491,7 @@ function LiveProfilePage() {
             <div class="profile-title">${monogram({ name: contractor.name, tone })}<h1>${esc(contractor.name)}</h1></div>
             ${contractor.intro.split(/\n+/).filter((text) => text.trim()).map((text) => `<p>${esc(text)}</p>`).join("")}
             <div class="actions"><a class="btn btn-primary" href="#match">${live.request}</a></div>
+            <p class="hint">${esc(live.requestNote(contractor.name))}</p>
           </div>
           ${facts ? `<dl class="spec">${facts}</dl>` : ""}
         </section>
@@ -2502,7 +2507,7 @@ function LiveProfilePage() {
           </div>
           ${
             summary
-              ? `<div class="review-list">${reviews
+              ? `<h2 class="sub-title">${live.reviewsTitle}</h2><div class="review-list">${reviews
                   .map((review) => {
                     const created = toMillis(review.createdAt);
                     return ReviewCard({ name: review.authorDisplay, area: "", service: review.service, date: created === null ? null : new Date(created), rating: review.rating, text: review.text });
@@ -2668,15 +2673,22 @@ async function loadInquiries() {
   render();
 }
 
+// The newest load of a contractor's profile (see loadLiveProfile), and how long
+// a loaded one is shown again before it is loaded afresh.
+let profileLoad = null;
+const PROFILE_FRESH_MS = 60000;
+
 // Public site: opens a contractor's profile. Only an active contractors/{uid}
 // is shown; the rules refuse an inactive one to everyone but its owner, so a
 // refusal reads as "not found" too. The reviews are the published homeowner
 // reviews about them, listed a few minutes behind this device's clock (see
 // listTime) so a clock that runs a little fast is not refused. A failed list
 // still shows the contractor.
-async function loadLiveProfile(uid) {
-  const profile = { uid, status: "loading", contractor: null, reviews: [], reviewsError: false };
-  state.liveProfile = profile;
+async function loadLiveProfile(uid, { keep = false } = {}) {
+  const profile = { uid, status: "loading", contractor: null, reviews: [], reviewsError: false, loadedAt: 0 };
+  profileLoad = profile;
+  // `keep`: the profile on screen is only being refreshed, and stays until this one is in.
+  if (!keep) state.liveProfile = profile;
   try {
     const firebase = await requireFirebase();
     const snapshot = await firebase.getDoc(firebase.doc(firebase.db, "contractors", uid));
@@ -2707,8 +2719,12 @@ async function loadLiveProfile(uid) {
       profile.status = "error";
     }
   }
-  // Redraw only if the visitor is still waiting for this profile.
-  if (state.liveProfile === profile && state.route === "profile" && state.param === uid) render();
+  profile.loadedAt = Date.now();
+  // A newer load (another profile, or this one again) replaces this one.
+  if (profileLoad !== profile) return;
+  state.liveProfile = profile;
+  // Redraw only if the visitor is still on this profile.
+  if (state.route === "profile" && state.param === uid) render();
 }
 
 // Newest first. summarize() needs whole-number ratings and five scores, so a

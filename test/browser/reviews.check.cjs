@@ -107,6 +107,11 @@ const ownReview = (jobId, fields = {}) => [
 ];
 
 const homeowner = { uid: 'h1', email: 'alex@example.com', displayName: 'Alex Chen' };
+// A review with a link of about 150 characters and two paragraphs: on a phone it must wrap, not widen the page.
+const LONG_URL = 'https://photos.example.com/shared/albums/2026/maple-and-oak-kitchen-remodel/before-and-after/IMG_20261203_141522_full_resolution_original.jpg?share=a1b2c3';
+const LONG_TEXT = `They took the old kitchen down to the studs and rebuilt it in five weeks.\n\nPhotos of the finished kitchen: ${LONG_URL}`;
+// The page fits the device's screen. With a phone's viewport, innerWidth grows with wide content, so it cannot tell.
+const fitsScreen = (page) => page.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, screen: screen.width, fits: document.documentElement.scrollWidth <= screen.width }));
 const TEXT30 = 'Tidy work, on time, on budget.';
 const FIELDS = ['jobId', 'side', 'authorUid', 'aboutUid', 'rating', 'scores', 'text', 'service', 'authorDisplay', 'completedAt', 'createdAt', 'visibleFrom'];
 
@@ -162,6 +167,8 @@ const profileView = (page, live = copy.liveReviews) => page.evaluate((live) => {
       stars: item.querySelectorAll('.stars .on').length,
     })),
     request: document.querySelector('main a[href="#match"].btn')?.textContent.trim() || null,
+    ratingSr: document.querySelector('main .big-rating .sr-only')?.textContent.trim() ?? null,
+    listHeading: (() => { const list = document.querySelector('main .review-list'); const heading = list?.previousElementSibling; return heading?.tagName === 'H2' ? heading.textContent.trim() : null; })(),
     tabs: document.querySelectorAll('main .tabs').length,
     save: document.querySelectorAll('main .save-button').length,
     noReviews: main.includes(live.noReviews),
@@ -267,6 +274,8 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
     check('profile: hidden, just-published, client and other contractors\' reviews are not listed', !/Hidden H\.|Recent R\.|Client C\.|Other O\./.test(v.main), v.main);
     check('profile: malformed reviews are skipped with a console warning', !/Broken B\.|Short S\./.test(v.main) && warnings.some((text) => text.includes('j7_homeowner')) && warnings.some((text) => text.includes('j8_homeowner')), warnings.join(' | '));
     check('profile: a "Send a request" link goes to the request form, no save button, no tabs', v.request === copy.liveReviews.request && v.save === 0 && v.tabs === 0, JSON.stringify([v.request, v.save, v.tabs]));
+    check('profile: next to it, requests go to TopBuilder and can name this contractor', v.main.includes(await say(page, 'liveReviews.requestNote', 'Maple & Oak Renovations')), v.main.slice(0, 600));
+    check('profile: a "Reviews" heading above the list, and the average is read as out of 5', v.listHeading === copy.liveReviews.reviewsTitle && /out of 5/.test(v.ratingSr || ''), JSON.stringify([v.listHeading, v.ratingSr]));
     check('profile: no "no reviews" or "could not load" line', !v.noReviews && !v.failed, JSON.stringify([v.noReviews, v.failed]));
 
     // Moving to another profile in the same tab, and back.
@@ -282,10 +291,14 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
 
   // ============================================================ the same profile on a phone
   {
-    const { ctx, page, errors } = await open(browser, { init: { docs: c1Docs }, phone: true });
+    const docs = { ...c1Docs, ...Object.fromEntries([review('j9', 'c1', { daysAgo: 2, authorDisplay: 'Lee W.', text: LONG_TEXT })]) };
+    const { ctx, page, errors } = await open(browser, { init: { docs }, phone: true });
     await go(page, `${BASE}#profile/c1`);
-    const fit = await page.evaluate(() => ({ wide: document.documentElement.scrollWidth <= innerWidth, h1: document.querySelector('main h1')?.textContent }));
-    check('phone: the profile fits the screen', fit.wide && fit.h1 === 'Maple & Oak Renovations', JSON.stringify(fit));
+    const fit = await fitsScreen(page);
+    const shown = await page.evaluate(() => ({ h1: document.querySelector('main h1')?.textContent, texts: [...document.querySelectorAll('main .review-text')].map((item) => item.innerText) }));
+    const long = shown.texts.find((text) => text.includes('photos.example.com')) || '';
+    check('phone: the profile fits the screen, with a review holding a 150-character link', fit.fits && fit.screen === 390 && shown.h1 === 'Maple & Oak Renovations' && long.includes(LONG_URL) && LONG_URL.length >= 145, JSON.stringify([fit, shown.h1, LONG_URL.length]));
+    check('phone: a review\'s paragraphs stay apart', /five weeks\.\n+Photos/.test(long), JSON.stringify(long));
     check('no console errors (phone profile)', errors.length === 0, errors.join(' | '));
     await ctx.close();
   }
@@ -294,7 +307,7 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
   {
     const xss = '<img src=x onerror="window.__xss=1">';
     const docs = Object.fromEntries([
-      ['contractors/c3', contractor({ name: 'Plain Text Builders', intro: '<b>Bold</b> claims <img src=x onerror="window.__xss=2">' })],
+      ['contractors/c3', contractor({ name: '<i>Plain</i> Text Builders', intro: '<b>Bold</b> claims <img src=x onerror="window.__xss=2">' })],
       review('j20', 'c3', { text: xss, authorDisplay: '<i>Eve</i> E.' }),
     ]);
     const { ctx, page, errors } = await open(browser, { init: { docs } });
@@ -307,7 +320,7 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
       xss: window.__xss,
     }));
     check('review text with HTML is shown as text, never run', v.text === xss && v.images === 0 && v.xss === undefined, JSON.stringify(v));
-    check('the intro and the display name with HTML are shown as text', v.main.includes('<b>Bold</b> claims') && v.main.includes('<i>Eve</i> E.') && v.italic === 0, JSON.stringify(v).slice(0, 400));
+    check('the name, the intro and the display name with HTML are shown as text, in the request note too', v.main.includes('<b>Bold</b> claims') && v.main.includes('<i>Eve</i> E.') && v.main.includes(await say(page, 'liveReviews.requestNote', '<i>Plain</i> Text Builders')) && v.italic === 0, JSON.stringify(v).slice(0, 400));
     check('no console errors (text as text)', errors.length === 0, errors.join(' | '));
     await ctx.close();
   }
@@ -351,6 +364,35 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
     await page.goBack(); await settle(page); await page.waitForTimeout(150);
     const after = await profileView(page);
     check('reviews that could not be loaded are asked for again on the next visit', before.failed && after.h1 === 'Maple & Oak Renovations' && after.rating === '4.5' && after.reviews.length === 2 && !after.failed, JSON.stringify([before.failed, after.h1, after.rating, after.reviews.length, after.failed]));
+    await ctx.close();
+  }
+
+  // ============================================================ a profile opened again is refreshed after a minute
+  {
+    const { ctx, page, errors } = await open(browser, { init: { docs: c1Docs } });
+    await go(page, `${BASE}#profile/c1`);
+    const first = await profileView(page);
+    // A review published since (more than five minutes ago, so the list includes it).
+    await page.evaluate((entry) => { window.__fb.docs[entry[0]] = entry[1]; }, review('j11', 'c1', { daysAgo: 0, authorDisplay: 'New N.', createdAt: at(NOW - 20 * MINUTE), visibleFrom: at(NOW - 10 * MINUTE) }));
+    const away = async () => {
+      await page.evaluate(() => { location.hash = '#how'; });
+      await page.waitForTimeout(150);
+      await page.evaluate(() => { location.hash = '#profile/c1'; });
+    };
+    await away();
+    await settle(page); await page.waitForTimeout(150);
+    const soon = await profileView(page);
+    // A minute and a bit later, on a slow connection.
+    await page.evaluate(() => { const real = Date.now; Date.now = () => real() + 61000; window.__fb.readDelay = 700; });
+    await away();
+    await page.waitForTimeout(200);
+    const meanwhile = await profileView(page);
+    await page.waitForFunction(() => document.querySelectorAll('main .review').length === 3, null, { timeout: 5000 }).catch(() => {});
+    await page.waitForTimeout(150);
+    const later = await profileView(page);
+    check('profile: opened again within a minute, it shows what it loaded', first.reviews.length === 2 && soon.reviews.length === 2, JSON.stringify([first.reviews.length, soon.reviews.length]));
+    check('profile: opened again after a minute, it is loaded again, keeping what it showed until then', meanwhile.h1 === 'Maple & Oak Renovations' && meanwhile.reviews.length === 2 && !meanwhile.main.includes(copy.liveReviews.loading) && later.reviews.length === 3 && later.reviews[0].name === 'New N.', JSON.stringify([meanwhile.h1, meanwhile.reviews.length, later.reviews.map((item) => item.name)]));
+    check('no console errors (profile refreshed)', errors.length === 0, errors.join(' | '));
     await ctx.close();
   }
 
@@ -455,6 +497,7 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
     v = await reviewsView(page);
     const pair = v.cards[0] || {};
     check('homeowner second: the published pair shows both texts', v.cards.length === 1 && pair.pair && pair.text.includes(TEXT30) && pair.text.includes('paid on the day we finished') && v.titles.includes(copy.reviews.publishedTitle) && pair.text.includes(await say(page, 'reviews.theyWrote', 'Maple & Oak Renovations')), JSON.stringify(v).slice(0, 600));
+    check('homeowner second: the card says the review reaches the contractor\'s profile within a few minutes', pair.text.includes(copy.liveReviews.onProfile), pair.text);
     check('homeowner second: the client rating now comes from that review', v.rating === '4.0' && v.ratingScores.join() === '4.0,5.0,3.0,5.0', JSON.stringify([v.rating, v.ratingScores]));
     check('no console errors (homeowner, second review)', errors.length === 0, errors.join(' | '));
     await ctx.close();
@@ -726,7 +769,7 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
     v = await reviewsView(page);
     const written = await stored(page, 'reviews/j6_contractor');
     check('contractor second: sets j6_contractor on its own, then publishes j6_homeowner', writeList(writes) === 'set reviews/j6_contractor, update reviews/j6_homeowner' && writes[0].data.visibleFrom?.__serverTimestamp === true && JSON.stringify(writes[1].data) === PUBLISH && written?.aboutUid === 'h9' && Object.keys(written).sort().join() === [...FIELDS].sort().join(), JSON.stringify(writes));
-    check('contractor second: the published pair shows both texts', v.cards[0]?.pair && v.cards[0].text.includes(TEXT30) && v.cards[0].text.includes('kept us posted'), JSON.stringify(v.cards).slice(0, 500));
+    check('contractor second: the published pair shows both texts, with no line about a profile', v.cards[0]?.pair && v.cards[0].text.includes(TEXT30) && v.cards[0].text.includes('kept us posted') && !v.cards[0].text.includes(copy.liveReviews.onProfile), JSON.stringify(v.cards).slice(0, 500));
     check('no console errors (contractor second)', errors.length === 0, errors.join(' | '));
     await ctx.close();
   }
@@ -774,7 +817,7 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
       job('jm', { title: 'Hall closet', ...done }),
       ownReview('ja', { text: 'They kept to the quote and cleaned up every day.' }),
       ownReview('jb', { text: 'Good work on the tile, a few days late.' }),
-      ownReview('jm', { text: 'Fine job on a small closet, would hire again.' }),
+      ownReview('jm', { text: LONG_TEXT }),
       clientReview('ja', { ...done, visibleFrom: at(NOW - 6 * DAY) }),
       clientReview('jb', { ...done, rating: 5, scores: [5, 5, 4, 5], text: `Clear brief. ${xss}`, visibleFrom: at(NOW - 6 * DAY) }),
       // Changed by hand into five scores: shown, but not counted.
@@ -785,8 +828,9 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
       await openReviews(page);
       const v = await reviewsView(page);
       if (phone) {
-        const wide = await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
-        check('phone: Account → Reviews fits the screen', wide && v.cards.length === 3, JSON.stringify([wide, v.cards.length]));
+        const fit = await fitsScreen(page);
+        const long = await page.evaluate(() => [...document.querySelectorAll('#review-jm .review-text')].map((item) => item.innerText).find((text) => text.includes('photos.example.com')) || '');
+        check('phone: Account → Reviews fits the screen, with a 150-character link in a published pair', fit.fits && fit.screen === 390 && v.cards.length === 3 && long.includes(LONG_URL) && /five weeks\.\n+Photos/.test(long), JSON.stringify([fit, v.cards.length, long]));
       } else {
         check('client rating: two well-formed contractor reviews give the average and four area scores', v.rating === '4.5' && v.ratingScores.join() === '4.5,5.0,3.5,5.0' && v.ratingLabels.join('|') === copy.reviews.clientCategories.join('|') && v.ratingText.includes(await say(page, 'reviews.clientRatingCount', 2)) && v.ratingText.includes(copy.liveReviews.clientRatingNote), JSON.stringify([v.rating, v.ratingScores, v.ratingText]));
         check('client rating: a malformed review is left out with a console warning', warnings.some((text) => text.includes('jm_contractor')) && v.cards.some((card) => card.id === 'review-jm' && card.text.includes('Malformed scores')), warnings.join(' | '));
