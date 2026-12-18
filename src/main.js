@@ -3,7 +3,7 @@ import { MATCH_ID, cityFsas, images, parsePostal, serviceImage, serviceKeys } fr
 import { guides, guidesUpdated } from "./guides.js?v=__BUILD__";
 import { checklists, stageNames } from "./checklists.js?v=__BUILD__";
 import { featureArt, finishBoard, finishPalette, houseSection, messageArt, vignette } from "./drawing.js?v=__BUILD__";
-import { jobStage, listTime, onPublicProfile, otherSide, publishFields, reviewDeadline, reviewDocument, reviewId, roleIn, summarize, toMillis, validateReview, visibleCount } from "./reviews.js?v=__BUILD__";
+import { jobStage, listTime, onPublicProfile, otherSide, publishedEarly, publishFields, reviewDeadline, reviewDocument, reviewId, roleIn, summarize, toMillis, validateReview, visibleCount } from "./reviews.js?v=__BUILD__";
 
 // The demo version (served from /demo/) uses made-up contractors and an
 // in-memory backend. The public site has neither.
@@ -2244,7 +2244,7 @@ async function submitLiveReview(form) {
     console.error("Could not send review", error);
     if (error?.code === "app/timeout") {
       toast(copy.errors.sendSlow);
-      watchLateReview(send, uid);
+      watchLateReview(send, item.job.id, uid);
     } else {
       toast(reviewSendError(error));
     }
@@ -2282,10 +2282,12 @@ function liveReviewSend(firebase, item, draft, uid) {
 }
 
 // A review the form stopped waiting for. When it is stored, the tab is loaded
-// again (now, or on the next visit) so it no longer offers to write it; when
-// it fails, the user is told after all. A form sent again while it is on its
-// way waits for it too, and then reports the result itself.
-function watchLateReview(send, uid) {
+// again (now, or on the next visit) so it no longer offers to write it, unless
+// the review of another job is being written: then only this job's card is
+// read again (see showSentReview), so nothing typed there is lost. When it
+// fails, the user is told after all. A form sent again while it is on its way
+// waits for it too, and then reports the result itself.
+function watchLateReview(send, jobId, uid) {
   if (send.late) return;
   send.late = true;
   // The result is reported here: no form is waiting for it again, and the same account is signed in.
@@ -2293,6 +2295,8 @@ function watchLateReview(send, uid) {
   send.promise.then(
     () => {
       if (!reportHere()) return;
+      // Only a loaded tab has a review being written (a load on its way has none).
+      if (state.live.draft && state.live.draft.jobId !== jobId) return void showSentReview(state.live, jobId);
       // A new state, not just "idle": a load still on its way may have read the tab before the review was stored.
       state.live = newLive();
       if (state.route === "account") render();
@@ -2303,6 +2307,46 @@ function watchLateReview(send, uid) {
       toast(reviewSendError(error));
     },
   );
+}
+
+// The send of the review being written, while it is on its way. A redraw then
+// would undo its form's "Sending…" state, and the tab is loaded again once it
+// is stored.
+function pendingSend(live) {
+  const writing = live.draft && live.items.find((entry) => entry.job.id === live.draft.jobId);
+  return writing ? sendingReviews.get(sendKey(state.authUser.uid, writing)) : null;
+}
+
+// After a review sent late is stored, reads its job's reviews again and redraws
+// that card where it is, as the job's watch does (see watchJobReviews), so the
+// review being written for another job keeps its stars, text and focus. Not
+// while that one is on its way (see pendingSend): this waits until its result
+// has been handled, which loads the tab again when it is stored. Like a load,
+// it publishes a pair left half-published (see finishPublishing). The job's
+// watch carries on: with this side's review stored, it waits for the same
+// things as before (the other side's review, the deadline). A read that fails
+// is tried again while the tab stays the same.
+async function showSentReview(live, jobId) {
+  const item = live.items.find((entry) => entry.job.id === jobId);
+  const current = () => state.live === live && live.items.includes(item);
+  if (!item || !current()) return;
+  const again = (delay) => setTimeout(() => showSentReview(live, jobId), delay);
+  const send = pendingSend(live);
+  if (send) {
+    send.promise.then(() => again(0), () => again(0));
+    return;
+  }
+  try {
+    let updated = await loadJobReviews(fb, item.job, item.role);
+    if (current()) updated = (await publishPair(fb, updated, state.authUser.uid)) || updated;
+    if (!current()) return;
+    // A send of the other review began meanwhile: wait for it instead.
+    if (pendingSend(live)) return void again(0);
+    Object.assign(item, updated);
+    if (state.route === "account") render();
+  } catch {
+    if (current()) again(30000);
+  }
 }
 
 // Refused by the rules (sendLiveReview has already tried twice): trying again
@@ -3008,16 +3052,10 @@ function watchJobReviews(live, item) {
     clear();
     if (current()) timer = setTimeout(refresh, delay);
   }
-  // The open form's review, while it is on its way. A redraw then would undo
-  // the form's "Sending…" state, and the tab is loaded again once it is stored.
-  function pendingSend() {
-    const writing = live.draft && live.items.find((entry) => entry.job.id === live.draft.jobId);
-    return writing ? sendingReviews.get(sendKey(state.authUser.uid, writing)) : null;
-  }
   async function refresh() {
     clear();
     if (!current()) return;
-    const send = pendingSend();
+    const send = pendingSend(live);
     if (send) {
       // Wait for it without reading. After a refusal the card is read then.
       if (waitingFor !== send) {
@@ -3032,15 +3070,15 @@ function watchJobReviews(live, item) {
     }
     try {
       let updated = await loadJobReviews(fb, job, role);
-      if (current() && !pendingSend() && !repairTried && hiddenSides(updated, Date.now()).length) {
+      if (current() && !pendingSend(live) && !repairTried && hiddenSides(updated, Date.now()).length) {
         repairTried = true;
         const repaired = await publishPair(fb, updated, state.authUser.uid);
         // Refused: read it again, unless a send began meanwhile (it is read after that, below).
-        updated = repaired || (current() && !pendingSend() ? await loadJobReviews(fb, job, role) : updated);
+        updated = repaired || (current() && !pendingSend(live) ? await loadJobReviews(fb, job, role) : updated);
       }
       if (!current()) return;
       // A send started meanwhile: wait for it instead.
-      if (pendingSend()) {
+      if (pendingSend(live)) {
         refresh();
         return;
       }
@@ -3179,7 +3217,8 @@ async function readOtherReview(firebase, job, role, fresh = false) {
 // finishPublishing). If the other review lands between reading it and writing,
 // the rules refuse the write; it is read again and sent once more. Refused
 // again, it may be because the review is already stored (by a send the form
-// stopped waiting for, or from another tab): that counts as sent.
+// stopped waiting for, or from another tab): that counts as sent, and as
+// published when the stored review is public already.
 // Returns true when the review is published straight away.
 async function sendLiveReview(firebase, { job, role }, draft, uid) {
   const own = firebase.doc(firebase.db, "reviews", reviewId(job.id, role));
@@ -3193,9 +3232,9 @@ async function sendLiveReview(firebase, { job, role }, draft, uid) {
       if (attempt === 1) continue;
       const stored = await firebase.getDoc(own);
       if (!stored.exists()) throw error;
-      // Sent as the second review, it was visible from the time it was written.
-      const { createdAt, visibleFrom } = stored.data();
-      return toMillis(visibleFrom) <= toMillis(createdAt);
+      // Sent as the second review, or sent first and published since by the
+      // other side's update, whose time is later than createdAt.
+      return publishedEarly(stored.data());
     }
     if (other === "hidden") await publishReview(firebase, job, otherSide(role));
     return other !== "none";

@@ -120,6 +120,21 @@ export function publishFields(side, serverTime) {
   return side === "homeowner" ? { visibleFrom: serverTime, paired: true } : { visibleFrom: serverTime };
 }
 
+// Whether a stored review was made public before the end of the review period.
+// A first review is hidden until completedAt + 14 days, the time reviewDeadline
+// gives for the completedAt the review copies (see reviewDocument), so an
+// earlier visibleFrom means it was published: sent second, visible from the
+// time it was written, or published since by the other side's update
+// (publishFields, at that update's server time, later than createdAt). The
+// homeowner's side then also carries the paired marker, which counts on its
+// own, as in onPublicProfile.
+export function publishedEarly(review) {
+  if (review?.paired === true) return true;
+  const from = toMillis(review?.visibleFrom);
+  const until = reviewDeadline(review);
+  return from !== null && until !== null && from < until;
+}
+
 // Whether a homeowner's review is on the contractor's public profile, as the
 // rules' list allows it: paired, or visible by `now`. The marker is written
 // only with visibleFrom at the server's time of that same write, so a pair

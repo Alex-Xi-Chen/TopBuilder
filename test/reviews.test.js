@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import {
   REVIEW_DAYS, LIST_MARGIN_MS, toMillis, reviewDeadline, reviewId, otherSide,
   roleIn, jobStage, validateReview, summarize, publishFields, reviewDocument, listTime, visibleCount,
-  onPublicProfile,
+  onPublicProfile, publishedEarly,
 } from "../src/reviews.js";
 
 const DAY = 86400000;
@@ -146,6 +146,34 @@ test("onPublicProfile: a homeowner review the rules' public list allows, paired 
   // Reviews of homeowners are never on a public profile.
   assert.equal(onPublicProfile({ side: "contractor", visibleFrom: at(now - DAY), paired: true }, now), false);
   for (const missing of [null, undefined, { side: "homeowner" }]) assert.equal(onPublicProfile(missing, now), false);
+});
+
+test("publishedEarly: a stored review made public before the end of the review period", () => {
+  const at = (ms) => ({ toMillis: () => ms });
+  // A Timestamp as the SDK gives it, here with nanoseconds finer than a millisecond.
+  const stamp = (seconds, nanoseconds) => ({ seconds, nanoseconds, toMillis: () => seconds * 1000 + nanoseconds / 1e6 });
+  const staffJob = { ...job, id: "j", contractorName: "Maple & Oak", homeownerDisplay: "Alex C.", service: "kitchen", completedAt: stamp(completed / 1000, 123456789) };
+  const time = { server: () => at(now), at: stamp };
+  for (const role of ["homeowner", "contractor"]) {
+    const args = { job: staffJob, role, uid: staffJob[`${role}Uid`], draft: { rating: 5, scores: role === "homeowner" ? [5, 5, 5, 5, 5] : [5, 5, 5, 5], text } };
+    // Sent first, written now: hidden until exactly the time reviewDeadline gives.
+    const first = reviewDocument({ ...args, second: false }, time);
+    assert.equal(toMillis(first.visibleFrom), reviewDeadline(first));
+    assert.equal(publishedEarly(first), false);
+    // Sent second: visible from the time it was written.
+    assert.equal(publishedEarly(reviewDocument({ ...args, second: true }, time)), true);
+    // Published a day after it was written by the other side's update, at that
+    // update's server time: later than createdAt, still before the deadline.
+    const since = { ...first, ...publishFields(role, at(now + DAY)) };
+    assert.equal(publishedEarly(since), true);
+    // By the time alone, as the contractor's side is published (no marker).
+    assert.equal(publishedEarly({ ...first, visibleFrom: at(reviewDeadline(first) - 1) }), true);
+    assert.equal(publishedEarly({ ...first, visibleFrom: at(reviewDeadline(first) + 1) }), false);
+  }
+  // The homeowner's side published with its pair carries the marker.
+  assert.equal(publishedEarly({ side: "homeowner", completedAt: at(completed), visibleFrom: at(deadline), paired: true }), true);
+  // Without a usable time there is nothing to go by.
+  for (const missing of [null, undefined, {}, { visibleFrom: at(now) }, { completedAt: at(completed) }]) assert.equal(publishedEarly(missing), false);
 });
 
 test("listTime: the profile's time queries stay a minute behind the corrected clock", () => {
