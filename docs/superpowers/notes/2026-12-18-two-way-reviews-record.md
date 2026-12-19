@@ -6,7 +6,9 @@ Commits referred to: Tasks 1–6 `78efe92`..`6c0c391`; final fix wave `7ac30fd`,
 
 Status meanings: **RESOLVED**, a commit fixed it (for #31 only, the confirmation it asked for was given); **OPEN**, still true at `71fdc95`; **OBSOLETE**, the code or premise changed so the point no longer applies.
 
-Totals: rulings 19 hold, 1 superseded in part. Deferred minors 14 resolved, 27 open, 3 obsolete.
+Totals at `71fdc95`: rulings 19 hold, 1 superseded in part. Deferred minors 14 resolved, 27 open, 3 obsolete.
+
+**Update 2026-12-19.** The six user-facing items at the top of the open list (#8, #9, #13, #29, #30, #41) were fixed in `f8485ce`..`c697909`, each test-first and independently reviewed; their entries below keep the `71fdc95` text and add the fix. The reviews of that work raised seven new minors, listed as #45–#51 under "Top fixes, 2026-12-19". Totals now: deferred minors 20 resolved, 28 open (21 old, 7 new), 3 obsolete.
 
 ## Rulings
 
@@ -46,12 +48,12 @@ Totals: rulings 19 hold, 1 superseded in part. Deferred minors 14 resolved, 27 o
 5. **Task 1 (L41).** No test pins a second review sent alone. **RESOLVED:** it became the normal path with C1; `7ac30fd` added `test/rules/reviews.rules.test.mjs:242` and the page-document cases `:312`, `:317`.
 6. **Task 2 (L48).** `summarize` returns NaN for malformed reviews. **OPEN:** `src/reviews.js:63-72` is unchanged. No effect today, because every caller filters with `wellFormed` first (`src/main.js:2189-2190`; profile rows via `publicReviewRows`, `:2808-2815`).
 7. **Task 2 (L49).** No test for `jobStage` with an own review and an invalid `completedAt` (it returns "sent"). **OPEN:** `test/reviews.test.js:47-54` covers valid dates only. No user effect: such jobs are skipped before any stage is computed (`src/main.js:3085`).
-8. **Task 3 (L54).** A malformed profile id (`#profile/a%2Fb`, `__x__`) makes the SDK throw `invalid-argument`, shown as "could not be loaded. Check your connection" instead of "not found". **OPEN:** the catch still maps only `permission-denied` to missing (`src/main.js:2735-2741`), and no id check precedes `getDoc`. A mangled link shows a misleading connection message.
-9. **Task 3 (L55).** An unknown service key renders an empty span, and `serviceLabel` indexes `copy.services` unchecked, so `constructor` prints function source. **OPEN:** `src/main.js:749` and `:2527` are unchanged, and `serviceLabel` is `copy.services[key] || ""` (`:161`). A job whose `service` staff mistyped shows a blank gap, or a JavaScript function's text, on public review cards.
+8. **Task 3 (L54).** A malformed profile id (`#profile/a%2Fb`, `__x__`) makes the SDK throw `invalid-argument`, shown as "could not be loaded. Check your connection" instead of "not found". **RESOLVED 2026-12-19** (`4e7da3d`): `isDocumentId` (`src/reviews.js`) rejects an id Firestore cannot hold before any read, so the route shows the not-found page, and an `invalid-argument` from the read also counts as missing; the stub now throws as the SDK does. *At `71fdc95`:* the catch still maps only `permission-denied` to missing (`src/main.js:2735-2741`), and no id check precedes `getDoc`. A mangled link shows a misleading connection message.
+9. **Task 3 (L55).** An unknown service key renders an empty span, and `serviceLabel` indexes `copy.services` unchecked, so `constructor` prints function source. **RESOLVED 2026-12-19** (`2d533cc`): `serviceLabel` and `serviceShort` return "" for any key outside `serviceKeys`, and review cards and the Reviews tab's job line leave an unknown service out; the guide says so. *At `71fdc95`:* `src/main.js:749` and `:2527` were unchanged, and `serviceLabel` is `copy.services[key] || ""` (`:161`). A job whose `service` staff mistyped shows a blank gap, or a JavaScript function's text, on public review cards.
 10. **Task 3 (L56).** The profile has no heading above the review list and no "out of 5" after the big rating. **RESOLVED:** `6dff054`, sr-only "out of 5" (`src/main.js:2499`) and an `h2` "Reviews" (`:2524`); check `test/browser/reviews.check.cjs:282`.
 11. **Task 3 (L57).** The live profile duplicates the demo's "How reviews work" block. **OPEN:** still duplicated (`src/main.js:2446-2450`, `:2516-2520`); refactor only.
 12. **Task 3 (L58).** The profile hard-codes `href="#match"` instead of using `hrefFor()`. **OPEN:** `src/main.js:2507`; same output as `hrefFor("match")`, no effect.
-13. **Task 3 (L59).** The profile's meta description is the whole intro, and an empty `name` gives an empty `h1`. **OPEN:** the guide part is done (`docs/reviews-admin.zh-CN.md:60`, `54a4f49`). The route still uses the whole intro (`src/main.js:321`), and the page does not guard an empty name.
+13. **Task 3 (L59).** The profile's meta description is the whole intro, and an empty `name` gives an empty `h1`. **RESOLVED 2026-12-19** (`e237c0d`): the description is the intro's first paragraph, clipped to 160 characters at a word (`metaDescription`), or a line built from the name when there is no intro; an active contractor whose trimmed name is empty is shown as not found, with a console warning, and the guide says so. *At `71fdc95`:* the guide part was done (`docs/reviews-admin.zh-CN.md:60`, `54a4f49`). The route still uses the whole intro (`src/main.js:321`), and the page does not guard an empty name.
 14. **Task 3 (L60).** The stub's `onAuthStateChanged` unsubscribe splices `indexOf(callback)`, so a second call removes the last listener. **OPEN:** `test/browser/firebase-stub.js:184`. Test-only: nothing unsubscribes twice today.
 15. **Task 3 (L61).** The stub's `writeBatch().commit` logs a batch as accepted before applying it. **OBSOLETE:** the page sends no batches since C1, and `7ac30fd` removed `writeBatch` from the stub (`test/browser/firebase-stub.js:38`) and from `src/firebase.js`.
 16. **Task 3 (L62).** The profile's `fromCache` branch and a stale load arriving after a move to another profile are untested. **OPEN:** the stub always answers `fromCache: false` (`test/browser/firebase-stub.js:241`, `:326`), and no check delays a load and navigates away. The guards at `src/main.js:2792` and `:2745` are unpinned, so a regression would pass the checks.
@@ -67,8 +69,8 @@ Totals: rulings 19 hold, 1 superseded in part. Deferred minors 14 resolved, 27 o
 26. **Task 4 (L73).** `wellFormed` and `reviewDeadline` are each evaluated twice per item. **OPEN:** half fixed. The job filter computes once (`src/main.js:3085`, `7ac30fd`), but `publicReviewRows` still calls `wellFormed` twice (`:2812-2813`). The cost is negligible.
 27. **Task 4 (L74).** No check covers a contractor writing second, or the slow-send path. **RESOLVED:** slow-connection checks from `6d2b935` (`test/browser/reviews.check.cjs:699-749`) and contractor-second checks from `7ac30fd` (`:1118-1129`).
 28. **Task 4 (L75).** The checks' `say()` hard-codes `Intl.DateTimeFormat('en-CA', …)`. **OPEN:** `test/browser/reviews.check.cjs:187`, matching `src/main.js:154` today. A change to the site's date format would break checks with confusing diffs.
-29. **Task 4 (L76).** A late success resets `state.live`, dropping a draft open for another job. **OPEN:** `watchLateReview` still sets `state.live = newLive()` (`src/main.js:2297`). Rare, but the text typed for the other job is lost.
-30. **Task 4 (L77).** After the final refusal, "published" is inferred from `visibleFrom <= createdAt`, so a first review the other side has since published reports "sent". **OPEN:** `src/main.js:3196-3198`. The other side now publishes with an update instead of a batch, with the same result. Toast wording only.
+29. **Task 4 (L76).** A late success resets `state.live`, dropping a draft open for another job. **RESOLVED 2026-12-19** (`f8485ce`): while another job's review is being written, a late success re-reads only the sent job's card in place (`showSentReview`), so the draft keeps its stars, text and focus; see #45 and #46 for what is left. *At `71fdc95`:* `watchLateReview` still set `state.live = newLive()` (`src/main.js:2297`). Rare, but the text typed for the other job is lost.
+30. **Task 4 (L77).** After the final refusal, "published" is inferred from `visibleFrom <= createdAt`, so a first review the other side has since published reports "sent". **RESOLVED 2026-12-19** (`f8485ce`, comment `2f94040`): the toast follows `publishedEarly` (`src/reviews.js`): published when `paired` is set or `visibleFrom` is earlier than the end of the review period. *At `71fdc95`:* `src/main.js:3196-3198`. The other side now publishes with an update instead of a batch, with the same result. Toast wording only.
 31. **Task 5 (L79).** The new Privacy Policy and Terms also show on `/demo/`; confirm this is intended. **RESOLVED** by decision, with no code change: the final review's triage confirmed it ("the text is true there too"), and `demoCopy` (`src/content.js:772` on) still has no `legal` override.
 32. **Task 5 (L80).** `how.statusText.demo` is unused and could be removed. **OBSOLETE:** the premise is wrong. The "Compare" step's `["Contractor profiles", "demo"]` (`src/content.js:175`, the same at `57ff10d`) renders it on the public How it works page (`src/main.js:1458`), so removing it would blank that line.
 33. **Task 5 (L81).** The Help check asserts the new answers are present, not that the old wording is gone. **OPEN:** `test/browser/reviews.check.cjs:1302`; optional tightening.
@@ -79,39 +81,54 @@ Totals: rulings 19 hold, 1 superseded in part. Deferred minors 14 resolved, 27 o
 38. **Final fix wave (L104).** Re-entering `#account` during an in-flight repair can show "waiting" until the next visit. **RESOLVED:** `3a27f0b`'s per-job watcher re-reads a pair whose other side is still hidden after 30 s while the tab is open (`src/main.js:2991-2995`), so the card corrects itself.
 39. **Final fix wave (L105).** The global `.review-text` rule also lets demo reviews typed with newlines show paragraphs and long links wrap. **OPEN:** `src/styles.css:2474-2481` (`6dff054`). Demo data renders identically; only text typed in the demo form looks different.
 40. **Main fix wave (L118).** The live repair can race the counterpart's publish, and the refused side keeps a card without the "on the profile" line until reload. **RESOLVED:** in `71fdc95` a refused repair re-reads the pair (`src/main.js:3037-3039`), and the line follows `onPublicProfile` (`src/reviews.js:129-133`, `src/main.js:2157`); check mode "published first" (`test/browser/reviews.check.cjs:951-959`).
-41. **Main fix wave (L119).** `clockOffset` is set once per page, so a later device-clock correction delays deadline releases until reload. **OPEN:** set only on a refused time query and never reset (`src/main.js:2701`, `:2786`, `:2948`). A one-sided release on an open profile can appear late by the old offset, never early.
+41. **Main fix wave (L119).** `clockOffset` is set once per page, so a later device-clock correction delays deadline releases until reload. **RESOLVED 2026-12-19** (`368e689`, `2f94040`): while an offset is in use, each profile load and each check reads the site's clock again (one HEAD, given up after 5 s) and sets the offset back to none once the device agrees with it (`clockOffsetFrom`); a device never refused never asks. *At `71fdc95`:* set only on a refused time query and never reset (`src/main.js:2701`, `:2786`, `:2948`). A one-sided release on an open profile can appear late by the old offset, never early.
 42. **Main fix wave (L120).** A refused first count after a clock jump costs 3 aggregation requests once. **OPEN:** `reviewsChanged` (`src/main.js:2937-2958`) sends the refused count, the retry and the range count, once per correction. This costs reads only.
 43. **Main fix wave (L121).** `axe-reviews` does not scan the new late notice. **OPEN:** the script lives in the session scratchpad (`release/axe-reviews.cjs`), not the repo, and has no late-notice state. The notice reuses `.notice`, which is scanned elsewhere.
 44. **Main fix wave (L125).** `hiddenSides` uses the device clock to decide whether to publish one's own review, so a slow clock can send one refused update. **OPEN:** `src/main.js:3121`. Only a console warning; nothing wrong is shown.
 
+## Top fixes, 2026-12-19
+
+Commits: `f8485ce` (#29, #30), `2d533cc` (#9), `4e7da3d` (#8), `e237c0d` and `bf7037b` (#13), `368e689` (#41), then `2f94040` and `c697909` for review findings. Rules, indexes, `test/rules/`, `mobile-app/` and the demo are unchanged. Raised and fixed in the same round: the request for the site's clock had no time limit, so a stalled one could hold a profile on "Loading…" (now 5 s, `2f94040`); the check for one clock request per check did not test it (`2f94040`, `c697909`); two comments and a blank line.
+
+New minors from the reviews:
+
+45. **Group A.** `showSentReview` waits for the open draft's own send for as long as it is on its way, even after that form stopped waiting or the draft was cancelled. Until that send settles, the late-sent job's card still offers "Write your review"; sending it again is refused and counts as sent. **OPEN.**
+46. **Group A.** After `showSentReview` updates the item in place, the job's watch keeps the plan it made before (a listener on the other review and a timer at the deadline). If both the send's own publish update and `showSentReview`'s `publishPair` are refused, the pair stays half-published until the next load of the tab or the deadline; a fresh watch would retry every 30 s. **OPEN.**
+47. **Group A.** `publishedEarly` compares milliseconds. For a `completedAt` in the 14 days before 2^41 ms (late August to early September 2039) with sub-millisecond nanoseconds, a floating-point rounding step could misjudge a first review. **OPEN**, negligible.
+48. **Group A.** No browser check pins a sign-out or account change while `showSentReview` waits. Traced correct: the auth handler replaces `state.live` in the same tick, so the wait stops. **OPEN**, test-only.
+49. **Group C.** While a clock offset is in use, opening a missing or inactive profile also costs one HEAD request to the site (never a Firestore read). **OPEN**, by design.
+50. **Group C.** The 5-second limit on the site's clock is not shortened in the browser checks, so the two stalled-clock variants add about 25 s to the suite. **OPEN**, test-only.
+51. **Group C.** In browsers without `AbortSignal.timeout`, each clock request leaves a 5-second abort timer running after it is answered; aborting a finished request does nothing. **OPEN**, negligible.
+
 ## Open items worth doing next
 
-Ordered by user impact, highest first.
+Ordered by user impact, highest first (updated 2026-12-19; the six fixed items are gone).
 
-1. #29: a late-arriving send drops a review draft typed for another job (lost text).
-2. #9: a mistyped job `service` shows a blank gap or function text on public review cards; check `review.service` against `serviceKeys`.
-3. #8: a mangled profile link says "check your connection" instead of "not found".
-4. #41: after a device clock is corrected, an open profile releases one-sided reviews late until reload.
-5. #13: the profile's meta description is the whole intro; an empty `name` still gives a blank title.
-6. #30: a rare path toasts "sent" for a review that is already published.
-7. #16: the profile's offline (`fromCache`) and stale-load guards have no checks.
-8. #37: the stub accepts out-of-range scores, bad text length and wrong copied fields (rules tests cover them).
-9. #42: a refused count costs 3 aggregation requests once per clock correction.
-10. #44: a slow device clock can send one refused publish update (console warning only).
-11. #22: the over-2,000-characters message is wrong, but unreachable through the form.
-12. #39: demo reviews typed with newlines now show paragraphs (demo-only).
-13. #6: `summarize` would return NaN for malformed input; callers filter today.
-14. #7: no unit test for `jobStage` with an own review and an invalid date.
-15. #36: the guide's "must match exactly" overstates what the rules enforce.
-16. #43: the axe scan does not cover the late notice.
-17. #17: `settle()` hides its own timeout.
-18. #33: the Help check does not assert that the old wording is gone.
-19. #28: `say()` duplicates the site's date format.
-20. #14: the stub's unsubscribe is not idempotent.
-21. #3: the rules tests need a note that they run in order.
-22. #1: the rules-test symlink fails without symlink support.
-23. #24: duplicate string `theyWroteHidden`/`waitingTheirs`.
-24. #25: duplicated review form markup and focus selector.
-25. #11: duplicated "How reviews work" block.
-26. #26: `wellFormed` evaluated twice in `publicReviewRows`.
-27. #12: hard-coded `#match` instead of `hrefFor("match")`.
+1. #46: a rare double refusal leaves a pair half-published until the next load of the tab or the deadline.
+2. #45: while another job's send is on its way, a late-sent job's card still offers "Write your review".
+3. #16: the profile's offline (`fromCache`) and stale-load guards have no checks.
+4. #37: the stub accepts out-of-range scores, bad text length and wrong copied fields (rules tests cover them).
+5. #42: a refused count costs 3 aggregation requests once per clock correction.
+6. #44: a slow device clock can send one refused publish update (console warning only).
+7. #22: the over-2,000-characters message is wrong, but unreachable through the form.
+8. #39: demo reviews typed with newlines now show paragraphs (demo-only).
+9. #6: `summarize` would return NaN for malformed input; callers filter today.
+10. #7: no unit test for `jobStage` with an own review and an invalid date.
+11. #36: the guide's "must match exactly" overstates what the rules enforce.
+12. #43: the axe scan does not cover the late notice.
+13. #48: no check pins a sign-out while a late-sent card waits.
+14. #17: `settle()` hides its own timeout.
+15. #33: the Help check does not assert that the old wording is gone.
+16. #28: `say()` duplicates the site's date format.
+17. #14: the stub's unsubscribe is not idempotent.
+18. #50: the stalled-clock checks add about 25 s to the suite.
+19. #3: the rules tests need a note that they run in order.
+20. #1: the rules-test symlink fails without symlink support.
+21. #24: duplicate string `theyWroteHidden`/`waitingTheirs`.
+22. #25: duplicated review form markup and focus selector.
+23. #11: duplicated "How reviews work" block.
+24. #26: `wellFormed` evaluated twice in `publicReviewRows`.
+25. #12: hard-coded `#match` instead of `hrefFor("match")`.
+26. #49: one HEAD request for a missing profile while a clock offset is in use.
+27. #47: a 2039 rounding edge in `publishedEarly`.
+28. #51: a lingering 5-second abort timer in older browsers.
