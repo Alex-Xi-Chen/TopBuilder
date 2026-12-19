@@ -121,7 +121,8 @@ const FIELDS = ['jobId', 'side', 'authorUid', 'aboutUid', 'rating', 'scores', 't
 // `sendTimeout` cuts the forms' 15-second wait for a write (SEND_TIMEOUT) to that many
 // milliseconds, so a slow connection (the stub's writeDelay) can be played quickly.
 // `checkEvery` cuts an open profile's 10-minute count check (PROFILE_CHECK_MS) to that
-// many milliseconds of real time, for checks that need the real clock (a fast device clock).
+// many milliseconds of real time, for checks that need the real clock (a fast device clock),
+// and counts in window.__checks how many such checks have started.
 async function open(browser, { init = {}, phone = false, clockAhead = 0, sdk = true, sendTimeout = 0, checkEvery = 0 } = {}) {
   const ctx = await browser.newContext(phone ? { ...devices['iPhone 13'], reducedMotion: 'reduce' } : { viewport: { width: 1280, height: 860 }, reducedMotion: 'reduce' });
   await ctx.route('https://www.gstatic.com/**', (route) => (sdk ? route.fulfill({ status: 200, contentType: 'text/javascript', body: stub }) : route.abort()));
@@ -129,7 +130,11 @@ async function open(browser, { init = {}, phone = false, clockAhead = 0, sdk = t
   await ctx.addInitScript((value) => { window.__fb = value; }, { user: null, ...init });
   if (clockAhead) await ctx.addInitScript((ms) => { const real = Date.now; Date.now = () => real() + ms; }, clockAhead);
   if (sendTimeout) await ctx.addInitScript((ms) => { const real = window.setTimeout; window.setTimeout = (callback, delay, ...args) => real(callback, delay === 15000 ? ms : delay, ...args); }, sendTimeout);
-  if (checkEvery) await ctx.addInitScript((ms) => { const real = window.setTimeout; window.setTimeout = (callback, delay, ...args) => real(callback, delay === 600000 ? ms : delay, ...args); }, checkEvery);
+  if (checkEvery) await ctx.addInitScript((ms) => {
+    const real = window.setTimeout;
+    const counted = (callback) => (...args) => { window.__checks = (window.__checks || 0) + 1; return callback(...args); };
+    window.setTimeout = (callback, delay, ...args) => (delay === 600000 ? real(counted(callback), ms, ...args) : real(callback, delay, ...args));
+  }, checkEvery);
   const page = await ctx.newPage();
   const errors = [];
   const warnings = [];
@@ -612,12 +617,24 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
   {
     const { ctx, page, errors, warnings } = await open(browser, { init: { docs: quietDocs }, clockAhead: 5 * MINUTE, checkEvery: 1000 });
     const asks = siteAsks(page);
+    // Also counted in the page, where a check and its request start in the same task,
+    // so they compare exactly with the checks started (window.__checks).
+    await page.addInitScript((site) => {
+      const real = window.fetch;
+      window.fetch = (input, init) => {
+        if (init?.method === 'HEAD' && new URL(String(input), location.href).href === site) window.__siteAsks = (window.__siteAsks || 0) + 1;
+        return real.call(window, input, init);
+      };
+    }, SITE);
+    const counted = () => page.evaluate(() => ({ checks: window.__checks || 0, asks: window.__siteAsks || 0 }));
     await go(page, `${BASE}#profile/c1`);
     const loaded = await shownNames(page);
     const learned = asks.length;
+    const before = await counted();
     await page.waitForTimeout(2500);
-    const fastChecks = asks.length - learned;
-    const fastReads = await reads(page);
+    const after = await counted();
+    const fastChecks = after.checks - before.checks;
+    const fastAsks = after.asks - before.asks;
     await setClockRight(page);
     const visibleFrom = await page.evaluate(([path, doc]) => {
       const at = Date.now() - 57000;
@@ -632,7 +649,7 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
     await page.waitForTimeout(2500);
     const settled = asks.length - afterRight;
     const checks = warnings.filter((text) => text.includes('Could not check'));
-    check('clock set right while a profile is open: the offset learned from a refused list is in use, measured again at each check (one request each at most)', loaded.length === 2 && learned === 1 && fastChecks >= 1 && fastChecks <= fastReads.counts, JSON.stringify([loaded, learned, fastChecks, fastReads]));
+    check('clock set right while a profile is open: the offset learned from a refused list is in use, measured again at each check (one request each at most)', loaded.length === 2 && learned === 1 && fastChecks >= 1 && fastAsks === fastChecks, JSON.stringify([loaded, learned, fastChecks, fastAsks]));
     check('clock set right while a profile is open: a review released just after appears at the next check, not only after a reload, and not before its cutoff', seenAt !== null && seenAt - visibleFrom >= 60000 && names.includes('Timed T.') && names.length === 3, JSON.stringify([seenAt && seenAt - visibleFrom, names]));
     check('clock set right while a profile is open: once it agrees with the site, the page stops asking the site for the time', seenAt !== null && settled === 0 && checks.length === 0 && !errors.length, JSON.stringify([settled, checks, errors]));
     await ctx.close();
@@ -654,6 +671,35 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
     await go(page, `${BASE}#profile/c2`);
     const v = await profileView(page);
     check('clock set right, then another profile opened: its list uses the current clock and shows a review released two minutes ago', learned === 1 && v.h1 === 'Birch Line Builders' && v.reviews.length === 1 && v.reviews[0].name === 'Timed B.' && asks.length === 2 && !errors.length, JSON.stringify([learned, v.h1, v.reviews.map((item) => item.name), asks.length, errors]));
+    await ctx.close();
+  }
+
+  // While the offset is in use, each check and each load asks the site for the time
+  // before it sets its cutoff. A request that never answers is given up after 5
+  // seconds (siteTime): the checks go on, and another profile still opens with its
+  // reviews, by the offset as it was. Also without AbortSignal.timeout (older browsers).
+  for (const nativeTimeout of [true, false]) {
+    const label = nativeTimeout ? '' : ', without AbortSignal.timeout';
+    const docs = { ...quietDocs, 'contractors/c2': contractor({ name: 'Birch Line Builders' }), ...Object.fromEntries([review('jb', 'c2', { authorDisplay: 'Birch B.' })]) };
+    const { ctx, page, errors, warnings } = await open(browser, { init: { docs }, clockAhead: 5 * MINUTE, checkEvery: 1000 });
+    if (!nativeTimeout) await page.addInitScript(() => { delete AbortSignal.timeout; });
+    const asks = siteAsks(page);
+    await go(page, `${BASE}#profile/c1`);
+    const learned = asks.length;
+    // From now on the site takes each request for its time and never answers it.
+    await page.route(SITE, (route) => (route.request().method() === 'HEAD' ? undefined : route.fallback()));
+    const stalled = await page.evaluate(() => window.__checks || 0);
+    // The next check starts only once the one before has counted.
+    let started = Date.now();
+    const checked = await page.waitForFunction((n) => window.__checks >= n + 2, stalled, { timeout: 10000 }).then(() => Date.now() - started, () => null);
+    const chained = await reads(page);
+    started = Date.now();
+    await page.evaluate(() => { location.hash = '#profile/c2'; });
+    const opened = await page.waitForFunction(() => document.querySelector('main h1')?.textContent === 'Birch Line Builders' && !document.querySelector('main .loading') && document.querySelectorAll('main .review').length > 0, null, { timeout: 8000 }).then(() => Date.now() - started, () => null);
+    const v = await profileView(page);
+    const failed = warnings.filter((text) => text.includes('Could not check'));
+    check(`site's clock never answers${label}: the open profile's checks give up on it and go on counting`, learned === 1 && checked !== null && chained.counts > 0 && failed.length === 0, JSON.stringify([learned, checked, chained, failed]));
+    check(`site's clock never answers${label}: another profile still opens and lists its reviews`, opened !== null && asks.length > learned + 2 && v.h1 === 'Birch Line Builders' && v.reviews.map((item) => item.name).join() === 'Birch B.' && !v.failed && !errors.length, JSON.stringify([opened, asks.length, v.h1, v.reviews.map((item) => item.name), v.failed, errors]));
     await ctx.close();
   }
 

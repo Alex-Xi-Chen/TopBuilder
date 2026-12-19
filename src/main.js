@@ -2787,7 +2787,8 @@ async function loadLiveProfile(uid, { keep = false, ask = siteClock() } = {}) {
       profile.status = "missing";
     } else if (!text(data.name)) {
       // The heading, the page title and the request note need the name, so a
-      // profile without one is not shown. Staff see why in the console.
+      // profile without one is not shown. Staff see why in the browser's
+      // developer console.
       console.warn("Skipped a contractor without a name", uid);
       profile.status = "missing";
     } else {
@@ -2870,11 +2871,24 @@ async function loadPublishedReviews(firebase, profile, ask) {
 }
 
 // The site's clock, from the Date header of a request to it: whole seconds,
-// so never ahead of the server. Null when it cannot be had.
+// so never ahead of the server. Null when it cannot be had, or has not come
+// within SITE_TIME_MS: while an offset is in use, every load and check waits
+// for it (see recheckClock), and a request that stalls instead of failing
+// must not keep a profile loading or hold up the checks.
+const SITE_TIME_MS = 5000;
 async function siteTime() {
-  const response = await fetch("/", { method: "HEAD", cache: "no-store" }).catch(() => null);
+  const response = await fetch("/", { method: "HEAD", cache: "no-store", signal: timeoutSignal(SITE_TIME_MS) }).catch(() => null);
   const time = Date.parse(response?.headers.get("Date"));
   return Number.isFinite(time) ? time : null;
+}
+
+// A signal that aborts a request after `ms`. Browsers without
+// AbortSignal.timeout (Safari before 16) get one from a timer.
+function timeoutSignal(ms) {
+  if (typeof AbortSignal.timeout === "function") return AbortSignal.timeout(ms);
+  const controller = new AbortController();
+  setTimeout(() => controller.abort(), ms);
+  return controller.signal;
 }
 
 // One reading of the site's clock for a load or a check, a reload it starts
@@ -3291,8 +3305,9 @@ async function sendLiveReview(firebase, { job, role }, draft, uid) {
       if (attempt === 1) continue;
       const stored = await firebase.getDoc(own);
       if (!stored.exists()) throw error;
-      // Sent as the second review, or sent first and published since by the
-      // other side's update, whose time is later than createdAt.
+      // Sent as the second review, or sent first and published since, by the
+      // other side's update or by this user's own repair (publishPair, from
+      // another tab, say): either way at a time later than createdAt.
       return publishedEarly(stored.data());
     }
     if (other === "hidden") await publishReview(firebase, job, otherSide(role));

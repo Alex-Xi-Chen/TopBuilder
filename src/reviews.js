@@ -26,7 +26,6 @@ export function reviewDeadline(job) {
 }
 
 export const reviewId = (jobId, side) => `${jobId}_${side}`;
-
 export const otherSide = (side) => (side === "homeowner" ? "contractor" : "homeowner");
 
 export function roleIn(job, uid) {
@@ -135,10 +134,11 @@ export function publishFields(side, serverTime) {
 // A first review is hidden until completedAt + 14 days, the time reviewDeadline
 // gives for the completedAt the review copies (see reviewDocument), so an
 // earlier visibleFrom means it was published: sent second, visible from the
-// time it was written, or published since by the other side's update
-// (publishFields, at that update's server time, later than createdAt). The
-// homeowner's side then also carries the paired marker, which counts on its
-// own, as in onPublicProfile.
+// time it was written, or published since by the other side's update, or by
+// the author's own repair of the pair (publishPair in main.js, from another
+// tab, say), which writes the same (publishFields, at that update's server
+// time, later than createdAt). The homeowner's side then also carries the
+// paired marker, which counts on its own, as in onPublicProfile.
 export function publishedEarly(review) {
   if (review?.paired === true) return true;
   const from = toMillis(review?.visibleFrom);
