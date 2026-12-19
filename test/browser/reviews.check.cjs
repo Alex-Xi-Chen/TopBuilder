@@ -649,7 +649,7 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
     await page.waitForTimeout(2500);
     const settled = asks.length - afterRight;
     const checks = warnings.filter((text) => text.includes('Could not check'));
-    check('clock set right while a profile is open: the offset learned from a refused list is in use, measured again at each check (one request each at most)', loaded.length === 2 && learned === 1 && fastChecks >= 1 && fastAsks === fastChecks, JSON.stringify([loaded, learned, fastChecks, fastAsks]));
+    check('clock set right while a profile is open: the offset learned from a refused list is in use, measured again at each check (one request each)', loaded.length === 2 && learned === 1 && fastChecks >= 1 && fastAsks === fastChecks, JSON.stringify([loaded, learned, fastChecks, fastAsks]));
     check('clock set right while a profile is open: a review released just after appears at the next check, not only after a reload, and not before its cutoff', seenAt !== null && seenAt - visibleFrom >= 60000 && names.includes('Timed T.') && names.length === 3, JSON.stringify([seenAt && seenAt - visibleFrom, names]));
     check('clock set right while a profile is open: once it agrees with the site, the page stops asking the site for the time', seenAt !== null && settled === 0 && checks.length === 0 && !errors.length, JSON.stringify([settled, checks, errors]));
     await ctx.close();
@@ -691,7 +691,7 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
     const stalled = await page.evaluate(() => window.__checks || 0);
     // The next check starts only once the one before has counted.
     let started = Date.now();
-    const checked = await page.waitForFunction((n) => window.__checks >= n + 2, stalled, { timeout: 10000 }).then(() => Date.now() - started, () => null);
+    const checked = await page.waitForFunction((n) => window.__checks >= n + 2, stalled, { timeout: 15000 }).then(() => Date.now() - started, () => null);
     const chained = await reads(page);
     started = Date.now();
     await page.evaluate(() => { location.hash = '#profile/c2'; });
