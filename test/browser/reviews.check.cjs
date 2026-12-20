@@ -841,6 +841,12 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
     await page.waitForTimeout(200);
     f = await formView(page);
     check('homeowner: an empty form shows the three errors and sends nothing', f.errors.join('|') === [copy.reviews.errors.rating, copy.reviews.errors.scores, copy.reviews.errors.text].join('|') && (await reviewWrites(page)).length === 0, JSON.stringify(f));
+    // The rules cannot check what a text says: a phone number is refused before anything is sent.
+    await fillReview(page, { rating: 5, scores: [5, 4, 5, 4, 5], text: 'Tidy and on time. Call me at 416-555-0199 to see it.' });
+    await submitReview(page);
+    await page.waitForTimeout(200);
+    f = await formView(page);
+    check('homeowner: a text with a phone number shows the contact error, at the text, and sends nothing', f.errors[0] === null && f.errors[1] === null && f.errors[2] === copy.reviews.errors.contact && f.focus === 'text' && (await reviewWrites(page)).length === 0 && (await stored(page, 'reviews/j1_homeowner')) === null, JSON.stringify(f));
 
     await fillReview(page, { rating: 5, scores: [5, 4, 5, 4, 5], text: `  ${TEXT30}  ` });
     await submitReview(page);
@@ -1613,7 +1619,16 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
     const PRIVACY = [
       'Reviews: when we register a finished project, the homeowner and the contractor can review each other. The project record holds a short title, the service and the date the project was finished, and only the two of them see it. A review holds your ratings and text, the project\'s service and completion date, and the date it was written.',
       'A review of a contractor is public on that contractor\'s profile, with the homeowner\'s first name and last initial, the service, the month and the review. Each public review is stored with the date the project was finished, the date it was written and an identifier of the account that wrote it, and these are public as well. A review of a homeowner is seen only by that homeowner and the contractor who wrote it.',
-      'When you ask us to delete your account, we also remove the reviews you wrote, the reviews about you, and the records of your projects.',
+      'When you ask us to delete your account, we also remove the reviews you wrote, the reviews about you, the records of your projects, and your requests, within 30 days.',
+      'In the TopBuilder app, Account → Profile → Delete account starts this for you.',
+    ];
+    // Terms → Reviews: all of its paragraphs, in order.
+    const TERMS_REVIEWS = [
+      'Write about your own experience of the project, honestly, and leave out personal details such as phone numbers and addresses.',
+      'A review cannot be edited once it is sent. We may remove a review that breaks these terms or the law.',
+      'Do not post threats, harassment, hateful or discriminatory remarks, sexual content, insults aimed at a person, personal details such as phone numbers or email or home addresses, or reviews that are false, copied or paid for. We do not tolerate abusive content or abusive users: we remove such reviews and may close the accounts that post them.',
+      'By sending a review, you allow TopBuilder to show it on the website and in the app, and to remove it.',
+      'Report a review through the contact page, or with Report in the app. We look at every report within 24 hours. In the app you can also block a person, which hides their reviews on your phone.',
     ];
     const reviewsStep = (page) => page.evaluate(() => {
       const step = document.querySelector('#how-reviews');
@@ -1638,10 +1653,10 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
     check('public Help: the three review answers use the public wording', Object.values(HELP).every((text) => Object.values(help).includes(text)), JSON.stringify(Object.values(help).filter((t) => /review/i.test(t))));
     await go(page, `${BASE}#privacy`);
     const privacy = await page.evaluate(() => document.querySelector('main').innerText.replace(/\s+/g, ' '));
-    check('public Privacy Policy: collects, shares and deletes reviews as they are stored, dated December 18, 2026', PRIVACY.every((text) => privacy.includes(text)) && !privacy.includes('title and service') && privacy.includes('Last updated December 18, 2026'), PRIVACY.filter((text) => !privacy.includes(text)).join(' | ') || privacy.slice(0, 300));
+    check('public Privacy Policy: collects, shares and deletes reviews as they are stored, and the app starts a deletion, dated December 20, 2026', PRIVACY.every((text) => privacy.includes(text)) && !privacy.includes('title and service') && privacy.includes('Last updated December 20, 2026'), PRIVACY.filter((text) => !privacy.includes(text)).join(' | ') || privacy.slice(0, 300));
     await go(page, `${BASE}#terms`);
     const terms = await page.evaluate(() => document.querySelector('main').innerText.replace(/\s+/g, ' '));
-    check('public Terms: a Reviews section, dated December 18, 2026', /Reviews Write about your own experience of the project, honestly, and leave out personal details such as phone numbers and addresses\. A review cannot be edited once it is sent\. We may remove a review that breaks these terms or the law\. Report one through the contact page\./.test(terms) && terms.includes('Last updated December 18, 2026'), terms.slice(0, 300));
+    check('public Terms: they cover the app, with a Reviews section on what is not allowed and how to report, dated December 20, 2026', terms.includes('These terms apply when you use topbuilderhome.com or the TopBuilder app.') && terms.includes(`Reviews ${TERMS_REVIEWS.join(' ')} Liability`) && terms.includes('Last updated December 20, 2026'), terms);
     check('no console errors (public wording)', errors.length === 0, errors.join(' | '));
     await ctx.close();
 

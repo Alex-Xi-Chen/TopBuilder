@@ -3,7 +3,7 @@ import { MATCH_ID, cityFsas, images, parsePostal, serviceImage, serviceKeys } fr
 import { guides, guidesUpdated } from "./guides.js?v=__BUILD__";
 import { checklists, stageNames } from "./checklists.js?v=__BUILD__";
 import { featureArt, finishBoard, finishPalette, houseSection, messageArt, vignette } from "./drawing.js?v=__BUILD__";
-import { clockOffsetFrom, isDocumentId, jobStage, listTime, metaDescription, onPublicProfile, otherSide, publishedEarly, publishFields, reviewDeadline, reviewDocument, reviewId, roleIn, summarize, toMillis, validateReview, visibleCount } from "./reviews.js?v=__BUILD__";
+import { clockOffsetFrom, isDocumentId, jobStage, listTime, metaDescription, onPublicProfile, otherSide, publishedEarly, publishFields, reviewDeadline, reviewDocument, reviewId, reviewTextProblem, roleIn, summarize, toMillis, validateReview, visibleCount } from "./reviews.js?v=__BUILD__";
 
 // The demo version (served from /demo/) uses made-up contractors and an
 // in-memory backend. The public site has neither.
@@ -2040,6 +2040,11 @@ async function submitReview(form) {
   if (!draft.rating) draft.errors.rating = copy.reviews.errors.rating;
   if (draft.scores.some((score) => !score)) draft.errors.scores = copy.reviews.errors.scores;
   if (draft.text.length < 20) draft.errors.text = copy.reviews.errors.text;
+  // The same text check as on the public site (see submitLiveReview).
+  if (!draft.errors.text) {
+    const problem = reviewTextProblem(draft.text);
+    if (problem) draft.errors.text = copy.reviews.errors[problem];
+  }
   if (Object.keys(draft.errors).length) {
     render();
     const first = draft.errors.rating ? '[name="rating"]' : draft.errors.scores ? `[name="score${draft.scores.findIndex((score) => !score)}"]` : '[name="text"]';
@@ -2228,6 +2233,12 @@ async function submitLiveReview(form) {
     text: copy.reviews.errors.text,
   };
   draft.errors = Object.fromEntries(Object.keys(validateReview(draft, item.role)).map((key) => [key, messages[key]]));
+  // A text of the right length can still break the rules for reviews (phone
+  // numbers, links, insults): refused here, as the rules cannot check it.
+  if (!draft.errors.text) {
+    const problem = reviewTextProblem(draft.text);
+    if (problem) draft.errors.text = copy.reviews.errors[problem];
+  }
   if (Object.keys(draft.errors).length) {
     render();
     const first = draft.errors.rating ? '[name="rating"]' : draft.errors.scores ? `[name="score${draft.scores.findIndex((score) => !score)}"]` : '[name="text"]';

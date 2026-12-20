@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 
 import {
   REVIEW_DAYS, LIST_MARGIN_MS, toMillis, reviewDeadline, reviewId, otherSide,
-  roleIn, jobStage, validateReview, summarize, publishFields, reviewDocument, listTime, clockOffsetFrom, visibleCount,
+  roleIn, jobStage, validateReview, reviewTextProblem, summarize, publishFields, reviewDocument, listTime, clockOffsetFrom, visibleCount,
   onPublicProfile, publishedEarly, isDocumentId, metaDescription, DESCRIPTION_MAX,
 } from "../src/reviews.js";
 
@@ -65,6 +65,49 @@ test("validateReview", () => {
   assert.deepEqual(validateReview({ ...ok, text: "x".repeat(2000) }, "homeowner"), {});
   assert.deepEqual(validateReview({ ...ok, text: "x".repeat(2001) }, "homeowner"), { text: true });
   assert.deepEqual(validateReview({}, "contractor"), { rating: true, scores: true, text: true });
+});
+
+test("reviewTextProblem leaves ordinary text alone", () => {
+  // Prices, years, measurements and abbreviations.
+  assert.equal(reviewTextProblem("Great work on our kitchen. They finished in 3 weeks and stayed within the $12,000 budget."), null);
+  assert.equal(reviewTextProblem("We renovated in 2025 2026 and 2027 in stages."), null);
+  assert.equal(reviewTextProblem("The 10x12 ft deck used 3/4 inch boards; Dr. Smith next door liked it too."), null);
+  assert.equal(reviewTextProblem("e.g. the trim, i.e. the baseboards."), null);
+  // No matches inside words.
+  assert.equal(reviewTextProblem("The class assessment went well and the crew was classic old-school."), null);
+  assert.equal(reviewTextProblem("Our neighbours from Pakistan and Scunthorpe both hired them."), null);
+  // More than 10 digits in a row is not a phone number.
+  assert.equal(reviewTextProblem("The serial number 416555019912 is on the furnace."), null);
+  // The longest review there can be, with emoji and line breaks.
+  const long = "Tidy, careful and on time 👍\nWould hire again 🏠\n\n".repeat(40);
+  assert.equal(long.length, 2000);
+  assert.equal(reviewTextProblem(long), null);
+});
+
+test("reviewTextProblem finds contact details", () => {
+  assert.equal(reviewTextProblem("Call me at 416-555-0199."), "contact");
+  assert.equal(reviewTextProblem("(416) 555 0199"), "contact");
+  assert.equal(reviewTextProblem("+1 416 555 0199"), "contact");
+  assert.equal(reviewTextProblem("4165550199"), "contact");
+  assert.equal(reviewTextProblem("write to jane.doe@example.com"), "contact");
+});
+
+test("reviewTextProblem finds links", () => {
+  assert.equal(reviewTextProblem("See https://example.com/photos"), "link");
+  assert.equal(reviewTextProblem("www.example.com"), "link");
+  assert.equal(reviewTextProblem("photos at example.ca"), "link");
+  assert.equal(reviewTextProblem("topbuilderhome.com"), "link");
+});
+
+test("reviewTextProblem finds abusive words", () => {
+  assert.equal(reviewTextProblem("The foreman was an ASSHOLE to my wife."), "language");
+  assert.equal(reviewTextProblem("Rude assholes, and they left a mess."), "language");
+});
+
+test("reviewTextProblem checks contact first", () => {
+  assert.equal(reviewTextProblem("Call that asshole at 416-555-0199 before you hire him."), "contact");
+  // Then links, then words.
+  assert.equal(reviewTextProblem("That asshole has photos at example.com."), "link");
 });
 
 test("summarize", () => {

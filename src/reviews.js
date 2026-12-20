@@ -61,6 +61,67 @@ export function validateReview({ rating, scores, text } = {}, side) {
   return errors;
 }
 
+// What reviewTextProblem looks for. A North American phone number: 10 digits,
+// optionally after +1, in groups of 3, 3 and 4 with brackets, spaces, dots or
+// hyphens between them, and not part of a longer run of digits, so prices,
+// years and measurements pass. It does without a lookbehind, which Safari
+// before 16.4 cannot parse: the whole site would fail to load there.
+const PHONE = /(?:^|\D)(?:\+1[ .-]{0,3})?\(?\d{3}\)?[ .-]{0,3}\d{3}[ .-]{0,3}\d{4}(?!\d)/;
+const EMAIL = /[\w.%+-]+@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}/i;
+// http://, https://, www., or a word ending in a common domain suffix, such as
+// "example.ca".
+const LINK = /https?:\/\/|\bwww\.|[a-z0-9-]\.(?:com|ca|net|org|io|co|info|biz|me|app|dev|xyz|online|site|shop)\b/i;
+// Insults aimed at a person and common slurs, one line each with its usual
+// forms, matched as whole words in any case. Mild words (damn, hell, crap) are
+// not on it, and neither are words with an everyday meaning in a renovation or
+// in French ("retard" is a delay).
+const ABUSIVE_WORDS = new Set([
+  "arsehole", "arseholes",
+  "asshole", "assholes",
+  "bastard", "bastards",
+  "bitch", "bitches",
+  "cocksucker", "cocksuckers",
+  "cunt", "cunts",
+  "dickhead", "dickheads",
+  "douchebag", "douchebags",
+  "dumbass", "dumbasses",
+  "fuck", "fucks", "fucked", "fucker", "fuckers", "fucking", "fuckin",
+  "jackass", "jackasses",
+  "motherfucker", "motherfuckers", "motherfucking",
+  "scumbag", "scumbags",
+  "shithead", "shitheads",
+  "slut", "sluts",
+  "twat", "twats",
+  "wanker", "wankers",
+  "whore", "whores",
+  "fag", "fags",
+  "faggot", "faggots",
+  "kike", "kikes",
+  "nigga", "niggas",
+  "nigger", "niggers",
+  "paki", "pakis",
+  "raghead", "ragheads",
+  "retarded",
+  "towelhead", "towelheads",
+  "tranny", "trannies",
+  "wetback", "wetbacks",
+]);
+
+// What a review's text must leave out under the rules for reviews in the
+// Terms, as far as a simple check can tell: "contact" (a phone number or an
+// email address), "link" (a web address) or "language" (a word from the list
+// above), checked in that order, or null. Apple's guideline 1.2 asks an app
+// that shows what its users write to filter it, and the security rules cannot
+// check what a text says, so the review forms check it before sending: the
+// website's, and the app's, which gets this file through sync-web.
+export function reviewTextProblem(text) {
+  if (typeof text !== "string") return null;
+  if (PHONE.test(text) || EMAIL.test(text)) return "contact";
+  if (LINK.test(text)) return "link";
+  const words = text.toLowerCase().match(/\p{L}+/gu) || [];
+  return words.some((word) => ABUSIVE_WORDS.has(word)) ? "language" : null;
+}
+
 export function summarize(reviews, size) {
   if (!reviews || !reviews.length) return null;
   const count = reviews.length;
