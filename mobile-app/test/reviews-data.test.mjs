@@ -11,6 +11,8 @@
 // what was stored.
 import { beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
+import net from "node:net";
+import { setTimeout as delay } from "node:timers/promises";
 import { initializeApp } from "firebase/app";
 import { collection, connectFirestoreEmulator, doc, getDoc, getDocs, getFirestore, setDoc, setLogLevel, Timestamp } from "firebase/firestore/lite";
 import { clientRatingOf, createReviewsData, liveStage, SEND_TIMEOUT, sendErrorKind, waitingCount, wellFormed } from "../src/reviews-data.js";
@@ -348,6 +350,154 @@ test("a review already stored counts as sent, and as published when it is public
   assert.deepEqual(await stored("j1_homeowner"), before, "a stored review is never changed");
 });
 
+// Lite sends each request once, with fetch. While `run` goes on, `network`
+// stands in for the connection: it passes a request on (`send`), or fails it as
+// a phone does when the connection drops, before or after the server has it.
+async function throughNetwork(network, run) {
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => network(String(url), () => realFetch(url, init));
+  try {
+    return await run();
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+}
+const dropped = () => {
+  throw new TypeError("Network request failed");
+};
+// The first write reaches the server, and its answer is lost on the way back.
+// `staysDown`: so is every request after it.
+function answerLost({ staysDown = false } = {}) {
+  let lost = false;
+  return async (url, send) => {
+    if (lost && staysDown) dropped();
+    if (lost || !url.includes(":commit")) return send();
+    lost = true;
+    await send();
+    dropped();
+  };
+}
+const rejection = (promise) => promise.then(() => assert.fail("the send should fail"), (reason) => reason);
+
+test("a review stored without an answer counts as sent once it is read back", async () => {
+  await seed({ contractors: { c1: activeContractor }, jobs: { j1: job() } });
+  const homeowner = createReviewsData({ db: dbFor("h1") });
+  const contractor = createReviewsData({ db: dbFor("c1") });
+  const [first] = (await homeowner.loadReviews("h1")).items;
+  assert.equal(await throughNetwork(answerLost(), () => homeowner.sendReview("h1", first, drafts.homeowner).promise), false);
+  assert.equal(homeowner.isSending("h1", first), false);
+  const mine = await stored("j1_homeowner");
+  assert.equal(mine.text, drafts.homeowner.text.trim());
+  assert.equal("paired" in mine, false);
+
+  // Sent second, it publishes the first, as a send whose answer came does.
+  const [second] = (await contractor.loadReviews("c1")).items;
+  assert.deepEqual(second.other, { state: "hidden" });
+  assert.equal(await throughNetwork(answerLost(), () => contractor.sendReview("c1", second, drafts.contractor).promise), true);
+  const published = await stored("j1_homeowner");
+  assert.equal(published.paired, true);
+  assert.ok(published.visibleFrom.toMillis() <= Date.now(), "the first review is visible now");
+  const all = await getDocs(collection(owner, "reviews"));
+  assert.deepEqual(all.docs.map((snapshot) => snapshot.id).sort(), ["j1_contractor", "j1_homeowner"]);
+});
+
+test("a review that never reached the server is not sent", async () => {
+  await seed({ jobs: { j1: job() } });
+  const data = createReviewsData({ db: dbFor("h1") });
+  const [item] = (await data.loadReviews("h1")).items;
+  // The connection drops as the write is sent; the reading back still gets through.
+  let writes = 0;
+  const network = (url, send) => {
+    if (!url.includes(":commit")) return send();
+    writes += 1;
+    return dropped();
+  };
+  const error = await throughNetwork(network, () => rejection(data.sendReview("h1", item, drafts.homeowner).promise));
+  assert.equal(writes, 1);
+  assert.equal(sendErrorKind(error), "failed");
+  assert.equal(data.isSending("h1", item), false);
+  assert.equal(await stored("j1_homeowner"), null);
+});
+
+test("a send with no answer and no reading back fails; the next load shows what is stored", async () => {
+  await seed({ jobs: { j1: job() } });
+  const data = createReviewsData({ db: dbFor("h1") });
+  const [item] = (await data.loadReviews("h1")).items;
+  // Stored, but the connection stays down: nothing can tell this device so yet.
+  // The draft stays on the phone; a load once the connection is back shows the review.
+  const error = await throughNetwork(answerLost({ staysDown: true }), () => rejection(data.sendReview("h1", item, drafts.homeowner).promise));
+  assert.equal(sendErrorKind(error), "failed");
+  const [after] = (await data.loadReviews("h1")).items;
+  assert.equal(liveStage(after, Date.now()), "sent");
+  assert.equal(after.own.text, drafts.homeowner.text.trim());
+});
+
+test("a send the job's data cannot make is refused, not failed", async () => {
+  // Staff left out a field the review copies: lite refuses the write before it
+  // sends anything, every time, so the person is not told to try again.
+  const unserviced = job();
+  delete unserviced.service;
+  await seed({ jobs: { j1: unserviced } });
+  const data = createReviewsData({ db: dbFor("h1") });
+  const [item] = (await data.loadReviews("h1")).items;
+  const error = await rejection(data.sendReview("h1", item, drafts.homeowner).promise);
+  assert.equal(error.code, "invalid-argument");
+  assert.equal(sendErrorKind(error), "refused");
+  assert.equal(data.isSending("h1", item), false);
+  assert.equal(await stored("j1_homeowner"), null);
+});
+
+test("a repair refused because the pair was published meanwhile shows it published", async (t) => {
+  t.mock.method(console, "warn", () => {});
+  const hourAgo = at(Date.now() - 60 * MINUTE);
+  const fields = job();
+  const theirs = (visibleFrom) => storedReview("j1", fields, "contractor", { createdAt: daysAgo(1), visibleFrom });
+  await seed({
+    jobs: { j1: fields },
+    reviews: {
+      // The contractor's (first) review still hidden, the homeowner's (second) in.
+      j1_contractor: theirs(null),
+      j1_homeowner: storedReview("j1", fields, "homeowner", { createdAt: hourAgo, visibleFrom: hourAgo, paired: true }),
+    },
+  });
+  // Another load (on the contractor's phone, say) publishes it just before this
+  // load's update arrives, which the rules then refuse: it is published already.
+  let raced = false;
+  const network = async (url, send) => {
+    if (!raced && url.includes(":commit")) {
+      raced = true;
+      await setDoc(doc(owner, "reviews", "j1_contractor"), theirs(at(Date.now() - 1000)));
+    }
+    return send();
+  };
+  const { items } = await throughNetwork(network, () => createReviewsData({ db: dbFor("h1") }).loadReviews("h1"));
+  assert.equal(raced, true);
+  const [item] = items;
+  assert.equal(item.other.state, "visible");
+  assert.equal(liveStage(item, Date.now()), "published");
+});
+
+test("a load that stalls fails once it has taken too long", async () => {
+  // A connection that stalls: the server takes each request and never answers.
+  const sockets = new Set();
+  const server = net.createServer((socket) => sockets.add(socket));
+  await new Promise((resolve) => server.listen(0, host, resolve));
+  try {
+    const stalled = createReviewsData({ db: firestoreFor({ sub: "h1" }, server.address().port), loadTimeout: 300 });
+    const outcome = (load) => Promise.race([
+      load.then(() => "loaded", (error) => error.code),
+      delay(5000, "still waiting", { ref: false }),
+    ]);
+    const started = Date.now();
+    assert.deepEqual(await Promise.all([outcome(stalled.loadReviews("h1")), outcome(stalled.loadProfile("c1"))]), ["deadline-exceeded", "deadline-exceeded"]);
+    assert.ok(Date.now() - started < 3000, "it fails when its time is up");
+    assert.ok(sockets.size > 0, "the requests reached the server that stalls");
+  } finally {
+    for (const socket of sockets) socket.destroy();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
 test("a send after the review period is refused", async () => {
   await seed({ jobs: { old: job({ completedAt: daysAgo(20) }) } });
   const data = createReviewsData({ db: dbFor("h1") });
@@ -563,7 +713,9 @@ test("liveStage, wellFormed and sendErrorKind follow the website", () => {
   assert.equal(wellFormed(null, "homeowner"), false);
 
   assert.equal(sendErrorKind({ code: "permission-denied" }), "refused");
+  assert.equal(sendErrorKind({ code: "invalid-argument" }), "refused");
   assert.equal(sendErrorKind({ code: "unavailable" }), "failed");
+  assert.equal(sendErrorKind({ code: "unknown" }), "failed", "lite's code for a request the connection dropped");
   assert.equal(sendErrorKind(new Error("Network request failed")), "failed");
   assert.equal(sendErrorKind(undefined), "failed");
   assert.equal(SEND_TIMEOUT, 15000);

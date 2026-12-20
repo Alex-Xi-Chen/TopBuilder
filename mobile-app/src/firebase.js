@@ -19,8 +19,10 @@ const firebaseConfig = {
 // For testing only: a build made with EXPO_PUBLIC_FIREBASE_EMULATOR set to a
 // host (for example `EXPO_PUBLIC_FIREBASE_EMULATOR=127.0.0.1 npx expo export
 // --platform web`) uses the Auth and Firestore emulators on that host, under a
-// demo project, and never the real one. Expo writes the value into the bundle
-// when it is built; release builds never set it.
+// demo project, and never the real one. Expo writes the value into this file
+// when the app is built, and Metro's cache keeps each value's build of it
+// apart (see metro.config.js), so a build without the variable never reuses
+// this file built with it, or the other way round. Release builds never set it.
 const emulator = process.env.EXPO_PUBLIC_FIREBASE_EMULATOR;
 
 const app = getApps().length ? getApps()[0] : initializeApp(emulator ? { ...firebaseConfig, projectId: "demo-topbuilder" } : firebaseConfig);

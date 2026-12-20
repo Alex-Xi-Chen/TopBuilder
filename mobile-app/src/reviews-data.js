@@ -9,12 +9,12 @@
 // this follows them.
 //
 // Every read and write goes to the server at the time it is made: lite has no
-// cache and no listen stream. A read without a connection fails, so a screen
-// shows the failure, never an empty list from a local copy; and a review the
-// rules hide is judged at the time of each read, never by an older stream. The
-// website's listeners and timed checks have no counterpart here: the screens
-// load again when they are shown, when the app comes back to the foreground,
-// and on pull-to-refresh.
+// cache and no listen stream. A read without a connection fails, and so does a
+// load that stalls (see LOAD_TIMEOUT), so a screen shows the failure, never an
+// empty list from a local copy; and a review the rules hide is judged at the
+// time of each read, never by an older stream. The website's listeners and
+// timed checks have no counterpart here: the screens load again when they are
+// shown, when the app comes back to the foreground, and on pull-to-refresh.
 //
 // What it needs is passed in (a lite Firestore instance, the device's clock,
 // and the site's clock), and it imports nothing from React Native, so Node
@@ -29,6 +29,16 @@ import {
 // not wait with it, so a review that has not gone through in this time is
 // reported as slow; the send goes on, and its result is reported when it comes.
 export const SEND_TIMEOUT = 15000;
+
+// Lite gives a request no time limit of its own. On a connection that stalls
+// (a weak signal, a captive portal) a read can wait a minute or more before it
+// fails, and on Android it may never; the website's SDK answers from its cache
+// within seconds, and the page shows the failure. A load that has not finished
+// in this time fails the same way (code deadline-exceeded), so its screen shows
+// the failure, with Try again. Its requests cannot be stopped; what they bring
+// is dropped. Long enough for a slow connection, and for a profile's reading of
+// the site's clock (which gives up after 5 seconds).
+const LOAD_TIMEOUT = 20000;
 
 // Contractors rate a client in four areas (copy.reviews.clientCategories), as
 // validateReview checks.
@@ -63,10 +73,14 @@ export function clientRatingOf(items) {
   return summarize(aboutMe, CLIENT_SCORES);
 }
 
-// Refused by the rules (sendReview has already tried twice): trying again will
-// not help, unlike a connection that failed.
+// Refused by the rules (sendReview has already tried twice), or by lite before
+// it sends anything, because the job lacks a field the review copies (staff
+// register jobs by hand): trying again will not help, unlike a connection that
+// failed. Under lite, invalid-argument comes only from such a check on the
+// device: it reports the server's own refusals of a request (HTTP 400) as
+// failed-precondition.
 export function sendErrorKind(error) {
-  return error?.code === "permission-denied" ? "refused" : "failed";
+  return error?.code === "permission-denied" || error?.code === "invalid-argument" ? "refused" : "failed";
 }
 
 const newestReview = (a, b) => (toMillis(b.createdAt) ?? 0) - (toMillis(a.createdAt) ?? 0);
@@ -75,7 +89,8 @@ const newestReview = (a, b) => (toMillis(b.createdAt) ?? 0) - (toMillis(a.create
 // site's clock in milliseconds, from the Date header of a request to the site,
 // or null when it cannot be had. A profile load can wait for it, so it has to
 // give up rather than stall (the website waits 5 seconds at most).
-export function createReviewsData({ db, now = Date.now, siteTime = async () => null }) {
+// `loadTimeout`: see LOAD_TIMEOUT (tests make it shorter).
+export function createReviewsData({ db, now = Date.now, siteTime = async () => null, loadTimeout = LOAD_TIMEOUT }) {
   // How far this device's clock is behind the server's (negative when it runs
   // fast). Set from the site's Date header once a time query has been refused,
   // then measured again at each profile load while in use (see recheckClock).
@@ -118,7 +133,7 @@ export function createReviewsData({ db, now = Date.now, siteTime = async () => n
   // through (the connection dropped, or the screen stopped waiting), or both were
   // sent at the same moment and each waits for the deadline. The rules let
   // either party publish either review then, so this finishes it, once per load.
-  // Returns the items, with each pair it published read again.
+  // Returns the items, with each pair it tried to publish read again.
   async function finishPublishing(items, uid) {
     const changed = await Promise.all(items.map((item) => publishPair(item, uid)));
     return items.map((item, index) => changed[index] || item);
@@ -136,12 +151,15 @@ export function createReviewsData({ db, now = Date.now, siteTime = async () => n
 
   // Publishes them, unless this user's review of the job is still being sent
   // (that send publishes the other itself). Best effort: a refusal is only
-  // logged. Returns the pair read again, or null when nothing was published.
+  // logged. Returns the pair read again, or null when nothing was tried. It is
+  // read again after a refusal too: the other side's update, or another load
+  // (the app coming back to the foreground as the tab is shown), may have
+  // published it first, and the rules refuse publishing a review twice. The
+  // website's watch reads it again then (watchJobReviews); the app has none.
   async function publishPair(item, uid) {
     const sides = hiddenSides(item, now());
     if (!sides.length || sendingReviews.has(sendKey(uid, item))) return null;
-    const published = await Promise.all(sides.map((side) => publishReview(item.job, side)));
-    if (!published.some(Boolean)) return null;
+    await Promise.all(sides.map((side) => publishReview(item.job, side)));
     return loadJobReviews(item.job, item.role).catch((error) => {
       console.warn("Could not read the reviews again", item.job.id, error);
       return null;
@@ -206,6 +224,13 @@ export function createReviewsData({ db, now = Date.now, siteTime = async () => n
   // again, it may be because the review is already stored (by a send the screen
   // stopped waiting for, or from another device): that counts as sent, and as
   // published when the stored review is public already.
+  // Unlike the website's SDK, lite sends a write once and never again: when
+  // the answer to a write is lost (the connection dropped, or the app went to
+  // the background, after the server had it), the write fails although the
+  // review is stored. So a failure other than a refusal is checked by reading
+  // the review back once, and a stored review counts as sent, as above. Only
+  // when that read fails too does the send fail; the screen keeps the draft,
+  // and the next load shows what the server has.
   // Returns true when the review is published straight away.
   async function sendLiveReview({ job, role }, entered, uid) {
     // As it was when it was sent: the screen keeps the draft, which can change meanwhile.
@@ -217,7 +242,13 @@ export function createReviewsData({ db, now = Date.now, siteTime = async () => n
       try {
         await setDoc(own, reviewDocument({ job, role, uid, draft, second: other !== "none" }, time));
       } catch (error) {
-        if (error?.code !== "permission-denied") throw error;
+        if (error?.code !== "permission-denied") {
+          const stored = await getDoc(own).catch(() => null);
+          if (!stored?.exists()) throw error;
+          // Sent second, it publishes the first, as when the answer comes (below).
+          if (other === "hidden") await publishReview(job, otherSide(role));
+          return publishedEarly(stored.data());
+        }
         if (attempt === 1) continue;
         const stored = await getDoc(own);
         if (!stored.exists()) throw error;
@@ -245,10 +276,12 @@ export function createReviewsData({ db, now = Date.now, siteTime = async () => n
 
   // A contractor's profile. Only an active contractors/{uid} with a name is
   // shown; the rules refuse an inactive one to everyone but its owner, so a
-  // refusal reads as "missing" too, and so does an id the server refuses as
-  // invalid. An id that cannot name a document is not read at all (see
-  // isDocumentId): read anyway, the SDK would throw (a slash) or the server
-  // refuse it. A list that fails still shows the contractor, with
+  // refusal reads as "missing" too. An id that cannot name a document is not
+  // read at all (see isDocumentId). Read anyway, the SDK would throw at a slash
+  // (invalid-argument, which also reads as "missing"), and the server would
+  // refuse the others: the website's SDK reports that as invalid-argument too,
+  // but lite reports every HTTP 400 as failed-precondition, which would reject
+  // like any other failure. A list that fails still shows the contractor, with
   // reviewsError. Any other failure rejects.
   async function loadProfile(uid) {
     const missing = { status: "missing", contractor: null, reviews: [], reviewsError: false };
@@ -357,5 +390,19 @@ export function createReviewsData({ db, now = Date.now, siteTime = async () => n
     if (time !== null) clockOffset = clockOffsetFrom(time, now());
   }
 
-  return { loadReviews, sendReview, isSending, loadProfile };
+  // A load, failed once it has taken longer than loadTimeout (see LOAD_TIMEOUT).
+  function bounded(load) {
+    let timer;
+    const late = new Promise((resolve, reject) => {
+      timer = setTimeout(() => reject(Object.assign(new Error("The load took too long."), { code: "deadline-exceeded" })), loadTimeout);
+    });
+    return Promise.race([load, late]).finally(() => clearTimeout(timer));
+  }
+
+  return {
+    loadReviews: (uid) => bounded(loadReviews(uid)),
+    sendReview,
+    isSending,
+    loadProfile: (uid) => bounded(loadProfile(uid)),
+  };
 }
