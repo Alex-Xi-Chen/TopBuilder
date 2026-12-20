@@ -1,17 +1,19 @@
 // Account → Reviews: the user's finished jobs, grouped by where their reviews
 // stand, as on the website (LiveReviewsPanel and LiveReviewCard in
-// src/main.js), with its text. The store (reviews-store.js) loads them; a
-// contractor who is also a homeowner sees both kinds of job.
-import React, { useEffect } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+// src/main.js), with its text, and the screen that writes a review
+// (LiveReviewForm). The store (reviews-store.js) loads the jobs and keeps what
+// is being written; a contractor who is also a homeowner sees both kinds of job.
+import React, { useEffect, useRef, useState } from "react";
+import { AccessibilityInfo, Pressable, StyleSheet, Text, View } from "react-native";
 import { copy } from "../web/content";
 import { onPublicProfile, otherSide, reviewDeadline, toMillis } from "../web/reviews";
 import { useApp } from "../app-context";
 import { clientRatingOf, liveStage } from "../reviews-data";
-import { ClientRatingCard, NoReview, plain, ReviewPair, ReviewSide } from "../review-parts";
+import { ClientRatingCard, NoReview, plain, ReviewPair, ReviewSide, scoreLabels, StarInput } from "../review-parts";
+import { draftErrors, TEXT_MAX, writeCopy } from "../review-writing";
 import { STALE_AFTER } from "../reviews-store";
 import { colors, fonts, radius, type } from "../theme";
-import { Button, Card, ListLink, Notice, P } from "../ui";
+import { Button, Card, Check, Field, FieldError, LinkText, ListLink, Notice, P, Screen } from "../ui";
 import { formatDate, serviceKeys } from "./shared";
 
 const order = ["write", "sent", "published", "closed", "upcoming"];
@@ -77,7 +79,7 @@ export function ReviewsPanel() {
 }
 
 function JobCard({ item, stage, now, roleLabel }) {
-  const { nav } = useApp();
+  const { nav, reviews, reviewDraft, reviewsData } = useApp();
   const live = copy.liveReviews;
   const { job, role, own, other } = item;
   const homeowner = role === "homeowner";
@@ -98,6 +100,10 @@ function JobCard({ item, stage, now, roleLabel }) {
 
   let body;
   if (stage === "write") {
+    // Sent, and not stored: the send failed, or the app was closed before it
+    // was through (see sendReviewDraft in reviews-store.js). Not while it is
+    // still on its way, which the app has said. The button opens the draft.
+    const unsent = reviewDraft(job.id).sentAt !== null && !reviewsData.isSending(reviews.uid, item);
     body = (
       <>
         {other.state === "hidden" ? (
@@ -105,6 +111,7 @@ function JobCard({ item, stage, now, roleLabel }) {
         ) : (
           <Notice icon="time-outline">{live.deadline(deadline)}</Notice>
         )}
+        {unsent ? <Notice icon="alert-circle-outline">{writeCopy.unsent}</Notice> : null}
         <Button onPress={() => nav.push("writeReview", { jobId: job.id })}>{copy.reviews.write}</Button>
       </>
     );
@@ -171,6 +178,165 @@ function Party({ label, name, uid }) {
   );
 }
 
+// Writing a review, on a screen of its own (a job's card pushes it with
+// { jobId }): the website's form (LiveReviewForm), with its text, and a check
+// box for the Terms, which the app asks for with each review. Each change goes
+// to the job's draft at once (see reviews-store.js), so nothing written is
+// lost on the way to the Terms and back, or when the app is closed. A job that
+// is not there, or not to be reviewed now, shows that the reviews could not be
+// loaded, with Back. Once a load shows the review stored (sent after this
+// screen stopped waiting, or from another device), the screen gives way to
+// Account → Reviews, where the job's card says where it stands.
+export function WriteReviewScreen({ params }) {
+  const app = useApp();
+  const { nav, reviews } = app;
+  const live = copy.liveReviews;
+  const scrollRef = useRef(null);
+  // Where each field is in the scroll view, to show the first with an error.
+  const places = useRef({});
+  const mounted = useRef(true);
+  const [errors, setErrors] = useState({});
+  const [busy, setBusy] = useState(false);
+
+  const item = reviews.items.find((entry) => entry.job.id === params?.jobId);
+  const stored = !!item?.own;
+  const stage = item ? liveStage(item, Date.now()) : null;
+  // Only a card that offers to write the review opens this screen, so a job
+  // "closed" here passed its deadline, by this device's clock, after that:
+  // while the form was open, under the Terms, or behind another tab. The form
+  // stays, as on the website (shownStage): the server decides whether the
+  // review is accepted, and lateNote says so.
+  const writing = !stored && (stage === "write" || stage === "closed");
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  useEffect(() => {
+    if (stored) nav.openTab("account", { tab: "reviews" });
+  }, [stored, nav]);
+
+  if (!writing) {
+    if (stored) return null; // giving way to Account → Reviews (above)
+    // Right after signing in, the jobs are still on their way.
+    if (!item && reviews.uid && (reviews.status === "idle" || reviews.status === "loading")) {
+      return (
+        <Screen>
+          <P style={{ color: colors.ink3 }}>{live.reviewsLoading}</P>
+        </Screen>
+      );
+    }
+    return (
+      <Screen>
+        <View style={styles.empty}>
+          <P>{live.loadFailed}</P>
+          <Button variant="secondary" onPress={nav.back}>Back</Button>
+        </View>
+      </Screen>
+    );
+  }
+
+  const { job, role } = item;
+  const homeowner = role === "homeowner";
+  const draft = app.reviewDraft(job.id);
+  const title = plain(job.title);
+  const late = Date.now() >= reviewDeadline(job);
+
+  // Each change goes to the draft, and takes away its field's error.
+  function change(patch) {
+    app.setReviewDraft(job.id, patch);
+    setErrors((shown) => Object.fromEntries(Object.entries(shown).filter(([key]) => !(key in patch))));
+  }
+  const rateArea = (index) => (score) => change({ scores: draft.scores.map((value, at) => (at === index ? score : value)) });
+  const toggleAgreed = () => change({ agreed: !draft.agreed });
+  const openTerms = () => nav.push("terms");
+  const place = (key) => (event) => {
+    places.current[key] = event.nativeEvent.layout.y;
+  };
+
+  // As the website's submitLiveReview: each error under its field, the first
+  // scrolled to and announced; or, without any, the review sent (see
+  // sendReviewDraft in reviews-store.js), then Account → Reviews once it is
+  // stored. Otherwise the screen stays, with the draft.
+  async function send() {
+    const found = draftErrors(draft, role);
+    setErrors(found);
+    const first = Object.keys(found)[0];
+    if (first) {
+      scrollRef.current?.scrollTo({ y: Math.max(0, (places.current[first] ?? 0) - 12), animated: true });
+      AccessibilityInfo.announceForAccessibility(found[first]);
+      return;
+    }
+    setBusy(true);
+    let sent = false;
+    try {
+      sent = await app.sendReviewDraft(item, { rating: draft.rating, scores: draft.scores, text: draft.text });
+    } finally {
+      if (mounted.current) setBusy(false);
+    }
+    if (sent && mounted.current) nav.openTab("account", { tab: "reviews" });
+  }
+
+  return (
+    <Screen scrollRef={scrollRef}>
+      <View style={styles.writeHead}>
+        <Text style={type.h1} accessibilityRole="header">{copy.reviews.write}</Text>
+        {title ? <Text style={styles.title}>{title}</Text> : null}
+        <Party label={homeowner ? "Your contractor" : "Your client"} name={plain(homeowner ? job.contractorName : job.homeownerDisplay)} uid="" />
+      </View>
+      <View onLayout={place("rating")}>
+        <StarInput large label={copy.reviews.overall} value={draft.rating} onChange={(rating) => change({ rating })} error={errors.rating} />
+      </View>
+      <View onLayout={place("scores")} style={styles.areas}>
+        {scoreLabels(role).map((label, index) => (
+          <StarInput key={label} label={label} value={draft.scores[index]} onChange={rateArea(index)} />
+        ))}
+        {errors.scores ? <FieldError>{errors.scores}</FieldError> : null}
+      </View>
+      <View onLayout={place("text")} style={styles.textField}>
+        <Field
+          label={homeowner ? copy.reviews.text : live.clientText}
+          hint={homeowner ? copy.reviews.textHint : live.clientTextHint}
+          error={errors.text}
+          value={draft.text}
+          onChangeText={(text) => change({ text })}
+          multiline
+          maxLength={TEXT_MAX}
+        />
+        <Text style={styles.count} accessibilityLabel={writeCopy.countLabel(draft.text.length)}>{writeCopy.count(draft.text.length)}</Text>
+      </View>
+      {homeowner ? <Text style={styles.note}>{writeCopy.publicNote(job.contractorName, job.homeownerDisplay)}</Text> : null}
+      <View onLayout={place("agreed")} style={styles.agree}>
+        {/* VoiceOver and TalkBack reach the box as one element: the link in
+            its label is offered as an action of its own, and a double tap
+            always ticks the box, wherever the link is. */}
+        <Check
+          checked={draft.agreed}
+          onToggle={toggleAgreed}
+          accessibilityLabel={writeCopy.agree}
+          accessibilityActions={[{ name: "activate" }, { name: "terms", label: writeCopy.openTerms }]}
+          onAccessibilityAction={(event) => (event.nativeEvent.actionName === "terms" ? openTerms() : toggleAgreed())}
+        >
+          <Text style={type.body}>
+            {writeCopy.agreeBefore}
+            <LinkText onPress={openTerms}>{copy.auth.terms}</LinkText>
+            {writeCopy.agreeAfter}
+          </Text>
+        </Check>
+        {errors.agreed ? <FieldError>{errors.agreed}</FieldError> : null}
+      </View>
+      {late ? <Notice icon="time-outline">{live.lateNote}</Notice> : null}
+      <Text style={type.small}>{live.sendNote}</Text>
+      <View style={styles.formActions}>
+        <Button variant="secondary" onPress={nav.back}>{copy.reviews.cancel}</Button>
+        <Button onPress={send} busy={busy}>{busy ? live.sending : live.send}</Button>
+      </View>
+    </Screen>
+  );
+}
+
 const styles = StyleSheet.create({
   panel: { gap: 24 },
   group: { gap: 14 },
@@ -184,4 +350,11 @@ const styles = StyleSheet.create({
   partyLabel: { fontFamily: fonts.regular, color: colors.ink2 },
   partyName: { fontFamily: fonts.semibold, color: colors.ink },
   partyLink: { fontFamily: fonts.semibold, color: colors.ink, textDecorationLine: "underline", textDecorationColor: colors.brandDeep },
+  writeHead: { gap: 8, paddingTop: 8 },
+  areas: { gap: 8 },
+  textField: { gap: 4 },
+  count: { alignSelf: "flex-end", fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, color: colors.ink3, fontVariant: ["tabular-nums"] },
+  note: { fontFamily: fonts.regular, fontSize: 15, lineHeight: 22, color: colors.ink2 },
+  agree: { gap: 6 },
+  formActions: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 12, marginTop: 4 },
 });

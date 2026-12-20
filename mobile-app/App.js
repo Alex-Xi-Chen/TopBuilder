@@ -27,6 +27,7 @@ import { GuideScreen, GuidesScreen } from "./src/screens/guides";
 import { ChecklistsScreen } from "./src/screens/checklists";
 import { MatchScreen, newMatch } from "./src/screens/match";
 import { AccountScreen, AuthScreen } from "./src/screens/account";
+import { WriteReviewScreen } from "./src/screens/reviews";
 import { AboutScreen, ContactScreen, HelpScreen, HowScreen, LegalScreen, ProsScreen, ReviewScreen } from "./src/screens/pages";
 import { AssistantScreen } from "./src/screens/assistant";
 import { TourScreen } from "./src/screens/tour";
@@ -48,6 +49,7 @@ const screens = {
   account: AccountScreen,
   login: AuthScreen,
   register: AuthScreen,
+  writeReview: WriteReviewScreen,
   help: HelpScreen,
   how: HowScreen,
   pros: ProsScreen,
@@ -166,7 +168,6 @@ function TopBuilderApp() {
   const [toastText, setToastText] = useState("");
   const toastTimer = useRef(null);
   const ticks = useChecklistTicks();
-  const reviewsStore = useReviewsStore(user);
 
   useEffect(
     () =>
@@ -187,6 +188,9 @@ function TopBuilderApp() {
     setToastText(message);
     toastTimer.current = setTimeout(() => setToastText(""), Math.min(7000, 2200 + message.length * 35));
   }, []);
+
+  // A review's send can end after its screen has closed: the store tells the user then.
+  const reviewsStore = useReviewsStore(user, toast);
 
   const stack = stacks[tab];
   const current = stack[stack.length - 1];

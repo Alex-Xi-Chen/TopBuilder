@@ -6,16 +6,27 @@
 // the Reviews tab is shown and what it shows is more than STALE_AFTER old, and
 // on pull-to-refresh.
 //
+// Reviews being written are held here too, so that a draft outlives its
+// screen (Back, the Terms, another tab) and the app itself: each change is
+// saved on the phone, under the account (see review-writing.js), and read back
+// when that account signs in. A draft is dropped once a load shows its review
+// stored. Reviews are sent from here, so that a send the screen stopped
+// waiting for is reported when it ends, wherever the user is by then.
+//
 // Nothing from one account is shown for another. A load that comes back for
 // an account no longer signed in, or after a newer load began, is dropped, and
 // what this returns always belongs to the user passed in: right after a switch
-// of accounts, before the new one's load has begun, it is an empty list.
+// of accounts, before the new one's load has begun, it is an empty list, with
+// no drafts. A send is reported only to the account that made it.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
 import { WEBSITE } from "./app-context";
 import { liteDb } from "./firebase";
 import { onReturnToForeground } from "./foreground";
 import { createReviewsData, waitingCount } from "./reviews-data";
+import { draftsKey, readDraft, sendFailedText, sentDraftJobs, waitForSend, watchLateSend, writeCopy } from "./review-writing";
+import { readJson, writeJson } from "./storage";
+import { copy } from "./web/content";
 import { reviewDeadline, toMillis } from "./web/reviews";
 
 // Shown again after this, the Reviews tab loads again (quietly), so a tab left
@@ -50,12 +61,20 @@ export const reviewsData = createReviewsData({ db: liteDb, siteTime });
 // What the Reviews tab shows for `uid` before anything has been loaded.
 const blank = (uid) => ({ status: "idle", uid, isContractor: false, items: [], loadedAt: 0 });
 
+// The drafts of `uid` before what the phone keeps for it has been read.
+const noDrafts = (uid) => ({ uid, saved: {}, ready: false });
+
+// A job id is whatever staff typed: "constructor" is not a draft because objects have one.
+const draftOf = (saved, jobId) => (Object.prototype.hasOwnProperty.call(saved, jobId) ? saved[jobId] : undefined);
+const without = (saved, jobIds) => Object.fromEntries(Object.entries(saved).filter(([jobId]) => !jobIds.includes(jobId)));
+
 // `reviews.status`: "idle" or "loading" until a load comes back, then "ready",
 // or "error" when the last load failed. `items` are those of the last load
 // that came back for this user: kept while a reload is on its way and after
 // one fails (the count on the Account tab and a review being written still
 // need them), cleared only when the user changes. `loadedAt`: when they came.
-export function useReviewsStore(user) {
+// `toast` shows the result of a send (App's).
+export function useReviewsStore(user, toast) {
   const uid = user?.uid || null;
   const [state, setState] = useState(() => blank(uid));
   // Whom loads are for now, and the newest load: the result of any other is dropped.
@@ -111,6 +130,132 @@ export function useReviewsStore(user) {
     return () => clearTimeout(timer);
   }, [state.items, tick]);
 
+  // The drafts of the account signed in: { uid, saved, ready }, `saved` being
+  // each draft as it was saved, by job id. `ready` once what the phone keeps
+  // for the account has been read: until then nothing is written over it, and
+  // a change made meanwhile is kept over what is read. `draftsNow` is the
+  // latest, for changes made one after the other before a redraw.
+  const [drafts, setDrafts] = useState(() => noDrafts(uid));
+  const draftsNow = useRef(drafts);
+  const showDrafts = useCallback((next) => {
+    draftsNow.current = next;
+    setDrafts(next);
+  }, []);
+
+  // Changes the drafts of the account signed in, and saves them on the phone.
+  // Each change is saved at once: a draft has to outlive the app being closed.
+  const changeDrafts = useCallback(
+    (change) => {
+      const current = draftsNow.current;
+      if (!current.uid || current.uid !== signedIn.current) return;
+      const saved = change(current.saved);
+      showDrafts({ ...current, saved });
+      if (current.ready) writeJson(draftsKey(current.uid), saved);
+    },
+    [showDrafts],
+  );
+
+  useEffect(() => {
+    showDrafts(noDrafts(uid));
+    if (!uid) return undefined;
+    let current = true;
+    readJson(draftsKey(uid), {}).then((stored) => {
+      const shown = draftsNow.current;
+      if (!current || shown.uid !== uid) return;
+      const kept = stored && typeof stored === "object" && !Array.isArray(stored) ? stored : {};
+      const saved = { ...kept };
+      Object.entries(shown.saved).forEach(([jobId, draft]) => {
+        saved[jobId] = { ...draftOf(kept, jobId), ...draft };
+      });
+      showDrafts({ uid, saved, ready: true });
+      if (Object.keys(shown.saved).length) writeJson(draftsKey(uid), saved);
+    });
+    return () => {
+      current = false;
+    };
+  }, [uid, showDrafts]);
+
+  // A draft is done with once a load shows its review stored: sent from
+  // here, after the screen stopped waiting, or from another device.
+  useEffect(() => {
+    if (!drafts.ready || drafts.uid !== state.uid) return;
+    const sent = sentDraftJobs(drafts.saved, state.items);
+    if (sent.length) changeDrafts((saved) => without(saved, sent));
+  }, [state, drafts, changeDrafts]);
+
+  const setReviewDraft = useCallback(
+    (jobId, patch) => changeDrafts((saved) => ({ ...saved, [jobId]: { ...draftOf(saved, jobId), ...patch } })),
+    [changeDrafts],
+  );
+  const clearReviewDraft = useCallback((jobId) => changeDrafts((saved) => without(saved, [jobId])), [changeDrafts]);
+
+  // Sends the review of `item` (one of `reviews.items`) from its checked draft
+  // (`entered`: rating, scores, text), as the website's submitLiveReview: the
+  // screen waits for it at most SEND_TIMEOUT (see waitForSend). The draft is
+  // marked as sent first, so that a send cut short (by the app being closed,
+  // say) shows on the job's card as one that may not have arrived. Resolves
+  // to true once the review is stored: the toast says so, the draft is
+  // dropped, and the reviews are loaded again. Otherwise to false, the draft
+  // kept: the toast says the send failed and why, or that it is still on its
+  // way. Then its result is reported when it comes (see watchLateSend): when
+  // it is stored, the reviews are loaded again, and that load drops the
+  // draft, so a write screen still open for it keeps the review as written
+  // until it gives way to the job's card (see WriteReviewScreen). Only to
+  // the account that sent it.
+  const sendReviewDraft = useCallback(
+    async (item, entered) => {
+      const forUid = signedIn.current;
+      if (!forUid) return false;
+      const here = () => signedIn.current === forUid;
+      const jobId = item.job.id;
+      setReviewDraft(jobId, { sentAt: Date.now() });
+      const send = reviewsData.sendReview(forUid, item, entered);
+      let result;
+      try {
+        result = await waitForSend(send);
+      } catch (error) {
+        console.warn("Could not send review", error?.code || error);
+        if (here()) toast(sendFailedText(error));
+        return false;
+      }
+      if (!result.stored) {
+        if (here()) toast(writeCopy.slow);
+        watchLateSend(send, {
+          stillHere: here,
+          stored: () => {
+            reloadReviews();
+            toast(copy.liveReviews.sentToast);
+          },
+          failed: (error) => {
+            console.warn("Could not send review", error?.code || error);
+            toast(sendFailedText(error));
+          },
+        });
+        return false;
+      }
+      if (!here()) return true;
+      toast(result.published ? copy.reviews.published : copy.liveReviews.sentToast);
+      clearReviewDraft(jobId);
+      reloadReviews();
+      return true;
+    },
+    [setReviewDraft, clearReviewDraft, reloadReviews, toast],
+  );
+
   const reviews = state.uid === uid ? state : blank(uid);
-  return { reviews, reloadReviews, reviewsWaiting: waitingCount(reviews.items, Date.now()), reviewsData };
+  // The draft of the review of `jobId`, or a new one (see readDraft).
+  const reviewDraft = (jobId) => {
+    const item = reviews.items.find((entry) => entry.job.id === jobId);
+    return readDraft(drafts.uid === uid ? draftOf(drafts.saved, jobId) : undefined, item?.role);
+  };
+  return {
+    reviews,
+    reloadReviews,
+    reviewsWaiting: waitingCount(reviews.items, Date.now()),
+    reviewsData,
+    reviewDraft,
+    setReviewDraft,
+    clearReviewDraft,
+    sendReviewDraft,
+  };
 }

@@ -259,9 +259,13 @@ export function Options({ label, options, value, onChange }) {
   );
 }
 
-export function Check({ checked, onToggle, children, small }) {
+// A check box with its label. Whether it is ticked is given as aria-checked,
+// which React Native passes on as accessibilityState and the web build as the
+// attribute. `rest` goes to the box: an accessibility label or actions, say,
+// for a label with a link in it (see WriteReviewScreen).
+export function Check({ checked, onToggle, children, small, ...rest }) {
   return (
-    <Pressable onPress={onToggle} accessibilityRole="checkbox" accessibilityState={{ checked: !!checked }} style={styles.check} hitSlop={4}>
+    <Pressable onPress={onToggle} accessibilityRole="checkbox" aria-checked={!!checked} style={styles.check} hitSlop={4} {...rest}>
       <View style={[styles.box, checked && styles.boxOn]}>{checked ? <Ionicons name="checkmark" size={16} color={colors.ink} /> : null}</View>
       <View style={{ flex: 1 }}>
         {typeof children === "string" ? <Text style={[small ? type.small : type.body, small && { color: colors.ink }, checked && !small && styles.checkDone]}>{children}</Text> : children}

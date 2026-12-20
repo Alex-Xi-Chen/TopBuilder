@@ -1,13 +1,15 @@
-// The pieces of two-way reviews the app shows: stars, scores as bars, one side
-// of a job's pair of reviews, and the client rating. They follow the website's
-// (Stars, ScoreList, LiveSide and ClientRatingCard in src/main.js), with its
-// text, from content.js through sync-web.
+// The pieces of two-way reviews the app shows: stars, stars to choose from,
+// scores as bars, one side of a job's pair of reviews, and the client rating.
+// They follow the website's (Stars, StarInput, ScoreList, LiveSide and
+// ClientRatingCard in src/main.js), with its text, from content.js through
+// sync-web.
 import React from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { copy } from "./web/content";
 import { wellFormed } from "./reviews-data";
 import { colors, fonts, radius, type } from "./theme";
+import { FieldError } from "./ui";
 
 // Homeowners rate the contractor in five areas, contractors the client in four.
 export const scoreLabels = (side) => (side === "homeowner" ? copy.reviews.categories : copy.reviews.clientCategories);
@@ -37,6 +39,41 @@ export function Stars({ value, size = 18 }) {
   return (
     <View style={styles.stars} accessible accessibilityRole="image" accessibilityLabel={copy.reviews.stars(shown)}>
       {[1, 2, 3, 4, 5].map((n) => <Star key={n} on={n <= Math.round(value)} size={size} />)}
+    </View>
+  );
+}
+
+// The smallest touch target a star to choose from has, in points.
+const STAR_TARGET = 44;
+
+// Five stars to choose a rating from 1 to 5, as the website's: a radio group
+// named `label`, shown above the stars, each star a radio button of its own
+// that says how many stars it gives. `value` is the rating chosen (0 for none
+// yet): the stars up to it are on, and its star is the one checked (given as
+// aria-checked, which React Native passes on as accessibilityState and the
+// web build as the attribute). `error`, if any, is shown under the stars.
+// `large` for the overall rating, which comes first.
+export function StarInput({ label, value, onChange, error, large = false }) {
+  const size = large ? 34 : 28;
+  return (
+    <View style={styles.starInput}>
+      <Text style={large ? type.h3 : type.label}>{label}</Text>
+      {/* The first star's outline lines up with the label; its target reaches into the margin. */}
+      <View style={[styles.starRow, { marginLeft: -(STAR_TARGET - size) / 2 }]} accessibilityRole="radiogroup" accessibilityLabel={label}>
+        {[1, 2, 3, 4, 5].map((n) => (
+          <Pressable
+            key={n}
+            onPress={() => onChange(n)}
+            accessibilityRole="radio"
+            aria-checked={n === value}
+            accessibilityLabel={copy.reviews.stars(n)}
+            style={({ pressed }) => [styles.starTarget, pressed && { backgroundColor: colors.sheet }]}
+          >
+            <Star on={n <= value} size={size} strokeWidth={large ? 1.5 : 1.4} />
+          </Pressable>
+        ))}
+      </View>
+      {error ? <FieldError>{error}</FieldError> : null}
     </View>
   );
 }
@@ -118,6 +155,9 @@ export function ClientRatingCard({ rating, note, none }) {
 
 const styles = StyleSheet.create({
   stars: { flexDirection: "row", gap: 2 },
+  starInput: { gap: 2 },
+  starRow: { flexDirection: "row" },
+  starTarget: { width: STAR_TARGET, height: STAR_TARGET, alignItems: "center", justifyContent: "center", borderRadius: radius.md },
   bars: { gap: 8, alignSelf: "stretch" },
   bar: { flexDirection: "row", alignItems: "center", gap: 10 },
   barLabel: { width: 112, fontFamily: fonts.regular, fontSize: 15, lineHeight: 20, color: colors.ink },
