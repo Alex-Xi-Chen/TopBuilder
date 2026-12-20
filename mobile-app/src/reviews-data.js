@@ -40,6 +40,16 @@ export const SEND_TIMEOUT = 15000;
 // the site's clock (which gives up after 5 seconds).
 const LOAD_TIMEOUT = 20000;
 
+// A write whose answer did not come may still have been stored (see
+// sendLiveReview). The review is read back at once, then again after each of
+// these waits while no reading gets through: a connection that has just
+// dropped is often still down a moment later. Five minutes of waits in all,
+// counted in readings, so time in the background, where timers do not run,
+// does not use them up. A reading that has not answered in READ_BACK_LIMIT
+// counts as failed: lite gives a request no time limit (see LOAD_TIMEOUT).
+const READ_BACK_WAITS = [1000, 2000, 4000, 8000, 15000, ...Array(9).fill(30000)];
+const READ_BACK_LIMIT = 10000;
+
 // Contractors rate a client in four areas (copy.reviews.clientCategories), as
 // validateReview checks.
 const CLIENT_SCORES = 4;
@@ -89,8 +99,12 @@ const newestReview = (a, b) => (toMillis(b.createdAt) ?? 0) - (toMillis(a.create
 // site's clock in milliseconds, from the Date header of a request to the site,
 // or null when it cannot be had. A profile load can wait for it, so it has to
 // give up rather than stall (the website waits 5 seconds at most).
-// `loadTimeout`: see LOAD_TIMEOUT (tests make it shorter).
-export function createReviewsData({ db, now = Date.now, siteTime = async () => null, loadTimeout = LOAD_TIMEOUT }) {
+// `loadTimeout`, `readBackWaits` and `readBackLimit`: see LOAD_TIMEOUT and
+// READ_BACK_WAITS (tests make them shorter).
+export function createReviewsData({
+  db, now = Date.now, siteTime = async () => null,
+  loadTimeout = LOAD_TIMEOUT, readBackWaits = READ_BACK_WAITS, readBackLimit = READ_BACK_LIMIT,
+}) {
   // How far this device's clock is behind the server's (negative when it runs
   // fast). Set from the site's Date header once a time query has been refused,
   // then measured again at each profile load while in use (see recheckClock).
@@ -222,15 +236,20 @@ export function createReviewsData({ db, now = Date.now, siteTime = async () => n
   // finishPublishing). If the other review lands between reading it and writing,
   // the rules refuse the write; it is read again and sent once more. Refused
   // again, it may be because the review is already stored (by a send the screen
-  // stopped waiting for, or from another device): that counts as sent, and as
-  // published when the stored review is public already.
+  // stopped waiting for, or from another device): read back (see readBack), it
+  // counts as sent, and as published when the stored review is public already.
   // Unlike the website's SDK, lite sends a write once and never again: when
   // the answer to a write is lost (the connection dropped, or the app went to
   // the background, after the server had it), the write fails although the
-  // review is stored. So a failure other than a refusal is checked by reading
-  // the review back once, and a stored review counts as sent, as above. Only
-  // when that read fails too does the send fail; the screen keeps the draft,
-  // and the next load shows what the server has.
+  // review is stored. So after a failure other than a refusal, the review is
+  // read back too: at once, and while the connection stays down, again for a
+  // few minutes (see READ_BACK_WAITS). Stored, it counts as sent, as above.
+  // The send fails, with the write's own error, when a reading finds no review
+  // (the write never reached the server), or when no reading gets through in
+  // that time; the screen keeps the draft, and the next load shows what the
+  // server has. A screen that has stopped waiting (SEND_TIMEOUT) is told the
+  // result when it comes, and Send pressed again meanwhile waits for this one.
+  // A send that fails before its write (no connection at all) fails at once.
   // Returns true when the review is published straight away.
   async function sendLiveReview({ job, role }, entered, uid) {
     // As it was when it was sent: the screen keeps the draft, which can change meanwhile.
@@ -243,14 +262,14 @@ export function createReviewsData({ db, now = Date.now, siteTime = async () => n
         await setDoc(own, reviewDocument({ job, role, uid, draft, second: other !== "none" }, time));
       } catch (error) {
         if (error?.code !== "permission-denied") {
-          const stored = await getDoc(own).catch(() => null);
+          const stored = await readBack(own).catch(() => null);
           if (!stored?.exists()) throw error;
           // Sent second, it publishes the first, as when the answer comes (below).
           if (other === "hidden") await publishReview(job, otherSide(role));
           return publishedEarly(stored.data());
         }
         if (attempt === 1) continue;
-        const stored = await getDoc(own);
+        const stored = await readBack(own);
         if (!stored.exists()) throw error;
         // Sent as the second review, or sent first and published since, by the
         // other side's update or by this user's own repair (publishPair, from
@@ -260,6 +279,25 @@ export function createReviewsData({ db, now = Date.now, siteTime = async () => n
       if (other === "hidden") await publishReview(job, otherSide(role));
       return other !== "none";
     }
+  }
+
+  // The user's review, read back for a send (see sendLiveReview): the answer
+  // of the first reading that gets through, made at once or after one of
+  // readBackWaits. When none gets through, the last failure. A refusal ends it
+  // at once: the author may always read their own review, so someone else is
+  // signed in by then (or no one), and waiting would not help.
+  async function readBack(ref) {
+    let failure;
+    for (const wait of [0, ...readBackWaits]) {
+      if (wait) await new Promise((resolve) => setTimeout(resolve, wait));
+      try {
+        return await bounded(getDoc(ref), readBackLimit);
+      } catch (error) {
+        if (error?.code === "permission-denied") throw error;
+        failure = error;
+      }
+    }
+    throw failure;
   }
 
   // Publishes a hidden review of a job once both are in: the only update the
@@ -390,11 +428,12 @@ export function createReviewsData({ db, now = Date.now, siteTime = async () => n
     if (time !== null) clockOffset = clockOffsetFrom(time, now());
   }
 
-  // A load, failed once it has taken longer than loadTimeout (see LOAD_TIMEOUT).
-  function bounded(load) {
+  // A load, failed once it has taken longer than loadTimeout (see
+  // LOAD_TIMEOUT), or a single request, once it has taken longer than `limit`.
+  function bounded(load, limit = loadTimeout) {
     let timer;
     const late = new Promise((resolve, reject) => {
-      timer = setTimeout(() => reject(Object.assign(new Error("The load took too long."), { code: "deadline-exceeded" })), loadTimeout);
+      timer = setTimeout(() => reject(Object.assign(new Error(`No answer in ${limit} ms.`), { code: "deadline-exceeded" })), limit);
     });
     return Promise.race([load, late]).finally(() => clearTimeout(timer));
   }

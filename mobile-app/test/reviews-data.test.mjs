@@ -366,17 +366,41 @@ const dropped = () => {
   throw new TypeError("Network request failed");
 };
 // The first write reaches the server, and its answer is lost on the way back.
-// `staysDown`: so is every request after it.
-function answerLost({ staysDown = false } = {}) {
+// The connection then stays down for `downFor` milliseconds (Infinity: for
+// good), and every request in that time is lost too.
+function answerLost({ downFor = 0 } = {}) {
   let lost = false;
+  let downUntil = 0;
   return async (url, send) => {
-    if (lost && staysDown) dropped();
-    if (lost || !url.includes(":commit")) return send();
+    if (lost) {
+      if (Date.now() < downUntil) dropped();
+      return send();
+    }
+    if (!url.includes(":commit")) return send();
     lost = true;
     await send();
+    downUntil = Date.now() + downFor;
     dropped();
   };
 }
+// `network`, noting in `log` each request that comes back, in order: its kind
+// ("commit", "batchGet" for a document read) and "ok", the server's HTTP
+// status, or "dropped".
+function logged(network, log) {
+  return async (url, send) => {
+    const kind = url.split(":").pop().split("?")[0];
+    try {
+      const response = await network(url, send);
+      log.push(`${kind} ${response.ok ? "ok" : response.status}`);
+      return response;
+    } catch (error) {
+      log.push(`${kind} dropped`);
+      throw error;
+    }
+  };
+}
+// What happened after the write whose answer was lost.
+const afterLostAnswer = (log) => log.slice(log.indexOf("commit dropped") + 1);
 const rejection = (promise) => promise.then(() => assert.fail("the send should fail"), (reason) => reason);
 
 test("a review stored without an answer counts as sent once it is read back", async () => {
@@ -401,6 +425,28 @@ test("a review stored without an answer counts as sent once it is read back", as
   assert.deepEqual(all.docs.map((snapshot) => snapshot.id).sort(), ["j1_contractor", "j1_homeowner"]);
 });
 
+test("a review stored without an answer is read back until the connection is back", async () => {
+  await seed({ jobs: { j1: job() } });
+  // Read back at once, then every 100 ms; the connection is down for 450 ms after the lost answer.
+  const data = createReviewsData({ db: dbFor("h1"), readBackWaits: Array(20).fill(100) });
+  const [item] = (await data.loadReviews("h1")).items;
+  const log = [];
+  const published = await throughNetwork(logged(answerLost({ downFor: 450 }), log), async () => {
+    const send = data.sendReview("h1", item, drafts.homeowner);
+    await delay(200);
+    // Still finding out: Send pressed again (after "This is taking longer than usual") waits for the same send.
+    assert.equal(data.isSending("h1", item), true);
+    assert.equal(data.sendReview("h1", item, { ...drafts.homeowner, text: "Pressed again, with other words in it this time." }), send);
+    return send.promise;
+  });
+  assert.equal(published, false);
+  assert.equal(data.isSending("h1", item), false);
+  const readings = afterLostAnswer(log);
+  assert.ok(readings.filter((entry) => entry === "batchGet dropped").length >= 2, `read back while the connection was down: ${readings}`);
+  assert.equal(readings.at(-1), "batchGet ok", "and once more when it was back");
+  assert.equal((await stored("j1_homeowner")).text, drafts.homeowner.text.trim());
+});
+
 test("a review that never reached the server is not sent", async () => {
   await seed({ jobs: { j1: job() } });
   const data = createReviewsData({ db: dbFor("h1") });
@@ -412,24 +458,116 @@ test("a review that never reached the server is not sent", async () => {
     writes += 1;
     return dropped();
   };
-  const error = await throughNetwork(network, () => rejection(data.sendReview("h1", item, drafts.homeowner).promise));
+  const log = [];
+  const error = await throughNetwork(logged(network, log), () => rejection(data.sendReview("h1", item, drafts.homeowner).promise));
   assert.equal(writes, 1);
+  // A reading that gets through and finds nothing settles it: no more readings, no waiting.
+  assert.deepEqual(afterLostAnswer(log), ["batchGet ok"]);
   assert.equal(sendErrorKind(error), "failed");
   assert.equal(data.isSending("h1", item), false);
   assert.equal(await stored("j1_homeowner"), null);
 });
 
-test("a send with no answer and no reading back fails; the next load shows what is stored", async () => {
+test("a send whose review cannot be read back in time fails; the next load shows what is stored", async () => {
   await seed({ jobs: { j1: job() } });
-  const data = createReviewsData({ db: dbFor("h1") });
+  const data = createReviewsData({ db: dbFor("h1"), readBackWaits: [50, 50, 50] });
   const [item] = (await data.loadReviews("h1")).items;
-  // Stored, but the connection stays down: nothing can tell this device so yet.
-  // The draft stays on the phone; a load once the connection is back shows the review.
-  const error = await throughNetwork(answerLost({ staysDown: true }), () => rejection(data.sendReview("h1", item, drafts.homeowner).promise));
+  // Stored, but the connection stays down: nothing can tell this device so
+  // while the send waits. The draft stays on the phone; a load once the
+  // connection is back shows the review.
+  const log = [];
+  const error = await throughNetwork(logged(answerLost({ downFor: Infinity }), log), () => rejection(data.sendReview("h1", item, drafts.homeowner).promise));
   assert.equal(sendErrorKind(error), "failed");
+  assert.deepEqual(afterLostAnswer(log), Array(4).fill("batchGet dropped"), "read back at once, then after each wait");
+  assert.equal(data.isSending("h1", item), false);
   const [after] = (await data.loadReviews("h1")).items;
   assert.equal(liveStage(after, Date.now()), "sent");
   assert.equal(after.own.text, drafts.homeowner.text.trim());
+});
+
+test("a reading back that does not answer counts as failed", async () => {
+  await seed({ jobs: { j1: job(), j2: job() } });
+  const data = createReviewsData({ db: dbFor("h1"), readBackWaits: [50, 50], readBackLimit: 200 });
+  const items = byJob((await data.loadReviews("h1")).items);
+  // The write's answer is lost; then the connection stalls for the first
+  // `stalls` readings back: each waits for good, as lite sets no time limit.
+  const stalling = (stalls) => {
+    let lost = false;
+    return async (url, send) => {
+      if (!lost && url.includes(":commit")) {
+        lost = true;
+        await send();
+        dropped();
+      }
+      if (lost && url.includes(":batchGet") && stalls > 0) {
+        stalls -= 1;
+        return new Promise(() => {});
+      }
+      return send();
+    };
+  };
+  assert.equal(await throughNetwork(stalling(1), () => data.sendReview("h1", items.j1, drafts.homeowner).promise), false);
+  assert.ok(await stored("j1_homeowner"));
+  // Every reading stalls: once they are spent, the send fails with the write's own error.
+  const error = await throughNetwork(stalling(Infinity), () => rejection(data.sendReview("h1", items.j2, drafts.homeowner).promise));
+  assert.equal(error.code, "unknown", "lite's code for a request the connection dropped");
+  assert.equal(sendErrorKind(error), "failed");
+  assert.equal(data.isSending("h1", items.j2), false);
+});
+
+test("a reading back that the rules refuse ends the send at once", async () => {
+  // Someone else is signed in by then, or no one (the app has one lite
+  // instance): the reading is refused, and waiting would not help.
+  await seed({ jobs: { j1: job() } });
+  const data = createReviewsData({ db: dbFor("h1"), readBackWaits: [2000] });
+  const [item] = (await data.loadReviews("h1")).items;
+  const refusal = () => new Response(JSON.stringify([{ error: { code: 403, message: "Missing or insufficient permissions.", status: "PERMISSION_DENIED" } }]), {
+    status: 403,
+    headers: { "content-type": "application/json" },
+  });
+  // The write's answer is lost; every request after it is refused.
+  let lost = false;
+  const refusing = async (url, send) => {
+    if (lost) return refusal();
+    if (!url.includes(":commit")) return send();
+    lost = true;
+    await send();
+    dropped();
+  };
+  const log = [];
+  const started = Date.now();
+  const error = await throughNetwork(logged(refusing, log), () => rejection(data.sendReview("h1", item, drafts.homeowner).promise));
+  assert.ok(Date.now() - started < 1500, "no waiting");
+  assert.deepEqual(afterLostAnswer(log), ["batchGet 403"]);
+  assert.equal(error.code, "unknown", "the write's own error");
+  assert.equal(sendErrorKind(error), "failed");
+});
+
+test("a refused send reads the review back when the connection is back, too", async () => {
+  const fields = job();
+  await seed({ jobs: { j1: fields } });
+  const data = createReviewsData({ db: dbFor("h1"), readBackWaits: Array(20).fill(100) });
+  const [item] = (await data.loadReviews("h1")).items;
+  // Stored after the load (by a send the screen stopped waiting for, say), so
+  // both writes are refused; then the connection drops for 300 ms, just as
+  // the review is read back.
+  await seed({ reviews: { j1_homeowner: storedReview("j1", fields, "homeowner", { createdAt: at(Date.now() - MINUTE) }) } });
+  const before = await stored("j1_homeowner");
+  let writes = 0;
+  let downUntil = 0;
+  const network = async (url, send) => {
+    if (Date.now() < downUntil) dropped();
+    const response = await send();
+    if (url.includes(":commit") && (writes += 1) === 2) downUntil = Date.now() + 300;
+    return response;
+  };
+  const log = [];
+  assert.equal(await throughNetwork(logged(network, log), () => data.sendReview("h1", item, drafts.homeowner).promise), false);
+  assert.deepEqual(log.slice(0, 4), ["batchGet ok", "commit 403", "batchGet ok", "commit 403"]);
+  const readings = log.slice(4);
+  assert.ok(readings.includes("batchGet dropped"), `read back while the connection was down: ${readings}`);
+  assert.equal(readings.at(-1), "batchGet ok");
+  assert.deepEqual(await stored("j1_homeowner"), before, "a stored review is never changed");
 });
 
 test("a send the job's data cannot make is refused, not failed", async () => {
@@ -520,10 +658,12 @@ test("reads and sends that cannot reach the server fail", async () => {
   const offline = createReviewsData({ db: firestoreFor({ sub: "h1" }, 1), siteTime: async () => Date.now() });
   await assert.rejects(offline.loadReviews("h1"));
   await assert.rejects(offline.loadProfile("c1"));
-  const error = await offline.sendReview("h1", item, drafts.homeowner).promise.then(
-    () => assert.fail("the send should fail"),
-    (reason) => reason,
-  );
+  // A send fails at its first request, before any write: there is nothing to read back, and no waiting.
+  const log = [];
+  const started = Date.now();
+  const error = await throughNetwork(logged((url, send) => send(), log), () => rejection(offline.sendReview("h1", item, drafts.homeowner).promise));
+  assert.deepEqual(log, ["batchGet dropped"]);
+  assert.ok(Date.now() - started < 1000);
   assert.equal(sendErrorKind(error), "failed");
   assert.equal(await stored("j1_homeowner"), null);
 });
