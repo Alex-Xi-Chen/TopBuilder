@@ -1,0 +1,361 @@
+// Two-way reviews in the app: Account → Reviews and contractor profiles. This
+// is the website's Firestore code for reviews (src/main.js: loadLiveReviews,
+// loadJobReviews, readOtherReview, hiddenSides, publishPair, finishPublishing,
+// sendLiveReview, publishReview, loadLiveProfile, publicReviewsQuery,
+// loadPublishedReviews, siteClock and recheckClock) on Firestore lite, with its
+// comments. The app reads what the website reads and stores exactly the
+// documents it stores: reviewDocument and publishFields, from the website's
+// reviews.js through sync-web. The security rules (firestore.rules) decide;
+// this follows them.
+//
+// Every read and write goes to the server at the time it is made: lite has no
+// cache and no listen stream. A read without a connection fails, so a screen
+// shows the failure, never an empty list from a local copy; and a review the
+// rules hide is judged at the time of each read, never by an older stream. The
+// website's listeners and timed checks have no counterpart here: the screens
+// load again when they are shown, when the app comes back to the foreground,
+// and on pull-to-refresh.
+//
+// What it needs is passed in (a lite Firestore instance, the device's clock,
+// and the site's clock), and it imports nothing from React Native, so Node
+// tests run it against the emulator (test/reviews-data.test.mjs).
+import { collection, doc, getDoc, getDocs, query, serverTimestamp, setDoc, Timestamp, updateDoc, where } from "firebase/firestore/lite";
+import {
+  clockOffsetFrom, isDocumentId, jobStage, listTime, otherSide, publishedEarly, publishFields, reviewDeadline, reviewDocument,
+  reviewId, roleIn, summarize, toMillis, validateReview,
+} from "./web/reviews.js";
+
+// A request on a poor connection can take a long time to fail. A screen must
+// not wait with it, so a review that has not gone through in this time is
+// reported as slow; the send goes on, and its result is reported when it comes.
+export const SEND_TIMEOUT = 15000;
+
+// Contractors rate a client in four areas (copy.reviews.clientCategories), as
+// validateReview checks.
+const CLIENT_SCORES = 4;
+
+// Stars and scores can be shown, and averaged, only when they have the shape
+// the rules give them; staff could have changed a review by hand.
+export function wellFormed(review, side) {
+  const errors = validateReview(review || {}, side);
+  return !errors.rating && !errors.scores;
+}
+
+// jobStage() counts a sent review as published once this device's clock passes
+// the deadline. A clock running ahead gets there before the server does, and
+// the server still hides the other review: the job is shown as waiting until then.
+export function liveStage(item, now) {
+  const stage = jobStage({ ...item, now });
+  return stage === "published" && item.other.state === "hidden" ? "sent" : stage;
+}
+
+// The reviews this user can write now, for the count on the Reviews tab.
+export function waitingCount(items, now) {
+  return items.filter((item) => liveStage(item, now) === "write").length;
+}
+
+// What contractors have said about this user as a client, once it can be read
+// (null when nothing has been). Only well-formed reviews count.
+export function clientRatingOf(items) {
+  const aboutMe = items
+    .filter((item) => item.role === "homeowner" && item.other.state === "visible" && wellFormed(item.other.review, "contractor"))
+    .map((item) => item.other.review);
+  return summarize(aboutMe, CLIENT_SCORES);
+}
+
+// Refused by the rules (sendReview has already tried twice): trying again will
+// not help, unlike a connection that failed.
+export function sendErrorKind(error) {
+  return error?.code === "permission-denied" ? "refused" : "failed";
+}
+
+const newestReview = (a, b) => (toMillis(b.createdAt) ?? 0) - (toMillis(a.createdAt) ?? 0);
+
+// `db`: a Firestore lite instance. `now`: this device's clock. `siteTime`: the
+// site's clock in milliseconds, from the Date header of a request to the site,
+// or null when it cannot be had. A profile load can wait for it, so it has to
+// give up rather than stall (the website waits 5 seconds at most).
+export function createReviewsData({ db, now = Date.now, siteTime = async () => null }) {
+  // How far this device's clock is behind the server's (negative when it runs
+  // fast). Set from the site's Date header once a time query has been refused,
+  // then measured again at each profile load while in use (see recheckClock).
+  let clockOffset = 0;
+
+  // Reviews still on their way, by user and review: { promise, waiting, late }.
+  // After "This is taking longer than usual" the review can be sent again; that
+  // waits for the same write instead of starting a second one, which the rules
+  // would refuse once the first is stored (a review is written once).
+  const sendingReviews = new Map();
+  const sendKey = (uid, { job, role }) => `${uid}|${reviewId(job.id, role)}`;
+
+  // Account → Reviews: the user's finished jobs (as the homeowner, and as the
+  // contractor when staff have approved them as one), each with the user's own
+  // review and the other side's, newest first. Staff register jobs by hand, so
+  // one without a usable completion date is left out with a warning. A pair
+  // left half-published is finished before this resolves (see
+  // finishPublishing). A read that fails rejects: lite has no local copy to
+  // answer from, so no connection is never mistaken for "no jobs".
+  async function loadReviews(uid) {
+    const contractor = await getDoc(doc(db, "contractors", uid));
+    const isContractor = contractor.exists() && contractor.data().active === true;
+    const fields = isContractor ? ["homeownerUid", "contractorUid"] : ["homeownerUid"];
+    const snapshots = await Promise.all(fields.map((field) => getDocs(query(collection(db, "jobs"), where(field, "==", uid)))));
+    const jobs = new Map();
+    snapshots.forEach((snapshot) => snapshot.docs.forEach((item) => jobs.set(item.id, { ...item.data(), id: item.id })));
+    // A review copies completedAt as stored, so it has to be a timestamp (not text, or a number typed in the console).
+    const usable = [...jobs.values()].filter((job) => {
+      const dated = typeof job.completedAt?.toMillis === "function" && reviewDeadline(job) !== null;
+      if (!dated) console.warn("Skipped a job without a completion date", job.id);
+      return dated;
+    });
+    const items = await Promise.all(usable.map((job) => loadJobReviews(job, roleIn(job, uid))));
+    items.sort((a, b) => toMillis(b.job.completedAt) - toMillis(a.job.completedAt));
+    return { isContractor, items: await finishPublishing(items, uid) };
+  }
+
+  // Pairs where both reviews are in but one is still hidden, before the deadline:
+  // the update that publishes the first review after the second did not get
+  // through (the connection dropped, or the screen stopped waiting), or both were
+  // sent at the same moment and each waits for the deadline. The rules let
+  // either party publish either review then, so this finishes it, once per load.
+  // Returns the items, with each pair it published read again.
+  async function finishPublishing(items, uid) {
+    const changed = await Promise.all(items.map((item) => publishPair(item, uid)));
+    return items.map((item, index) => changed[index] || item);
+  }
+
+  // The hidden side or sides of a pair that can be published now: both reviews
+  // are in, the deadline has not passed, and one is still hidden.
+  function hiddenSides({ job, role, own, other }, time) {
+    if (!own || other.state === "none" || time >= reviewDeadline(job)) return [];
+    const sides = [];
+    if (other.state === "hidden") sides.push(otherSide(role));
+    if (toMillis(own.visibleFrom) > time) sides.push(role);
+    return sides;
+  }
+
+  // Publishes them, unless this user's review of the job is still being sent
+  // (that send publishes the other itself). Best effort: a refusal is only
+  // logged. Returns the pair read again, or null when nothing was published.
+  async function publishPair(item, uid) {
+    const sides = hiddenSides(item, now());
+    if (!sides.length || sendingReviews.has(sendKey(uid, item))) return null;
+    const published = await Promise.all(sides.map((side) => publishReview(item.job, side)));
+    if (!published.some(Boolean)) return null;
+    return loadJobReviews(item.job, item.role).catch((error) => {
+      console.warn("Could not read the reviews again", item.job.id, error);
+      return null;
+    });
+  }
+
+  async function loadJobReviews(job, role) {
+    const checkedAt = now();
+    // Visibility depends on request.time. On the website an open listen stream
+    // can still refuse a just-published review, so it asks the server again; a
+    // lite read is a request of its own, judged when it is made: one is enough.
+    const [own, other] = await Promise.all([
+      getDoc(doc(db, "reviews", reviewId(job.id, role))),
+      readOtherReview(job, role),
+    ]);
+    // Only well-formed reviews count towards the client rating (see clientRatingOf).
+    if (role === "homeowner" && other.state === "visible" && !wellFormed(other.review, "contractor")) {
+      console.warn("Skipped a malformed review", reviewId(job.id, "contractor"));
+    }
+    return { job, role, own: own.exists() ? own.data() : null, other, checkedAt };
+  }
+
+  // The other side's review of a job: { state: "visible", review }, "none", or
+  // "hidden" while the rules keep it from this user (it exists, see firestore.rules).
+  async function readOtherReview(job, role) {
+    try {
+      const snapshot = await getDoc(doc(db, "reviews", reviewId(job.id, otherSide(role))));
+      return snapshot.exists() ? { state: "visible", review: snapshot.data() } : { state: "none" };
+    } catch (error) {
+      if (error?.code === "permission-denied") return { state: "hidden" };
+      throw error;
+    }
+  }
+
+  // Sends the user's review of a job, once: a second call while the first is on
+  // its way returns the same send (see sendingReviews). `promise` resolves to
+  // true when the review is published straight away; `waiting` and `late` are
+  // the screen's, as on the website (submitLiveReview and watchLateReview).
+  function sendReview(uid, item, draft) {
+    const key = sendKey(uid, item);
+    let send = sendingReviews.get(key);
+    if (!send) {
+      send = { promise: sendLiveReview(item, draft, uid), waiting: 0, late: false };
+      sendingReviews.set(key, send);
+      const done = () => sendingReviews.delete(key);
+      send.promise.then(done, done);
+    }
+    return send;
+  }
+
+  const isSending = (uid, item) => sendingReviews.has(sendKey(uid, item));
+
+  // Stores the user's review of a job (reviewDocument builds it). The first
+  // review of a job stays hidden until the end of the review period. The second
+  // is visible from the time it is written; then, if the first is still hidden
+  // from this user, a separate update publishes it. The rules allow that update
+  // only once this review is stored, so nobody can learn anything about the other
+  // review before committing their own. If the update does not get through, the
+  // review still counts as sent: the next load of the tab finishes it (see
+  // finishPublishing). If the other review lands between reading it and writing,
+  // the rules refuse the write; it is read again and sent once more. Refused
+  // again, it may be because the review is already stored (by a send the screen
+  // stopped waiting for, or from another device): that counts as sent, and as
+  // published when the stored review is public already.
+  // Returns true when the review is published straight away.
+  async function sendLiveReview({ job, role }, entered, uid) {
+    // As it was when it was sent: the screen keeps the draft, which can change meanwhile.
+    const draft = { rating: entered.rating, scores: [...entered.scores], text: entered.text };
+    const own = doc(db, "reviews", reviewId(job.id, role));
+    const time = { server: serverTimestamp, at: (seconds, nanoseconds) => new Timestamp(seconds, nanoseconds) };
+    for (let attempt = 1; ; attempt += 1) {
+      const other = (await readOtherReview(job, role)).state;
+      try {
+        await setDoc(own, reviewDocument({ job, role, uid, draft, second: other !== "none" }, time));
+      } catch (error) {
+        if (error?.code !== "permission-denied") throw error;
+        if (attempt === 1) continue;
+        const stored = await getDoc(own);
+        if (!stored.exists()) throw error;
+        // Sent as the second review, or sent first and published since, by the
+        // other side's update or by this user's own repair (publishPair, from
+        // another device, say): either way at a time later than createdAt.
+        return publishedEarly(stored.data());
+      }
+      if (other === "hidden") await publishReview(job, otherSide(role));
+      return other !== "none";
+    }
+  }
+
+  // Publishes a hidden review of a job once both are in: the only update the
+  // rules allow. Returns false, with a warning, when it does not get through.
+  async function publishReview(job, side) {
+    try {
+      await updateDoc(doc(db, "reviews", reviewId(job.id, side)), publishFields(side, serverTimestamp()));
+      return true;
+    } catch (error) {
+      console.warn("Could not publish a review yet", reviewId(job.id, side), error);
+      return false;
+    }
+  }
+
+  // A contractor's profile. Only an active contractors/{uid} with a name is
+  // shown; the rules refuse an inactive one to everyone but its owner, so a
+  // refusal reads as "missing" too, and so does an id the server refuses as
+  // invalid. An id that cannot name a document is not read at all (see
+  // isDocumentId): read anyway, the SDK would throw (a slash) or the server
+  // refuse it. A list that fails still shows the contractor, with
+  // reviewsError. Any other failure rejects.
+  async function loadProfile(uid) {
+    const missing = { status: "missing", contractor: null, reviews: [], reviewsError: false };
+    if (!isDocumentId(uid)) return missing;
+    // One reading of the site's clock for the whole load, measured while the
+    // contractor is read, so it adds no wait.
+    const ask = siteClock();
+    const clock = recheckClock(ask);
+    let data;
+    try {
+      const snapshot = await getDoc(doc(db, "contractors", uid));
+      data = snapshot.exists() ? snapshot.data() : null;
+    } catch (error) {
+      if (error?.code === "permission-denied" || error?.code === "invalid-argument") return missing;
+      throw error;
+    }
+    // Typed by staff in the console: anything unexpected is shown as nothing.
+    const text = (value) => (typeof value === "string" ? value.trim() : "");
+    if (data?.active !== true) return missing;
+    if (!text(data.name)) {
+      // The heading and the request note need the name, so a profile without
+      // one is not shown. Staff see why in the development log.
+      console.warn("Skipped a contractor without a name", uid);
+      return missing;
+    }
+    const contractor = {
+      name: text(data.name),
+      // Only text: the screen shows the keys it knows and leaves out the rest.
+      services: Array.isArray(data.services) ? data.services.filter((key) => typeof key === "string") : [],
+      area: text(data.area),
+      intro: text(data.intro),
+    };
+    await clock;
+    let reviewsError = false;
+    const reviews = await loadPublishedReviews(uid, ask).catch((error) => {
+      console.warn("Could not load reviews", error);
+      reviewsError = true;
+      return [];
+    });
+    return { status: "ready", contractor, reviews, reviewsError };
+  }
+
+  // The reviews a contractor's profile lists, as the rules allow the list: the
+  // homeowner's side only, visible by `through` (the time query), or paired.
+  function publicReviewsQuery(uid, through = null) {
+    return query(
+      collection(db, "reviews"),
+      where("aboutUid", "==", uid),
+      where("side", "==", "homeowner"),
+      through === null ? where("paired", "==", true) : where("visibleFrom", "<=", Timestamp.fromMillis(through)),
+    );
+  }
+
+  // The time query covers older website versions and one-sided reviews that
+  // reach their deadline without a write. The paired query needs no device
+  // time; the website listens to it, and here it is read with the time query,
+  // the two merged by id. Either failing fails the list: one alone would
+  // misstate the reviews. Only well-formed reviews are listed, newest first.
+  async function loadPublishedReviews(uid, ask) {
+    let through = listTime(now(), clockOffset);
+    const timed = getDocs(publicReviewsQuery(uid, through)).catch(async (error) => {
+      if (error?.code !== "permission-denied") throw error;
+      // A device clock more than a minute fast puts the cutoff in the future.
+      // Correct it by the site's HTTP date for the retry (the load's one reading,
+      // see siteClock), by the error as measured, however small, since this
+      // cutoff was refused. Firestore is still the authority on visibility.
+      const time = await ask();
+      if (time !== null) {
+        clockOffset = time - now();
+        through = listTime(now(), clockOffset);
+      }
+      return getDocs(publicReviewsQuery(uid, through));
+    });
+    const snapshots = await Promise.all([timed, getDocs(publicReviewsQuery(uid))]);
+    const reviews = new Map();
+    snapshots.forEach((snapshot) => snapshot.docs.forEach((item) => reviews.set(item.id, { id: item.id, ...item.data() })));
+    return [...reviews.values()]
+      .filter((review) => {
+        if (!wellFormed(review, "homeowner")) console.warn("Skipped a malformed review", review.id);
+        return wellFormed(review, "homeowner");
+      })
+      .sort(newestReview);
+  }
+
+  // One reading of the site's clock for a load, a retry it makes included: the
+  // first call asks the site, later ones get the same answer, so each load asks
+  // at most once. An answer used again a moment later only puts the cutoff that
+  // much earlier, never ahead of the server. A reading that fails is null.
+  function siteClock() {
+    let reading = null;
+    return () => (reading ||= Promise.resolve()
+      .then(siteTime)
+      .then((time) => (Number.isFinite(time) ? time : null), () => null));
+  }
+
+  // While an offset is in use, a load measures it again before it sets its
+  // cutoff. The device's clock may have been set right since (by a time sync,
+  // or by hand), and the old offset would list releases late by the old error
+  // until the app is restarted. Once the clock agrees with the site's, the
+  // offset goes back to none (see clockOffsetFrom), and these requests stop: a
+  // device whose time query was never refused never asks. Without an answer
+  // the offset stays, and a refused query still falls back as before.
+  async function recheckClock(ask) {
+    if (clockOffset === 0) return;
+    const time = await ask();
+    if (time !== null) clockOffset = clockOffsetFrom(time, now());
+  }
+
+  return { loadReviews, sendReview, isSending, loadProfile };
+}

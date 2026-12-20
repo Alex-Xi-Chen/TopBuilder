@@ -8,6 +8,7 @@
     "start": "node server.mjs",
     "test": "node --test test/*.test.js assistant-worker/test/*.test.js",
     "test:rules": "npm --prefix test/rules test",
+    "test:app": "npm --prefix test/rules run test:app",
     "check:browser": "node test/browser/reviews.check.cjs"
   }
 }
