@@ -85,10 +85,10 @@ Since Dec 18 the public website has live two-way reviews: staff-registered jobs,
   - It ports the website's review data functions from `src/main.js`, keeping their names, comments and query shapes:
     - the Account side: `loadLiveReviews`, `loadJobReviews`, `readOtherReview`, `hiddenSides`, `publishPair`, `finishPublishing`, `sendLiveReview` and `publishReview`;
     - the profile side: `loadLiveProfile`, `publicReviewsQuery`, `loadPublishedReviews`, `siteTime`, `siteClock` and `recheckClock`.
-  - Its dependencies are passed in: the full Firestore db, the lite db, the clock and `siteTime`. The app passes production instances; tests pass emulator ones.
-  - It imports only `firebase/firestore`, `firebase/firestore/lite` and the synced `reviews.js`, with explicit `.js` extensions, so Node tests can import it.
+  - Its dependencies are passed in: a Firestore lite instance, the clock and `siteTime`. The app passes production instances; tests pass emulator ones.
+  - It imports only `firebase/firestore/lite` and the synced `reviews.js`, with explicit `.js` extensions, so Node tests can import it.
 - Documents are built only with `reviewDocument()` and `publishFields()`, and written with `setDoc` to `reviews/{jobId}_{side}`. Keep the 15 s send timeout and the per-review dedupe.
-- Reads refuse results served from the cache, as `loadInquiries` already does. Offline shows the website's failure text with Try again.
+- Every review read and write uses Firestore lite (plan decision). Lite has no cache and no long-lived listen stream, so each read is the server's answer at that moment, under the rules at that time. Offline shows the website's failure text with Try again.
 - Clock skew: if the profile's time query is refused, take the offset from the Date header of `HEAD https://topbuilderhome.com/?clock=<ms>` (5 s timeout) and retry once with a lite `getDocs`, as the website does.
 - An interrupted send: the draft and a "sending" marker are kept in AsyncStorage, keyed by account and job, until a server read shows the review. Every load of the Reviews tab runs `finishPublishing`, so a half-published pair is repaired.
 - Development switch: with `EXPO_PUBLIC_FIREBASE_EMULATOR=<host>` set at build time, `mobile-app/src/firebase.js` uses the project id `demo-topbuilder` and connects Auth, Firestore and lite to the emulators. Release builds never set it.
