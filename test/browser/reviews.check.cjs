@@ -232,6 +232,15 @@ const formView = (page) => page.evaluate(() => ({
   focus: document.activeElement?.name || null,
 }));
 
+// The website's review forms have no check box for the Terms: a line says that
+// sending a review agrees to them, with a link that opens them in a new tab.
+const TERMS_LINE = 'By sending your review you agree to the Terms, including the rules for reviews.';
+const termsLine = (page) => page.evaluate(() => {
+  const form = document.querySelector('form[data-form="review"]');
+  const link = form?.querySelector('a[href="#terms"]');
+  return { text: form?.innerText.replace(/\s+/g, ' ') || '', label: link?.textContent.trim() || null, target: link?.target || null };
+});
+
 // Overall rating, then one score per area, then the text.
 async function fillReview(page, { rating, scores, text }) {
   const form = page.locator('form[data-form="review"]');
@@ -837,6 +846,8 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
     await page.waitForTimeout(150);
     let f = await formView(page);
     check('homeowner: the form asks for the overall rating and the five areas, starting at the stars', f.labels.join('|') === copy.reviews.categories.join('|') && f.focus === 'rating', JSON.stringify(f));
+    const terms = await termsLine(page);
+    check('homeowner: the form says that sending a review agrees to the Terms, which open in a new tab', terms.text.includes(TERMS_LINE) && terms.label === 'Terms' && terms.target === '_blank', JSON.stringify(terms));
     await submitReview(page);
     await page.waitForTimeout(200);
     f = await formView(page);
@@ -1570,6 +1581,10 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
     await page.waitForTimeout(300);
     const v = await reviewsView(page);
     check('demo account: its tabs and its Reviews tab are unchanged (one waiting project, two published pairs, rating 5.0)', v.tabs.join('|') === 'Saved|Requests|Reviews|Profile' && v.cards.filter((card) => !card.pair).length === 1 && v.cards.filter((card) => card.pair).length === 2 && v.rating === '5.0' && /stays hidden until you send yours/.test(v.text) && v.ratingText.includes('Contractors see this when you send them a request.'), JSON.stringify(v).slice(0, 600));
+    await press(page, '[data-review-start]');
+    await page.waitForTimeout(150);
+    const terms = await termsLine(page);
+    check('demo account: the review form says that sending a review agrees to the Terms, which open in a new tab', terms.text.includes(TERMS_LINE) && terms.label === 'Terms' && terms.target === '_blank', JSON.stringify(terms));
     check('no console errors (demo account)', errors.length === 0, errors.join(' | '));
     await ctx.close();
   }
@@ -1630,6 +1645,12 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
       'By sending a review, you allow TopBuilder to show it on the website and in the app, and to remove it.',
       'Report a review through the contact page, or with Report in the app. We look at every report within 24 hours. In the app you can also block a person, which hides their reviews on your phone.',
     ];
+    // For contractors: the public site's line on reviews. The demo has the same
+    // benefits with its own line on reviews in its place (demoCopy.pros in
+    // content.js, which copies the public list by position).
+    const PROS_REVIEWS = ['Reviews that go both ways', 'You review each client after the job, and they review you. Only you and that client see your review of them.'];
+    const DEMO_PROS_REVIEWS = ['Reviews that go both ways', 'You review each client, and you can see how other contractors rated a homeowner before you take on their request.'];
+    const benefits = (page) => page.evaluate(() => [...document.querySelectorAll('main .benefits li')].map((li) => [li.querySelector('h2')?.textContent.trim(), li.querySelector('p')?.textContent.trim()]));
     const reviewsStep = (page) => page.evaluate(() => {
       const step = document.querySelector('#how-reviews');
       return { points: [...step.querySelectorAll('.how-points li')].map((li) => li.textContent.trim()), status: step.querySelector('.status-lines')?.textContent.replace(/\s+/g, ' ').trim() || '' };
@@ -1657,6 +1678,9 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
     await go(page, `${BASE}#terms`);
     const terms = await page.evaluate(() => document.querySelector('main').innerText.replace(/\s+/g, ' '));
     check('public Terms: they cover the app, with a Reviews section on what is not allowed and how to report, dated December 20, 2026', terms.includes('These terms apply when you use topbuilderhome.com or the TopBuilder app.') && terms.includes(`Reviews ${TERMS_REVIEWS.join(' ')} Liability`) && terms.includes('Last updated December 20, 2026'), terms);
+    await go(page, `${BASE}#pros`);
+    const pros = await benefits(page);
+    check('public For contractors: reviews go both ways, with nothing on how other contractors rated a homeowner', pros.some((benefit) => JSON.stringify(benefit) === JSON.stringify(PROS_REVIEWS)) && !JSON.stringify(pros).includes('how other contractors rated'), JSON.stringify(pros));
     check('no console errors (public wording)', errors.length === 0, errors.join(' | '));
     await ctx.close();
 
@@ -1669,6 +1693,9 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
     const dhelp = await answers(demo.page);
     check('demo How it works: the review step\'s points are the current text, with no status lines', JSON.stringify(dhow.points) === JSON.stringify(DEMO_POINTS) && dhow.status === '', JSON.stringify(dhow));
     check('demo Help: reviewsHow, reviewsClient and proReviews are the current text', Object.values(DEMO_HELP).every((text) => Object.values(dhelp).includes(text)), JSON.stringify(Object.values(dhelp).filter((t) => /review/i.test(t))));
+    await go(demo.page, `${DEMO}#pros`);
+    const dpros = await benefits(demo.page);
+    check('demo For contractors: the public site\'s benefits, with the demo\'s own line on reviews in place of the public one', JSON.stringify(dpros) === JSON.stringify(pros.map((benefit) => (benefit[0] === PROS_REVIEWS[0] ? DEMO_PROS_REVIEWS : benefit))) && dpros.some((benefit) => benefit[0] === PROS_REVIEWS[0]), JSON.stringify(dpros));
     check('no console errors (demo wording)', demo.errors.length === 0, demo.errors.join(' | '));
     await demo.ctx.close();
   }

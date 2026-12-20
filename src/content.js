@@ -325,6 +325,9 @@ export const copy = {
     publish: "Publish review",
     publishing: "Publishing…",
     publishNote: (name) => `Your review and the review ${name} wrote about you are published together. Neither can be changed afterwards.`,
+    // Under the website's review forms, which have no check box for the Terms:
+    // sending is agreeing. `terms` is the link to the Terms.
+    termsNote: (terms) => `By sending your review you agree to the ${terms}, including the rules for reviews.`,
     errors: {
       rating: "Choose an overall rating.",
       scores: "Rate each of the five areas.",

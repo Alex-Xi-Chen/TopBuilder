@@ -1665,6 +1665,13 @@ function LegalLinks() {
   return `<a class="link" href="#terms" target="_blank" rel="noopener">${copy.auth.terms}</a> ${copy.auth.and} <a class="link" href="#privacy" target="_blank" rel="noopener">${copy.auth.privacy}</a>`;
 }
 
+// Under both review forms: sending a review agrees to the Terms, whose rules
+// for reviews the text check's errors point to. The link opens in a new tab,
+// as in LegalLinks, so the review being written is not lost.
+function ReviewTermsNote() {
+  return copy.reviews.termsNote(`<a class="link" href="#terms" target="_blank" rel="noopener">${copy.auth.terms}</a>`);
+}
+
 // What a visitor sees once a contact message has been sent. A passing toast is
 // easy to miss; this page stays until they move on.
 function ContactDone() {
@@ -1937,7 +1944,7 @@ function ReviewForm(item, contractor) {
         <textarea class="input" name="text" rows="5" maxlength="2000"${draft.errors.text ? ' aria-invalid="true" aria-describedby="review-text-error"' : ' aria-describedby="review-text-hint"'}>${esc(draft.text)}</textarea>
         ${draft.errors.text ? fieldError("review-text-error", draft.errors.text) : `<span class="hint" id="review-text-hint">${copy.reviews.textHint}</span>`}
       </label>
-      <p class="hint">${esc(copy.reviews.publishNote(contractor.name))}</p>
+      <p class="hint">${esc(copy.reviews.publishNote(contractor.name))} ${ReviewTermsNote()}</p>
       <div class="form-actions">
         <button class="btn btn-secondary" type="button" data-action="review-cancel">${copy.reviews.cancel}</button>
         <button class="btn btn-primary" type="submit">${copy.reviews.publish}</button>
@@ -2135,7 +2142,7 @@ function LiveReviewForm(item) {
         ${draft.errors.text ? fieldError("review-text-error", draft.errors.text) : `<span class="hint" id="review-text-hint">${homeowner ? copy.reviews.textHint : live.clientTextHint}</span>`}
       </label>
       ${late ? `<p class="notice" id="review-late-note">${icon("clock")}<span>${live.lateNote}</span></p>` : ""}
-      <p class="hint">${live.sendNote}</p>
+      <p class="hint">${live.sendNote} ${ReviewTermsNote()}</p>
       <div class="form-actions">
         <button class="btn btn-secondary" type="button" data-action="review-cancel">${copy.reviews.cancel}</button>
         <button class="btn btn-primary" type="submit"${late ? ' aria-describedby="review-late-note"' : ""}>${live.send}</button>

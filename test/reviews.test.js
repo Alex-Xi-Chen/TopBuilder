@@ -73,9 +73,17 @@ test("reviewTextProblem leaves ordinary text alone", () => {
   assert.equal(reviewTextProblem("We renovated in 2025 2026 and 2027 in stages."), null);
   assert.equal(reviewTextProblem("The 10x12 ft deck used 3/4 inch boards; Dr. Smith next door liked it too."), null);
   assert.equal(reviewTextProblem("e.g. the trim, i.e. the baseboards."), null);
+  assert.equal(reviewTextProblem("Quotes ran from $8,500–$12,000 for the 2025–2026 work."), null);
+  // A capitalised word after a full stop with the space left out starts the
+  // next sentence: it is not a web address.
+  assert.equal(reviewTextProblem("The job was done on time.Me and my husband are thrilled."), null);
+  assert.equal(reviewTextProblem("Phases: 1.Demo 2.Framing 3.Site cleanup, all on schedule."), null);
+  assert.equal(reviewTextProblem("Workmanship 10/10.Co-op board signed off quickly."), null);
   // No matches inside words.
   assert.equal(reviewTextProblem("The class assessment went well and the crew was classic old-school."), null);
   assert.equal(reviewTextProblem("Our neighbours from Pakistan and Scunthorpe both hired them."), null);
+  // A name is not an insult: Kike is short for Enrique.
+  assert.equal(reviewTextProblem("Kike and his crew finished the tiling a day early, very tidy."), null);
   // More than 10 digits in a row is not a phone number.
   assert.equal(reviewTextProblem("The serial number 416555019912 is on the furnace."), null);
   // The longest review there can be, with emoji and line breaks.
@@ -89,6 +97,11 @@ test("reviewTextProblem finds contact details", () => {
   assert.equal(reviewTextProblem("(416) 555 0199"), "contact");
   assert.equal(reviewTextProblem("+1 416 555 0199"), "contact");
   assert.equal(reviewTextProblem("4165550199"), "contact");
+  // Groups apart with a no-break space, a non-breaking hyphen or a dash, as in
+  // a number copied from a web page or a contact card.
+  assert.equal(reviewTextProblem("Call 416\u00a0555\u00a00199 any time."), "contact");
+  assert.equal(reviewTextProblem("Call +1\u00a0(416)\u00a0555\u20110199 any time."), "contact");
+  assert.equal(reviewTextProblem("Call 416\u2013555\u20130199 any time."), "contact");
   assert.equal(reviewTextProblem("write to jane.doe@example.com"), "contact");
 });
 
@@ -97,6 +110,10 @@ test("reviewTextProblem finds links", () => {
   assert.equal(reviewTextProblem("www.example.com"), "link");
   assert.equal(reviewTextProblem("photos at example.ca"), "link");
   assert.equal(reviewTextProblem("topbuilderhome.com"), "link");
+  // http://, https:// and www. in any case, and capitals before the suffix.
+  assert.equal(reviewTextProblem("See HTTPS://EXAMPLE.CA/photos"), "link");
+  assert.equal(reviewTextProblem("Photos at WWW.EXAMPLE.COM"), "link");
+  assert.equal(reviewTextProblem("Their photos are on TopBuilderHome.com too."), "link");
 });
 
 test("reviewTextProblem finds abusive words", () => {
