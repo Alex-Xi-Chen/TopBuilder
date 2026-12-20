@@ -1,8 +1,9 @@
 // TopBuilder for iOS and Android. It follows the public website
 // (topbuilderhome.com): renovation guides, project checklists, a request to be
 // matched with a contractor, a help centre, and an account that lists the
-// requests sent. The text, guides, checklists, and drawings come from the web
-// app (see scripts/sync-web.mjs).
+// requests sent and the two-way reviews of finished jobs. The text, guides,
+// checklists, drawings and the reviews' rules come from the web app (see
+// scripts/sync-web.mjs).
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BackHandler, Image, KeyboardAvoidingView, Platform, Pressable, StatusBar, StyleSheet, Text, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
@@ -17,7 +18,9 @@ import { checklists } from "./src/web/checklists";
 import { serviceKeys } from "./src/web/data";
 import { copy } from "./src/web/content";
 import { colors, fontFiles, fonts } from "./src/theme";
-import { Button, P } from "./src/ui";
+import { Badge, Button, P } from "./src/ui";
+import { useReviewsStore } from "./src/reviews-store";
+import { toWrite } from "./src/review-parts";
 import { checkId } from "./src/screens/shared";
 import { HomeScreen } from "./src/screens/home";
 import { GuideScreen, GuidesScreen } from "./src/screens/guides";
@@ -163,6 +166,7 @@ function TopBuilderApp() {
   const [toastText, setToastText] = useState("");
   const toastTimer = useRef(null);
   const ticks = useChecklistTicks();
+  const reviewsStore = useReviewsStore(user);
 
   useEffect(
     () =>
@@ -262,6 +266,7 @@ function TopBuilderApp() {
     requestsChanged: () => setRequestsVersion((n) => n + 1),
     toast,
     ...ticks,
+    ...reviewsStore,
   };
 
   const Current = screens[current.name] || HomeScreen;
@@ -301,10 +306,15 @@ function TopBuilderApp() {
           <View style={styles.tabBar} accessibilityRole="tablist">
             {tabs.map(([name, label, icon, activeIcon]) => {
               const active = name === tab;
+              // The reviews waiting to be written, while signed in.
+              const badge = name === "account" && user ? reviewsStore.reviewsWaiting : 0;
               return (
-                <Pressable key={name} onPress={() => pressTab(name)} style={styles.tab} accessibilityRole="tab" accessibilityState={{ selected: active }} accessibilityLabel={label}>
+                <Pressable key={name} onPress={() => pressTab(name)} style={styles.tab} accessibilityRole="tab" accessibilityState={{ selected: active }} accessibilityLabel={badge ? `${label}, ${toWrite(badge)}` : label}>
                   <View style={[styles.tabMark, active && styles.tabMarkActive]} />
-                  <Ionicons name={active ? activeIcon : icon} size={22} color={active ? colors.ink : colors.ink3} />
+                  <View>
+                    <Ionicons name={active ? activeIcon : icon} size={22} color={active ? colors.ink : colors.ink3} />
+                    <Badge count={badge} style={styles.tabBadge} />
+                  </View>
                   <Text style={[styles.tabText, active && styles.tabTextActive]} numberOfLines={1}>{label}</Text>
                 </Pressable>
               );
@@ -359,6 +369,7 @@ const styles = StyleSheet.create({
   tabMarkActive: { backgroundColor: colors.brand },
   tabText: { fontFamily: fonts.medium, fontSize: 11, color: colors.ink3 },
   tabTextActive: { fontFamily: fonts.semibold, color: colors.ink },
+  tabBadge: { position: "absolute", top: -7, left: 13 },
   toast: {
     position: "absolute",
     left: 16,

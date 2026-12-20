@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Alert, Image, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { Alert, Image, Platform, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import appConfig from "../../app.json";
 import {
@@ -17,8 +17,10 @@ import { useApp } from "../app-context";
 import { auth } from "../firebase";
 import { authErrorMessage, deleteUserProfile, displayName, loadInquiries, providerLabel, saveUserProfile } from "../services";
 import { colors, fonts, radius, type } from "../theme";
-import { Button, Card, Check, Chip, ChipRow, Field, H2, H3, LinkText, Notice, P, Photo, Screen, Small } from "../ui";
+import { Button, Card, Check, Field, H2, H3, LinkText, Notice, P, Photo, Screen, Small, Tabs } from "../ui";
+import { toWrite } from "../review-parts";
 import { LegalLinks } from "./match";
+import { ReviewsPanel, useReviewsRefresh } from "./reviews";
 import { formatDate, isEmail } from "./shared";
 
 // The pages the web lists in its footer, in the same groups.
@@ -32,6 +34,7 @@ function MoreLinks() {
   const { nav } = useApp();
   return (
     <View style={{ gap: 20 }}>
+      <H2>More</H2>
       {moreGroups.map(([title, links]) => (
         <View key={title}>
           <Text style={styles.groupTitle}>{title}</Text>
@@ -48,9 +51,14 @@ function MoreLinks() {
   );
 }
 
+// The signed-in Account's tabs, as on the website: `params.tab` picks one.
+const accountTabs = ["requests", "reviews", "profile"];
+const tabTitles = { requests: copy.account.messagesTitle, reviews: copy.account.reviewsTitle, profile: copy.account.profileTitle };
+
 export function AccountScreen({ params }) {
   const app = useApp();
   const { nav, user } = app;
+  const refresh = useReviewsRefresh();
 
   if (!app.authReady) {
     return (
@@ -76,10 +84,15 @@ export function AccountScreen({ params }) {
     );
   }
 
-  const tab = params?.tab === "profile" ? "profile" : "messages";
+  const tab = accountTabs.includes(params?.tab) ? params.tab : "requests";
   const name = displayName(user, app.profile);
+  const tabs = [
+    { key: "requests", label: copy.account.messages },
+    { key: "reviews", label: copy.account.reviews, badge: app.reviewsWaiting, badgeLabel: toWrite(app.reviewsWaiting) },
+    { key: "profile", label: copy.account.profile },
+  ];
   return (
-    <Screen>
+    <Screen refreshControl={tab === "reviews" ? <RefreshControl refreshing={refresh.refreshing} onRefresh={refresh.onRefresh} tintColor={colors.ink3} colors={[colors.ink]} /> : undefined}>
       <View style={styles.who}>
         {user.photoURL ? (
           <Image source={{ uri: user.photoURL }} style={styles.avatar} />
@@ -92,16 +105,43 @@ export function AccountScreen({ params }) {
         </View>
       </View>
       {!user.emailVerified && providerLabel(user) !== "Google" ? <VerifyBanner /> : null}
-      <ChipRow>
-        <Chip active={tab === "messages"} onPress={() => nav.setParams({ tab: "messages" })}>{copy.account.messages}</Chip>
-        <Chip active={tab === "profile"} onPress={() => nav.setParams({ tab: "profile" })}>{copy.account.profile}</Chip>
-      </ChipRow>
-      <H2>{tab === "messages" ? copy.account.messagesTitle : copy.account.profileTitle}</H2>
-      {tab === "messages" ? <Requests /> : <ProfileForm />}
-      <Button variant="secondary" icon="log-out-outline" onPress={() => signOut(auth).then(() => app.toast(copy.auth.logoutSuccess)).catch(() => app.toast(copy.errors.generic))}>{copy.account.signOut}</Button>
+      <Tabs items={tabs} value={tab} onChange={(key) => nav.setParams({ tab: key })} />
+      <H2>{tabTitles[tab]}</H2>
+      {tab === "requests" ? <Requests /> : null}
+      {tab === "reviews" ? <ReviewsPanel /> : null}
+      {tab === "profile" ? (
+        <>
+          <ProfileForm />
+          <LogOut />
+        </>
+      ) : null}
       <View style={styles.rule} />
       <MoreLinks />
     </Screen>
+  );
+}
+
+// At the end of Profile, as on the website: a small red action. It asks
+// first, as one tap would otherwise end the session.
+function LogOut() {
+  const app = useApp();
+  function logOut() {
+    signOut(auth).then(() => app.toast(copy.auth.logoutSuccess)).catch(() => app.toast(copy.errors.generic));
+  }
+  function confirm() {
+    if (Platform.OS === "web") {
+      if (globalThis.confirm?.("Log out?")) logOut();
+      return;
+    }
+    Alert.alert("Log out?", undefined, [
+      { text: "Cancel", style: "cancel" },
+      { text: copy.account.signOut, style: "destructive", onPress: logOut },
+    ]);
+  }
+  return (
+    <Pressable onPress={confirm} accessibilityRole="button" style={({ pressed }) => [styles.logOut, pressed && { opacity: 0.6 }]}>
+      <Text style={styles.logOutText}>{copy.account.signOut}</Text>
+    </Pressable>
   );
 }
 
@@ -400,4 +440,6 @@ const styles = StyleSheet.create({
   logo: { width: 165, height: 40, resizeMode: "contain" },
   eye: { position: "absolute", right: 4, top: 30, width: 44, height: 46, alignItems: "center", justifyContent: "center" },
   errorText: { fontFamily: fonts.semibold, fontSize: 15, color: colors.danger },
+  logOut: { alignSelf: "flex-start", minHeight: 44, justifyContent: "center" },
+  logOutText: { fontFamily: fonts.semibold, fontSize: 16, color: colors.danger, textDecorationLine: "underline", textDecorationColor: colors.line2 },
 });

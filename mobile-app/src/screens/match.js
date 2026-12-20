@@ -264,7 +264,7 @@ function MatchDone() {
           <Button block variant="secondary" onPress={() => nav.openTab("guides", { service })}>{copy.match.doneGuides(name)}</Button>
         </View>
         <Actions style={{ gap: 20 }}>
-          {app.user ? <LinkText onPress={() => nav.openTab("account", { tab: "messages" })}>{copy.match.doneAccount}</LinkText> : null}
+          {app.user ? <LinkText onPress={() => nav.openTab("account", { tab: "requests" })}>{copy.match.doneAccount}</LinkText> : null}
           <LinkText onPress={() => setMatch(newMatch())}>{copy.match.another}</LinkText>
         </Actions>
       </Card>

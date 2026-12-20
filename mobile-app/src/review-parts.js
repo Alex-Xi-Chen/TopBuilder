@@ -1,0 +1,138 @@
+// The pieces of two-way reviews the app shows: stars, scores as bars, one side
+// of a job's pair of reviews, and the client rating. They follow the website's
+// (Stars, ScoreList, LiveSide and ClientRatingCard in src/main.js), with its
+// text, from content.js through sync-web.
+import React from "react";
+import { StyleSheet, Text, View } from "react-native";
+import Svg, { Path } from "react-native-svg";
+import { copy } from "./web/content";
+import { wellFormed } from "./reviews-data";
+import { colors, fonts, radius, type } from "./theme";
+
+// Homeowners rate the contractor in five areas, contractors the client in four.
+export const scoreLabels = (side) => (side === "homeowner" ? copy.reviews.categories : copy.reviews.clientCategories);
+
+// The count on the Account and Reviews tabs, in words, for VoiceOver and TalkBack.
+export const toWrite = (n) => (n === 1 ? "1 review to write" : `${n} reviews to write`);
+
+// Staff type jobs, and can change a review, in the console: a value meant as
+// text that is anything else is shown as nothing, never handed to React.
+export const plain = (value) => (typeof value === "string" ? value.trim() : "");
+
+// The website's star icon: brand orange with an ink outline when on, white
+// with a grey one when off.
+const STAR = "m12 3 2.7 5.5 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9L12 3Z";
+
+function Star({ on, size, strokeWidth = 1.4 }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Path d={STAR} fill={on ? colors.brand : colors.paper} stroke={on ? colors.ink : colors.ink3} strokeWidth={strokeWidth} strokeLinejoin="round" />
+    </Svg>
+  );
+}
+
+// Five stars, read only: `value` of them on (an average to the nearest whole star).
+export function Stars({ value, size = 18 }) {
+  const shown = Number.isInteger(value) ? value : Number(value.toFixed(1));
+  return (
+    <View style={styles.stars} accessible accessibilityRole="image" accessibilityLabel={copy.reviews.stars(shown)}>
+      {[1, 2, 3, 4, 5].map((n) => <Star key={n} on={n <= Math.round(value)} size={size} />)}
+    </View>
+  );
+}
+
+// Scores out of 5 as labelled bars: a review's own (digits 0), or averages,
+// with one decimal as the website shows them.
+export function ScoreBars({ labels, scores, digits = 1 }) {
+  return (
+    <View style={styles.bars}>
+      {labels.map((label, index) => {
+        const score = scores[index];
+        const shown = score.toFixed(digits);
+        return (
+          <View key={label} style={styles.bar} accessible accessibilityLabel={`${label}: ${copy.reviews.outOfFive(shown)}`}>
+            <Text style={styles.barLabel}>{label}</Text>
+            <View style={styles.barTrack}>
+              <View style={[styles.barFill, { width: `${(score / 5) * 100}%` }]} />
+            </View>
+            <Text style={styles.barValue}>{shown}</Text>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+// One side of a job's pair of reviews: who wrote it, the stars and the scores
+// (only when they have the shape the rules give them: staff could have changed
+// the review by hand), then the text. `theirs`: the other side's review.
+export function ReviewSide({ label, review, side, theirs = false }) {
+  const shaped = wellFormed(review, side);
+  return (
+    <View style={[styles.side, theirs && styles.theirs]}>
+      <Text style={styles.sideLabel}>{label}</Text>
+      {shaped ? <Stars value={review.rating} /> : null}
+      {shaped ? <ScoreBars labels={scoreLabels(side)} scores={review.scores} digits={0} /> : null}
+      <Text style={styles.reviewText}>{plain(review?.text)}</Text>
+    </View>
+  );
+}
+
+// The other side's place in a published pair when they wrote nothing.
+export function NoReview({ label, text }) {
+  return (
+    <View style={[styles.side, styles.theirs]}>
+      <Text style={styles.sideLabel}>{label}</Text>
+      <Text style={type.body}>{text}</Text>
+    </View>
+  );
+}
+
+// Both sides of a job's reviews, one above the other in a box.
+export function ReviewPair({ children }) {
+  return <View style={styles.pair}>{children}</View>;
+}
+
+// What contractors have said about the user as a client: `rating` is
+// summarize()'s { count, rating, scores }, or null before any can be read.
+// `note` says who sees it; `none` replaces it without one.
+export function ClientRatingCard({ rating, note, none }) {
+  return (
+    <View style={styles.client}>
+      <View style={styles.clientMain}>
+        {rating ? (
+          <View style={styles.bigRating} accessible accessibilityRole="image" accessibilityLabel={copy.reviews.outOfFive(rating.rating.toFixed(1))}>
+            <Star on size={30} strokeWidth={1.9} />
+            <Text style={styles.bigRatingText}>{rating.rating.toFixed(1)}</Text>
+          </View>
+        ) : null}
+        <View style={styles.clientWords}>
+          <Text style={type.h3} accessibilityRole="header">{copy.reviews.clientRating}</Text>
+          <Text style={styles.clientText}>{rating ? `${copy.reviews.clientRatingCount(rating.count)} ${note}` : none}</Text>
+        </View>
+      </View>
+      {rating ? <ScoreBars labels={copy.reviews.clientCategories} scores={rating.scores} /> : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  stars: { flexDirection: "row", gap: 2 },
+  bars: { gap: 8, alignSelf: "stretch" },
+  bar: { flexDirection: "row", alignItems: "center", gap: 10 },
+  barLabel: { width: 112, fontFamily: fonts.regular, fontSize: 15, lineHeight: 20, color: colors.ink },
+  barTrack: { flex: 1, height: 8, borderWidth: 1.5, borderColor: colors.ink, borderRadius: 99, backgroundColor: colors.paper, overflow: "hidden" },
+  barFill: { height: "100%", backgroundColor: colors.brand },
+  barValue: { width: 28, textAlign: "right", fontFamily: fonts.bold, fontSize: 15, color: colors.ink, fontVariant: ["tabular-nums"] },
+  pair: { alignSelf: "stretch", borderWidth: 1, borderColor: colors.line2, borderRadius: radius.md, overflow: "hidden" },
+  side: { gap: 10, padding: 16, backgroundColor: colors.paper },
+  theirs: { backgroundColor: colors.sheet, borderTopWidth: 1, borderTopColor: colors.line2, marginTop: -1 },
+  sideLabel: { fontFamily: fonts.bold, fontSize: 14, lineHeight: 19, color: colors.ink2 },
+  reviewText: { fontFamily: fonts.regular, fontSize: 16, lineHeight: 25, color: colors.ink },
+  client: { gap: 18, borderWidth: 1.5, borderColor: colors.ink, borderRadius: radius.lg, padding: 18, backgroundColor: colors.paper },
+  clientMain: { flexDirection: "row", alignItems: "center", gap: 16 },
+  bigRating: { flexDirection: "row", alignItems: "center", gap: 6 },
+  bigRatingText: { fontFamily: fonts.display, fontSize: 38, lineHeight: 42, color: colors.ink },
+  clientWords: { flex: 1, gap: 4 },
+  clientText: { fontFamily: fonts.regular, fontSize: 15, lineHeight: 21, color: colors.ink2 },
+});

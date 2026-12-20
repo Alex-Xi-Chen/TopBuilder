@@ -1,6 +1,7 @@
 // Building blocks that look like the web app's: the tactile primary button,
-// outlined secondary buttons, square-cornered chips, bordered cards and
-// fields, ink checkboxes that fill with brand orange, and the line drawings.
+// outlined secondary buttons, square-cornered chips, underlined tabs, bordered
+// cards and fields, ink checkboxes that fill with brand orange, and the line
+// drawings.
 import React, { useMemo, useState } from "react";
 import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -126,6 +127,45 @@ export function ChipRow({ children }) {
     <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipScroll} contentContainerStyle={styles.chipRow}>
       {children}
     </ScrollView>
+  );
+}
+
+// Underlined tabs, as the website's account tabs on a phone: equal widths, the
+// one shown marked in brand orange. `badge` adds a count (see Badge), which
+// `badgeLabel` says in words to VoiceOver and TalkBack. The selected state is
+// given as aria-selected, which React Native passes on as accessibilityState
+// and the web build (used for testing) as the attribute.
+export function Tabs({ items, value, onChange }) {
+  return (
+    <View style={styles.tabs} accessibilityRole="tablist">
+      {items.map(({ key, label, badge, badgeLabel }) => {
+        const selected = key === value;
+        return (
+          <Pressable
+            key={key}
+            onPress={() => onChange(key)}
+            accessibilityRole="tab"
+            aria-selected={selected}
+            accessibilityLabel={badge ? `${label}, ${badgeLabel || badge}` : label}
+            style={({ pressed }) => [styles.tabItem, selected && styles.tabItemSelected, pressed && { backgroundColor: colors.sheet }]}
+          >
+            <Text style={[styles.tabText, selected && styles.tabTextSelected]} numberOfLines={1}>{label}</Text>
+            <Badge count={badge} />
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+// A small count, such as the reviews waiting to be written. Nothing for 0.
+// The control it sits on says the count in words, so it is not read itself.
+export function Badge({ count, style }) {
+  if (!count) return null;
+  return (
+    <View style={[styles.badge, style]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <Text style={styles.badgeText}>{count > 99 ? "99+" : String(count)}</Text>
+    </View>
   );
 }
 
@@ -354,6 +394,34 @@ const styles = StyleSheet.create({
   chipActive: { borderColor: colors.ink, backgroundColor: colors.ink },
   chipText: { fontFamily: fonts.semibold, fontSize: 15, color: colors.ink },
   chipTextActive: { color: colors.paper },
+  tabs: { flexDirection: "row", borderBottomWidth: 1, borderBottomColor: colors.line },
+  tabItem: {
+    flex: 1,
+    minHeight: 48,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    paddingHorizontal: 6,
+    marginBottom: -1,
+    borderBottomWidth: 3,
+    borderBottomColor: "transparent",
+  },
+  tabItemSelected: { borderBottomColor: colors.brand },
+  tabText: { flexShrink: 1, fontFamily: fonts.semibold, fontSize: 16, color: colors.ink2 },
+  tabTextSelected: { fontFamily: fonts.bold, color: colors.ink },
+  badge: {
+    minWidth: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
+    paddingHorizontal: 5,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.brand,
+  },
+  badgeText: { fontFamily: fonts.bold, fontSize: 12, lineHeight: 16, color: colors.ink },
   tag: {
     alignSelf: "flex-start",
     borderWidth: 1,
