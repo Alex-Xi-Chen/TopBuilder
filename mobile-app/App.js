@@ -18,7 +18,7 @@ import { checklists } from "./src/web/checklists";
 import { serviceKeys } from "./src/web/data";
 import { copy } from "./src/web/content";
 import { colors, fontFiles, fonts } from "./src/theme";
-import { Badge, Button, P } from "./src/ui";
+import { Badge, Button, P, tabRole } from "./src/ui";
 import { useReviewsStore } from "./src/reviews-store";
 import { toWrite } from "./src/review-parts";
 import { checkId } from "./src/screens/shared";
@@ -309,7 +309,7 @@ function TopBuilderApp() {
               // The reviews waiting to be written, while signed in.
               const badge = name === "account" && user ? reviewsStore.reviewsWaiting : 0;
               return (
-                <Pressable key={name} onPress={() => pressTab(name)} style={styles.tab} accessibilityRole="tab" accessibilityState={{ selected: active }} accessibilityLabel={badge ? `${label}, ${toWrite(badge)}` : label}>
+                <Pressable key={name} onPress={() => pressTab(name)} style={styles.tab} accessibilityRole={tabRole} accessibilityState={{ selected: active }} accessibilityLabel={badge ? `${label}, ${toWrite(badge)}` : label}>
                   <View style={[styles.tabMark, active && styles.tabMarkActive]} />
                   <View>
                     <Ionicons name={active ? activeIcon : icon} size={22} color={active ? colors.ink : colors.ink3} />

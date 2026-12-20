@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { Alert, Image, Platform, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import appConfig from "../../app.json";
@@ -20,7 +20,7 @@ import { colors, fonts, radius, type } from "../theme";
 import { Button, Card, Check, Field, H2, H3, LinkText, Notice, P, Photo, Screen, Small, Tabs } from "../ui";
 import { toWrite } from "../review-parts";
 import { LegalLinks } from "./match";
-import { ReviewsPanel, useReviewsRefresh } from "./reviews";
+import { ReviewsPanel } from "./reviews";
 import { formatDate, isEmail } from "./shared";
 
 // The pages the web lists in its footer, in the same groups.
@@ -58,7 +58,8 @@ const tabTitles = { requests: copy.account.messagesTitle, reviews: copy.account.
 export function AccountScreen({ params }) {
   const app = useApp();
   const { nav, user } = app;
-  const refresh = useReviewsRefresh();
+  const requests = useRef(null);
+  const [refreshing, setRefreshing] = useState(false);
 
   if (!app.authReady) {
     return (
@@ -91,8 +92,19 @@ export function AccountScreen({ params }) {
     { key: "reviews", label: copy.account.reviews, badge: app.reviewsWaiting, badgeLabel: toWrite(app.reviewsWaiting) },
     { key: "profile", label: copy.account.profile },
   ];
+  // Pull-to-refresh, on every tab: the reviews are loaded again (their count
+  // is on the Reviews tab, which every tab shows), and so are the requests
+  // while they are shown. The lists stay on screen until the new ones come.
+  // Every tab has the RefreshControl so that the screen keeps one shape: a
+  // ScrollView with one is a different tree from a ScrollView without, and a
+  // switch between them would build the whole screen again, losing the
+  // scroll position and the focus on the tab just chosen.
+  function refresh() {
+    setRefreshing(true);
+    Promise.all([app.reloadReviews({ quiet: true }), tab === "requests" ? requests.current?.reload() : null]).finally(() => setRefreshing(false));
+  }
   return (
-    <Screen refreshControl={tab === "reviews" ? <RefreshControl refreshing={refresh.refreshing} onRefresh={refresh.onRefresh} tintColor={colors.ink3} colors={[colors.ink]} /> : undefined}>
+    <Screen refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.ink3} colors={[colors.ink]} />}>
       <View style={styles.who}>
         {user.photoURL ? (
           <Image source={{ uri: user.photoURL }} style={styles.avatar} />
@@ -107,7 +119,7 @@ export function AccountScreen({ params }) {
       {!user.emailVerified && providerLabel(user) !== "Google" ? <VerifyBanner /> : null}
       <Tabs items={tabs} value={tab} onChange={(key) => nav.setParams({ tab: key })} />
       <H2>{tabTitles[tab]}</H2>
-      {tab === "requests" ? <Requests /> : null}
+      {tab === "requests" ? <Requests ref={requests} /> : null}
       {tab === "reviews" ? <ReviewsPanel /> : null}
       {tab === "profile" ? (
         <>
@@ -183,21 +195,38 @@ function VerifyBanner() {
   );
 }
 
-function Requests() {
+// The requests sent from this account, newest first. `ref.current.reload()`
+// loads them again for pull-to-refresh, keeping the list on screen until the
+// new one comes; it resolves once the load is over.
+function Requests({ ref }) {
   const app = useApp();
   const [state, setState] = useState({ status: "loading", items: [] });
   const uid = app.user.uid;
+  // The newest load: what any other brings back is dropped.
+  const newest = useRef(0);
+
+  const load = useCallback(
+    async (quiet) => {
+      const id = (newest.current += 1);
+      setState((current) => (quiet && current.status === "ready" ? current : { ...current, status: "loading" }));
+      try {
+        const items = await loadInquiries(uid);
+        if (newest.current === id) setState({ status: "ready", items });
+      } catch {
+        if (newest.current === id) setState({ status: "error", items: [] });
+      }
+    },
+    [uid],
+  );
 
   useEffect(() => {
-    let live = true;
-    setState((current) => ({ ...current, status: "loading" }));
-    loadInquiries(uid)
-      .then((items) => live && setState({ status: "ready", items }))
-      .catch(() => live && setState({ status: "error", items: [] }));
+    load(false);
     return () => {
-      live = false;
+      newest.current += 1; // gone, or loading again: what was on its way is dropped
     };
-  }, [uid, app.requestsVersion]);
+  }, [load, app.requestsVersion]);
+
+  useImperativeHandle(ref, () => ({ reload: () => load(true) }), [load]);
 
   if (state.status === "loading") return <P>{copy.account.messagesLoading}</P>;
   if (state.status === "error") {

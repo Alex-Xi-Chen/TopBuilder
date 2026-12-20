@@ -2,7 +2,7 @@
 // stand, as on the website (LiveReviewsPanel and LiveReviewCard in
 // src/main.js), with its text. The store (reviews-store.js) loads them; a
 // contractor who is also a homeowner sees both kinds of job.
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useEffect } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { copy } from "../web/content";
 import { onPublicProfile, otherSide, reviewDeadline, toMillis } from "../web/reviews";
@@ -20,18 +20,8 @@ const order = ["write", "sent", "published", "closed", "upcoming"];
 // the console, so it can be any text, even "constructor", which every object has.
 const serviceLabel = (key) => (serviceKeys.includes(key) ? copy.services[key] : "");
 
-// Pull-to-refresh on Account while Reviews is shown: the list stays until the
-// new one comes, under the spinner.
-export function useReviewsRefresh() {
-  const { reloadReviews } = useApp();
-  const [refreshing, setRefreshing] = useState(false);
-  const onRefresh = useCallback(() => {
-    setRefreshing(true);
-    reloadReviews({ quiet: true }).finally(() => setRefreshing(false));
-  }, [reloadReviews]);
-  return { refreshing, onRefresh };
-}
-
+// Shown by Account for its Reviews tab; pull-to-refresh is the Account
+// screen's (see AccountScreen).
 export function ReviewsPanel() {
   const { nav, reviews, reloadReviews } = useApp();
   const live = copy.liveReviews;
@@ -92,7 +82,8 @@ function JobCard({ item, stage, now, roleLabel }) {
   const { job, role, own, other } = item;
   const homeowner = role === "homeowner";
   // The other side of the job, by the name staff entered for it. Without one
-  // it is left out, and the sentences say "the contractor" or "the client".
+  // the name is left out (the role label, if any, stays), and the sentences
+  // say "the contractor" or "the client".
   const named = plain(homeowner ? job.contractorName : job.homeownerDisplay);
   const name = named || (homeowner ? "the contractor" : "the client");
   const opening = (sentence) => (named ? sentence : sentence.charAt(0).toUpperCase() + sentence.slice(1));
@@ -152,7 +143,7 @@ function JobCard({ item, stage, now, roleLabel }) {
     <Card style={styles.card}>
       {title ? <Text style={styles.title} accessibilityRole="header">{title}</Text> : null}
       <View style={styles.meta}>
-        {named ? <Party label={label} name={named} uid={homeowner ? plain(job.contractorUid) : ""} /> : null}
+        {named || label ? <Party label={label} name={named} uid={homeowner ? plain(job.contractorUid) : ""} /> : null}
         {meta ? <Text style={styles.metaText}>{meta}</Text> : null}
       </View>
       {body}
@@ -160,18 +151,19 @@ function JobCard({ item, stage, now, roleLabel }) {
   );
 }
 
-// The other party: a homeowner's contractor links to their profile; a
-// contractor's client is plain text, as a homeowner has no profile, and so is
-// a contractor whose uid staff left out or typed as something other than text.
+// The other party, after the role label when there is one: a homeowner's
+// contractor links to their profile; a contractor's client is plain text, as a
+// homeowner has no profile, and so is a contractor whose uid staff left out or
+// typed as something other than text. Without a name, only the label is shown.
 function Party({ label, name, uid }) {
   const { nav } = useApp();
   const words = (
     <>
-      {label ? <Text style={styles.partyLabel}>{`${label}: `}</Text> : null}
-      <Text style={uid ? styles.partyLink : styles.partyName}>{name}</Text>
+      {label ? <Text style={styles.partyLabel}>{name ? `${label}: ` : label}</Text> : null}
+      {name ? <Text style={uid ? styles.partyLink : styles.partyName}>{name}</Text> : null}
     </>
   );
-  if (!uid) return <Text style={styles.party}>{words}</Text>;
+  if (!uid || !name) return <Text style={styles.party}>{words}</Text>;
   return (
     <Pressable onPress={() => nav.push("contractor", { uid })} accessibilityRole="link" hitSlop={{ top: 12, bottom: 12 }} style={styles.partyPress}>
       <Text style={styles.party}>{words}</Text>

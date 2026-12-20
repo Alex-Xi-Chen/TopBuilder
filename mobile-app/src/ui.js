@@ -3,7 +3,7 @@
 // cards and fields, ink checkboxes that fill with brand orange, and the line
 // drawings.
 import React, { useMemo, useState } from "react";
-import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { SvgXml } from "react-native-svg";
 import { featureArt, messageArt, vignette } from "./web/drawing";
@@ -130,11 +130,20 @@ export function ChipRow({ children }) {
   );
 }
 
+// The role of a tab for screen readers. React Native gives "tab" no trait on
+// iOS, so VoiceOver would read a tab as plain text, without saying it can be
+// pressed; there it is a button, and the one shown is also read as selected.
+// TalkBack and the web build (used for testing) have a tab role.
+export const tabRole = Platform.OS === "ios" ? "button" : "tab";
+
 // Underlined tabs, as the website's account tabs on a phone: equal widths, the
 // one shown marked in brand orange. `badge` adds a count (see Badge), which
 // `badgeLabel` says in words to VoiceOver and TalkBack. The selected state is
 // given as aria-selected, which React Native passes on as accessibilityState
-// and the web build (used for testing) as the attribute.
+// and the web build as the attribute. A label and its count are centred
+// together. Where a tab is too narrow for both (a narrow phone, a two-digit
+// count), the label still stays whole, and the count takes the room it needs
+// from the space around it (see tabBadge).
 export function Tabs({ items, value, onChange }) {
   return (
     <View style={styles.tabs} accessibilityRole="tablist">
@@ -144,13 +153,17 @@ export function Tabs({ items, value, onChange }) {
           <Pressable
             key={key}
             onPress={() => onChange(key)}
-            accessibilityRole="tab"
+            accessibilityRole={tabRole}
             aria-selected={selected}
             accessibilityLabel={badge ? `${label}, ${badgeLabel || badge}` : label}
             style={({ pressed }) => [styles.tabItem, selected && styles.tabItemSelected, pressed && { backgroundColor: colors.sheet }]}
           >
             <Text style={[styles.tabText, selected && styles.tabTextSelected]} numberOfLines={1}>{label}</Text>
-            <Badge count={badge} />
+            {badge ? (
+              <View style={styles.tabBadge}>
+                <Badge count={badge} />
+              </View>
+            ) : null}
           </Pressable>
         );
       })}
@@ -160,11 +173,13 @@ export function Tabs({ items, value, onChange }) {
 
 // A small count, such as the reviews waiting to be written. Nothing for 0.
 // The control it sits on says the count in words, so it is not read itself.
+// It grows with the text size, up to a point, so that its digits stay inside
+// it without covering what it sits on.
 export function Badge({ count, style }) {
   if (!count) return null;
   return (
     <View style={[styles.badge, style]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <Text style={styles.badgeText}>{count > 99 ? "99+" : String(count)}</Text>
+      <Text style={styles.badgeText} numberOfLines={1} maxFontSizeMultiplier={1.4}>{count > 99 ? "99+" : String(count)}</Text>
     </View>
   );
 }
@@ -401,18 +416,24 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 6,
     paddingHorizontal: 6,
     marginBottom: -1,
     borderBottomWidth: 3,
     borderBottomColor: "transparent",
   },
   tabItemSelected: { borderBottomColor: colors.brand },
-  tabText: { flexShrink: 1, fontFamily: fonts.semibold, fontSize: 16, color: colors.ink2 },
+  // The label does not shrink, not even by a fraction of a point, which would
+  // cut it short; only one wider than the whole tab is (maxWidth).
+  tabText: { flexShrink: 0, maxWidth: "100%", fontFamily: fonts.semibold, fontSize: 16, color: colors.ink2 },
   tabTextSelected: { fontFamily: fonts.bold, color: colors.ink },
+  // The count's place after the label. When the tab is too narrow for both,
+  // this place shrinks instead of the label, and the count, which does not
+  // shrink, runs on past it: into the tab's padding and, on the narrowest
+  // screens with a count of 99+, the space before the next tab's label.
+  tabBadge: { flexDirection: "row", flexShrink: 1, paddingLeft: 5 },
   badge: {
     minWidth: 22,
-    height: 22,
+    minHeight: 22,
     borderRadius: 11,
     borderWidth: 1.5,
     borderColor: colors.ink,

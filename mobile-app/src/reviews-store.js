@@ -14,6 +14,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
 import { WEBSITE } from "./app-context";
 import { liteDb } from "./firebase";
+import { onReturnToForeground } from "./foreground";
 import { createReviewsData, waitingCount } from "./reviews-data";
 import { reviewDeadline, toMillis } from "./web/reviews";
 
@@ -87,16 +88,15 @@ export function useReviewsStore(user) {
     if (uid) reloadReviews();
   }, [uid, reloadReviews]);
 
-  // Back in the foreground: reviews may have been sent, published or released meanwhile.
-  useEffect(() => {
-    let last = AppState.currentState;
-    const subscription = AppState.addEventListener("change", (next) => {
-      const back = next === "active" && last !== "active";
-      last = next;
-      if (back && signedIn.current) reloadReviews({ quiet: true });
-    });
-    return () => subscription.remove();
-  }, [reloadReviews]);
+  // Back in the foreground (see foreground.js): reviews may have been sent,
+  // published or released meanwhile.
+  useEffect(
+    () =>
+      onReturnToForeground(AppState, () => {
+        if (signedIn.current) reloadReviews({ quiet: true });
+      }),
+    [reloadReviews],
+  );
 
   // A job's stage follows the clock (liveStage): it can be reviewed from its
   // completion until its deadline. The tab and the count are drawn again at
