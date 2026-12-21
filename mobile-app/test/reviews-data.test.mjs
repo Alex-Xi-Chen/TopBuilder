@@ -717,6 +717,21 @@ test("loadProfile lists paired and released homeowner reviews, newest first", as
   assert.deepEqual(second, { status: "ready", contractor: { name: "Second Test Co.", services: [], area: "", intro: "" }, reviews: [], reviewsError: false });
 });
 
+test("a profile review keeps its document id, whatever staff add to it by hand", async () => {
+  // Report and Block name a review by its id (reviews/{jobId}_{side}); a field
+  // named id, typed in the console, must not take its place.
+  const fields = job({ completedAt: daysAgo(4) });
+  const published = storedReview("j1", fields, "homeowner", { createdAt: daysAgo(3), visibleFrom: daysAgo(2), paired: true });
+  await seed({
+    contractors: { c1: activeContractor },
+    jobs: { j1: fields },
+    reviews: { j1_homeowner: { ...published, id: "typed-by-staff" } },
+  });
+  const profile = await createReviewsData({ db: guest }).loadProfile("c1");
+  assert.equal(profile.status, "ready");
+  assert.deepEqual(profile.reviews.map((review) => review.id), ["j1_homeowner"]);
+});
+
 test("loadProfile treats a contractor without a name as missing", async (t) => {
   const warn = t.mock.method(console, "warn", () => {});
   await seed({

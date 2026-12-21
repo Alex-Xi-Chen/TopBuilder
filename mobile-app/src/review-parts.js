@@ -175,13 +175,13 @@ export function ReportButton({ name, onPress }) {
 //   document id `id`. "Report this review" opens Contact with a message that
 //   names the review (reportMessage), for the person to give the reason;
 //   Contact works signed out. "Block this person" asks first, then hides the
-//   author's reviews on this phone, and, signed in, tells staff who blocked
-//   whom (blockNotice) through the Contact inbox, under the person's name and
-//   email; that notice is not waited for, and a failure is only logged.
-//   Signed out, blocking only hides. A review that names no author can only
-//   be reported.
+//   author's reviews on this phone, says so (a toast), and, signed in, tells
+//   staff who blocked whom (blockNotice) through the Contact inbox, under the
+//   person's name and email; that notice is not waited for, and a failure is
+//   only logged. Signed out, blocking only hides. A review that names no
+//   author can only be reported.
 export function useReportOrBlock() {
-  const { nav, user, profile, blocked, block } = useApp();
+  const { nav, user, profile, blocked, block, toast } = useApp();
   function confirmBlock(id, review, author) {
     const name = plain(review?.authorDisplay);
     ask(moderationCopy.blockTitle(name), moderationCopy.blockText, [
@@ -191,6 +191,8 @@ export function useReportOrBlock() {
         style: "destructive",
         onPress: () => {
           block(author);
+          // The review, and the Report that opened this, give way to one line: the toast says it is done.
+          toast(moderationCopy.blockedToast);
           if (!user) return;
           const message = blockNotice({ uid: user.uid, authorUid: author, reviewId: id });
           sendDocument("contactMessages", { name: senderName(profile?.name || user.displayName), email: user.email || "", message }).then((result) => {

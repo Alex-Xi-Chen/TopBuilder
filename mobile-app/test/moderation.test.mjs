@@ -5,8 +5,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  authorOf, BLOCKED_KEY, blockedAuthor, blockNotice, deleteAccount, deletionRequest, keepBlocked, moderationCopy, readBlocked,
-  RECENT_SIGN_IN, reportable, reportMessage, senderName, signedInRecently,
+  authorOf, BLOCKED_KEY, blockedAuthor, blockNotice, deleteAccount, deletionCheck, deletionRequest, keepBlocked, moderationCopy, readBlocked,
+  RECENT_SIGN_IN, reportable, reportMessage, senderName, sessionAge, signedInRecently,
 } from "../src/moderation.js";
 
 const MINUTE = 60000;
@@ -43,6 +43,10 @@ test("the app's own words for Report, Block and deleting an account", () => {
   assert.equal(moderationCopy.unblockAll, "Unblock all");
   assert.equal(moderationCopy.unblockTitle, "Unblock everyone?");
   assert.equal(moderationCopy.unblockText, "Their reviews will show again on this phone.");
+  // Said once it is done, for VoiceOver and TalkBack too (a toast).
+  assert.equal(moderationCopy.blockedToast, "Blocked. Their reviews are hidden on this phone.");
+  assert.equal(moderationCopy.unblockedToast, "Everyone is unblocked.");
+  assert.equal(moderationCopy.deleting, "Deleting…");
   assert.equal(
     moderationCopy.deleteNote,
     "Deletes your sign-in and profile now. Within 30 days, TopBuilder also removes the reviews you wrote, the reviews about you, the records of your projects, any contractor profile, and your requests.",
@@ -182,38 +186,60 @@ test("a list that cannot be saved still holds while the app is open", async () =
   assert.deepEqual(shown.at(-1), ["u-a", "u-b"]);
 });
 
-// A signed-in Firebase user, as far as deletion uses it.
-const user = (lastSignIn) => ({
+// A signed-in Firebase user, as far as deletion uses it. `lastSignIn`: the
+// account's latest sign-in anywhere, as Firebase reports it (user.metadata),
+// which deletion does not go by.
+const user = (lastSignIn = NOW) => ({
   uid: "u-leaving",
   email: "leaving@example.test",
-  metadata: { lastSignInTime: lastSignIn === undefined ? undefined : new Date(lastSignIn).toUTCString() },
+  metadata: { lastSignInTime: new Date(lastSignIn).toUTCString() },
 });
 
-test("an account can be deleted within five minutes of signing in, by this phone's clock", () => {
-  assert.equal(RECENT_SIGN_IN, 5 * MINUTE);
-  assert.equal(signedInRecently(user(NOW - 4 * MINUTE), NOW), true);
-  assert.equal(signedInRecently(user(NOW - 5 * MINUTE), NOW), true);
-  assert.equal(signedInRecently(user(NOW - 6 * MINUTE), NOW), false);
-  assert.equal(signedInRecently(user(NOW - 3 * 86400000), NOW), false);
-  // A clock behind the server's puts the sign-in ahead of it: Firebase decides.
-  assert.equal(signedInRecently(user(NOW + 2 * MINUTE), NOW), true);
+// The claims of an ID token the server issues at `issued` (by its clock), for a
+// session that signed in `age` before: iat and auth_time, in seconds.
+const token = (age, issued = NOW) => ({ iat: Math.floor(issued / 1000), auth_time: Math.floor((issued - age) / 1000), user_id: "u-leaving" });
+
+test("a session's age is measured on the server's clock alone, from a token it has just issued", () => {
+  assert.equal(sessionAge(token(3 * MINUTE)), 3 * MINUTE);
+  assert.equal(sessionAge(token(0)), 0);
+  // Without both times, or with times that are not numbers, it is not known.
+  for (const claims of [{}, null, undefined, { iat: 1797800000 }, { auth_time: 1797800000 }, { iat: "1797800000", auth_time: "1797799000" }]) {
+    assert.ok(Number.isNaN(sessionAge(claims)), JSON.stringify(claims));
+  }
+});
+
+test("an account can be deleted within four minutes of the session's sign-in, leaving Firebase's fifth for the steps before", () => {
+  assert.equal(RECENT_SIGN_IN, 4 * MINUTE);
+  assert.equal(signedInRecently(3 * MINUTE), true);
+  assert.equal(signedInRecently(4 * MINUTE), true);
+  // Firebase would still take these, but not once the request and the profile have gone first.
+  assert.equal(signedInRecently(4 * MINUTE + 30000), false);
+  assert.equal(signedInRecently(6 * MINUTE), false);
+  assert.equal(signedInRecently(40 * 86400000), false);
   // Without a time of sign-in, Firebase would refuse.
-  assert.equal(signedInRecently(user(undefined), NOW), false);
-  assert.equal(signedInRecently({ uid: "u", metadata: { lastSignInTime: "not a date" } }, NOW), false);
-  assert.equal(signedInRecently({ uid: "u" }, NOW), false);
-  assert.equal(signedInRecently(null, NOW), false);
+  assert.equal(signedInRecently(NaN), false);
 });
 
 // The steps of a deletion, which record the order they are taken in.
-function deletionSteps({ sent = true, failAt = null, error = { code: "auth/network-request-failed" } } = {}) {
+// `claims`: what each token issued for the session says, in turn (the last
+// for any after), or a failure to throw.
+function deletionSteps({ sent = true, failAt = null, error = { code: "auth/network-request-failed" }, claims = [token(MINUTE)] } = {}) {
   const taken = [];
   const step = (name, result) => async (...args) => {
     taken.push([name, ...args]);
     if (failAt === name) throw error;
     return result;
   };
+  let issued = 0;
   return {
     taken,
+    tokenClaims: async () => {
+      const next = claims[Math.min(issued, claims.length - 1)];
+      issued += 1;
+      taken.push(["token"]);
+      if (next instanceof Error || next?.code) throw next;
+      return next;
+    },
     send: step("send", sent),
     deleteProfile: step("profile"),
     deleteSignIn: step("sign-in"),
@@ -221,11 +247,12 @@ function deletionSteps({ sent = true, failAt = null, error = { code: "auth/netwo
   };
 }
 
-test("deleting an account asks staff first, then deletes the profile, the sign-in and the review drafts", async () => {
-  const leaving = user(NOW - 2 * MINUTE);
+test("deleting an account reads the session's age, asks staff, then deletes the profile, the sign-in and the review drafts", async () => {
+  const leaving = user();
   const steps = deletionSteps();
-  assert.equal(await deleteAccount({ user: leaving, now: () => NOW, ...steps }), "deleted");
+  assert.equal(await deleteAccount({ user: leaving, ...steps }), "deleted");
   assert.deepEqual(steps.taken, [
+    ["token"],
     ["send", deletionRequest("u-leaving")],
     ["profile", leaving],
     ["sign-in", leaving],
@@ -233,44 +260,110 @@ test("deleting an account asks staff first, then deletes the profile, the sign-i
   ]);
 });
 
-test("a sign-in more than five minutes old deletes nothing and sends nothing", async () => {
-  for (const lastSignIn of [NOW - 6 * MINUTE, NOW - 40 * 86400000, undefined]) {
-    const steps = deletionSteps();
-    assert.equal(await deleteAccount({ user: user(lastSignIn), now: () => NOW, ...steps }), "sign-in-again");
-    assert.deepEqual(steps.taken, []);
+test("a session too old for Firebase, or of unknown age, deletes nothing and sends nothing", async () => {
+  for (const claims of [token(4 * MINUTE + 30000), token(6 * MINUTE), token(40 * 86400000), { iat: 1797800000 }]) {
+    const steps = deletionSteps({ claims: [claims] });
+    assert.equal(await deleteAccount({ user: user(), ...steps }), "sign-in-again", JSON.stringify(claims));
+    assert.deepEqual(steps.taken, [["token"]]);
   }
 });
 
-test("the clock is read when the deletion starts", async () => {
-  const leaving = user(NOW - 4 * MINUTE);
-  let clock = NOW;
-  const steps = deletionSteps();
-  const now = () => clock;
-  clock = NOW + 2 * MINUTE; // the confirmation stayed open for two minutes
-  assert.equal(await deleteAccount({ user: leaving, now, ...steps }), "sign-in-again");
-  assert.deepEqual(steps.taken, []);
+test("the phone's clock plays no part: fast or slow, the server's times decide", async (t) => {
+  // Ten minutes fast, and the person has just signed in: it is deleted.
+  t.mock.method(Date, "now", () => NOW + 10 * MINUTE);
+  const fresh = deletionSteps({ claims: [token(MINUTE)] });
+  assert.equal(await deleteAccount({ user: user(NOW - MINUTE), ...fresh }), "deleted");
+  assert.equal(await deletionCheck(fresh.tokenClaims), "ready");
+
+  // Ten minutes slow, and the session is six minutes old: nothing is sent.
+  Date.now.mock.mockImplementation(() => NOW - 10 * MINUTE);
+  const old = deletionSteps({ claims: [token(6 * MINUTE)] });
+  assert.equal(await deleteAccount({ user: user(NOW - 6 * MINUTE), ...old }), "sign-in-again");
+  assert.deepEqual(old.taken, [["token"]]);
+});
+
+test("a newer sign-in on another device does not make this session recent", async () => {
+  // The website signed in a minute ago, which the account's last sign-in shows;
+  // this session's own sign-in was half an hour ago.
+  const steps = deletionSteps({ claims: [token(30 * MINUTE)] });
+  assert.equal(await deleteAccount({ user: user(NOW - MINUTE), ...steps }), "sign-in-again");
+  assert.deepEqual(steps.taken, [["token"]]);
+});
+
+test("the session's age is read from a token issued when the deletion starts", async () => {
+  // Recent when the question was asked; the confirmation then stayed open.
+  const steps = deletionSteps({ claims: [token(3 * MINUTE), token(5 * MINUTE, NOW + 2 * MINUTE)] });
+  assert.equal(await deletionCheck(steps.tokenClaims), "ready");
+  assert.equal(await deleteAccount({ user: user(), ...steps }), "sign-in-again");
+  assert.deepEqual(steps.taken, [["token"], ["token"]]);
+});
+
+test("without a connection to read the session's age, nothing is sent and nothing deleted", async () => {
+  const offline = { code: "auth/network-request-failed" };
+  const steps = deletionSteps({ claims: [offline] });
+  assert.equal(await deletionCheck(steps.tokenClaims), "not-sent");
+  assert.equal(await deleteAccount({ user: user(), ...steps }), "not-sent");
+  assert.deepEqual(steps.taken, [["token"], ["token"]]);
+});
+
+test("another failure to read the session's age stops the deletion with its error, before anything is sent", async () => {
+  const expired = { code: "auth/user-token-expired" };
+  const steps = deletionSteps({ claims: [expired] });
+  await assert.rejects(deletionCheck(steps.tokenClaims), (thrown) => thrown === expired);
+  await assert.rejects(deleteAccount({ user: user(), ...steps }), (thrown) => thrown === expired);
+  assert.deepEqual(steps.taken, [["token"], ["token"]]);
 });
 
 test("a request that cannot be sent deletes nothing", async () => {
   const steps = deletionSteps({ sent: false });
-  assert.equal(await deleteAccount({ user: user(NOW - MINUTE), now: () => NOW, ...steps }), "not-sent");
-  assert.deepEqual(steps.taken.map(([name]) => name), ["send"]);
+  assert.equal(await deleteAccount({ user: user(), ...steps }), "not-sent");
+  assert.deepEqual(steps.taken.map(([name]) => name), ["token", "send"]);
+});
+
+test("a request that takes long is waited for: stored late, the account is deleted, never reported as not sent", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
+  let store;
+  const steps = deletionSteps();
+  const send = steps.send;
+  steps.send = (message) => new Promise((resolve) => {
+    store = () => send(message).then(resolve);
+  });
+  let result = null;
+  const deletion = deleteAccount({ user: user(), ...steps }).then(
+    (value) => {
+      result = value;
+    },
+    (error) => {
+      result = error;
+    },
+  );
+  for (let turn = 0; turn < 1000 && !store && result === null; turn += 1) await Promise.resolve();
+  assert.equal(typeof store, "function", `the request is sent (the deletion ended with ${result})`);
+  // A minute goes by with no answer (a stalled connection): still waiting.
+  t.mock.timers.tick(60000);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(result, null);
+  assert.deepEqual(steps.taken.map(([name]) => name), ["token"]);
+  store();
+  await deletion;
+  assert.equal(result, "deleted");
+  assert.deepEqual(steps.taken.map(([name]) => name), ["token", "send", "profile", "sign-in", "drafts"]);
 });
 
 test("Firebase still asking for a recent sign-in is said as such, and the drafts stay", async () => {
   const steps = deletionSteps({ failAt: "sign-in", error: { code: "auth/requires-recent-login" } });
-  assert.equal(await deleteAccount({ user: user(NOW - MINUTE), now: () => NOW, ...steps }), "sign-in-again");
-  assert.deepEqual(steps.taken.map(([name]) => name), ["send", "profile", "sign-in"]);
+  assert.equal(await deleteAccount({ user: user(), ...steps }), "sign-in-again");
+  assert.deepEqual(steps.taken.map(([name]) => name), ["token", "send", "profile", "sign-in"]);
 });
 
 test("a step that fails otherwise stops the deletion with its error", async () => {
   const error = { code: "unavailable" };
   const steps = deletionSteps({ failAt: "profile", error });
-  await assert.rejects(deleteAccount({ user: user(NOW - MINUTE), now: () => NOW, ...steps }), (thrown) => thrown === error);
-  assert.deepEqual(steps.taken.map(([name]) => name), ["send", "profile"]);
+  await assert.rejects(deleteAccount({ user: user(), ...steps }), (thrown) => thrown === error);
+  assert.deepEqual(steps.taken.map(([name]) => name), ["token", "send", "profile"]);
 
   const signInError = { code: "auth/network-request-failed" };
   const later = deletionSteps({ failAt: "sign-in", error: signInError });
-  await assert.rejects(deleteAccount({ user: user(NOW - MINUTE), now: () => NOW, ...later }), (thrown) => thrown === signInError);
-  assert.deepEqual(later.taken.map(([name]) => name), ["send", "profile", "sign-in"]);
+  await assert.rejects(deleteAccount({ user: user(), ...later }), (thrown) => thrown === signInError);
+  assert.deepEqual(later.taken.map(([name]) => name), ["token", "send", "profile", "sign-in"]);
 });

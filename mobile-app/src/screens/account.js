@@ -5,6 +5,7 @@ import appConfig from "../../app.json";
 import {
   createUserWithEmailAndPassword,
   deleteUser,
+  getIdTokenResult,
   sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
@@ -15,8 +16,8 @@ import { copy } from "../web/content";
 import { MATCH_ID } from "../web/data";
 import { useApp } from "../app-context";
 import { auth } from "../firebase";
-import { deleteAccount, moderationCopy, senderName, signedInRecently } from "../moderation";
-import { authErrorMessage, deleteUserProfile, displayName, loadInquiries, providerLabel, saveUserProfile, sendDocument } from "../services";
+import { deleteAccount, deletionCheck, moderationCopy, senderName } from "../moderation";
+import { authErrorMessage, deleteUserProfile, displayName, loadInquiries, providerLabel, saveUserProfile, sendNow } from "../services";
 import { colors, fonts, radius, type } from "../theme";
 import { ask, Button, Card, Check, Field, H2, H3, LinkText, Notice, P, Photo, Screen, Small, Tabs } from "../ui";
 import { toWrite } from "../review-parts";
@@ -208,19 +209,24 @@ export function AccountScreen({ params }) {
 // with a way to see their reviews again: in Profile, and on Account signed
 // out, as the list is the phone's and blocking works signed out.
 function BlockedPeople() {
-  const { blocked, unblockAll } = useApp();
+  const { blocked, unblockAll, toast } = useApp();
   if (!blocked.length) return null;
+  // The card goes once everyone is unblocked: the toast says it is done.
+  function unblock() {
+    unblockAll();
+    toast(moderationCopy.unblockedToast);
+  }
   function confirm() {
     ask(moderationCopy.unblockTitle, moderationCopy.unblockText, [
       { text: moderationCopy.cancel, style: "cancel" },
-      { text: moderationCopy.unblockAll, onPress: unblockAll },
+      { text: moderationCopy.unblockAll, onPress: unblock },
     ]);
   }
   return (
     <Card style={styles.blocked}>
       <H3>{moderationCopy.blockedPeople(blocked.length)}</H3>
       <Small>{moderationCopy.blockedNote}</Small>
-      <Button variant="secondary" size="sm" onPress={confirm}>{moderationCopy.unblockAll}</Button>
+      <Button variant="secondary" onPress={confirm}>{moderationCopy.unblockAll}</Button>
     </Card>
   );
 }
@@ -362,7 +368,10 @@ function ProfileForm() {
   const app = useApp();
   const user = app.user;
   const [name, setName] = useState(displayName(user, app.profile));
-  const [busy, setBusy] = useState(false);
+  // What the form is doing, one thing at a time, each shown on its own
+  // button: "save" (the name), "check" (whether the account can be deleted,
+  // before the question) or "delete".
+  const [doing, setDoing] = useState(null);
   const [error, setError] = useState("");
 
   async function save() {
@@ -371,7 +380,7 @@ function ProfileForm() {
       setError("Enter your name.");
       return;
     }
-    setBusy(true);
+    setDoing("save");
     try {
       await updateProfile(auth.currentUser, { displayName: clean });
       const profile = await saveUserProfile(auth.currentUser, { name: clean });
@@ -380,7 +389,7 @@ function ProfileForm() {
     } catch {
       app.toast(copy.errors.sendFailed);
     }
-    setBusy(false);
+    setDoing(null);
   }
 
   return (
@@ -388,51 +397,79 @@ function ProfileForm() {
       <Field label={copy.account.name} value={name} onChangeText={(value) => { setName(value); setError(""); }} error={error} maxLength={100} autoComplete="name" textContentType="name" />
       <Field label={copy.account.email} value={user.email || ""} editable={false} />
       <Field label={copy.account.provider} value={app.profile?.provider || providerLabel(user)} editable={false} />
-      <Button onPress={save} busy={busy}>{busy ? copy.auth.working : copy.account.saveProfile}</Button>
+      <Button onPress={save} busy={doing === "save"} disabled={!!doing}>{doing === "save" ? copy.auth.working : copy.account.saveProfile}</Button>
       <View style={styles.rule} />
       <H3>Delete account</H3>
       <Small>{moderationCopy.deleteNote}</Small>
-      <Button variant="secondary" icon="trash-outline" onPress={confirmDelete} disabled={busy}>Delete account</Button>
+      <Button variant="secondary" icon="trash-outline" onPress={confirmDelete} busy={doing === "check" || doing === "delete"} disabled={!!doing}>
+        {doing === "delete" ? moderationCopy.deleting : "Delete account"}
+      </Button>
     </Card>
   );
+
+  // A token Firebase issues for `account`'s session now (a forced refresh),
+  // for its claims: the server's own times (see deletionCheck in
+  // moderation.js).
+  function tokenClaims(account) {
+    return () => getIdTokenResult(account, true).then((result) => result.claims);
+  }
+
+  // What a deletion, or the check before its question, came to.
+  function tell(result) {
+    if (result === "deleted") app.toast(moderationCopy.deleted);
+    else if (result === "sign-in-again") app.toast(moderationCopy.signInAgain);
+    else if (result === "not-sent") ask(moderationCopy.notDeleted, moderationCopy.notDeletedText);
+  }
 
   // Deletes the account (see deleteAccount in moderation.js). Staff are asked
   // first, with a message from this account while it is still signed in, to
   // remove what the app cannot: the reviews, the project records, a
   // contractor profile and the requests. Then the profile and the sign-in go,
   // and the account's review drafts on this phone, which can no longer be
-  // sent. A request that cannot be sent deletes nothing. Firebase deletes a
-  // sign-in only within about five minutes of logging in, and refuses later
-  // (auth/requires-recent-login), after the profile would have gone: past
-  // that, the person is told to log in again, before anything is sent.
+  // sent. The request is sent at once or not at all (sendNow), and waited for
+  // however long it takes: a request that is not sent deletes nothing, and
+  // does not reach staff later. Firebase deletes a sign-in only within about
+  // five minutes of the sign-in that began the session, and refuses later
+  // (auth/requires-recent-login), after the profile would have gone: past four
+  // minutes, by a token Firebase issues then, the person is told to log in
+  // again, before anything is sent.
   async function remove() {
-    setBusy(true);
     const current = auth.currentUser;
+    if (!current) return;
+    setDoing("delete");
     try {
       const result = await deleteAccount({
         user: current,
-        now: Date.now,
-        send: async (message) => {
-          const sent = await sendDocument("contactMessages", { name: senderName(app.profile?.name || current.displayName), email: current.email || "", message });
-          return sent.ok;
-        },
+        tokenClaims: tokenClaims(current),
+        send: (message) => sendNow("contactMessages", { name: senderName(app.profile?.name || current.displayName), email: current.email || "", message }),
         deleteProfile: deleteUserProfile,
         deleteSignIn: deleteUser,
         forgetDrafts: (uid) => removeKey(draftsKey(uid)),
       });
-      if (result === "deleted") app.toast(moderationCopy.deleted);
-      else if (result === "sign-in-again") app.toast(moderationCopy.signInAgain);
-      else ask(moderationCopy.notDeleted, moderationCopy.notDeletedText);
+      tell(result);
     } catch (error) {
       app.toast(authErrorMessage(error));
     }
-    setBusy(false);
+    setDoing(null);
   }
 
-  function confirmDelete() {
-    // Told before the question when Firebase would refuse (see remove).
-    if (!signedInRecently(auth.currentUser, Date.now())) {
-      app.toast(moderationCopy.signInAgain);
+  // Asks first, only once a token Firebase issues now shows the account can be
+  // deleted: when Firebase would refuse (see remove), or there is no
+  // connection, the person is told so instead of being asked. remove checks
+  // again, as the question can stay open for minutes.
+  async function confirmDelete() {
+    const current = auth.currentUser;
+    if (!current) return;
+    setDoing("check");
+    let check = null;
+    try {
+      check = await deletionCheck(tokenClaims(current));
+    } catch (error) {
+      app.toast(authErrorMessage(error));
+    }
+    setDoing(null);
+    if (check !== "ready") {
+      tell(check);
       return;
     }
     ask(moderationCopy.deleteTitle, moderationCopy.deleteText, [

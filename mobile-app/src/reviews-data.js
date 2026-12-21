@@ -395,7 +395,9 @@ export function createReviewsData({
     });
     const snapshots = await Promise.all([timed, getDocs(publicReviewsQuery(uid))]);
     const reviews = new Map();
-    snapshots.forEach((snapshot) => snapshot.docs.forEach((item) => reviews.set(item.id, { id: item.id, ...item.data() })));
+    // The document id last: Report and Block name a review by it, and a field
+    // named id that staff typed by hand must not take its place.
+    snapshots.forEach((snapshot) => snapshot.docs.forEach((item) => reviews.set(item.id, { ...item.data(), id: item.id })));
     return [...reviews.values()]
       .filter((review) => {
         if (!wellFormed(review, "homeowner")) console.warn("Skipped a malformed review", review.id);

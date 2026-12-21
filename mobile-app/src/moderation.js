@@ -61,10 +61,15 @@ export const moderationCopy = {
   unblockAll: "Unblock all",
   unblockTitle: "Unblock everyone?",
   unblockText: "Their reviews will show again on this phone.",
+  // Said once it is done: the Report button that opened Block, or the Blocked
+  // people card, is gone, so VoiceOver and TalkBack users are told (a toast).
+  blockedToast: "Blocked. Their reviews are hidden on this phone.",
+  unblockedToast: "Everyone is unblocked.",
   deleteNote,
   deleteTitle: "Delete account?",
   deleteText: `${deleteNote} This cannot be undone.`,
   delete: "Delete",
+  deleting: "Deleting…",
   deleted: "Your account has been deleted.",
   notDeleted: "Your account was not deleted.",
   notDeletedText: "Check your connection and try again.",
@@ -138,33 +143,66 @@ export function keepBlocked(storage, onChange) {
   };
 }
 
-// Firebase deletes an account only within about five minutes of its last
-// sign-in; later, it refuses with auth/requires-recent-login.
-export const RECENT_SIGN_IN = 5 * 60000;
+// Firebase deletes an account only within about five minutes of the sign-in
+// that began the session (its ID token's auth_time), by the server's clock;
+// later, it refuses with auth/requires-recent-login. The app allows four, so
+// that the request to staff and the profile, which go first, have the fifth.
+export const RECENT_SIGN_IN = 4 * 60000;
 
-// Whether `user` (Firebase's) signed in within RECENT_SIGN_IN, by this
-// phone's clock (`now`). The time of sign-in is the server's, so a clock
-// behind it can put the sign-in in the future: Firebase decides then. Without
-// a time of sign-in, Firebase would refuse.
-export function signedInRecently(user, now) {
-  const at = Date.parse(user?.metadata?.lastSignInTime || "");
-  return Number.isFinite(at) && now - at <= RECENT_SIGN_IN;
+// How long ago the session signed in, in ms, on the server's clock alone:
+// `claims` are those of an ID token Firebase has just issued for it (a forced
+// refresh), with iat, when it was issued, and auth_time, when the person
+// signed in to begin the session, both in seconds. The phone's clock, which
+// can be minutes off, plays no part; nor does a sign-in on another device (the
+// website, say), which the account's last sign-in time (user.metadata) would
+// show although this session's token is as old as before. NaN when the token
+// lacks either time.
+export function sessionAge(claims) {
+  const issued = claims?.iat;
+  const signedIn = claims?.auth_time;
+  return Number.isFinite(issued) && Number.isFinite(signedIn) ? (issued - signedIn) * 1000 : NaN;
+}
+
+// Whether a session of that age (see sessionAge) can still delete its
+// account. Without a time of sign-in, Firebase would refuse.
+export const signedInRecently = (age) => Number.isFinite(age) && age <= RECENT_SIGN_IN;
+
+// Whether the account signed in can be deleted now: "ready"; "sign-in-again"
+// when its session is too old (see signedInRecently); or "not-sent" when its
+// age cannot be read for want of a connection, so that nothing could be sent
+// either. `tokenClaims()` has Firebase issue a token for the session, and
+// resolves to its claims (see sessionAge). Another failure rejects with its
+// error.
+export async function deletionCheck(tokenClaims) {
+  let claims;
+  try {
+    claims = await tokenClaims();
+  } catch (error) {
+    if (error?.code === "auth/network-request-failed") return "not-sent";
+    throw error;
+  }
+  return signedInRecently(sessionAge(claims)) ? "ready" : "sign-in-again";
 }
 
 // Deletes the account signed in (`user`, Firebase's), in this order:
-// 1. Unless it signed in recently enough (`now()`, see signedInRecently),
-//    nothing: Firebase would refuse the last step, after the profile had
-//    gone. Resolves to "sign-in-again".
-// 2. `send(message)` sends staff the deletion request, while still signed in;
-//    it resolves to whether the request was stored. When it was not, nothing
-//    is deleted: "not-sent".
+// 1. Unless its session is recent enough, by a token Firebase issues then
+//    (`tokenClaims()`, see deletionCheck), nothing: Firebase would refuse the
+//    last step, after the request and the profile had gone. Resolves to
+//    "sign-in-again", or to "not-sent" without a connection.
+// 2. `send(message)` sends staff the deletion request, while still signed in,
+//    and resolves to whether it was stored, however long that takes. It is
+//    stored then or never (a write that waits in no queue), so a request
+//    reported as not sent never reaches staff later, to remove the reviews
+//    and records of an account that is still there. When it was not stored,
+//    nothing is deleted: "not-sent".
 // 3. `deleteProfile(user)`, then `deleteSignIn(user)`. Firebase can still ask
-//    for a recent sign-in at the last step (by its own clock): "sign-in-again".
+//    for a recent sign-in at the last step: "sign-in-again".
 // 4. `forgetDrafts(uid)`: the account's review drafts on the phone can no
 //    longer be sent. The blocked list is the phone's, and stays.
 // Resolves to "deleted"; a step that fails otherwise rejects with its error.
-export async function deleteAccount({ user, now, send, deleteProfile, deleteSignIn, forgetDrafts }) {
-  if (!signedInRecently(user, now())) return "sign-in-again";
+export async function deleteAccount({ user, tokenClaims, send, deleteProfile, deleteSignIn, forgetDrafts }) {
+  const check = await deletionCheck(tokenClaims);
+  if (check !== "ready") return check;
   if (!(await send(deletionRequest(user.uid)))) return "not-sent";
   try {
     await deleteProfile(user);

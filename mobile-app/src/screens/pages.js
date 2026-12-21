@@ -286,7 +286,10 @@ export function ContactScreen({ params }) {
       return;
     }
     setDoneEmail(clean.email);
-    setContactDraft((draft) => ({ ...draft, message: "" }));
+    // The message sent is cleared, and only it: a send can end after the
+    // person has left this screen and the draft holds another message by
+    // then (a report opened from a review, say), or one changed meanwhile.
+    setContactDraft((draft) => ((draft.message ?? "").trim() === clean.message ? { ...draft, message: "" } : draft));
     scrollRef.current?.scrollTo({ y: 0, animated: true });
   }
 
