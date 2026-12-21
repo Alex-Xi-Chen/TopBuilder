@@ -57,12 +57,34 @@ function MoreLinks() {
 const accountTabs = ["requests", "reviews", "profile"];
 const tabTitles = { requests: copy.account.messagesTitle, reviews: copy.account.reviewsTitle, profile: copy.account.profileTitle };
 
+// Where the signed-in Account was scrolled: { uid, params, y }. Account is the
+// first screen of its tab, and only the top screen of a stack is drawn, so
+// after a contractor's profile, the review form, a page from More, Ask or
+// another tab, it is drawn again from the top. It goes back to where it was,
+// as the website does for a page gone back to, when it is drawn again for the
+// same account with the same params (Back, the tab bar), once what it shows
+// reaches that far: the requests come a moment after it is drawn. Not when it
+// is opened anew, with params of its own: Account → Requests after a request
+// is sent, say, or the review just sent, which it shows. Kept at each scroll
+// and each change of tab, so nothing has to be saved on the way out.
+let place = null;
+
 export function AccountScreen({ params }) {
   const app = useApp();
   const { nav, user } = app;
   const requests = useRef(null);
   const scrollRef = useRef(null);
   const [refreshing, setRefreshing] = useState(false);
+  // How far this Account is scrolled; the place to go back to (see place),
+  // until it is reached, or the person scrolls or picks a tab first; and the
+  // scroll view's height and its content's, which say when it can be reached.
+  const offset = useRef(0);
+  const restoring = useRef(null);
+  if (restoring.current === null) restoring.current = user && place?.uid === user.uid && place.params === params ? Math.max(0, place.y) : 0;
+  const sizes = useRef({ view: 0, content: 0 });
+  useEffect(() => {
+    if (user && !restoring.current) place = { uid: user.uid, params, y: offset.current };
+  });
 
   if (!app.authReady) {
     return (
@@ -106,8 +128,43 @@ export function AccountScreen({ params }) {
     setRefreshing(true);
     Promise.all([app.reloadReviews({ quiet: true }), tab === "requests" ? requests.current?.reload() : null]).finally(() => setRefreshing(false));
   }
+  // See place.
+  function scrolled(event) {
+    offset.current = event.nativeEvent.contentOffset.y;
+    place = { uid: user.uid, params, y: offset.current };
+  }
+  function reach() {
+    const { view, content } = sizes.current;
+    const y = restoring.current;
+    if (!y || !view || content - view < y - 1) return;
+    restoring.current = 0;
+    offset.current = y;
+    scrollRef.current?.scrollTo({ y, animated: false });
+  }
+  function pickTab(key) {
+    restoring.current = 0;
+    nav.setParams({ tab: key, jobId: undefined });
+  }
   return (
-    <Screen scrollRef={scrollRef} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.ink3} colors={[colors.ink]} />}>
+    <Screen
+      scrollRef={scrollRef}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.ink3} colors={[colors.ink]} />}
+      onScroll={scrolled}
+      onScrollEndDrag={scrolled}
+      onMomentumScrollEnd={scrolled}
+      scrollEventThrottle={100}
+      onScrollBeginDrag={() => {
+        restoring.current = 0;
+      }}
+      onLayout={(event) => {
+        sizes.current.view = event.nativeEvent.layout.height;
+        reach();
+      }}
+      onContentSizeChange={(width, height) => {
+        sizes.current.content = height;
+        reach();
+      }}
+    >
       <View style={styles.who}>
         {user.photoURL ? (
           <Image source={{ uri: user.photoURL }} style={styles.avatar} />
@@ -120,7 +177,7 @@ export function AccountScreen({ params }) {
         </View>
       </View>
       {!user.emailVerified && providerLabel(user) !== "Google" ? <VerifyBanner /> : null}
-      <Tabs items={tabs} value={tab} onChange={(key) => nav.setParams({ tab: key, jobId: undefined })} />
+      <Tabs items={tabs} value={tab} onChange={pickTab} />
       <H2>{tabTitles[tab]}</H2>
       {tab === "requests" ? <Requests ref={requests} /> : null}
       {/* After a review is sent, `params.jobId` is its job: the panel shows its card once, then forgets it. */}

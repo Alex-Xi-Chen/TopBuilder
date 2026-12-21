@@ -5,17 +5,18 @@
 // a contractor's "Your public profile". reviewsData.loadProfile reads it (see
 // reviews-data.js): only an active contractor with a name is shown; any other
 // is not available here, as the website does not find it. Requests go to
-// TopBuilder, which matches each project with a contractor, so the bar at the
-// foot of the screen opens Get matched, with the website's note to name the
-// contractor in the request.
+// TopBuilder, which matches each project with a contractor, so "Send a
+// request" opens Get matched, with the website's note to name the contractor
+// in the request: in a bar at the foot of the screen, or, with the larger
+// accessibility text sizes, in the profile itself (see RequestBar).
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { AppState, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
+import { AppState, Pressable, RefreshControl, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { copy } from "../web/content";
 import { summarize, toMillis } from "../web/reviews";
 import { useApp } from "../app-context";
 import { onReturnToForeground } from "../foreground";
 import { plain, ScoreBars, Stars } from "../review-parts";
-import { colors, fonts, radius, space, type } from "../theme";
+import { colors, fonts, LARGE_TEXT_SCALE, radius, space, type } from "../theme";
 import { Button, H2, H3, P, Screen } from "../ui";
 import { formatMonth, serviceLabel } from "./shared";
 
@@ -24,16 +25,18 @@ const missingText = "This profile is not available.";
 
 // Only the top screen of a stack is drawn, so a profile left for How it works,
 // Ask or another tab is drawn from scratch when it is back on top. The
-// profiles loaded since the app started are kept here, by contractor id, with
-// when each came: one opened again is shown at once, where it was (see
-// params.scrollY), as the website shows a profile opened again, and once it
-// is more than PROFILE_FRESH old, it is loaded again, quietly: it stays on
-// screen until the new one comes. As on the website, a profile that could not
-// be loaded, or whose reviews could not, is loaded again, showing that it is
-// loading; so is one no longer available. They are public, the same for
-// everyone, so they stay when someone else signs in.
+// profiles loaded since the app started are kept here, by contractor id: one
+// opened again is shown at once, where it was (see params.scrollY), and loaded
+// again, quietly: it stays on screen until the new one comes. The website
+// loads one again only once it is a minute old, as it listens meanwhile for
+// the reviews published; the app does not listen, so it loads a profile
+// each time it is shown and when the app is back in the foreground, as the
+// design has it (on focus, on return to the foreground, on pull-to-refresh).
+// A profile that could not be loaded, or whose reviews could not, is not
+// kept, and neither is one no longer available: opened again, it shows that
+// it is loading. They are public, the same for everyone, so they stay when
+// someone else signs in.
 const profiles = new Map();
-const PROFILE_FRESH = 60000;
 // Loads are numbered in the order they begin: what a load brings is kept only
 // if no load begun after it has come back first.
 let loads = 0;
@@ -42,25 +45,21 @@ let loads = 0;
 // failed; what it shows is kept, and a contractor no longer available is
 // forgotten. A failure leaves what was kept: the next time the profile is
 // opened, it is shown and loaded again.
-function keepProfile(uid, profile, loadedAt, load) {
+function keepProfile(uid, profile, load) {
   if ((profiles.get(uid)?.load ?? 0) > load) return;
-  if (profile.status === "ready" && !profile.reviewsError) profiles.set(uid, { profile, loadedAt, load });
-  else if (profile.status === "missing") profiles.set(uid, { profile: null, loadedAt, load });
+  if (profile.status === "ready" && !profile.reviewsError) profiles.set(uid, { profile, load });
+  else if (profile.status === "missing") profiles.set(uid, { profile: null, load });
 }
 
 // What the screen shows: `profile` is what loadProfile gave ({ status "ready"
 // or "missing", contractor, reviews, reviewsError }), { status: "error" } when
-// the load failed, or null until the first load comes. `loadedAt`: when it
-// came. `reloading`: a quiet load is on its way (see load).
-const loading = { profile: null, loadedAt: 0, reloading: false };
+// the load failed, or null until the first load comes. `reloading`: a quiet
+// load is on its way (see load).
+const loading = { profile: null, reloading: false };
 function shownFirst(uid) {
   const kept = profiles.get(uid);
-  return kept?.profile ? { profile: kept.profile, loadedAt: kept.loadedAt, reloading: false } : loading;
+  return kept?.profile ? { profile: kept.profile, reloading: false } : loading;
 }
-
-// Whether a profile on screen is to be loaded again: once it is old, or when
-// its reviews could not be loaded.
-const stale = ({ profile, loadedAt }) => profile.reviewsError === true || Date.now() - loadedAt > PROFILE_FRESH;
 
 // The contractor's initials, as the website's monogram shows them: the first
 // letters of the first two words of the name, once anything but A to Z, digits
@@ -81,6 +80,7 @@ const toneOf = (uid) => tones[[...uid].reduce((sum, char) => sum + char.charCode
 
 export function ContractorScreen({ params }) {
   const { nav, reviewsData, toast } = useApp();
+  const { fontScale } = useWindowDimensions();
   const live = copy.liveReviews;
   const uid = params?.uid;
   const scrollRef = useRef(null);
@@ -103,18 +103,21 @@ export function ContractorScreen({ params }) {
     setShown(next);
   }, []);
 
-  // Loads the profile; resolves once the load is over. A quiet load keeps the
-  // profile on screen until the new one comes, and, as the website does when
-  // it refreshes an open profile, keeps it when the new one could not be
-  // loaded, or its reviews could not; a contractor no longer available comes
-  // down at once. Pull-to-refresh (`asked`) then says so. Any other load
-  // shows that it is loading.
+  // Loads the profile; resolves once the load is over. A quiet load keeps
+  // what is on screen until the new one comes, with Try again busy, if shown.
+  // As the website does when it refreshes an open profile, it also keeps a
+  // profile when the new one could not be loaded, or its reviews could not
+  // (and a profile that could not be loaded when it still cannot); a
+  // contractor no longer available comes down at once. A load the person
+  // asked for (`asked`: pull-to-refresh, Try again) then says so, as nothing
+  // else on screen changes. A load with nothing on screen yet shows that it
+  // is loading.
   const load = useCallback(
     async ({ quiet = false, asked = false } = {}) => {
       const id = (loads += 1);
       newest.current = id;
       const before = shownNow.current;
-      const keep = quiet && before.profile?.status === "ready";
+      const keep = quiet && before.profile !== null;
       show(keep ? { ...before, reloading: true } : loading);
       let profile;
       try {
@@ -123,44 +126,30 @@ export function ContractorScreen({ params }) {
         console.warn("Could not load the profile", uid, error?.code || error);
         profile = { status: "error" };
       }
-      const loadedAt = Date.now();
-      keepProfile(uid, profile, loadedAt, id);
+      keepProfile(uid, profile, id);
       if (!mounted.current || newest.current !== id) return;
-      if (keep && (profile.status === "error" || profile.reviewsError)) {
+      if (keep && (profile.status === "error" || (profile.reviewsError && before.profile.status === "ready"))) {
         show({ ...shownNow.current, reloading: false });
         if (asked) toast(profile.status === "error" ? live.failed : live.reviewsFailed);
         return;
       }
-      show({ profile, loadedAt, reloading: false });
+      show({ profile, reloading: false });
     },
     [uid, reviewsData, show, toast],
   );
 
-  // Opened: the profile kept from before is shown (see profiles), and loaded
-  // again once it is old; without one, it is loaded.
+  // Opened, and back in the foreground (see foreground.js): loaded, quietly,
+  // as reviews may have been published meanwhile; the profile kept from
+  // before (see profiles) is on screen until the new one comes.
   useEffect(() => {
     mounted.current = true;
-    const opened = shownNow.current;
-    if (!opened.profile) load();
-    else if (stale(opened)) load({ quiet: true });
+    load({ quiet: true });
     return () => {
       mounted.current = false;
       clearTimeout(keeping.current);
     };
   }, [load]);
-
-  // Back in the foreground (see foreground.js), as when opened again: reviews
-  // may have been published meanwhile. A profile that could not be loaded is
-  // tried again.
-  useEffect(
-    () =>
-      onReturnToForeground(AppState, () => {
-        const now = shownNow.current;
-        if (now.profile?.status === "error") load();
-        else if (now.profile?.status === "ready" && stale(now)) load({ quiet: true });
-      }),
-    [load],
-  );
+  useEffect(() => onReturnToForeground(AppState, () => load({ quiet: true })), [load]);
 
   function pull() {
     setPulling(true);
@@ -190,12 +179,18 @@ export function ContractorScreen({ params }) {
     keepPlace();
     nav.push("how", { section: "reviews" });
   }
-  function request() {
+  function openMatch() {
     keepPlace();
     nav.openTab("match");
   }
+  // Try again, on the profile or on its reviews: the screen stays as it is,
+  // with the button busy, until the new one comes, and says so if that fails
+  // too (see load).
+  const retry = () => load({ quiet: true, asked: true });
 
   const { profile } = shown;
+  // See RequestBar: at the foot of the screen, or in the profile.
+  const barFixed = fontScale <= LARGE_TEXT_SCALE;
   let body;
   if (!profile) {
     body = <P style={{ color: colors.ink3 }}>{live.loading}</P>;
@@ -203,7 +198,7 @@ export function ContractorScreen({ params }) {
     body = (
       <View style={styles.empty}>
         <P>{live.failed}</P>
-        <Button variant="secondary" onPress={() => load()}>{live.retry}</Button>
+        <Button variant="secondary" busy={shown.reloading} onPress={retry}>{live.retry}</Button>
       </View>
     );
   } else if (profile.status !== "ready") {
@@ -214,7 +209,8 @@ export function ContractorScreen({ params }) {
       </View>
     );
   } else {
-    body = <ContractorProfile uid={uid} profile={profile} reloading={shown.reloading} onRetry={() => load({ quiet: true })} onHow={openHow} />;
+    const request = barFixed ? null : <Request name={profile.contractor.name} onRequest={openMatch} />;
+    body = <ContractorProfile uid={uid} profile={profile} reloading={shown.reloading} onRetry={retry} onHow={openHow} request={request} />;
   }
 
   // The scroll view has the pull-to-refresh control whatever it shows, so
@@ -232,7 +228,7 @@ export function ContractorScreen({ params }) {
       >
         {body}
       </Screen>
-      {profile?.status === "ready" ? <RequestBar name={profile.contractor.name} onRequest={request} /> : null}
+      {profile?.status === "ready" && barFixed ? <RequestBar name={profile.contractor.name} onRequest={openMatch} /> : null}
     </View>
   );
 }
@@ -241,8 +237,9 @@ export function ContractorScreen({ params }) {
 // reviews and of each area, the intro, the services and area, how reviews
 // work, and the reviews, newest first. `reloading` while a quiet load is on
 // its way, which `onRetry` starts when the reviews could not be loaded.
-// `onHow` opens How it works at its reviews step.
-function ContractorProfile({ uid, profile, reloading, onRetry, onHow }) {
+// `onHow` opens How it works at its reviews step. `request`, when given, is
+// "Send a request" with its note, shown after the intro, as on the website.
+function ContractorProfile({ uid, profile, reloading, onRetry, onHow, request }) {
   const live = copy.liveReviews;
   const { contractor, reviews, reviewsError } = profile;
   // Null when there is nothing to average, and when the list could not be
@@ -296,6 +293,7 @@ function ContractorProfile({ uid, profile, reloading, onRetry, onHow }) {
         </View>
       ) : null}
       {intro.length ? <View style={styles.intro}>{intro.map((text, index) => <P key={index}>{text}</P>)}</View> : null}
+      {request}
       {services || contractor.area ? (
         <View style={styles.facts}>
           {services ? <Fact label={live.servicesLabel} value={services} /> : null}
@@ -317,49 +315,72 @@ function ContractorProfile({ uid, profile, reloading, onRetry, onHow }) {
   );
 }
 
+// A fact about the business, read as one, "Services: Kitchen remodel", as
+// the website's term and description are.
 function Fact({ label, value }) {
   return (
-    <View style={styles.fact}>
+    <View style={styles.fact} accessible accessibilityLabel={`${label}: ${value}`}>
       <Text style={styles.factLabel}>{label}</Text>
       <Text style={styles.factValue}>{value}</Text>
     </View>
   );
 }
 
+// A part of what a review says aloud, as a sentence of its own.
+const sentence = (part) => (/[.!?…]$/.test(part) ? part : `${part}.`);
+
 // One review, as the website's ReviewCard on a profile: its stars and text,
 // then who wrote it (the name staff entered for the job: a first name and a
 // last initial), the service, left out when the app does not know it, and the
 // month it was written. Staff can change a review by hand: anything but text
-// is shown as nothing.
+// is shown as nothing. VoiceOver and TalkBack read it as one, in that order.
 function ProfileReview({ review }) {
   const text = plain(review.text);
   const name = plain(review.authorDisplay);
-  const details = [serviceLabel(review.service), formatMonth(toMillis(review.createdAt))].filter(Boolean).join("  ·  ");
+  const service = serviceLabel(review.service);
+  const month = formatMonth(toMillis(review.createdAt));
+  const details = [service, month].filter(Boolean).join("  ·  ");
+  const spoken = [copy.reviews.stars(review.rating), text, [name, service, month].filter(Boolean).join(", ")].filter(Boolean).map(sentence).join(" ");
   return (
-    <View style={styles.review}>
-      <Stars value={review.rating} />
-      {text ? <Text style={styles.reviewText}>{text}</Text> : null}
-      {name || details ? (
-        <Text style={styles.by}>
-          {name ? <Text style={styles.byName}>{name}</Text> : null}
-          {name && details ? "  ·  " : ""}
-          {details}
-        </Text>
-      ) : null}
+    <View style={styles.review} accessible accessibilityLabel={spoken}>
+      <View style={styles.reviewBody} aria-hidden>
+        <Stars value={review.rating} />
+        {text ? <Text style={styles.reviewText}>{text}</Text> : null}
+        {name || details ? (
+          <Text style={styles.by}>
+            {name ? <Text style={styles.byName}>{name}</Text> : null}
+            {name && details ? "  ·  " : ""}
+            {details}
+          </Text>
+        ) : null}
+      </View>
     </View>
   );
 }
 
-// At the foot of the screen, under the profile as it scrolls: requests go to
-// TopBuilder, so the button opens Get matched, and the note says to name the
-// contractor in the request.
-function RequestBar({ name, onRequest }) {
+// "Send a request": requests go to TopBuilder, so the button opens Get
+// matched, and the note says to name the contractor in the request.
+function Request({ name, onRequest }) {
   const live = copy.liveReviews;
+  return (
+    <View style={styles.request}>
+      <Button block onPress={onRequest}>{live.request}</Button>
+      <Text style={type.small}>{live.requestNote(name)}</Text>
+    </View>
+  );
+}
+
+// The request in a bar at the foot of the screen, under the profile as it
+// scrolls. It grows with the text: about 144 points tall at the default size,
+// 192 at iOS's largest standard size, but 263 at its first accessibility size,
+// half of what a small iPhone has between the header and the tab bar, and the
+// whole of it at the larger ones. So beyond LARGE_TEXT_SCALE the request is in
+// the profile instead (see ContractorProfile), where it scrolls with the rest.
+function RequestBar({ name, onRequest }) {
   return (
     <View style={styles.bar}>
       <View style={styles.barInner}>
-        <Button block onPress={onRequest}>{live.request}</Button>
-        <Text style={type.small}>{live.requestNote(name)}</Text>
+        <Request name={name} onRequest={onRequest} />
       </View>
     </View>
   );
@@ -393,10 +414,12 @@ const styles = StyleSheet.create({
   howLinkText: { fontFamily: fonts.semibold, fontSize: 16, color: colors.ink, textDecorationLine: "underline", textDecorationColor: colors.brandDeep },
   reviews: { gap: 14 },
   list: { borderBottomWidth: 1, borderBottomColor: colors.line2 },
-  review: { gap: 10, paddingVertical: 20, borderTopWidth: 1, borderTopColor: colors.line2 },
+  review: { paddingVertical: 20, borderTopWidth: 1, borderTopColor: colors.line2 },
+  reviewBody: { gap: 10 },
   reviewText: { fontFamily: fonts.regular, fontSize: 16, lineHeight: 25, color: colors.ink },
   by: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, color: colors.ink3 },
   byName: { fontFamily: fonts.bold, color: colors.ink },
+  request: { gap: 8 },
   bar: { borderTopWidth: 1, borderTopColor: colors.line, backgroundColor: colors.paper },
-  barInner: { width: "100%", maxWidth: 760, alignSelf: "center", paddingHorizontal: space.page, paddingVertical: 12, gap: 8 },
+  barInner: { width: "100%", maxWidth: 760, alignSelf: "center", paddingHorizontal: space.page, paddingVertical: 12 },
 });

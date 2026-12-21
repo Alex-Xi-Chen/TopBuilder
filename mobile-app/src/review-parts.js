@@ -4,11 +4,11 @@
 // ClientRatingCard in src/main.js), with its text, from content.js through
 // sync-web.
 import React from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { copy } from "./web/content";
 import { wellFormed } from "./reviews-data";
-import { colors, fonts, radius, type } from "./theme";
+import { colors, fonts, LARGE_TEXT_SCALE, radius, type } from "./theme";
 import { FieldError } from "./ui";
 
 // Homeowners rate the contractor in five areas, contractors the client in four.
@@ -78,21 +78,34 @@ export function StarInput({ label, value, onChange, error, large = false }) {
   );
 }
 
+// The widths of a score bar's label and score at the default text size: the
+// longest label, "Communication", and a score such as "4.3" fit with room to
+// spare. Both grow with the text, as React Native scales it (fontScale).
+const BAR_LABEL_WIDTH = 112;
+const BAR_VALUE_WIDTH = 28;
+
 // Scores out of 5 as labelled bars: a review's own (digits 0), or averages,
-// with one decimal as the website shows them.
+// with one decimal as the website shows them. The label and score columns
+// widen with the phone's text size, so that a word or a score never breaks
+// across lines and the bars still line up; at the accessibility text sizes,
+// where a row cannot hold both and a bar, each label goes above its bar.
 export function ScoreBars({ labels, scores, digits = 1 }) {
+  const { fontScale } = useWindowDimensions();
+  const stacked = fontScale > LARGE_TEXT_SCALE;
   return (
     <View style={styles.bars}>
       {labels.map((label, index) => {
         const score = scores[index];
         const shown = score.toFixed(digits);
         return (
-          <View key={label} style={styles.bar} accessible accessibilityLabel={`${label}: ${copy.reviews.outOfFive(shown)}`}>
-            <Text style={styles.barLabel}>{label}</Text>
-            <View style={styles.barTrack}>
-              <View style={[styles.barFill, { width: `${(score / 5) * 100}%` }]} />
+          <View key={label} style={[styles.bar, stacked && styles.barStacked]} accessible accessibilityLabel={`${label}: ${copy.reviews.outOfFive(shown)}`}>
+            <Text style={[styles.barLabel, !stacked && { width: BAR_LABEL_WIDTH * fontScale }]}>{label}</Text>
+            <View style={[styles.barScore, !stacked && styles.barScoreBeside]}>
+              <View style={styles.barTrack}>
+                <View style={[styles.barFill, { width: `${(score / 5) * 100}%` }]} />
+              </View>
+              <Text style={[styles.barValue, { width: BAR_VALUE_WIDTH * fontScale }]}>{shown}</Text>
             </View>
-            <Text style={styles.barValue}>{shown}</Text>
           </View>
         );
       })}
@@ -160,10 +173,13 @@ const styles = StyleSheet.create({
   starTarget: { width: STAR_TARGET, height: STAR_TARGET, alignItems: "center", justifyContent: "center", borderRadius: radius.md },
   bars: { gap: 8, alignSelf: "stretch" },
   bar: { flexDirection: "row", alignItems: "center", gap: 10 },
-  barLabel: { width: 112, fontFamily: fonts.regular, fontSize: 15, lineHeight: 20, color: colors.ink },
+  barStacked: { flexDirection: "column", alignItems: "stretch", gap: 4 },
+  barLabel: { fontFamily: fonts.regular, fontSize: 15, lineHeight: 20, color: colors.ink },
+  barScore: { flexDirection: "row", alignItems: "center", gap: 10 },
+  barScoreBeside: { flex: 1 },
   barTrack: { flex: 1, height: 8, borderWidth: 1.5, borderColor: colors.ink, borderRadius: 99, backgroundColor: colors.paper, overflow: "hidden" },
   barFill: { height: "100%", backgroundColor: colors.brand },
-  barValue: { width: 28, textAlign: "right", fontFamily: fonts.bold, fontSize: 15, color: colors.ink, fontVariant: ["tabular-nums"] },
+  barValue: { textAlign: "right", fontFamily: fonts.bold, fontSize: 15, color: colors.ink, fontVariant: ["tabular-nums"] },
   pair: { alignSelf: "stretch", borderWidth: 1, borderColor: colors.line2, borderRadius: radius.md, overflow: "hidden" },
   side: { gap: 10, padding: 16, backgroundColor: colors.paper },
   theirs: { backgroundColor: colors.sheet, borderTopWidth: 1, borderTopColor: colors.line2, marginTop: -1 },

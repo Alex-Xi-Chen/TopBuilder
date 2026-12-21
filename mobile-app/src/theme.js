@@ -55,3 +55,11 @@ export const type = {
   small: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, color: colors.ink3 },
   label: { fontFamily: fonts.semibold, fontSize: 15, lineHeight: 20, color: colors.ink },
 };
+
+// The phone's text size, as React Native gives it (useWindowDimensions()
+// .fontScale, by which it multiplies every text's size), beyond which a few
+// layouts change for the accessibility text sizes: iOS's largest standard
+// size is 1.353 and its first accessibility size 1.786; Android's sizes go up
+// to 1.3, and since Android 14 on from 1.5 to 2. A row of label, bar and
+// score, or a bar fixed at the foot of a screen, cannot hold such text.
+export const LARGE_TEXT_SCALE = 1.4;
