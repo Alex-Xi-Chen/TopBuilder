@@ -2,8 +2,8 @@
 // outlined secondary buttons, square-cornered chips, underlined tabs, bordered
 // cards and fields, ink checkboxes that fill with brand orange, and the line
 // drawings.
-import React, { useMemo, useState } from "react";
-import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import React, { useEffect, useMemo, useState } from "react";
+import { Alert, Image, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { SvgXml } from "react-native-svg";
 import { featureArt, messageArt, vignette } from "./web/drawing";
@@ -376,6 +376,55 @@ export function Divider() {
   return <View style={styles.divider} />;
 }
 
+// Asks a question with buttons: React Native's Alert, with its buttons ({
+// text, style, onPress }; "OK" when none are given). List the actions most
+// important first; a button with style "cancel" can go anywhere. iOS shows
+// three or more one under the other, in that order, with Cancel last. Android
+// shows the last button given on the right, or on top when they are stacked,
+// and a Cancel first on the left, or at the bottom: so there the buttons go in
+// the other order, Cancel first. The web build, which is used for testing (see
+// firebase.js), has no Alert (react-native-web's does nothing): there the
+// question is drawn over the app by QuestionHost, which App draws once, with
+// the buttons as iOS shows them.
+let showQuestion = null;
+
+export function ask(title, message, buttons = [{ text: "OK" }]) {
+  const cancel = buttons.filter((button) => button.style === "cancel");
+  const actions = buttons.filter((button) => button.style !== "cancel");
+  if (Platform.OS === "web") showQuestion?.({ title, message, buttons: [...actions, ...cancel] });
+  else Alert.alert(title, message, Platform.OS === "android" ? [...cancel, ...actions.reverse()] : [...actions, ...cancel]);
+}
+
+// The web build's questions (see ask): one at a time, over the app, until a
+// button is pressed. A button that asks another question shows it in its place.
+export function QuestionHost() {
+  const [question, setQuestion] = useState(null);
+  useEffect(() => {
+    showQuestion = setQuestion;
+    return () => {
+      if (showQuestion === setQuestion) showQuestion = null;
+    };
+  }, []);
+  if (!question) return null;
+  const answer = (button) => () => {
+    setQuestion(null);
+    button.onPress?.();
+  };
+  return (
+    <View style={styles.questionShade}>
+      <View style={styles.question} role="alertdialog" aria-modal aria-label={question.title}>
+        <Text style={type.h3}>{question.title}</Text>
+        {question.message ? <P style={{ color: colors.ink2 }}>{question.message}</P> : null}
+        <View style={styles.questionButtons}>
+          {question.buttons.map((button) => (
+            <Button key={button.text} block variant="secondary" onPress={answer(button)}>{button.text}</Button>
+          ))}
+        </View>
+      </View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   // On a tablet the page keeps a readable width, centred.
   screen: { width: "100%", maxWidth: 760, alignSelf: "center", padding: space.page, paddingBottom: 48, gap: 20, backgroundColor: colors.paper },
@@ -521,4 +570,7 @@ const styles = StyleSheet.create({
   photo: { width: "100%", aspectRatio: 16 / 9, borderRadius: radius.lg, overflow: "hidden", backgroundColor: colors.sheet },
   photoImage: { position: "absolute", top: 0, left: 0, width: "100%", height: "100%" },
   divider: { height: 1, backgroundColor: colors.line },
+  questionShade: { ...StyleSheet.absoluteFillObject, alignItems: "center", justifyContent: "center", padding: 24, backgroundColor: "rgba(22, 32, 46, 0.45)" },
+  question: { width: "100%", maxWidth: 400, gap: 10, padding: 20, borderWidth: 1.5, borderColor: colors.ink, borderRadius: radius.lg, backgroundColor: colors.paper },
+  questionButtons: { gap: 10, marginTop: 6 },
 });

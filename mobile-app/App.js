@@ -18,7 +18,7 @@ import { checklists } from "./src/web/checklists";
 import { serviceKeys } from "./src/web/data";
 import { copy } from "./src/web/content";
 import { colors, fontFiles, fonts } from "./src/theme";
-import { Badge, Button, P, tabRole } from "./src/ui";
+import { Badge, Button, P, QuestionHost, tabRole } from "./src/ui";
 import { useReviewsStore } from "./src/reviews-store";
 import { toWrite } from "./src/review-parts";
 import { checkId } from "./src/screens/shared";
@@ -165,6 +165,9 @@ function TopBuilderApp() {
   const [profile, setProfile] = useState(null);
   const [authReady, setAuthReady] = useState(false);
   const [match, setMatch] = useState(newMatch);
+  // The Contact form's fields as typed (see ContactScreen), held here so that
+  // Ask, Back or another tab does not lose them.
+  const [contactDraft, setContactDraft] = useState({});
   const [guideQuery, setGuideQuery] = useState("");
   const [requestsVersion, setRequestsVersion] = useState(0);
   const [toastText, setToastText] = useState("");
@@ -193,6 +196,17 @@ function TopBuilderApp() {
 
   // A review's send can end after its screen has closed: the store tells the user then.
   const reviewsStore = useReviewsStore(user, toast);
+
+  // The forms held here start again empty when the account signed in signs
+  // out (or is deleted), or another signs in after it: what one person typed
+  // is not shown to the next. Signing in from signed out keeps them, as the
+  // same person usually does both.
+  const draftsOf = useRef(null);
+  useEffect(() => {
+    const uid = user?.uid || null;
+    if (draftsOf.current && draftsOf.current !== uid) setContactDraft({});
+    draftsOf.current = uid;
+  }, [user]);
 
   const stack = stacks[tab];
   const current = stack[stack.length - 1];
@@ -266,6 +280,8 @@ function TopBuilderApp() {
     authReady,
     match,
     setMatch,
+    contactDraft,
+    setContactDraft,
     guideQuery,
     setGuideQuery,
     requestsVersion,
@@ -327,6 +343,8 @@ function TopBuilderApp() {
             })}
           </View>
         </SafeAreaView>
+        {/* Questions (see ask in ui.js) are Alerts on a phone; the web build draws them. */}
+        {Platform.OS === "web" ? <QuestionHost /> : null}
       </SafeAreaView>
     </AppContext.Provider>
   );

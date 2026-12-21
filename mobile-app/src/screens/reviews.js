@@ -6,10 +6,10 @@
 import React, { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { copy } from "../web/content";
-import { onPublicProfile, otherSide, reviewDeadline, toMillis } from "../web/reviews";
+import { onPublicProfile, otherSide, reviewDeadline, reviewId, toMillis } from "../web/reviews";
 import { useApp } from "../app-context";
 import { clientRatingOf, liveStage } from "../reviews-data";
-import { ClientRatingCard, NoReview, plain, ReviewPair, ReviewSide, scoreLabels, StarInput } from "../review-parts";
+import { BlockedSide, ClientRatingCard, NoReview, plain, ReviewPair, ReviewSide, scoreLabels, StarInput, useReportOrBlock } from "../review-parts";
 import { agreeActions, draftErrors, reviewStored, TEXT_MAX, writeCopy } from "../review-writing";
 import { STALE_AFTER } from "../reviews-store";
 import { colors, fonts, radius, type } from "../theme";
@@ -103,6 +103,7 @@ export function ReviewsPanel({ showJob, scrollTo, onShown }) {
 
 function JobCard({ item, stage, now, roleLabel, onLayout }) {
   const { nav, reviews, reviewDraft, reviewsData } = useApp();
+  const { hidden, canReport, reportOrBlock } = useReportOrBlock();
   const live = copy.liveReviews;
   const { job, role, own, other } = item;
   const homeowner = role === "homeowner";
@@ -119,7 +120,19 @@ function JobCard({ item, stage, now, roleLabel, onLayout }) {
   // A service staff typed wrong is left out, not shown as an empty gap.
   const meta = [serviceLabel(job.service), stage === "upcoming" ? "" : copy.reviews.completed(completed)].filter(Boolean).join("  ·  ");
   const mine = <ReviewSide label={copy.reviews.youWrote} review={own} side={role} />;
-  const theirs = other.state === "visible" ? <ReviewSide label={opening(copy.reviews.theyWrote(name))} review={other.review} side={otherSide(role)} theirs /> : null;
+  // The other side's review, with Report (see useReportOrBlock), or one line
+  // in its place when its author is blocked on this phone. A contractor's
+  // review of a homeowner is seen only by that homeowner, and can be reported
+  // all the same.
+  let theirs = null;
+  if (other.state === "visible") {
+    const report = canReport(other.review) ? () => reportOrBlock(reviewId(job.id, otherSide(role)), other.review) : undefined;
+    theirs = hidden(other.review) ? (
+      <BlockedSide />
+    ) : (
+      <ReviewSide label={opening(copy.reviews.theyWrote(name))} review={other.review} side={otherSide(role)} theirs onMore={report} />
+    );
+  }
 
   let body;
   if (stage === "write") {

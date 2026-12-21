@@ -2,14 +2,18 @@
 // scores as bars, one side of a job's pair of reviews, and the client rating.
 // They follow the website's (Stars, StarInput, ScoreList, LiveSide and
 // ClientRatingCard in src/main.js), with its text, from content.js through
-// sync-web.
+// sync-web. Report and Block, which only the app has, are here too (see
+// moderation.js).
 import React from "react";
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { copy } from "./web/content";
+import { useApp } from "./app-context";
+import { authorOf, blockedAuthor, blockNotice, moderationCopy, reportable, reportMessage, senderName } from "./moderation";
 import { wellFormed } from "./reviews-data";
+import { sendDocument } from "./services";
 import { colors, fonts, LARGE_TEXT_SCALE, radius, type } from "./theme";
-import { FieldError } from "./ui";
+import { ask, FieldError } from "./ui";
 
 // Homeowners rate the contractor in five areas, contractors the client in four.
 export const scoreLabels = (side) => (side === "homeowner" ? copy.reviews.categories : copy.reviews.clientCategories);
@@ -116,7 +120,9 @@ export function ScoreBars({ labels, scores, digits = 1 }) {
 // One side of a job's pair of reviews: who wrote it, the stars and the scores
 // (only when they have the shape the rules give them: staff could have changed
 // the review by hand), then the text. `theirs`: the other side's review.
-export function ReviewSide({ label, review, side, theirs = false }) {
+// `onMore`, on a review the viewer did not write, adds Report under it (see
+// useReportOrBlock).
+export function ReviewSide({ label, review, side, theirs = false, onMore }) {
   const shaped = wellFormed(review, side);
   return (
     <View style={[styles.side, theirs && styles.theirs]}>
@@ -124,8 +130,87 @@ export function ReviewSide({ label, review, side, theirs = false }) {
       {shaped ? <Stars value={review.rating} /> : null}
       {shaped ? <ScoreBars labels={scoreLabels(side)} scores={review.scores} digits={0} /> : null}
       <Text style={styles.reviewText}>{plain(review?.text)}</Text>
+      {onMore ? <ReportButton name={plain(review?.authorDisplay)} onPress={onMore} /> : null}
     </View>
   );
+}
+
+// The other side's place in a job's pair when its author is blocked on this
+// phone: one line, and nothing of the review.
+export function BlockedSide() {
+  return (
+    <View style={[styles.side, styles.theirs]}>
+      <Text style={styles.blockedText}>{moderationCopy.hidden}</Text>
+    </View>
+  );
+}
+
+// "Report", under a review the viewer did not write: it opens Report or block
+// (see useReportOrBlock). A text button at least 44 points tall to touch, the
+// room above and below its words reaching into the space around it. VoiceOver
+// and TalkBack also say whose review it is (`name`, the author's display
+// name), as a profile lists many.
+export function ReportButton({ name, onPress }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={moderationCopy.reportLabel(name)}
+      accessibilityHint={moderationCopy.reportHint}
+      hitSlop={{ left: 8, right: 8 }}
+      style={({ pressed }) => [styles.report, pressed && { opacity: 0.6 }]}
+    >
+      <Text style={styles.reportText}>{moderationCopy.report}</Text>
+    </Pressable>
+  );
+}
+
+// Report and Block, wherever the app shows reviews (Apple's guideline 1.2):
+// - `hidden(review)`: its author is blocked on this phone, so it is shown as
+//   one line (moderationCopy.hidden). A profile's average and count still
+//   count it: they are the public figures, the same for everyone.
+// - `canReport(review)`: Report is offered under it, as on every review the
+//   viewer did not write (signed out, every review).
+// - `reportOrBlock(id, review)`: what Report opens, for the review with the
+//   document id `id`. "Report this review" opens Contact with a message that
+//   names the review (reportMessage), for the person to give the reason;
+//   Contact works signed out. "Block this person" asks first, then hides the
+//   author's reviews on this phone, and, signed in, tells staff who blocked
+//   whom (blockNotice) through the Contact inbox, under the person's name and
+//   email; that notice is not waited for, and a failure is only logged.
+//   Signed out, blocking only hides. A review that names no author can only
+//   be reported.
+export function useReportOrBlock() {
+  const { nav, user, profile, blocked, block } = useApp();
+  function confirmBlock(id, review, author) {
+    const name = plain(review?.authorDisplay);
+    ask(moderationCopy.blockTitle(name), moderationCopy.blockText, [
+      { text: moderationCopy.cancel, style: "cancel" },
+      {
+        text: moderationCopy.block,
+        style: "destructive",
+        onPress: () => {
+          block(author);
+          if (!user) return;
+          const message = blockNotice({ uid: user.uid, authorUid: author, reviewId: id });
+          sendDocument("contactMessages", { name: senderName(profile?.name || user.displayName), email: user.email || "", message }).then((result) => {
+            if (!result.ok) console.warn("Could not send the block notice", id);
+          });
+        },
+      },
+    ]);
+  }
+  function reportOrBlock(id, review) {
+    const author = authorOf(review);
+    const report = { text: moderationCopy.reportReview, onPress: () => nav.push("contact", { message: reportMessage(id) }) };
+    const blocking = { text: moderationCopy.blockPerson, onPress: () => confirmBlock(id, review, author) };
+    ask(moderationCopy.title, undefined, [report, ...(author ? [blocking] : []), { text: moderationCopy.cancel, style: "cancel" }]);
+  }
+  return {
+    hidden: (review) => blockedAuthor(blocked, review),
+    canReport: (review) => reportable(review, user?.uid),
+    reportOrBlock,
+  };
 }
 
 // The other side's place in a published pair when they wrote nothing.
@@ -185,6 +270,9 @@ const styles = StyleSheet.create({
   theirs: { backgroundColor: colors.sheet, borderTopWidth: 1, borderTopColor: colors.line2, marginTop: -1 },
   sideLabel: { fontFamily: fonts.bold, fontSize: 14, lineHeight: 19, color: colors.ink2 },
   reviewText: { fontFamily: fonts.regular, fontSize: 16, lineHeight: 25, color: colors.ink },
+  blockedText: { fontFamily: fonts.regular, fontSize: 15, lineHeight: 22, color: colors.ink2 },
+  report: { alignSelf: "flex-start", minHeight: 44, justifyContent: "center", marginTop: -10, marginBottom: -12 },
+  reportText: { fontFamily: fonts.semibold, fontSize: 15, color: colors.ink2, textDecorationLine: "underline", textDecorationColor: colors.line2 },
   client: { gap: 18, borderWidth: 1.5, borderColor: colors.ink, borderRadius: radius.lg, padding: 18, backgroundColor: colors.paper },
   clientMain: { flexDirection: "row", alignItems: "center", gap: 16 },
   bigRating: { flexDirection: "row", alignItems: "center", gap: 6 },

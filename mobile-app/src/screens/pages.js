@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Linking, StyleSheet, Text, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { copy } from "../web/content";
@@ -11,16 +11,24 @@ import { Actions, Button, Card, Faq, Field, H2, H3, LinkText, MessageArt, Option
 import { LegalLinks } from "./match";
 import { isEmail } from "./shared";
 
+// Answers that differ in the app: the website's answer about the assistant
+// describes where its button is on the website, and its answer about deleting
+// an account does not know the app's Delete account.
+const appAnswers = {
+  assistant: "Yes. Choose Ask at the top of any screen. It answers questions from our guides, asks about your project the way a contractor would, and fills in your request for you to check and send. An AI model writes its answers, so check anything important with a professional.",
+  delete: "In the app, go to Account → Profile → Delete account. Your sign-in and profile are deleted at once, and within 30 days we remove the reviews you wrote, the reviews about you, the records of your projects, any contractor profile, and your requests. You can also ask through the Contact page.",
+};
+const answer = (key) => (appAnswers[key] ? [copy.help.items[key][0], appAnswers[key]] : copy.help.items[key]);
+
 export function HelpScreen() {
   const { nav } = useApp();
   const [queryText, setQuery] = useState("");
+  // A search looks through the answers as the app shows them.
   const groups = useMemo(() => {
     const words = queryText.toLowerCase().split(/\s+/).filter(Boolean);
-    const matches = (key) => words.every((word) => copy.help.items[key].join(" ").toLowerCase().includes(word));
+    const matches = (key) => words.every((word) => answer(key).join(" ").toLowerCase().includes(word));
     return copy.help.groups.map(([title, keys]) => [title, keys.filter(matches)]).filter(([, keys]) => keys.length);
   }, [queryText]);
-  // The web answer about the assistant describes where its button is on the website.
-  const answer = (key) => (key === "assistant" ? [copy.help.items.assistant[0], "Yes. Choose Ask at the top of any screen. It answers questions from our guides, asks about your project the way a contractor would, and fills in your request for you to check and send. An AI model writes its answers, so check anything important with a professional."] : copy.help.items[key]);
 
   return (
     <Screen>
@@ -230,16 +238,32 @@ export function ReviewScreen() {
   );
 }
 
-export function ContactScreen() {
+// The Contact form. What is typed is kept at app level (`contactDraft`, see
+// App.js), so Ask, Back or another tab does not lose it: each field as typed,
+// or, until it is, the name and email of the account signed in. Report on a
+// review opens it with `params.message` (see useReportOrBlock), which takes
+// the place of the message in the draft, once: the screen's params then
+// forget it, so the screen drawn again (after Ask, say) keeps what was typed.
+export function ContactScreen({ params }) {
   const app = useApp();
-  const { nav, user } = app;
+  const { nav, user, contactDraft, setContactDraft } = app;
   const scrollRef = useRef(null);
-  const [values, setValues] = useState({ name: user ? displayName(user, app.profile) : "", email: user?.email || "", message: "" });
+  const opening = typeof params?.message === "string" ? params.message : null;
+  useEffect(() => {
+    if (opening === null) return;
+    setContactDraft((draft) => ({ ...draft, message: opening }));
+    nav.setParams({ message: undefined });
+  }, []);
+  const values = {
+    name: contactDraft.name ?? (user ? displayName(user, app.profile) : ""),
+    email: contactDraft.email ?? (user?.email || ""),
+    message: opening ?? contactDraft.message ?? "",
+  };
   const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState(false);
   const [doneEmail, setDoneEmail] = useState("");
   const set = (key) => (value) => {
-    setValues((current) => ({ ...current, [key]: value }));
+    setContactDraft((draft) => ({ ...draft, [key]: value }));
     setErrors((current) => ({ ...current, [key]: undefined }));
   };
   const mail = () => Linking.openURL(`mailto:${copy.contact.address}`);
@@ -262,7 +286,7 @@ export function ContactScreen() {
       return;
     }
     setDoneEmail(clean.email);
-    setValues((current) => ({ ...current, message: "" }));
+    setContactDraft((draft) => ({ ...draft, message: "" }));
     scrollRef.current?.scrollTo({ y: 0, animated: true });
   }
 

@@ -15,9 +15,10 @@ import { copy } from "../web/content";
 import { MATCH_ID } from "../web/data";
 import { useApp } from "../app-context";
 import { auth } from "../firebase";
-import { authErrorMessage, deleteUserProfile, displayName, loadInquiries, providerLabel, saveUserProfile } from "../services";
+import { deleteAccount, moderationCopy, senderName, signedInRecently } from "../moderation";
+import { authErrorMessage, deleteUserProfile, displayName, loadInquiries, providerLabel, saveUserProfile, sendDocument } from "../services";
 import { colors, fonts, radius, type } from "../theme";
-import { Button, Card, Check, Field, H2, H3, LinkText, Notice, P, Photo, Screen, Small, Tabs } from "../ui";
+import { ask, Button, Card, Check, Field, H2, H3, LinkText, Notice, P, Photo, Screen, Small, Tabs } from "../ui";
 import { toWrite } from "../review-parts";
 import { draftsKey } from "../review-writing";
 import { removeKey } from "../storage";
@@ -104,6 +105,8 @@ export function AccountScreen({ params }) {
           <Button block onPress={() => nav.push("login")}>{copy.auth.login}</Button>
           <Button block variant="secondary" onPress={() => nav.push("register")}>{copy.auth.freeSignup}</Button>
         </View>
+        {/* Blocking works signed out too, and the list is the phone's. */}
+        <BlockedPeople />
         <View style={styles.rule} />
         <MoreLinks />
       </Screen>
@@ -191,12 +194,34 @@ export function AccountScreen({ params }) {
       {tab === "profile" ? (
         <>
           <ProfileForm />
+          <BlockedPeople />
           <LogOut />
         </>
       ) : null}
       <View style={styles.rule} />
       <MoreLinks />
     </Screen>
+  );
+}
+
+// The people blocked on this phone (see moderation.js), when there are any,
+// with a way to see their reviews again: in Profile, and on Account signed
+// out, as the list is the phone's and blocking works signed out.
+function BlockedPeople() {
+  const { blocked, unblockAll } = useApp();
+  if (!blocked.length) return null;
+  function confirm() {
+    ask(moderationCopy.unblockTitle, moderationCopy.unblockText, [
+      { text: moderationCopy.cancel, style: "cancel" },
+      { text: moderationCopy.unblockAll, onPress: unblockAll },
+    ]);
+  }
+  return (
+    <Card style={styles.blocked}>
+      <H3>{moderationCopy.blockedPeople(blocked.length)}</H3>
+      <Small>{moderationCopy.blockedNote}</Small>
+      <Button variant="secondary" size="sm" onPress={confirm}>{moderationCopy.unblockAll}</Button>
+    </Card>
   );
 }
 
@@ -366,36 +391,53 @@ function ProfileForm() {
       <Button onPress={save} busy={busy}>{busy ? copy.auth.working : copy.account.saveProfile}</Button>
       <View style={styles.rule} />
       <H3>Delete account</H3>
-      <Small>Deletes your account and your profile from TopBuilder. Requests you have already sent stay with our team; to have those removed too, write to us through the Contact page.</Small>
+      <Small>{moderationCopy.deleteNote}</Small>
       <Button variant="secondary" icon="trash-outline" onPress={confirmDelete} disabled={busy}>Delete account</Button>
     </Card>
   );
 
+  // Deletes the account (see deleteAccount in moderation.js). Staff are asked
+  // first, with a message from this account while it is still signed in, to
+  // remove what the app cannot: the reviews, the project records, a
+  // contractor profile and the requests. Then the profile and the sign-in go,
+  // and the account's review drafts on this phone, which can no longer be
+  // sent. A request that cannot be sent deletes nothing. Firebase deletes a
+  // sign-in only within about five minutes of logging in, and refuses later
+  // (auth/requires-recent-login), after the profile would have gone: past
+  // that, the person is told to log in again, before anything is sent.
   async function remove() {
     setBusy(true);
     const current = auth.currentUser;
     try {
-      await deleteUserProfile(current);
-      await deleteUser(current);
-      // The account's review drafts on this phone go with it: they can no longer be sent.
-      removeKey(draftsKey(current.uid));
-      app.toast("Your account has been deleted.");
+      const result = await deleteAccount({
+        user: current,
+        now: Date.now,
+        send: async (message) => {
+          const sent = await sendDocument("contactMessages", { name: senderName(app.profile?.name || current.displayName), email: current.email || "", message });
+          return sent.ok;
+        },
+        deleteProfile: deleteUserProfile,
+        deleteSignIn: deleteUser,
+        forgetDrafts: (uid) => removeKey(draftsKey(uid)),
+      });
+      if (result === "deleted") app.toast(moderationCopy.deleted);
+      else if (result === "sign-in-again") app.toast(moderationCopy.signInAgain);
+      else ask(moderationCopy.notDeleted, moderationCopy.notDeletedText);
     } catch (error) {
-      // Firebase asks for a recent log-in before an account can be deleted.
-      app.toast(error?.code === "auth/requires-recent-login" ? "For your security, log out, log in again, then delete the account." : authErrorMessage(error));
+      app.toast(authErrorMessage(error));
     }
     setBusy(false);
   }
 
   function confirmDelete() {
-    const message = "This deletes your TopBuilder account. It cannot be undone.";
-    if (Platform.OS === "web") {
-      if (globalThis.confirm?.(message)) remove();
+    // Told before the question when Firebase would refuse (see remove).
+    if (!signedInRecently(auth.currentUser, Date.now())) {
+      app.toast(moderationCopy.signInAgain);
       return;
     }
-    Alert.alert("Delete account?", message, [
-      { text: "Cancel", style: "cancel" },
-      { text: "Delete", style: "destructive", onPress: remove },
+    ask(moderationCopy.deleteTitle, moderationCopy.deleteText, [
+      { text: moderationCopy.cancel, style: "cancel" },
+      { text: moderationCopy.delete, style: "destructive", onPress: remove },
     ]);
   }
 }
@@ -538,6 +580,7 @@ const styles = StyleSheet.create({
   logo: { width: 165, height: 40, resizeMode: "contain" },
   eye: { position: "absolute", right: 4, top: 30, width: 44, height: 46, alignItems: "center", justifyContent: "center" },
   errorText: { fontFamily: fonts.semibold, fontSize: 15, color: colors.danger },
+  blocked: { gap: 10, padding: 18 },
   logOut: { alignSelf: "flex-start", minHeight: 44, justifyContent: "center" },
   logOutText: { fontFamily: fonts.semibold, fontSize: 16, color: colors.danger, textDecorationLine: "underline", textDecorationColor: colors.line2 },
 });

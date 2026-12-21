@@ -19,11 +19,17 @@
 // what this returns always belongs to the user passed in: right after a switch
 // of accounts, before the new one's load has begun, it is an empty list, with
 // no drafts. A send is reported only to the account that made it.
+//
+// The people blocked on this phone are kept here too (see moderation.js): the
+// reviews they wrote are hidden wherever the app shows reviews. The list is
+// the phone's, not an account's: it stays whoever signs in or out.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { WEBSITE } from "./app-context";
 import { liteDb } from "./firebase";
 import { onReturnToForeground } from "./foreground";
+import { keepBlocked } from "./moderation";
 import { createReviewsData, sendErrorKind } from "./reviews-data";
 import { draftsKey, markStored, readDraft, reportSend, reviewsToWrite, sendFailedText, spentDraftJobs, writeCopy } from "./review-writing";
 import { readJson, writeJson } from "./storage";
@@ -238,6 +244,17 @@ export function useReviewsStore(user, toast) {
     [setReviewDraft, clearReviewDraft, reloadReviews, toast],
   );
 
+  // The people blocked on this phone, as account ids: [] until the list kept
+  // on the phone has been read, when the app starts. `block(authorUid)` adds
+  // one, `unblockAll()` empties it; each change is saved on the phone at once.
+  const [blocked, setBlocked] = useState([]);
+  const blockedList = useRef(null);
+  useEffect(() => {
+    blockedList.current = keepBlocked(AsyncStorage, setBlocked);
+  }, []);
+  const block = useCallback((authorUid) => blockedList.current?.block(authorUid), []);
+  const unblockAll = useCallback(() => blockedList.current?.unblockAll(), []);
+
   const reviews = state.uid === uid ? state : blank(uid);
   // The draft of the review of `jobId`, or a new one (see readDraft).
   const reviewDraft = (jobId) => {
@@ -253,5 +270,8 @@ export function useReviewsStore(user, toast) {
     setReviewDraft,
     clearReviewDraft,
     sendReviewDraft,
+    blocked,
+    block,
+    unblockAll,
   };
 }

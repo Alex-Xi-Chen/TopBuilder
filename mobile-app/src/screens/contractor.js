@@ -15,7 +15,8 @@ import { copy } from "../web/content";
 import { summarize, toMillis } from "../web/reviews";
 import { useApp } from "../app-context";
 import { onReturnToForeground } from "../foreground";
-import { plain, ScoreBars, Stars } from "../review-parts";
+import { moderationCopy } from "../moderation";
+import { plain, ReportButton, ScoreBars, Stars, useReportOrBlock } from "../review-parts";
 import { colors, fonts, LARGE_TEXT_SCALE, radius, space, type } from "../theme";
 import { Button, H2, H3, P, Screen } from "../ui";
 import { formatMonth, serviceLabel } from "./shared";
@@ -242,8 +243,11 @@ export function ContractorScreen({ params }) {
 function ContractorProfile({ uid, profile, reloading, onRetry, onHow, request }) {
   const live = copy.liveReviews;
   const { contractor, reviews, reviewsError } = profile;
+  const { hidden, canReport, reportOrBlock } = useReportOrBlock();
   // Null when there is nothing to average, and when the list could not be
-  // loaded: then nothing but the "could not be loaded" line is shown.
+  // loaded: then nothing but the "could not be loaded" line is shown. The
+  // reviews of people blocked on this phone count too, though each is shown
+  // as one line: the average and the count are the profile's public figures.
   const summary = reviewsError ? null : summarize(reviews, copy.reviews.categories.length);
   const average = summary ? summary.rating.toFixed(1) : "";
   const services = contractor.services.map(serviceLabel).filter(Boolean).join(", ");
@@ -258,7 +262,19 @@ function ContractorProfile({ uid, profile, reloading, onRetry, onHow, request })
       </View>
     );
   } else if (summary) {
-    list = <View style={styles.list}>{reviews.map((review) => <ProfileReview key={review.id} review={review} />)}</View>;
+    list = (
+      <View style={styles.list}>
+        {reviews.map((review) =>
+          hidden(review) ? (
+            <View key={review.id} style={styles.review}>
+              <Text style={styles.hiddenText}>{moderationCopy.hidden}</Text>
+            </View>
+          ) : (
+            <ProfileReview key={review.id} review={review} onReport={canReport(review) ? () => reportOrBlock(review.id, review) : undefined} />
+          ),
+        )}
+      </View>
+    );
   } else {
     list = (
       <View style={styles.empty}>
@@ -334,7 +350,10 @@ const sentence = (part) => (/[.!?…]$/.test(part) ? part : `${part}.`);
 // last initial), the service, left out when the app does not know it, and the
 // month it was written. Staff can change a review by hand: anything but text
 // is shown as nothing. VoiceOver and TalkBack read it as one, in that order.
-function ProfileReview({ review }) {
+// `onReport`, on a review the viewer did not write, adds Report under it (see
+// useReportOrBlock), beside that one element rather than in it, so that
+// VoiceOver and TalkBack reach it on its own.
+function ProfileReview({ review, onReport }) {
   const text = plain(review.text);
   const name = plain(review.authorDisplay);
   const service = serviceLabel(review.service);
@@ -342,18 +361,21 @@ function ProfileReview({ review }) {
   const details = [service, month].filter(Boolean).join("  ·  ");
   const spoken = [copy.reviews.stars(review.rating), text, [name, service, month].filter(Boolean).join(", ")].filter(Boolean).map(sentence).join(" ");
   return (
-    <View style={styles.review} accessible accessibilityLabel={spoken}>
-      <View style={styles.reviewBody} aria-hidden>
-        <Stars value={review.rating} />
-        {text ? <Text style={styles.reviewText}>{text}</Text> : null}
-        {name || details ? (
-          <Text style={styles.by}>
-            {name ? <Text style={styles.byName}>{name}</Text> : null}
-            {name && details ? "  ·  " : ""}
-            {details}
-          </Text>
-        ) : null}
+    <View style={styles.review}>
+      <View accessible accessibilityLabel={spoken}>
+        <View style={styles.reviewBody} aria-hidden>
+          <Stars value={review.rating} />
+          {text ? <Text style={styles.reviewText}>{text}</Text> : null}
+          {name || details ? (
+            <Text style={styles.by}>
+              {name ? <Text style={styles.byName}>{name}</Text> : null}
+              {name && details ? "  ·  " : ""}
+              {details}
+            </Text>
+          ) : null}
+        </View>
       </View>
+      {onReport ? <ReportButton name={name} onPress={onReport} /> : null}
     </View>
   );
 }
@@ -414,8 +436,9 @@ const styles = StyleSheet.create({
   howLinkText: { fontFamily: fonts.semibold, fontSize: 16, color: colors.ink, textDecorationLine: "underline", textDecorationColor: colors.brandDeep },
   reviews: { gap: 14 },
   list: { borderBottomWidth: 1, borderBottomColor: colors.line2 },
-  review: { paddingVertical: 20, borderTopWidth: 1, borderTopColor: colors.line2 },
+  review: { gap: 10, paddingVertical: 20, borderTopWidth: 1, borderTopColor: colors.line2 },
   reviewBody: { gap: 10 },
+  hiddenText: { fontFamily: fonts.regular, fontSize: 15, lineHeight: 22, color: colors.ink2 },
   reviewText: { fontFamily: fonts.regular, fontSize: 16, lineHeight: 25, color: colors.ink },
   by: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, color: colors.ink3 },
   byName: { fontFamily: fonts.bold, color: colors.ink },
