@@ -149,7 +149,9 @@ function JobCard({ item, stage, now, roleLabel, onLayout }) {
           <Notice icon="time-outline">{live.deadline(deadline)}</Notice>
         )}
         {unsent ? <Notice icon="alert-circle-outline">{writeCopy.unsent}</Notice> : null}
-        <Button onPress={() => nav.push("writeReview", { jobId: job.id })}>{copy.reviews.write}</Button>
+        {/* Named with its job for VoiceOver and TalkBack: a list can have
+            several of these buttons. */}
+        <Button onPress={() => nav.push("writeReview", { jobId: job.id })} accessibilityLabel={`${copy.reviews.write}: ${title || name}`}>{copy.reviews.write}</Button>
       </>
     );
   } else if (stage === "sent") {
@@ -391,7 +393,7 @@ export function WriteReviewScreen({ params }) {
         >
           <Text style={type.body}>
             {writeCopy.agreeBefore}
-            <LinkText onPress={openTerms}>{copy.auth.terms}</LinkText>
+            <LinkText inline onPress={openTerms}>{copy.auth.terms}</LinkText>
             {writeCopy.agreeAfter}
           </Text>
         </Check>

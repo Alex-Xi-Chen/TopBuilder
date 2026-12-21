@@ -3,7 +3,7 @@
 // cards and fields, ink checkboxes that fill with brand orange, and the line
 // drawings.
 import React, { useEffect, useMemo, useState } from "react";
-import { Alert, Image, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { AccessibilityInfo, Alert, Image, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { SvgXml } from "react-native-svg";
 import { featureArt, messageArt, vignette } from "./web/drawing";
@@ -106,12 +106,33 @@ export function Actions({ children, style }) {
   return <View style={[styles.actions, style]}>{children}</View>;
 }
 
-export function LinkText({ children, onPress, style, onInk }) {
+// A link. On its own (the default), its words are 16 points and it is at
+// least 44 points tall to touch, as a button is: the room above and below the
+// words is part of it. It sizes itself to its words, at the start of its line,
+// and `style` places it. `inline` for a link inside a sentence's Text: then it
+// is a Text of its own in that Text, with the sentence's size, and `style`
+// goes to its words.
+export function LinkText({ children, onPress, style, onInk, inline }) {
+  const words = [styles.link, onInk && styles.linkOnInk];
+  if (inline) {
+    return (
+      <Text onPress={onPress} accessibilityRole="link" style={[...words, style]}>
+        {children}
+      </Text>
+    );
+  }
   return (
-    <Text onPress={onPress} accessibilityRole="link" style={[styles.link, onInk && { color: colors.paper, textDecorationColor: colors.inkSoft }, style]}>
-      {children}
-    </Text>
+    <Pressable onPress={onPress} accessibilityRole="link" style={({ pressed }) => [styles.linkAlone, pressed && { opacity: 0.6 }, style]}>
+      <Text style={[...words, styles.linkAloneText]}>{children}</Text>
+    </Pressable>
   );
+}
+
+// Moves VoiceOver's or TalkBack's focus to `element`, a View's or a Text's ref.
+// The web build, used for testing, has no such focus to move: there
+// AccessibilityInfo has no sendAccessibilityEvent.
+export function moveFocusTo(element) {
+  if (element && typeof AccessibilityInfo.sendAccessibilityEvent === "function") AccessibilityInfo.sendAccessibilityEvent(element, "focus");
 }
 
 export function Chip({ active, onPress, children }) {
@@ -136,14 +157,26 @@ export function ChipRow({ children }) {
 // TalkBack and the web build (used for testing) have a tab role.
 export const tabRole = Platform.OS === "ios" ? "button" : "tab";
 
+// How far a tab's label grows with the phone's text size (see Tabs).
+const TAB_TEXT_SCALE = 1.3;
+
 // Underlined tabs, as the website's account tabs on a phone: equal widths, the
 // one shown marked in brand orange. `badge` adds a count (see Badge), which
 // `badgeLabel` says in words to VoiceOver and TalkBack. The selected state is
 // given as aria-selected, which React Native passes on as accessibilityState
-// and the web build as the attribute. A label and its count are centred
-// together. Where a tab is too narrow for both (a narrow phone, a two-digit
-// count), the label still stays whole, and the count takes the room it needs
-// from the space around it (see tabBadge).
+// and the web build as the attribute.
+// A label and its count stay inside their tab, on phones from 320 points wide
+// and at every text size:
+// - The count keeps its whole width: beside the label when the tab has room
+//   for both, otherwise under it (the tab's row wraps). Both stay centred.
+// - A label takes the room it needs in bold, as in the tab chosen, whichever
+//   tab is chosen: so choosing a tab does not move its count to the next line
+//   or back, and the tabs keep their height.
+// - The label grows with the text size only up to TAB_TEXT_SCALE, as a tab
+//   bar's labels stop growing. Each is one word, so it never wraps: on a phone
+//   too narrow for it at that size, it shrinks to fit its tab instead (iOS
+//   and Android; the web build, used for testing, does not shrink text, and
+//   its text never grows).
 export function Tabs({ items, value, onChange }) {
   return (
     <View style={styles.tabs} accessibilityRole="tablist">
@@ -158,12 +191,24 @@ export function Tabs({ items, value, onChange }) {
             accessibilityLabel={badge ? `${label}, ${badgeLabel || badge}` : label}
             style={({ pressed }) => [styles.tabItem, selected && styles.tabItemSelected, pressed && { backgroundColor: colors.sheet }]}
           >
-            <Text style={[styles.tabText, selected && styles.tabTextSelected]} numberOfLines={1}>{label}</Text>
-            {badge ? (
-              <View style={styles.tabBadge}>
-                <Badge count={badge} />
+            <View style={styles.tabLabel}>
+              {/* Unseen: the label in bold, which sizes the room. */}
+              <Text style={[styles.tabText, styles.tabTextSelected, styles.tabRoom]} numberOfLines={1} maxFontSizeMultiplier={TAB_TEXT_SCALE} accessibilityElementsHidden importantForAccessibility="no">
+                {label}
+              </Text>
+              <View style={styles.tabLabelShown}>
+                <Text
+                  style={[styles.tabText, selected && styles.tabTextSelected]}
+                  numberOfLines={1}
+                  maxFontSizeMultiplier={TAB_TEXT_SCALE}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.7}
+                >
+                  {label}
+                </Text>
               </View>
-            ) : null}
+            </View>
+            <Badge count={badge} style={styles.tabCount} />
           </Pressable>
         );
       })}
@@ -205,9 +250,11 @@ export function Notice({ children, tone = "warn", icon = "information-circle-out
   );
 }
 
-export function Field({ label, hint, error, multiline, style, inputRef, ...input }) {
+// A labelled text field. `inputRef` is its TextInput's ref (to focus it), and
+// `onLayout` is its whole block's (to scroll to it).
+export function Field({ label, hint, error, multiline, style, inputRef, onLayout, ...input }) {
   return (
-    <View style={[styles.field, style]}>
+    <View style={[styles.field, style]} onLayout={onLayout}>
       <Text style={type.label}>{label}</Text>
       <TextInput
         ref={inputRef}
@@ -456,6 +503,10 @@ const styles = StyleSheet.create({
   disabled: { opacity: 0.6 },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
   link: { fontFamily: fonts.semibold, color: colors.ink, textDecorationLine: "underline", textDecorationColor: colors.brandDeep },
+  linkOnInk: { color: colors.paper, textDecorationColor: colors.inkSoft },
+  // A link on its own (see LinkText): 44 points tall at the least, its words centred in it.
+  linkAlone: { alignSelf: "flex-start", minHeight: 44, justifyContent: "center" },
+  linkAloneText: { fontSize: 16, lineHeight: 22 },
   chipScroll: { flexGrow: 0, marginHorizontal: -space.page },
   chipRow: { gap: 8, paddingHorizontal: space.page },
   chip: { minHeight: 40, borderWidth: 1.5, borderColor: colors.line2, borderRadius: radius.md, paddingHorizontal: 14, justifyContent: "center", backgroundColor: colors.paper },
@@ -463,27 +514,34 @@ const styles = StyleSheet.create({
   chipText: { fontFamily: fonts.semibold, fontSize: 15, color: colors.ink },
   chipTextActive: { color: colors.paper },
   tabs: { flexDirection: "row", borderBottomWidth: 1, borderBottomColor: colors.line },
+  // A tab's label and count, in a row that wraps: the count goes under the
+  // label when the two do not fit side by side (see Tabs).
   tabItem: {
     flex: 1,
     minHeight: 48,
     flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
+    alignContent: "center",
     justifyContent: "center",
-    paddingHorizontal: 6,
+    columnGap: 5,
+    rowGap: 2,
+    paddingHorizontal: 4,
     marginBottom: -1,
     borderBottomWidth: 3,
     borderBottomColor: "transparent",
   },
   tabItemSelected: { borderBottomColor: colors.brand },
-  // The label does not shrink, not even by a fraction of a point, which would
-  // cut it short; only one wider than the whole tab is (maxWidth).
-  tabText: { flexShrink: 0, maxWidth: "100%", fontFamily: fonts.semibold, fontSize: 16, color: colors.ink2 },
+  // A label's room. Alone on its line, and still wider than the tab, it gives
+  // way (and the label shrinks its text, see Tabs); one that fits is never
+  // made narrower.
+  tabLabel: { flexShrink: 1, maxWidth: "100%" },
+  tabRoom: { opacity: 0 },
+  tabLabelShown: { ...StyleSheet.absoluteFillObject, alignItems: "center", justifyContent: "center" },
+  tabText: { fontFamily: fonts.semibold, fontSize: 16, color: colors.ink2 },
   tabTextSelected: { fontFamily: fonts.bold, color: colors.ink },
-  // The count's place after the label. When the tab is too narrow for both,
-  // this place shrinks instead of the label, and the count, which does not
-  // shrink, runs on past it: into the tab's padding and, on the narrowest
-  // screens with a count of 99+, the space before the next tab's label.
-  tabBadge: { flexDirection: "row", flexShrink: 1, paddingLeft: 5 },
+  // The count never gives up any of its width: it moves to the next line instead.
+  tabCount: { flexShrink: 0 },
   badge: {
     minWidth: 22,
     minHeight: 22,

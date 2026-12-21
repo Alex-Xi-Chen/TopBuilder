@@ -32,7 +32,7 @@ export function TourCard() {
       <H2 style={{ fontSize: 20 }}>{copy.how.tourTitle}</H2>
       <Small>{`${copy.how.tourLead} Five more rooms are in the tour: a bathroom, a basement, an addition, a café, and a whole floor.`}</Small>
       <View style={[styles.stage, { aspectRatio: 16 / 10 }]}>
-        <Image source={poster} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityLabel={copy.tour.poster} />
+        <Image source={poster} style={styles.poster} resizeMode="cover" accessibilityLabel={copy.tour.poster} accessibilityIgnoresInvertColors />
         <View style={styles.posterButton}>
           {/* The button sizes itself to its text and sits at the start; this wrapper centres it. */}
           <View>
@@ -88,7 +88,7 @@ export function TourScreen({ params }) {
         onTouchCancel={() => setHolding(false)}
       >
         {broken ? (
-          room.scene !== "kitchen" ? null : <Image source={poster} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityLabel={copy.tour.poster} />
+          room.scene !== "kitchen" ? null : <Image source={poster} style={styles.poster} resizeMode="cover" accessibilityLabel={copy.tour.poster} accessibilityIgnoresInvertColors />
         ) : (
           <TourView key={`${room.scene}-${attempt}`} spec={room.spec} onMessage={onMessage} style={StyleSheet.absoluteFill} />
         )}
@@ -124,6 +124,10 @@ export function TourScreen({ params }) {
 }
 
 const styles = StyleSheet.create({
+  // The picture fills its box, as Photo's does (see ui.js). Without a width
+  // and height of its own, an Image takes its file's size, whatever its
+  // edges are pinned to, so absoluteFill alone left it its own size.
+  poster: { position: "absolute", top: 0, left: 0, width: "100%", height: "100%" },
   stage: { width: "100%", overflow: "hidden", borderWidth: 1.5, borderColor: colors.ink, borderRadius: radius.lg, backgroundColor: colors.sheet },
   posterButton: { position: "absolute", left: 0, right: 0, bottom: 18, alignItems: "center" },
   cover: { ...StyleSheet.absoluteFillObject, alignItems: "center", justifyContent: "center", padding: 24, backgroundColor: colors.sheet },

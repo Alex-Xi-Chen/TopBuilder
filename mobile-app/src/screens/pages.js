@@ -3,13 +3,13 @@ import { Linking, StyleSheet, Text, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { copy } from "../web/content";
 import { serviceKeys } from "../web/data";
-import { useApp } from "../app-context";
+import { useApp, WEBSITE } from "../app-context";
 import { TourCard } from "./tour";
 import { sendDocument, displayName } from "../services";
 import { colors, fonts, radius, type } from "../theme";
-import { Actions, Button, Card, Faq, Field, H2, H3, LinkText, MessageArt, Options, P, PageHead, Screen, SidePanel, Small, Steps } from "../ui";
+import { Actions, Button, Card, Chip, Faq, Field, H2, H3, LinkText, MessageArt, moveFocusTo, Options, P, PageHead, Screen, SidePanel, Small, Steps } from "../ui";
 import { LegalLinks } from "./match";
-import { isEmail } from "./shared";
+import { isEmail, showFieldErrors } from "./shared";
 
 // Answers that differ in the app: the website's answer about the assistant
 // describes where its button is on the website, and its answer about deleting
@@ -59,57 +59,118 @@ export function HelpScreen() {
 const statusTone = { open: colors.ok, try: colors.ok, demo: colors.line2, preview: colors.line2 };
 const statusText = copy.how.statusText;
 
-export function HowScreen() {
+// How it works, as on the website (HowPage in src/main.js): the steps, with a
+// chip for each at the top, "1. Plan" to "5. Review", that goes to it, and
+// the public site's points where they differ from the demo's
+// (copy.how.livePoints). `params.section`, a step's id, opens the screen at
+// that step, as a link to "how/<step>" does on the website: the "How reviews
+// work" box on a contractor's profile and the assistant's links open it so.
+// A step gone to is scrolled to the top, once the layout says where it is,
+// and VoiceOver and TalkBack move to its heading, as the website moves the
+// focus to it.
+export function HowScreen({ params }) {
   const { nav } = useApp();
+  const steps = copy.how.steps;
+  const scrollRef = useRef(null);
+  // Where each step is in the scroll view, and its heading, by the step's id;
+  // the scroll view's height and its content's; and the step to open at,
+  // until it has been scrolled to.
+  const places = useRef({});
+  const heads = useRef({});
+  const sizes = useRef({ view: 0, content: 0 });
+  const opening = useRef(null);
+  if (opening.current === null) opening.current = steps.some((step) => step.id === params?.section) ? params.section : "";
   const go = (target) => {
     const [route, id] = target.split("/");
     if (route === "guide") nav.push("guide", { id });
     else if (["guides", "checklists", "match"].includes(route)) nav.openTab(route);
     else nav.push(route);
   };
+  // Scrolls to a step, if the layout says where it is yet, as far as the
+  // screen scrolls (the last steps cannot reach the top).
+  function show(id, animated) {
+    const y = places.current[id];
+    const { view, content } = sizes.current;
+    if (y === undefined || !view || !content) return false;
+    scrollRef.current?.scrollTo({ y: Math.min(y, Math.max(0, content - view)), animated });
+    moveFocusTo(heads.current[id]);
+    return true;
+  }
+  function reach() {
+    if (opening.current && show(opening.current, false)) opening.current = "";
+  }
   return (
-    <Screen>
+    <Screen
+      scrollRef={scrollRef}
+      onLayout={(event) => {
+        sizes.current.view = event.nativeEvent.layout.height;
+        reach();
+      }}
+      onContentSizeChange={(width, height) => {
+        sizes.current.content = height;
+        reach();
+      }}
+    >
       <PageHead title={copy.how.title} lead={copy.how.lead} />
-      {copy.how.steps.map((step, index) => (
-        <View key={step.id} style={styles.howStep}>
-          <View style={styles.howHead}>
-            <View style={styles.howNumber}><Text style={styles.howNumberText}>{index + 1}</Text></View>
-            <H2 style={{ flex: 1, fontSize: 22 }}>{step.title}</H2>
+      <View style={styles.howNav}>
+        {steps.map((step, index) => (
+          <Chip key={step.id} onPress={() => show(step.id, true)}>{`${index + 1}. ${step.short}`}</Chip>
+        ))}
+      </View>
+      {steps.map((step, index) => {
+        const points = copy.how.livePoints?.[step.id] || step.points;
+        return (
+          <View
+            key={step.id}
+            style={styles.howStep}
+            onLayout={(event) => {
+              places.current[step.id] = event.nativeEvent.layout.y;
+              reach();
+            }}
+          >
+            {/* Read as one heading: "5. Review each other". */}
+            <View ref={(element) => { heads.current[step.id] = element; }} style={styles.howHead} accessible accessibilityRole="header" accessibilityLabel={`${index + 1}. ${step.title}`}>
+              <View style={styles.howNumber}><Text style={styles.howNumberText}>{index + 1}</Text></View>
+              <H2 style={{ flex: 1, fontSize: 22 }}>{step.title}</H2>
+            </View>
+            {step.body.map((text) => <P key={text} style={{ color: colors.ink2 }}>{text}</P>)}
+            {points ? (
+              <View style={{ gap: 10 }}>
+                {points.map((text) => (
+                  <View key={text} style={styles.point}>
+                    <Ionicons name="checkmark" size={20} color={colors.ink} />
+                    <P style={{ flex: 1 }}>{text}</P>
+                  </View>
+                ))}
+              </View>
+            ) : null}
+            {step.status.length ? (
+              <View style={{ gap: 6 }}>
+                {step.status.map(([name, standing]) => (
+                  <View key={name} style={styles.statusRow}>
+                    <View style={[styles.dot, { backgroundColor: statusTone[standing] }]} />
+                    <Text style={styles.statusText}>{`${name}: ${statusText[standing]}`}</Text>
+                  </View>
+                ))}
+              </View>
+            ) : null}
+            {step.id === "plan" ? (
+              <LinkText onPress={() => nav.push("assistant")}>{copy.assistant.launcher}</LinkText>
+            ) : null}
+            {step.id === "compare" ? <TourCard /> : null}
+            {step.actions.length ? (
+              <Actions>
+                {step.actions.map(([label, target], actionIndex) => (
+                  // As on the website, only "2. Get matched"'s own button is
+                  // primary; the steps' other buttons are secondary, so that
+                  // Get matched, there and at the end, is the action that leads.
+                  <Button key={label} size="sm" variant={step.id === "match" && actionIndex === 0 ? "primary" : "secondary"} onPress={() => go(target)}>{label}</Button>
+                ))}
+              </Actions>
+            ) : null}
           </View>
-          {step.body.map((text) => <P key={text} style={{ color: colors.ink2 }}>{text}</P>)}
-          {step.points ? (
-            <View style={{ gap: 10 }}>
-              {step.points.map((text) => (
-                <View key={text} style={styles.point}>
-                  <Ionicons name="checkmark" size={20} color={colors.ink} />
-                  <P style={{ flex: 1 }}>{text}</P>
-                </View>
-              ))}
-            </View>
-          ) : null}
-          {step.status.length ? (
-            <View style={{ gap: 6 }}>
-              {step.status.map(([name, standing]) => (
-                <View key={name} style={styles.statusRow}>
-                  <View style={[styles.dot, { backgroundColor: statusTone[standing] }]} />
-                  <Text style={styles.statusText}>{`${name}: ${statusText[standing]}`}</Text>
-                </View>
-              ))}
-            </View>
-          ) : null}
-          {step.id === "plan" ? (
-            <LinkText onPress={() => nav.push("assistant")}>{copy.assistant.launcher}</LinkText>
-          ) : null}
-          {step.id === "compare" ? <TourCard /> : null}
-          {step.actions.length ? (
-            <Actions>
-              {step.actions.map(([label, target], actionIndex) => (
-                <Button key={label} size="sm" variant={actionIndex === 0 ? "primary" : "secondary"} onPress={() => go(target)}>{label}</Button>
-              ))}
-            </Actions>
-          ) : null}
-        </View>
-      ))}
+        );
+      })}
       <Card style={{ backgroundColor: colors.sheet }}>
         <H2>{copy.how.closingTitle}</H2>
         <P>{copy.how.closingLead}</P>
@@ -121,18 +182,40 @@ export function HowScreen() {
 }
 
 const emptyApplication = { company: "", contactName: "", email: "", phone: "", city: "", service: "home", intro: "" };
+// The fields checked before an application is sent, in the order shown.
+const applicationChecked = ["company", "contactName", "email", "phone", "city"];
 
+// The contractor application. What is typed is kept at app level
+// (`prosDraft`, see App.js), as the Contact form's is, so that Ask, Back or
+// another tab does not lose it. Sent with a field to fix, the form scrolls to
+// the first and puts the cursor in it, and VoiceOver and TalkBack say how
+// many fields need attention.
 export function ProsScreen() {
   const app = useApp();
+  const { prosDraft, setProsDraft } = app;
   const scrollRef = useRef(null);
-  const [values, setValues] = useState(emptyApplication);
+  const values = { ...emptyApplication, ...prosDraft };
   const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
+  // Where the form is in the screen and each field is in the form, and the
+  // fields' inputs, by key.
+  const formAt = useRef(0);
+  const places = useRef({});
+  const inputs = useRef({});
   const set = (key) => (value) => {
-    setValues((current) => ({ ...current, [key]: value }));
+    setProsDraft((draft) => ({ ...draft, [key]: value }));
     setErrors((current) => ({ ...current, [key]: undefined }));
   };
+  const field = (key) => ({
+    value: values[key],
+    onChangeText: set(key),
+    error: errors[key],
+    inputRef: (element) => {
+      inputs.current[key] = element;
+    },
+    onLayout: (event) => (places.current[key] = event.nativeEvent.layout.y),
+  });
 
   async function submit() {
     const clean = Object.fromEntries(Object.entries(values).map(([key, value]) => [key, value.trim()]));
@@ -143,6 +226,11 @@ export function ProsScreen() {
     if (!isEmail(clean.email)) next.email = copy.authErrors["auth/invalid-email"];
     if (Object.keys(next).length) {
       setErrors(next);
+      showFieldErrors(next, applicationChecked, {
+        scrollRef,
+        placeOf: (key) => (places.current[key] === undefined ? undefined : formAt.current + places.current[key]),
+        focus: (key) => inputs.current[key]?.focus(),
+      });
       return;
     }
     setBusy(true);
@@ -152,7 +240,12 @@ export function ProsScreen() {
       app.toast(result.message);
       return;
     }
-    setValues(emptyApplication);
+    // The application sent is cleared, unless it was changed while it was
+    // being sent.
+    setProsDraft((draft) => {
+      const now = { ...emptyApplication, ...draft };
+      return Object.keys(clean).every((key) => now[key].trim() === clean[key]) ? {} : draft;
+    });
     setSent(true);
     app.toast(copy.pros.submitted);
   }
@@ -172,7 +265,7 @@ export function ProsScreen() {
         <H2>{copy.pros.stepsTitle}</H2>
         <Steps items={copy.pros.steps} />
       </View>
-      <Card>
+      <Card onLayout={(event) => (formAt.current = event.nativeEvent.layout.y)}>
         <H2 style={{ fontSize: 22 }}>{copy.pros.formTitle}</H2>
         {sent ? (
           <View style={{ gap: 12 }}>
@@ -182,11 +275,11 @@ export function ProsScreen() {
           </View>
         ) : (
           <>
-            <Field label={copy.pros.company} value={values.company} onChangeText={set("company")} error={errors.company} maxLength={120} textContentType="organizationName" />
-            <Field label={copy.pros.contactName} value={values.contactName} onChangeText={set("contactName")} error={errors.contactName} maxLength={100} autoComplete="name" textContentType="name" />
-            <Field label={copy.pros.email} value={values.email} onChangeText={set("email")} error={errors.email} maxLength={200} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="email" textContentType="emailAddress" />
-            <Field label={copy.pros.phone} value={values.phone} onChangeText={set("phone")} error={errors.phone} maxLength={40} keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" />
-            <Field label={copy.pros.city} value={values.city} onChangeText={set("city")} error={errors.city} maxLength={80} textContentType="addressCity" />
+            <Field label={copy.pros.company} {...field("company")} maxLength={120} textContentType="organizationName" />
+            <Field label={copy.pros.contactName} {...field("contactName")} maxLength={100} autoComplete="name" textContentType="name" />
+            <Field label={copy.pros.email} {...field("email")} maxLength={200} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="email" textContentType="emailAddress" />
+            <Field label={copy.pros.phone} {...field("phone")} maxLength={40} keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" />
+            <Field label={copy.pros.city} {...field("city")} maxLength={80} textContentType="addressCity" />
             <Options label={copy.pros.service} options={serviceKeys.map((key) => [key, copy.services[key]])} value={values.service} onChange={set("service")} />
             <Field label={copy.pros.intro} hint={copy.pros.introHint} value={values.intro} onChangeText={set("intro")} multiline maxLength={2000} />
             <Small>
@@ -302,7 +395,7 @@ export function ContactScreen({ params }) {
           <Text style={type.lead}>{copy.contact.done(doneEmail)}</Text>
           <P>
             {`${copy.contact.doneNote} `}
-            <LinkText onPress={mail}>{copy.contact.address}</LinkText>.
+            <LinkText inline onPress={mail}>{copy.contact.address}</LinkText>.
           </P>
           <H2 style={{ fontSize: 20 }}>{copy.contact.doneNext}</H2>
           <View style={{ gap: 12 }}>
@@ -318,7 +411,7 @@ export function ContactScreen({ params }) {
   return (
     <Screen scrollRef={scrollRef}>
       <PageHead title={copy.contact.title} lead={copy.contact.lead}>
-        <LinkText onPress={mail} style={{ alignSelf: "flex-start" }}>{copy.contact.address}</LinkText>
+        <LinkText onPress={mail}>{copy.contact.address}</LinkText>
       </PageHead>
       <Card>
         <Field label={copy.contact.name} value={values.name} onChangeText={set("name")} error={errors.name} maxLength={100} autoComplete="name" textContentType="name" />
@@ -335,10 +428,11 @@ export function ContactScreen({ params }) {
 }
 
 // The Privacy Policy describes the website. The app collects the same things,
-// except that its ticks are kept on the phone, so a short note says how the
-// app differs.
+// except for what it keeps on the phone, so a short note says how the app
+// differs. Both pages end with a link to their latest version on the website
+// (`#privacy` and `#terms` there).
 const appNote = {
-  privacy: "This policy also covers the TopBuilder app. The app sends the same requests, applications, and messages as the website, to the same place, and its assistant works as the website's does. It keeps your checklist ticks and your sign-in on your phone, and uses no analytics or advertising.",
+  privacy: "This policy also covers the TopBuilder app. The app sends the same requests, applications, and messages as the website, to the same place, and its assistant works as the website's does. It keeps your checklist ticks and your sign-in on your phone, and uses no analytics or advertising. In the app, review drafts and the people you block are kept only on this phone. If you block someone while signed in, the app also lets us know, so that we can look into it.",
   terms: "These terms also apply when you use the TopBuilder app.",
 };
 
@@ -368,7 +462,10 @@ export function LegalScreen({ route }) {
           )}
         </View>
       ))}
-      <LinkText onPress={() => nav.push("contact")}>{copy.contact.title}</LinkText>
+      <View>
+        <LinkText onPress={() => nav.push("contact")}>{copy.contact.title}</LinkText>
+        <LinkText onPress={() => Linking.openURL(`${WEBSITE}#${route}`)}>The latest version is always at topbuilderhome.com.</LinkText>
+      </View>
     </Screen>
   );
 }
@@ -377,6 +474,7 @@ const styles = StyleSheet.create({
   search: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 50, borderWidth: 1.5, borderColor: colors.field, borderRadius: radius.md, paddingHorizontal: 14 },
   searchInput: { flex: 1, minHeight: 48, fontFamily: fonts.regular, fontSize: 16, color: colors.ink },
   howStep: { gap: 12, paddingTop: 20, borderTopWidth: 1, borderTopColor: colors.line },
+  howNav: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   howHead: { flexDirection: "row", alignItems: "center", gap: 12 },
   howNumber: { width: 36, height: 36, borderRadius: 18, borderWidth: 1.5, borderColor: colors.ink, backgroundColor: colors.brand, alignItems: "center", justifyContent: "center" },
   howNumberText: { fontFamily: fonts.bold, fontSize: 16, color: colors.ink },

@@ -5,7 +5,7 @@
 // and whenever the service cannot answer, the reply is put together here from
 // the guides by the website's own engine.
 import React, { useEffect, useRef, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { AccessibilityInfo, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { copy as webCopy } from "../web/content";
 import { guides } from "../web/guides";
@@ -214,6 +214,17 @@ function Draft({ draft, onUse, onRestart }) {
   );
 }
 
+// The start of a reply, as VoiceOver and TalkBack say it when it arrives: at
+// most its first 200 characters, ended at a whole word, without the dashes
+// that start its list items. The rest is read in the conversation.
+function spokenStart(value) {
+  const words = String(value || "").replace(/^\s*-\s+/gm, "").replace(/\s+/g, " ").trim();
+  if (words.length <= 200) return words;
+  const cut = words.slice(0, 200);
+  const end = cut.lastIndexOf(" ");
+  return end > 0 ? cut.slice(0, end) : cut;
+}
+
 export function AssistantScreen() {
   const app = useApp();
   const { nav } = app;
@@ -249,6 +260,8 @@ export function AssistantScreen() {
     if (live.current) {
       setBusy(false);
       setWriting("");
+      const said = spokenStart(reply.text);
+      if (said) AccessibilityInfo.announceForAccessibility(said);
     }
   }
 
@@ -412,13 +425,14 @@ export function AssistantScreen() {
         <Text style={styles.title} accessibilityRole="header">{text.title}</Text>
         <Text style={styles.note}>{text.note}</Text>
       </View>
+      {/* Not a live region: TalkBack would read a reply as it is written, and
+          again when finish() has it said. */}
       <ScrollView
         ref={scrollRef}
         style={{ flex: 1 }}
         contentContainerStyle={styles.log}
         keyboardShouldPersistTaps="handled"
         onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: true })}
-        accessibilityLiveRegion="polite"
       >
         {messages.map((message, index) => {
           const mine = message.from === "you";
@@ -430,9 +444,9 @@ export function AssistantScreen() {
               {message.note ? <Text style={styles.aside}>{message.note}</Text> : null}
               {message.draft ? <Draft draft={message.draft} onUse={() => useDraft(message.draft)} onRestart={() => say(text.restart, "restart")} /> : null}
               {message.links?.length ? (
-                <View style={{ gap: 6, paddingHorizontal: 4 }}>
+                <View style={{ paddingHorizontal: 4 }}>
                   {message.links.map(([name, target]) => (
-                    <LinkText key={name} onPress={() => follow(target)} style={{ fontSize: 15 }}>{name}</LinkText>
+                    <LinkText key={name} onPress={() => follow(target)}>{name}</LinkText>
                   ))}
                 </View>
               ) : null}

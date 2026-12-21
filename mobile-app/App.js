@@ -5,7 +5,7 @@
 // public profiles. The text, guides, checklists, drawings and the reviews'
 // rules come from the web app (see scripts/sync-web.mjs).
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BackHandler, Image, KeyboardAvoidingView, Platform, Pressable, StatusBar, StyleSheet, Text, View } from "react-native";
+import { AccessibilityInfo, BackHandler, Image, KeyboardAvoidingView, Platform, Pressable, StatusBar, StyleSheet, Text, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useFonts } from "expo-font";
@@ -165,9 +165,13 @@ function TopBuilderApp() {
   const [profile, setProfile] = useState(null);
   const [authReady, setAuthReady] = useState(false);
   const [match, setMatch] = useState(newMatch);
-  // The Contact form's fields as typed (see ContactScreen), held here so that
-  // Ask, Back or another tab does not lose them.
+  // The fields of the Contact form (see ContactScreen), the contractor
+  // application (ProsScreen) and the log-in and register forms (AuthScreen),
+  // as typed, held here so that Ask, Back, the Terms or another tab does not
+  // lose them.
   const [contactDraft, setContactDraft] = useState({});
+  const [prosDraft, setProsDraft] = useState({});
+  const [authDraft, setAuthDraft] = useState({});
   const [guideQuery, setGuideQuery] = useState("");
   const [requestsVersion, setRequestsVersion] = useState(0);
   const [toastText, setToastText] = useState("");
@@ -188,9 +192,13 @@ function TopBuilderApp() {
     [],
   );
 
+  // A message shown for a few seconds over the tab bar. VoiceOver and TalkBack
+  // say it too, as it appears where the person may not be looking (or able
+  // to look).
   const toast = useCallback((message) => {
     clearTimeout(toastTimer.current);
     setToastText(message);
+    AccessibilityInfo.announceForAccessibility(message);
     toastTimer.current = setTimeout(() => setToastText(""), Math.min(7000, 2200 + message.length * 35));
   }, []);
 
@@ -204,7 +212,11 @@ function TopBuilderApp() {
   const draftsOf = useRef(null);
   useEffect(() => {
     const uid = user?.uid || null;
-    if (draftsOf.current && draftsOf.current !== uid) setContactDraft({});
+    if (draftsOf.current && draftsOf.current !== uid) {
+      setContactDraft({});
+      setProsDraft({});
+      setAuthDraft({});
+    }
     draftsOf.current = uid;
   }, [user]);
 
@@ -282,6 +294,10 @@ function TopBuilderApp() {
     setMatch,
     contactDraft,
     setContactDraft,
+    prosDraft,
+    setProsDraft,
+    authDraft,
+    setAuthDraft,
     guideQuery,
     setGuideQuery,
     requestsVersion,
@@ -319,8 +335,9 @@ function TopBuilderApp() {
         <KeyboardAvoidingView style={styles.body} behavior={Platform.OS === "ios" ? "padding" : undefined}>
           <Current key={current.key} route={current.name} params={current.params} />
         </KeyboardAvoidingView>
+        {/* Not a live region as well: toast() has it said, and TalkBack would say it twice. */}
         {toastText ? (
-          <View style={styles.toast} accessibilityLiveRegion="polite" accessibilityRole="alert" pointerEvents="none">
+          <View style={styles.toast} accessibilityRole="alert" pointerEvents="none">
             <Text style={styles.toastText}>{toastText}</Text>
           </View>
         ) : null}
@@ -333,9 +350,14 @@ function TopBuilderApp() {
               return (
                 <Pressable key={name} onPress={() => pressTab(name)} style={styles.tab} accessibilityRole={tabRole} accessibilityState={{ selected: active }} accessibilityLabel={badge ? `${label}, ${toWrite(badge)}` : label}>
                   <View style={[styles.tabMark, active && styles.tabMarkActive]} />
-                  <View>
+                  <View style={styles.tabIcon}>
                     <Ionicons name={active ? activeIcon : icon} size={22} color={active ? colors.ink : colors.ink3} />
-                    <Badge count={badge} style={styles.tabBadge} />
+                    {badge ? (
+                      <View style={styles.tabBadge}>
+                        <View style={styles.tabBadgeRoom} />
+                        <Badge count={badge} style={styles.tabBadgeCount} />
+                      </View>
+                    ) : null}
                   </View>
                   <Text style={[styles.tabText, active && styles.tabTextActive]} numberOfLines={1}>{label}</Text>
                 </Pressable>
@@ -367,6 +389,11 @@ export default function App() {
   );
 }
 
+// How far left of its place a count on a tab's icon can move (see tabBadge):
+// enough for the widest count, 99+ at the largest text size its digits take
+// (Badge), on a tab a fifth of a phone 320 points wide.
+const TAB_BADGE_ROOM = 28;
+
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.paper },
   center: { alignItems: "center", justifyContent: "center", gap: 18, padding: 28 },
@@ -393,7 +420,19 @@ const styles = StyleSheet.create({
   tabMarkActive: { backgroundColor: colors.brand },
   tabText: { fontFamily: fonts.medium, fontSize: 11, color: colors.ink3 },
   tabTextActive: { fontFamily: fonts.semibold, color: colors.ink },
-  tabBadge: { position: "absolute", top: -7, left: 13 },
+  // The icon's row spans the tab, so that a count on the icon can be placed
+  // against the tab's edge (see tabBadge).
+  tabIcon: { alignSelf: "stretch", alignItems: "center" },
+  // A count on a tab's icon starts by the icon's top right corner, 2 points
+  // right of its middle, and runs right, but not past the tab's right edge,
+  // 2 points in: a count too wide for that (99+ on the Account tab, at the
+  // screen's edge, on the narrowest phones or at a large text size) moves
+  // left over the icon instead. This row spans from TAB_BADGE_ROOM points
+  // left of where the count starts to the tab's edge, and its first child,
+  // TAB_BADGE_ROOM wide, gives up as much of that as the count needs.
+  tabBadge: { position: "absolute", top: -7, left: "50%", right: 2, marginLeft: 2 - TAB_BADGE_ROOM, flexDirection: "row", alignItems: "flex-start" },
+  tabBadgeRoom: { width: TAB_BADGE_ROOM, flexShrink: 1 },
+  tabBadgeCount: { flexShrink: 0 },
   toast: {
     position: "absolute",
     left: 16,

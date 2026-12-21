@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { copy } from "../web/content";
@@ -21,11 +21,17 @@ export const newMatch = (service = "") => ({
   phone: "",
   errors: {},
   done: null,
+  // Set when "Log in or create an account" on step 3 is pressed, until the
+  // account signed in to has filled in the name and email (see MatchScreen).
+  signingIn: false,
 });
 
+// Read as one element, "Step 2 of 3: Details", not as the six words and
+// numbers in it.
 function Stepper({ current }) {
+  const names = copy.match.stepNames;
   return (
-    <View style={styles.stepper} accessibilityLabel={copy.match.stepOf(current, 3)}>
+    <View style={styles.stepper} accessible accessibilityLabel={`${copy.match.stepOf(current, names.length)}: ${names[current - 1]}`}>
       {copy.match.stepNames.map((name, index) => {
         const number = index + 1;
         const status = number < current ? "done" : number === current ? "current" : "todo";
@@ -46,9 +52,9 @@ export function LegalLinks() {
   const { nav } = useApp();
   return (
     <>
-      <LinkText onPress={() => nav.push("terms")}>{copy.auth.terms}</LinkText>
+      <LinkText inline onPress={() => nav.push("terms")}>{copy.auth.terms}</LinkText>
       {` ${copy.auth.and} `}
-      <LinkText onPress={() => nav.push("privacy")}>{copy.auth.privacy}</LinkText>
+      <LinkText inline onPress={() => nav.push("privacy")}>{copy.auth.privacy}</LinkText>
     </>
   );
 }
@@ -59,6 +65,19 @@ export function MatchScreen() {
   const scrollRef = useRef(null);
   const [sending, setSending] = useState(false);
   const user = app.user;
+
+  // Signed in from step 3 (see below): the account fills in the name and email
+  // left empty, as it does on the way to step 3 when signed in already.
+  useEffect(() => {
+    if (!match.signingIn || !user) return;
+    setMatch((current) => ({
+      ...current,
+      signingIn: false,
+      name: current.name || displayName(user, app.profile),
+      email: current.email || user.email || "",
+      errors: { ...current.errors, name: undefined, email: undefined },
+    }));
+  }, [match.signingIn, user]);
 
   if (match.done) return <MatchDone />;
 
@@ -119,7 +138,9 @@ export function MatchScreen() {
       app.toast(result.message);
       return;
     }
-    setMatch({ ...newMatch(), done: { service: final.service, email: final.email } });
+    // `uid`: the account the request was sent from, if any; only that account
+    // has it in its requests.
+    setMatch({ ...newMatch(), done: { service: final.service, email: final.email, uid: user?.uid || null } });
     app.requestsChanged();
     toTop();
   }
@@ -185,6 +206,19 @@ export function MatchScreen() {
     body = (
       <>
         {postal.fsa && !postal.inArea ? <Notice>{copy.match.outsideArea(postal.value)}</Notice> : null}
+        {/* Signed out, a request is sent with no account, and no account can
+            follow it later. Log in or Create account comes back here, to this
+            step, with what was typed (the form is kept at app level). */}
+        {app.authReady && !user ? (
+          <LinkText
+            onPress={() => {
+              setMatch((current) => ({ ...current, signingIn: true }));
+              app.nav.push("login");
+            }}
+          >
+            {trackPrompt}
+          </LinkText>
+        ) : null}
         <Field
           label={copy.match.name}
           error={match.errors.name}
@@ -224,7 +258,7 @@ export function MatchScreen() {
         {match.step < 3 ? (
           <Small>
             {`${copy.assistant.matchPrompt} `}
-            <LinkText onPress={() => app.nav.push("assistant")}>{copy.assistant.launcher}</LinkText>
+            <LinkText inline onPress={() => app.nav.push("assistant")}>{copy.assistant.launcher}</LinkText>
           </Small>
         ) : null}
         <View style={styles.formActions}>
@@ -247,10 +281,18 @@ export function MatchScreen() {
   );
 }
 
+// The request form's own words, signed out (the website has no accounts in
+// its request form).
+const trackPrompt = "Log in or create an account to track this request";
+const doneSignedOut = "With a free account you can follow your next requests and review your contractor after the job.";
+
+// The request sent. Signed out, it says what an account is for, with Create
+// account; "See your requests" shows only to the account that sent it, as no
+// other has it in its requests.
 function MatchDone() {
   const app = useApp();
   const { nav, match, setMatch } = app;
-  const { service, email } = match.done;
+  const { service, email, uid } = match.done;
   const name = copy.services[service].toLowerCase();
   return (
     <Screen>
@@ -258,13 +300,19 @@ function MatchDone() {
         <View style={styles.doneMark}><Ionicons name="checkmark" size={30} color={colors.ink} /></View>
         <Text style={type.h1} accessibilityRole="header">{copy.match.doneTitle}</Text>
         <Text style={type.lead}>{copy.match.done(name, email)}</Text>
+        {app.authReady && !app.user ? (
+          <View style={styles.doneAccount}>
+            <P>{doneSignedOut}</P>
+            <Button variant="secondary" onPress={() => nav.push("register")}>{copy.auth.freeSignup}</Button>
+          </View>
+        ) : null}
         <H2 style={{ fontSize: 20, lineHeight: 25 }}>{copy.match.doneNext}</H2>
         <View style={{ gap: 12 }}>
           <Button block onPress={() => nav.openTab("checklists", { service })}>{copy.match.doneChecklist(name)}</Button>
           <Button block variant="secondary" onPress={() => nav.openTab("guides", { service })}>{copy.match.doneGuides(name)}</Button>
         </View>
-        <Actions style={{ gap: 20 }}>
-          {app.user ? <LinkText onPress={() => nav.openTab("account", { tab: "requests" })}>{copy.match.doneAccount}</LinkText> : null}
+        <Actions style={{ columnGap: 20, rowGap: 0 }}>
+          {uid && uid === app.user?.uid ? <LinkText onPress={() => nav.openTab("account", { tab: "requests" })}>{copy.match.doneAccount}</LinkText> : null}
           <LinkText onPress={() => setMatch(newMatch())}>{copy.match.another}</LinkText>
         </Actions>
       </Card>
@@ -289,5 +337,6 @@ const styles = StyleSheet.create({
   miniStep: { flexDirection: "row", gap: 12, alignItems: "flex-start" },
   miniNumber: { width: 26, height: 26, borderRadius: 13, overflow: "hidden", textAlign: "center", lineHeight: 26, backgroundColor: colors.sheet, fontFamily: fonts.bold, fontSize: 14, color: colors.ink },
   doneCard: { gap: 18, marginTop: 12 },
+  doneAccount: { gap: 12, alignItems: "flex-start", padding: 16, borderRadius: radius.md, backgroundColor: colors.sheet },
   doneMark: { width: 56, height: 56, borderRadius: 28, borderWidth: 1.5, borderColor: colors.ink, backgroundColor: colors.brand, alignItems: "center", justifyContent: "center" },
 });

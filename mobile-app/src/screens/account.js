@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
-import { Alert, Image, Platform, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
+import { AccessibilityInfo, Alert, Image, Platform, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import appConfig from "../../app.json";
 import {
@@ -19,13 +19,13 @@ import { auth } from "../firebase";
 import { deleteAccount, deletionCheck, moderationCopy, senderName } from "../moderation";
 import { authErrorMessage, deleteUserProfile, displayName, loadInquiries, providerLabel, saveUserProfile, sendNow } from "../services";
 import { colors, fonts, radius, type } from "../theme";
-import { ask, Button, Card, Check, Field, H2, H3, LinkText, Notice, P, Photo, Screen, Small, Tabs } from "../ui";
+import { ask, Button, Card, Check, Field, H2, H3, LinkText, moveFocusTo, Notice, P, Photo, Screen, Small, Tabs } from "../ui";
 import { toWrite } from "../review-parts";
 import { draftsKey } from "../review-writing";
 import { removeKey } from "../storage";
 import { LegalLinks } from "./match";
 import { ReviewsPanel } from "./reviews";
-import { formatDate, isEmail } from "./shared";
+import { formatDate, isEmail, showFieldErrors } from "./shared";
 
 // The pages the web lists in its footer, in the same groups.
 const moreGroups = [
@@ -479,20 +479,59 @@ function ProfileForm() {
   }
 }
 
+// The fields of the two forms, in the order shown: those checked before an
+// account is signed in to or made.
+const loginChecked = ["email", "password"];
+const registerChecked = ["name", "email", "password", "confirm", "agree"];
+
+// Log in and Create account. What is typed is kept at app level
+// (`authDraft`, see App.js), shared by the two, so that Back, the Terms or
+// another tab does not lose it and the email typed in one is there in the
+// other; the passwords are cleared once signed in. Sent with a field to fix,
+// the form scrolls to the first and focuses it, and VoiceOver and TalkBack say
+// how many fields need attention; a sign-in that fails says why, at the top.
+// Signed in, it goes back to the screen that opened it: Account, or the
+// request form's step 3 (see MatchScreen).
 export function AuthScreen({ route }) {
   const app = useApp();
-  const { nav } = app;
+  const { nav, authDraft, setAuthDraft } = app;
   const isLogin = route === "login";
-  const [values, setValues] = useState({ name: "", email: "", password: "", confirm: "" });
-  const [agree, setAgree] = useState(false);
+  // Opened while signed in: a log-in screen left open on one tab while the
+  // person signed in on another (from the request form, say). It has nothing
+  // to do, so it closes.
+  const stale = useRef(Boolean(app.user)).current;
+  useEffect(() => {
+    if (stale) nav.back();
+  }, []);
+  const values = { name: "", email: "", password: "", confirm: "", agree: false, ...authDraft };
   const [visible, setVisible] = useState(false);
   const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState(false);
+  // The scroll view, and each field's place in it and its input (or, for the
+  // Terms, the check box), by key.
+  const scrollRef = useRef(null);
+  const places = useRef({});
+  const inputs = useRef({});
+  const placeAt = (key) => (event) => {
+    places.current[key] = event.nativeEvent.layout.y;
+  };
+  const inputOf = (key) => (element) => {
+    inputs.current[key] = element;
+  };
 
   const set = (key) => (value) => {
-    setValues((current) => ({ ...current, [key]: value }));
+    setAuthDraft((draft) => ({ ...draft, [key]: value }));
     setErrors((current) => ({ ...current, [key]: undefined, form: undefined }));
   };
+  const field = (key) => ({ value: values[key], onChangeText: set(key), error: errors[key], inputRef: inputOf(key) });
+  function showErrors(next) {
+    setErrors(next);
+    showFieldErrors(next, isLogin ? loginChecked : registerChecked, {
+      scrollRef,
+      placeOf: (key) => places.current[key],
+      focus: (key) => (key === "agree" ? moveFocusTo(inputs.current.agree) : inputs.current[key]?.focus()),
+    });
+  }
 
   async function submit() {
     const email = values.email.trim();
@@ -502,9 +541,9 @@ export function AuthScreen({ route }) {
     if (!isEmail(email)) next.email = copy.authErrors["auth/invalid-email"];
     if (values.password.length < 6) next.password = isLogin ? copy.authErrors["auth/missing-password"] : copy.authErrors["auth/weak-password"];
     if (!isLogin && values.confirm !== values.password) next.confirm = copy.auth.passwordMismatch;
-    if (!isLogin && !agree) next.agree = "Agree to the Terms and Privacy Policy to continue.";
+    if (!isLogin && !values.agree) next.agree = "Agree to the Terms and Privacy Policy to continue.";
     if (Object.keys(next).length) {
-      setErrors(next);
+      showErrors(next);
       return;
     }
     setBusy(true);
@@ -520,9 +559,15 @@ export function AuthScreen({ route }) {
         app.refreshUser();
         app.toast(copy.auth.registerSuccess);
       }
-      nav.backTo("account");
+      // The passwords are not kept once they have been used.
+      setAuthDraft((draft) => ({ ...draft, password: "", confirm: "" }));
+      nav.back();
     } catch (error) {
-      setErrors({ form: authErrorMessage(error) });
+      const message = authErrorMessage(error);
+      setErrors({ form: message });
+      // The reason is shown at the top of the form, which may be out of sight.
+      scrollRef.current?.scrollTo({ y: 0, animated: true });
+      AccessibilityInfo.announceForAccessibility(message);
     }
     setBusy(false);
   }
@@ -530,7 +575,7 @@ export function AuthScreen({ route }) {
   async function reset() {
     const email = values.email.trim();
     if (!isEmail(email)) {
-      setErrors({ email: copy.auth.resetNeedsEmail });
+      showErrors({ email: copy.auth.resetNeedsEmail });
       return;
     }
     try {
@@ -542,29 +587,27 @@ export function AuthScreen({ route }) {
     }
   }
 
+  if (stale) return null;
   return (
-    <Screen>
+    <Screen scrollRef={scrollRef}>
       <Image source={require("../../assets/logo.png")} style={styles.logo} accessibilityLabel="TopBuilder" />
       <Text style={type.h1} accessibilityRole="header">{isLogin ? copy.auth.loginTitle : copy.auth.registerTitle}</Text>
       {errors.form ? <Notice icon="alert-circle-outline">{errors.form}</Notice> : null}
-      {!isLogin ? <Field label={copy.auth.name} value={values.name} onChangeText={set("name")} error={errors.name} autoComplete="name" textContentType="name" maxLength={100} /> : null}
+      {!isLogin ? <Field label={copy.auth.name} {...field("name")} onLayout={placeAt("name")} autoComplete="name" textContentType="name" maxLength={100} /> : null}
       <Field
         label={copy.auth.email}
-        value={values.email}
-        onChangeText={set("email")}
-        error={errors.email}
+        {...field("email")}
+        onLayout={placeAt("email")}
         keyboardType="email-address"
         autoCapitalize="none"
         autoCorrect={false}
         autoComplete="email"
         textContentType={isLogin ? "username" : "emailAddress"}
       />
-      <View>
+      <View onLayout={placeAt("password")}>
         <Field
           label={copy.auth.password}
-          value={values.password}
-          onChangeText={set("password")}
-          error={errors.password}
+          {...field("password")}
           hint={isLogin ? undefined : copy.auth.passwordHint}
           secureTextEntry={!visible}
           autoCapitalize="none"
@@ -577,11 +620,21 @@ export function AuthScreen({ route }) {
         </Pressable>
       </View>
       {isLogin ? (
-        <LinkText onPress={reset} style={{ alignSelf: "flex-start" }}>{copy.auth.forgot}</LinkText>
+        <LinkText onPress={reset}>{copy.auth.forgot}</LinkText>
       ) : (
         <>
-          <Field label={copy.auth.confirmPassword} value={values.confirm} onChangeText={set("confirm")} error={errors.confirm} secureTextEntry={!visible} autoCapitalize="none" autoComplete="new-password" textContentType="newPassword" />
-          <Check small checked={agree} onToggle={() => { setAgree(!agree); setErrors((current) => ({ ...current, agree: undefined })); }}>
+          <Field label={copy.auth.confirmPassword} {...field("confirm")} onLayout={placeAt("confirm")} secureTextEntry={!visible} autoCapitalize="none" autoComplete="new-password" textContentType="newPassword" />
+          <Check
+            small
+            checked={values.agree}
+            onToggle={() => {
+              setAuthDraft((draft) => ({ ...draft, agree: !draft.agree }));
+              setErrors((current) => ({ ...current, agree: undefined }));
+            }}
+            ref={inputOf("agree")}
+            onLayout={placeAt("agree")}
+            accessibilityHint={errors.agree}
+          >
             <Text style={[type.small, { color: colors.ink }]}>
               {`${copy.auth.agreePrefix} `}
               <LegalLinks />
@@ -593,7 +646,7 @@ export function AuthScreen({ route }) {
       <Button block onPress={submit} busy={busy}>{busy ? copy.auth.working : isLogin ? copy.auth.login : copy.auth.register}</Button>
       <P>
         {`${isLogin ? copy.auth.noAccount : copy.auth.hasAccount} `}
-        <LinkText onPress={() => nav.replace(isLogin ? "register" : "login")}>{isLogin ? copy.auth.freeSignup : copy.auth.login}</LinkText>
+        <LinkText inline onPress={() => nav.replace(isLogin ? "register" : "login")}>{isLogin ? copy.auth.freeSignup : copy.auth.login}</LinkText>
       </P>
       <Small>Google sign-in is not in the app yet. If you created your account with Google on topbuilderhome.com, keep using it there.</Small>
     </Screen>
