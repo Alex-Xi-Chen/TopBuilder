@@ -114,7 +114,7 @@ test("the write screen's own text", () => {
   assert.equal(`${writeCopy.agreeBefore}${copy.auth.terms}${writeCopy.agreeAfter}`, "I agree to the Terms, including the rules for reviews.");
   assert.equal(writeCopy.agree, "I agree to the Terms, including the rules for reviews.");
   assert.equal(writeCopy.unsent, "Your review may not have reached us. Check it and send it again.");
-  assert.equal(writeCopy.slow, "This is taking longer than usual. Keep the app open and it will be sent when your connection returns. You do not need to send it again.");
+  assert.equal(writeCopy.slow, "This is taking longer than usual. Keep the app open: we will tell you when your review is through, or if you need to send it again.");
   assert.equal(writeCopy.count(0), "0/2000");
   assert.equal(writeCopy.count(57), "57/2000");
   assert.equal(writeCopy.countLabel(57), "57 of 2000 characters");

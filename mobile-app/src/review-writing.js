@@ -33,8 +33,12 @@ export const writeCopy = {
   // or the app was closed before the send was through. Not after a refusal,
   // which sending again would not change (see sendReviewDraft).
   unsent: "Your review may not have reached us. Check it and send it again.",
-  // The website's, for a page that can be left open: the app is not a page.
-  slow: copy.errors.sendSlow.replace("this page", "the app"),
+  // Not the website's copy.errors.sendSlow: its SDK sends a write again when
+  // the connection returns, but lite sends it once (see sendLiveReview in
+  // reviews-data.js). A send that has not gone through is read back while the
+  // app is open, and the result is reported: through, or not sent, with the
+  // draft kept to send again.
+  slow: "This is taking longer than usual. Keep the app open: we will tell you when your review is through, or if you need to send it again.",
   count: (n) => `${n}/${TEXT_MAX}`,
   countLabel: (n) => `${n} of ${TEXT_MAX} characters`,
   // Where a homeowner's review is shown, and under which name: those staff
