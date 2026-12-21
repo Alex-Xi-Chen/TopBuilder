@@ -188,8 +188,8 @@ export function Tag({ children, style }) {
   return <Text style={[styles.tag, style]}>{children}</Text>;
 }
 
-export function Card({ children, style }) {
-  return <View style={[styles.card, style]}>{children}</View>;
+export function Card({ children, style, onLayout }) {
+  return <View style={[styles.card, style]} onLayout={onLayout}>{children}</View>;
 }
 
 export function SidePanel({ children, style }) {

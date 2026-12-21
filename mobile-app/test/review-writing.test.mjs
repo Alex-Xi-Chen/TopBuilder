@@ -6,9 +6,16 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
 import {
-  draftErrors, draftsKey, readDraft, sendFailedText, sentDraftJobs, TEXT_MAX, waitForSend, watchLateSend, writeCopy,
+  agreeActions, DRAFT_GRACE, draftErrors, draftsKey, markStored, readDraft, reportSend, reviewStored, reviewsToWrite, sendFailedText,
+  spentDraftJobs, TEXT_MAX, waitForSend, watchLateSend, writeCopy,
 } from "../src/review-writing.js";
 import { copy } from "../src/web/content.js";
+
+const DAY = 86400000;
+const HOUR = 3600000;
+const NOW = Date.parse("2026-12-21T12:00:00Z");
+// A job of Account → Reviews (see loadReviews), completed at `completed`, with the user's review if `own`.
+const item = (id, completed = NOW - 2 * DAY, own = null) => ({ job: { id, completedAt: completed }, role: "homeowner", own, other: { state: "none" }, checkedAt: 0 });
 
 const blank = (scores) => ({ rating: 0, scores: Array(scores).fill(0), text: "", agreed: false, sentAt: null });
 const goodText = "Clear plan, tidy site, and finished on the day they promised.";
@@ -132,14 +139,141 @@ test("sendFailedText says whether trying again can help", () => {
   assert.equal(sendFailedText(undefined), copy.errors.sendFailed);
 });
 
-test("sentDraftJobs finds the drafts whose review a load shows as stored", () => {
-  const item = (id, own) => ({ job: { id }, role: "homeowner", own, other: { state: "none" }, checkedAt: 0 });
+test("spentDraftJobs finds the drafts whose review a load shows as stored", () => {
   const saved = { a: { text: "x" }, b: { text: "y" }, c: { text: "z" } };
-  const items = [item("a", { rating: 5 }), item("b", null), item("d", { rating: 4 })];
-  assert.deepEqual(sentDraftJobs(saved, items), ["a"]);
-  assert.deepEqual(sentDraftJobs({}, items), []);
+  const items = [item("a", NOW - DAY, { rating: 5 }), item("b"), item("c"), item("d", NOW - DAY, { rating: 4 })];
+  for (const status of ["idle", "loading", "ready", "error"]) assert.deepEqual(spentDraftJobs(saved, { status, items }, NOW), ["a"], status);
+  assert.deepEqual(spentDraftJobs({}, { status: "ready", items }, NOW), []);
   // A job id is any text staff typed: "constructor" is not a draft just because objects have one.
-  assert.deepEqual(sentDraftJobs({}, [item("constructor", { rating: 5 })]), []);
+  assert.deepEqual(spentDraftJobs({}, { status: "ready", items: [item("constructor", NOW - DAY, { rating: 5 })] }, NOW), []);
+});
+
+test("spentDraftJobs drops the drafts of jobs a load no longer lists, or shows closed for a day", () => {
+  const items = [
+    item("open"),
+    item("closed-hours", NOW - 14 * DAY - 2 * HOUR),
+    item("closed-days", NOW - 17 * DAY),
+    item("upcoming", NOW + DAY),
+  ];
+  const saved = Object.fromEntries(["open", "closed-hours", "closed-days", "upcoming", "gone"].map((id) => [id, { text: id }]));
+  assert.deepEqual(spentDraftJobs(saved, { status: "ready", items }, NOW).sort(), ["closed-days", "gone"]);
+  // Only by a load that came back: before (idle, loading) or after one fails, the list is an older one, or none yet.
+  for (const status of ["idle", "loading", "error"]) {
+    assert.deepEqual(spentDraftJobs(saved, { status, items }, NOW), [], status);
+    assert.deepEqual(spentDraftJobs(saved, { status, items: [] }, NOW), [], status);
+  }
+  // A form can be sent past the deadline by this device's clock, and the server
+  // decides (see WriteReviewScreen): its draft is kept for DRAFT_GRACE more.
+  assert.equal(DRAFT_GRACE, DAY);
+  const closesNow = NOW - 14 * DAY; // completed then, its review period ends now
+  assert.deepEqual(spentDraftJobs({ x: {} }, { status: "ready", items: [item("x", closesNow - DRAFT_GRACE + 1)] }, NOW), []);
+  assert.deepEqual(spentDraftJobs({ x: {} }, { status: "ready", items: [item("x", closesNow - DRAFT_GRACE)] }, NOW), ["x"]);
+  // A job listed without a completion time (staff took it back, say) has no
+  // review period yet, let alone one that is over: its draft is kept.
+  assert.deepEqual(spentDraftJobs({ x: {} }, { status: "ready", items: [item("x", null)] }, NOW), []);
+});
+
+test("a review a send stored counts as written until a load shows it, also after a reload fails", () => {
+  const ready = { status: "ready", uid: "u1", isContractor: false, items: [item("a"), item("b", NOW - 3 * DAY)], loadedAt: NOW, stored: [] };
+  assert.equal(reviewStored(ready, "a"), false);
+  assert.equal(reviewsToWrite(ready, NOW), 2);
+  const sent = markStored(ready, "a");
+  assert.deepEqual(sent.stored, ["a"]);
+  assert.equal(sent.items, ready.items);
+  assert.equal(reviewStored(sent, "a"), true);
+  assert.equal(reviewStored(sent, "b"), false);
+  assert.equal(reviewsToWrite(sent, NOW), 1);
+  assert.equal(markStored(sent, "a"), sent);
+  // The store keeps its jobs, and this, while a reload is on its way and after it fails.
+  for (const status of ["loading", "error"]) {
+    assert.equal(reviewStored({ ...sent, status }, "a"), true);
+    assert.equal(reviewsToWrite({ ...sent, status }, NOW), 1);
+  }
+  // A load that comes back shows the review itself.
+  const loaded = { ...ready, items: [item("a", NOW - 2 * DAY, { rating: 4 }), item("b", NOW - 3 * DAY)] };
+  assert.equal(reviewStored(loaded, "a"), true);
+  assert.equal(reviewsToWrite(loaded, NOW), 1);
+  // A job no longer listed is not stored by this account.
+  assert.equal(reviewStored(loaded, "gone"), false);
+});
+
+// Handlers for reportSend that write down what they are told.
+function reporter(stillHere = () => true) {
+  const events = [];
+  return {
+    events,
+    handlers: {
+      stillHere,
+      stored: (published, late) => events.push(["stored", published, late]),
+      failed: (error) => events.push(["failed", error]),
+      slow: () => events.push(["slow"]),
+    },
+  };
+}
+
+test("reportSend reports a send that ends in time", async () => {
+  const one = fakeSend();
+  const first = reporter();
+  const done = reportSend(one.send, first.handlers, 1000);
+  one.resolve(true);
+  assert.equal(await done, true);
+  assert.deepEqual(first.events, [["stored", true, false]]);
+
+  const two = fakeSend();
+  const second = reporter();
+  const refused = Object.assign(new Error("refused"), { code: "permission-denied" });
+  const failing = reportSend(two.send, second.handlers, 1000);
+  two.reject(refused);
+  assert.equal(await failing, false);
+  assert.deepEqual(second.events, [["failed", refused]]);
+});
+
+test("reportSend reports a send that ends after the screen stopped waiting as one that ends in time", async () => {
+  const one = fakeSend();
+  const first = reporter();
+  assert.equal(await reportSend(one.send, first.handlers, 20), false);
+  assert.deepEqual(first.events, [["slow"]]);
+  one.resolve(false);
+  await delay(0);
+  assert.deepEqual(first.events, [["slow"], ["stored", false, true]]);
+
+  const two = fakeSend();
+  const second = reporter();
+  const refused = Object.assign(new Error("refused"), { code: "permission-denied" });
+  assert.equal(await reportSend(two.send, second.handlers, 20), false);
+  two.reject(refused);
+  await delay(0);
+  assert.deepEqual(second.events, [["slow"], ["failed", refused]]);
+});
+
+test("reportSend tells only the account that sent", async () => {
+  let signedIn = "u1";
+  const one = fakeSend();
+  const first = reporter(() => signedIn === "u1");
+  const done = reportSend(one.send, first.handlers, 1000);
+  signedIn = "u2";
+  one.resolve(true);
+  assert.equal(await done, true);
+
+  signedIn = "u1";
+  const two = fakeSend();
+  const late = reportSend(two.send, first.handlers, 20);
+  assert.equal(await late, false);
+  signedIn = "u2";
+  two.resolve(true);
+  await delay(0);
+  assert.deepEqual(first.events, [["slow"]]);
+});
+
+test("the Terms check box's actions for VoiceOver and TalkBack", () => {
+  const terms = { name: "terms", label: "Open the Terms" };
+  // iOS lists every action by name in VoiceOver's Actions, and its double tap
+  // calls onAccessibilityTap, never an "activate" action.
+  assert.deepEqual(agreeActions("ios"), [terms]);
+  // TalkBack's double tap is the "activate" action, handled by onAccessibilityAction.
+  assert.deepEqual(agreeActions("android"), [{ name: "activate" }, terms]);
+  assert.deepEqual(agreeActions("web"), [terms]);
+  assert.equal(terms.label, writeCopy.openTerms);
 });
 
 test("waitForSend gives the review stored in time, and counts itself as waiting meanwhile", async () => {

@@ -3,14 +3,14 @@
 // the send, as the website's review form does (LiveReviewForm,
 // submitLiveReview and watchLateReview in src/main.js), with its text. Unlike
 // the website, the app asks each time for agreement to the Terms, and keeps a
-// draft until a load shows the review stored, so a send cut short by a lost
-// connection or by the app being closed loses nothing.
+// draft until the review is stored, so a send cut short by a lost connection
+// or by the app being closed loses nothing.
 //
 // It imports nothing from React Native, so Node tests cover it
 // (test/review-writing.test.mjs).
 import { copy } from "./web/content.js";
-import { reviewTextProblem, validateReview } from "./web/reviews.js";
-import { SEND_TIMEOUT, sendErrorKind } from "./reviews-data.js";
+import { reviewDeadline, reviewTextProblem, validateReview } from "./web/reviews.js";
+import { SEND_TIMEOUT, sendErrorKind, waitingCount } from "./reviews-data.js";
 
 // The drafts of one account, as one object by job id, so nobody else who
 // signs in on the phone sees them.
@@ -27,10 +27,11 @@ export const writeCopy = {
   agreeAfter: ", including the rules for reviews.",
   agree: `I agree to the ${copy.auth.terms}, including the rules for reviews.`,
   agreeError: "Agree to the Terms to send your review.",
-  // VoiceOver and TalkBack offer the link inside the check box as an action of its own.
+  // VoiceOver and TalkBack offer the link inside the check box as an action of its own (see agreeActions).
   openTerms: "Open the Terms",
-  // On a job whose review was sent and is not stored: the send failed, or the
-  // app was closed before it was through.
+  // On a job whose review was sent and is not stored: the connection failed,
+  // or the app was closed before the send was through. Not after a refusal,
+  // which sending again would not change (see sendReviewDraft).
   unsent: "Your review may not have reached us. Check it and send it again.",
   // The website's, for a page that can be left open: the app is not a page.
   slow: copy.errors.sendSlow.replace("this page", "the app"),
@@ -50,8 +51,6 @@ export const writeCopy = {
 
 // Typed by staff in the console: anything but text is no name.
 const plain = (value) => (typeof value === "string" ? value.trim() : "");
-
-const has = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
 
 // Homeowners rate the contractor in five areas, contractors the client in four.
 const scoreCount = (role) => (role === "homeowner" ? copy.reviews.categories : copy.reviews.clientCategories).length;
@@ -94,11 +93,43 @@ export function draftErrors(draft, role) {
   return errors;
 }
 
-// The jobs whose draft is done with: a load (`items`, see loadReviews) shows
-// the user's own review of them stored.
-export function sentDraftJobs(saved, items) {
-  return items.filter((item) => item.own && has(saved, item.job.id)).map((item) => item.job.id);
+// How long the draft of a job whose review period has ended is kept. The
+// write screen stays open past the deadline by this device's clock, which
+// can be some minutes off, and the server decides (see WriteReviewScreen);
+// a day later no review of the job can be stored, by any clock.
+export const DRAFT_GRACE = 86400000;
+
+// The jobs whose draft is done with (see reviews-store.js), from what the
+// store has (`reviews`): a load shows the user's own review of the job
+// stored; or a load that came back (status "ready": the list as the server
+// has it now) no longer lists the job, or shows its review period over for
+// longer than DRAFT_GRACE. Such a draft can no longer be opened or sent. A
+// job listed without a completion time has no review period yet: kept.
+// Until a load comes back, or after one fails, the list is an older one, or
+// none yet: only a review shown stored counts then.
+export function spentDraftJobs(saved, { status, items }, now) {
+  const listed = new Map(items.map((item) => [item.job.id, item]));
+  return Object.keys(saved).filter((jobId) => {
+    const item = listed.get(jobId);
+    if (item?.own) return true;
+    if (status !== "ready") return false;
+    if (!item) return true;
+    const deadline = reviewDeadline(item.job);
+    return deadline !== null && now >= deadline + DRAFT_GRACE;
+  });
 }
+
+// A review sent from here, once the server has it, counts as written before
+// a load shows it: the store keeps the job's id in `reviews.stored` until the
+// next load comes back (see reviews-store.js). Its reload can fail, or take
+// longer than a load may, on the poor connection that made the send slow;
+// the write screen would still offer to send a review that is stored.
+export const markStored = (reviews, jobId) => (reviews.stored.includes(jobId) ? reviews : { ...reviews, stored: [...reviews.stored, jobId] });
+export const reviewStored = (reviews, jobId) =>
+  reviews.stored.includes(jobId) || reviews.items.some((item) => item.job.id === jobId && !!item.own);
+
+// The reviews the user can write now, for the count on the Account and Reviews tabs.
+export const reviewsToWrite = (reviews, now) => waitingCount(reviews.items.filter((item) => !reviews.stored.includes(item.job.id)), now);
 
 // What a failed send tells the user: whether trying again can help.
 export const sendFailedText = (error) => (sendErrorKind(error) === "refused" ? copy.liveReviews.refused : copy.errors.sendFailed);
@@ -144,3 +175,35 @@ export function watchLateSend(send, { stillHere, stored, failed }) {
     },
   );
 }
+
+// Waits for a send as the screen does (see waitForSend), and reports how it
+// ends, in time or after the screen stopped waiting (see watchLateSend), to
+// the same handlers, so a result that comes late is handled as one that
+// comes in time: `stored(published, late)` once the review is stored, or
+// `failed(error)`. `slow()` when the screen stops waiting first. Each only
+// while `stillHere()`: to the account that sent it. Resolves to true when
+// the review was stored in time.
+export async function reportSend(send, { stillHere, stored, failed, slow }, limit = SEND_TIMEOUT) {
+  let result;
+  try {
+    result = await waitForSend(send, limit);
+  } catch (error) {
+    if (stillHere()) failed(error);
+    return false;
+  }
+  if (result.stored) {
+    if (stillHere()) stored(result.published, false);
+    return true;
+  }
+  if (stillHere()) slow();
+  watchLateSend(send, { stillHere, stored: (published) => stored(published, true), failed });
+  return false;
+}
+
+// The actions of the Terms check box for VoiceOver and TalkBack, which reach
+// the box and its label as one element: the link inside the label is one of
+// them. TalkBack's double tap is the "activate" action, which ticks the box
+// (onAccessibilityAction). VoiceOver's double tap calls onAccessibilityTap
+// instead, and it lists every action given in its Actions, by name, so
+// "activate" is left out on iOS.
+export const agreeActions = (os) => [...(os === "android" ? [{ name: "activate" }] : []), { name: "terms", label: writeCopy.openTerms }];

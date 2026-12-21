@@ -19,6 +19,8 @@ import { authErrorMessage, deleteUserProfile, displayName, loadInquiries, provid
 import { colors, fonts, radius, type } from "../theme";
 import { Button, Card, Check, Field, H2, H3, LinkText, Notice, P, Photo, Screen, Small, Tabs } from "../ui";
 import { toWrite } from "../review-parts";
+import { draftsKey } from "../review-writing";
+import { removeKey } from "../storage";
 import { LegalLinks } from "./match";
 import { ReviewsPanel } from "./reviews";
 import { formatDate, isEmail } from "./shared";
@@ -59,6 +61,7 @@ export function AccountScreen({ params }) {
   const app = useApp();
   const { nav, user } = app;
   const requests = useRef(null);
+  const scrollRef = useRef(null);
   const [refreshing, setRefreshing] = useState(false);
 
   if (!app.authReady) {
@@ -104,7 +107,7 @@ export function AccountScreen({ params }) {
     Promise.all([app.reloadReviews({ quiet: true }), tab === "requests" ? requests.current?.reload() : null]).finally(() => setRefreshing(false));
   }
   return (
-    <Screen refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.ink3} colors={[colors.ink]} />}>
+    <Screen scrollRef={scrollRef} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.ink3} colors={[colors.ink]} />}>
       <View style={styles.who}>
         {user.photoURL ? (
           <Image source={{ uri: user.photoURL }} style={styles.avatar} />
@@ -117,10 +120,17 @@ export function AccountScreen({ params }) {
         </View>
       </View>
       {!user.emailVerified && providerLabel(user) !== "Google" ? <VerifyBanner /> : null}
-      <Tabs items={tabs} value={tab} onChange={(key) => nav.setParams({ tab: key })} />
+      <Tabs items={tabs} value={tab} onChange={(key) => nav.setParams({ tab: key, jobId: undefined })} />
       <H2>{tabTitles[tab]}</H2>
       {tab === "requests" ? <Requests ref={requests} /> : null}
-      {tab === "reviews" ? <ReviewsPanel /> : null}
+      {/* After a review is sent, `params.jobId` is its job: the panel shows its card once, then forgets it. */}
+      {tab === "reviews" ? (
+        <ReviewsPanel
+          showJob={params?.jobId}
+          scrollTo={(y) => scrollRef.current?.scrollTo({ y, animated: true })}
+          onShown={() => nav.setParams({ jobId: undefined })}
+        />
+      ) : null}
       {tab === "profile" ? (
         <>
           <ProfileForm />
@@ -310,6 +320,8 @@ function ProfileForm() {
     try {
       await deleteUserProfile(current);
       await deleteUser(current);
+      // The account's review drafts on this phone go with it: they can no longer be sent.
+      removeKey(draftsKey(current.uid));
       app.toast("Your account has been deleted.");
     } catch (error) {
       // Firebase asks for a recent log-in before an account can be deleted.

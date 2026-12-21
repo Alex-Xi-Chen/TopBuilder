@@ -21,3 +21,11 @@ export async function writeJson(key, value) {
     // Storage can fail when the phone is full; the value then lasts for this session.
   }
 }
+
+export async function removeKey(key) {
+  try {
+    await AsyncStorage.removeItem(key);
+  } catch {
+    // Left on the phone: nothing reads it without its account.
+  }
+}
