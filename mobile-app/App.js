@@ -67,6 +67,12 @@ const screens = {
 let nextKey = 1;
 const entry = (name, params = {}) => ({ name, params, key: `${name}-${nextKey++}` });
 const initialStacks = () => Object.fromEntries(tabs.map(([tab]) => [tab, [entry(tab)]]));
+// The stacks with the passwords taken out of every log-in or register screen
+// in them (kept in its params, see AuthScreen).
+const withoutPasswords = (all) => {
+  const cleared = (item) => (item.params?.password || item.params?.confirm ? { ...item, params: { ...item.params, password: "", confirm: "" } } : item);
+  return Object.fromEntries(Object.entries(all).map(([tab, list]) => [tab, list.map(cleared)]));
+};
 
 class AppErrorBoundary extends React.Component {
   constructor(props) {
@@ -166,9 +172,10 @@ function TopBuilderApp() {
   const [authReady, setAuthReady] = useState(false);
   const [match, setMatch] = useState(newMatch);
   // The fields of the Contact form (see ContactScreen), the contractor
-  // application (ProsScreen) and the log-in and register forms (AuthScreen),
-  // as typed, held here so that Ask, Back, the Terms or another tab does not
-  // lose them.
+  // application (ProsScreen) and the log-in and register forms (AuthScreen:
+  // all but the passwords, which stay with their screen), as typed, held here
+  // so that Ask, Back, the Terms or another tab does not lose them. The
+  // request form (`match`) is held here too.
   const [contactDraft, setContactDraft] = useState({});
   const [prosDraft, setProsDraft] = useState({});
   const [authDraft, setAuthDraft] = useState({});
@@ -207,8 +214,11 @@ function TopBuilderApp() {
 
   // The forms held here start again empty when the account signed in signs
   // out (or is deleted), or another signs in after it: what one person typed
-  // is not shown to the next. Signing in from signed out keeps them, as the
-  // same person usually does both.
+  // is not shown to the next. That takes in the request form, with the name
+  // and email the account filled in and a request sent (its done screen shows
+  // the email), and the passwords typed into a log-in or register screen
+  // still open on another tab (see AuthScreen). Signing in from signed out
+  // keeps them, as the same person usually does both.
   const draftsOf = useRef(null);
   useEffect(() => {
     const uid = user?.uid || null;
@@ -216,6 +226,8 @@ function TopBuilderApp() {
       setContactDraft({});
       setProsDraft({});
       setAuthDraft({});
+      setMatch(newMatch());
+      setStacks(withoutPasswords);
     }
     draftsOf.current = uid;
   }, [user]);

@@ -24,9 +24,12 @@ export const rooms = [
 
 const poster = require("../../assets/tour-poster.webp");
 
-// The picture and start button, as on the website, where a page offers the tour.
-export function TourCard() {
+// The picture and start button, as on the website, where a page offers the
+// tour. `onStart`, if given, opens the tour in its place (How it works keeps
+// its place first).
+export function TourCard({ onStart }) {
   const { nav } = useApp();
+  const start = onStart || (() => nav.push("tour"));
   return (
     <View style={{ gap: 12 }}>
       <H2 style={{ fontSize: 20 }}>{copy.how.tourTitle}</H2>
@@ -36,7 +39,7 @@ export function TourCard() {
         <View style={styles.posterButton}>
           {/* The button sizes itself to its text and sits at the start; this wrapper centres it. */}
           <View>
-            <Button icon="cube-outline" onPress={() => nav.push("tour")}>{copy.tour.start}</Button>
+            <Button icon="cube-outline" onPress={start}>{copy.tour.start}</Button>
           </View>
         </View>
       </View>

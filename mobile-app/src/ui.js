@@ -135,9 +135,10 @@ export function moveFocusTo(element) {
   if (element && typeof AccessibilityInfo.sendAccessibilityEvent === "function") AccessibilityInfo.sendAccessibilityEvent(element, "focus");
 }
 
-export function Chip({ active, onPress, children }) {
+// A chip, 40 points tall; `style` sizes or places it.
+export function Chip({ active, onPress, children, style }) {
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ selected: !!active }} style={[styles.chip, active && styles.chipActive]}>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ selected: !!active }} style={[styles.chip, active && styles.chipActive, style]}>
       <Text style={[styles.chipText, active && styles.chipTextActive]}>{children}</Text>
     </Pressable>
   );

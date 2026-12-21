@@ -484,15 +484,21 @@ function ProfileForm() {
 const loginChecked = ["email", "password"];
 const registerChecked = ["name", "email", "password", "confirm", "agree"];
 
-// Log in and Create account. What is typed is kept at app level
-// (`authDraft`, see App.js), shared by the two, so that Back, the Terms or
-// another tab does not lose it and the email typed in one is there in the
-// other; the passwords are cleared once signed in. Sent with a field to fix,
-// the form scrolls to the first and focuses it, and VoiceOver and TalkBack say
-// how many fields need attention; a sign-in that fails says why, at the top.
-// Signed in, it goes back to the screen that opened it: Account, or the
-// request form's step 3 (see MatchScreen).
-export function AuthScreen({ route }) {
+// Log in and Create account. The name, email and Terms tick are kept at app
+// level (`authDraft`, see App.js), shared by the two, so that Back, the Terms
+// or another tab does not lose them and the email typed in one is there in
+// the other. The passwords are kept only with the screen they were typed in,
+// in its params: only the top screen of a stack is drawn, so they last while
+// it is under the Terms, Ask or another tab, and go when it closes (Back, its
+// tab pressed to go back to the first screen, the switch between Log in and
+// Create account, a sign-in) or an account signs out (see App.js). A password
+// left in a screen given up on is not filled in the next one, where whoever
+// opens it could show it, and the two screens never pass one to the other.
+// Sent with a field to fix, the form scrolls to the first and focuses it, and
+// VoiceOver and TalkBack say how many fields need attention; a sign-in that
+// fails says why, at the top. Signed in, it goes back to the screen that
+// opened it: Account, or the request form's step 3 (see MatchScreen).
+export function AuthScreen({ route, params }) {
   const app = useApp();
   const { nav, authDraft, setAuthDraft } = app;
   const isLogin = route === "login";
@@ -503,7 +509,7 @@ export function AuthScreen({ route }) {
   useEffect(() => {
     if (stale) nav.back();
   }, []);
-  const values = { name: "", email: "", password: "", confirm: "", agree: false, ...authDraft };
+  const values = { name: "", email: "", agree: false, ...authDraft, password: params?.password || "", confirm: params?.confirm || "" };
   const [visible, setVisible] = useState(false);
   const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState(false);
@@ -520,7 +526,8 @@ export function AuthScreen({ route }) {
   };
 
   const set = (key) => (value) => {
-    setAuthDraft((draft) => ({ ...draft, [key]: value }));
+    if (key === "password" || key === "confirm") nav.setParams({ [key]: value });
+    else setAuthDraft((draft) => ({ ...draft, [key]: value }));
     setErrors((current) => ({ ...current, [key]: undefined, form: undefined }));
   };
   const field = (key) => ({ value: values[key], onChangeText: set(key), error: errors[key], inputRef: inputOf(key) });
@@ -559,8 +566,7 @@ export function AuthScreen({ route }) {
         app.refreshUser();
         app.toast(copy.auth.registerSuccess);
       }
-      // The passwords are not kept once they have been used.
-      setAuthDraft((draft) => ({ ...draft, password: "", confirm: "" }));
+      // The passwords, used, close with the screen.
       nav.back();
     } catch (error) {
       const message = authErrorMessage(error);

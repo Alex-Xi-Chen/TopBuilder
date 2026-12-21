@@ -11,6 +11,13 @@ import { Actions, Button, Card, Chip, Faq, Field, H2, H3, LinkText, MessageArt, 
 import { LegalLinks } from "./match";
 import { isEmail, showFieldErrors } from "./shared";
 
+// Opens a web page or an email outside the app. Linking.openURL fails when
+// nothing on the phone can (a work profile with no browser, or a phone with no
+// email app): then the person is told, as the tap would otherwise do nothing.
+function openOutside(url, toast) {
+  Linking.openURL(url).catch(() => toast("This phone could not open that link."));
+}
+
 // Answers that differ in the app: the website's answer about the assistant
 // describes where its button is on the website, and its answer about deleting
 // an account does not know the app's Delete account.
@@ -63,45 +70,81 @@ const statusText = copy.how.statusText;
 // chip for each at the top, "1. Plan" to "5. Review", that goes to it, and
 // the public site's points where they differ from the demo's
 // (copy.how.livePoints). `params.section`, a step's id, opens the screen at
-// that step, as a link to "how/<step>" does on the website: the "How reviews
-// work" box on a contractor's profile and the assistant's links open it so.
-// A step gone to is scrolled to the top, once the layout says where it is,
-// and VoiceOver and TalkBack move to its heading, as the website moves the
-// focus to it.
+// that step, as a link to "how/<step>" does on the website: Home's and a
+// contractor profile's "How reviews work" and the assistant's links open it
+// so. A step gone to is scrolled to the top, once the layout says where it
+// is, and VoiceOver and TalkBack move to its heading, as the website moves
+// the focus to it.
+// The section is gone to once: then the params forget it. Only the top screen
+// of a stack is drawn, so after a step's page, the tour, Ask or another tab
+// this screen is drawn again, and it comes back where the person had scrolled
+// to (`params.scrollY`, kept a moment after the screen stops moving and as a
+// page or tab opens from here, see go), with the focus left alone, as Account
+// and a contractor's profile do.
 export function HowScreen({ params }) {
   const { nav } = useApp();
   const steps = copy.how.steps;
   const scrollRef = useRef(null);
   // Where each step is in the scroll view, and its heading, by the step's id;
-  // the scroll view's height and its content's; and the step to open at,
-  // until it has been scrolled to.
+  // the scroll view's height and its content's; the step to open at, until
+  // it has been scrolled to; how far the screen is scrolled; and, drawn
+  // again, the offset to go back to, until it has been.
   const places = useRef({});
   const heads = useRef({});
   const sizes = useRef({ view: 0, content: 0 });
   const opening = useRef(null);
   if (opening.current === null) opening.current = steps.some((step) => step.id === params?.section) ? params.section : "";
+  const offset = useRef(params?.scrollY || 0);
+  const restoring = useRef(!opening.current && offset.current > 0 ? offset.current : null);
+  const keeping = useRef(null);
+  useEffect(() => () => clearTimeout(keeping.current), []);
+  function scrolled(event) {
+    offset.current = event.nativeEvent.contentOffset.y;
+    clearTimeout(keeping.current);
+    keeping.current = setTimeout(() => nav.setParams({ scrollY: offset.current }), 300);
+  }
+  // Opens a step's page, a guide, the tour, Ask, or another tab, with the
+  // place kept.
   const go = (target) => {
+    clearTimeout(keeping.current);
+    nav.setParams({ scrollY: offset.current });
     const [route, id] = target.split("/");
     if (route === "guide") nav.push("guide", { id });
     else if (["guides", "checklists", "match"].includes(route)) nav.openTab(route);
     else nav.push(route);
   };
-  // Scrolls to a step, if the layout says where it is yet, as far as the
-  // screen scrolls (the last steps cannot reach the top).
+  // The furthest the screen scrolls: the last steps cannot reach the top.
+  const reachable = (y) => Math.min(y, Math.max(0, sizes.current.content - sizes.current.view));
+  // Scrolls to a step, if the layout says where it is yet.
   function show(id, animated) {
     const y = places.current[id];
     const { view, content } = sizes.current;
     if (y === undefined || !view || !content) return false;
-    scrollRef.current?.scrollTo({ y: Math.min(y, Math.max(0, content - view)), animated });
+    offset.current = reachable(y);
+    scrollRef.current?.scrollTo({ y: offset.current, animated });
     moveFocusTo(heads.current[id]);
     return true;
   }
+  // Once the layout is known: the step to open at, after which the params
+  // forget it; or, drawn again, back to where the screen was.
   function reach() {
-    if (opening.current && show(opening.current, false)) opening.current = "";
+    const { view, content } = sizes.current;
+    if (opening.current) {
+      if (!show(opening.current, false)) return;
+      opening.current = "";
+      nav.setParams({ section: undefined, scrollY: offset.current });
+    } else if (restoring.current !== null && view && content) {
+      scrollRef.current?.scrollTo({ y: reachable(restoring.current), animated: false });
+      restoring.current = null;
+    }
   }
   return (
     <Screen
       scrollRef={scrollRef}
+      onScroll={scrolled}
+      onScrollEndDrag={scrolled}
+      onMomentumScrollEnd={scrolled}
+      scrollEventThrottle={100}
       onLayout={(event) => {
         sizes.current.view = event.nativeEvent.layout.height;
         reach();
@@ -112,9 +155,12 @@ export function HowScreen({ params }) {
       }}
     >
       <PageHead title={copy.how.title} lead={copy.how.lead} />
-      <View style={styles.howNav}>
+      {/* Named "Steps", as the website's row (a nav element there). The
+          chips are 44 points tall, a whole touch target, as stand-alone links
+          are. */}
+      <View style={styles.howNav} role="navigation" accessibilityLabel={copy.how.contents}>
         {steps.map((step, index) => (
-          <Chip key={step.id} onPress={() => show(step.id, true)}>{`${index + 1}. ${step.short}`}</Chip>
+          <Chip key={step.id} style={styles.howChip} onPress={() => show(step.id, true)}>{`${index + 1}. ${step.short}`}</Chip>
         ))}
       </View>
       {steps.map((step, index) => {
@@ -155,9 +201,9 @@ export function HowScreen({ params }) {
               </View>
             ) : null}
             {step.id === "plan" ? (
-              <LinkText onPress={() => nav.push("assistant")}>{copy.assistant.launcher}</LinkText>
+              <LinkText onPress={() => go("assistant")}>{copy.assistant.launcher}</LinkText>
             ) : null}
-            {step.id === "compare" ? <TourCard /> : null}
+            {step.id === "compare" ? <TourCard onStart={() => go("tour")} /> : null}
             {step.actions.length ? (
               <Actions>
                 {step.actions.map(([label, target], actionIndex) => (
@@ -174,8 +220,8 @@ export function HowScreen({ params }) {
       <Card style={{ backgroundColor: colors.sheet }}>
         <H2>{copy.how.closingTitle}</H2>
         <P>{copy.how.closingLead}</P>
-        <Button onPress={() => nav.openTab("match")}>{copy.nav.match}</Button>
-        <LinkText onPress={() => nav.push("pros")}>{copy.how.closingPros}</LinkText>
+        <Button onPress={() => go("match")}>{copy.nav.match}</Button>
+        <LinkText onPress={() => go("pros")}>{copy.how.closingPros}</LinkText>
       </Card>
     </Screen>
   );
@@ -359,7 +405,7 @@ export function ContactScreen({ params }) {
     setContactDraft((draft) => ({ ...draft, [key]: value }));
     setErrors((current) => ({ ...current, [key]: undefined }));
   };
-  const mail = () => Linking.openURL(`mailto:${copy.contact.address}`);
+  const mail = () => openOutside(`mailto:${copy.contact.address}`, app.toast);
 
   async function submit() {
     const clean = { name: values.name.trim(), email: values.email.trim(), message: values.message.trim() };
@@ -437,7 +483,7 @@ const appNote = {
 };
 
 export function LegalScreen({ route }) {
-  const { nav } = useApp();
+  const { nav, toast } = useApp();
   const page = copy.legal[route];
   return (
     <Screen>
@@ -464,7 +510,7 @@ export function LegalScreen({ route }) {
       ))}
       <View>
         <LinkText onPress={() => nav.push("contact")}>{copy.contact.title}</LinkText>
-        <LinkText onPress={() => Linking.openURL(`${WEBSITE}#${route}`)}>The latest version is always at topbuilderhome.com.</LinkText>
+        <LinkText onPress={() => openOutside(`${WEBSITE}#${route}`, toast)}>The latest version is always at topbuilderhome.com.</LinkText>
       </View>
     </Screen>
   );
@@ -475,6 +521,7 @@ const styles = StyleSheet.create({
   searchInput: { flex: 1, minHeight: 48, fontFamily: fonts.regular, fontSize: 16, color: colors.ink },
   howStep: { gap: 12, paddingTop: 20, borderTopWidth: 1, borderTopColor: colors.line },
   howNav: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  howChip: { minHeight: 44 },
   howHead: { flexDirection: "row", alignItems: "center", gap: 12 },
   howNumber: { width: 36, height: 36, borderRadius: 18, borderWidth: 1.5, borderColor: colors.ink, backgroundColor: colors.brand, alignItems: "center", justifyContent: "center" },
   howNumberText: { fontFamily: fonts.bold, fontSize: 16, color: colors.ink },
