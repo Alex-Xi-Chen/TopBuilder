@@ -1,5 +1,7 @@
 # TopBuilder App Store Submission Checklist
 
+The sections up to "Screenshots" record the first submission, version 1.0.0. Each later version has its own section at the end.
+
 ## Completed Locally
 
 - Node.js LTS installed.
@@ -69,3 +71,20 @@ Version 1.1.0 follows the redesigned website (guides, checklists, Get matched, a
 2. Update the description, review notes, and App Privacy answers from `app-store-metadata.md`.
 3. Upload the new screenshots.
 4. Build and submit as before.
+
+Submitted on Dec 10, 2026: build 10, for Canada only.
+
+## Version 1.2.0
+
+Version 1.2.0 brings the website's two-way reviews into the app (Account → Reviews, contractor profiles), with Report, Block, and a Delete account that starts the removal of reviews and records. In this order:
+
+1. Change the password of the App Review account. Its old sign-in was in `app-store-metadata.md` and stays in this repository's history. Reset it with "Forgot password?" on the website's log-in page, or delete that account in Firebase Authentication and make new test accounts in step 6. Enter sign-in details only in App Store Connect, never in the repository.
+2. Merge this work to `main`, which publishes the website's new text: the Terms (they now name the app, set out the rules for reviews, and say reports are looked at within 24 hours), the Privacy Policy (what a deletion removes within 30 days, and the app's Delete account), the text check on reviews, and the line under both review forms, "By sending your review you agree to the Terms, including the rules for reviews." No rules publish is needed: 1.2.0 changes neither `firestore.rules` nor `firestore.indexes.json`. Confirm in Firebase console → Firestore Database → Indexes that the `reviews` index (`aboutUid`, `side`, `visibleFrom`) is Enabled.
+3. Paste the new `contact-notifications/Code.gs` into the Apps Script project (`appsscript.json` is unchanged). Account deletion requests, review reports and block notices from the app now get their own subjects, every email shows the sender's account ID and where it was sent from, and block notices get no acknowledgement. The trigger and the delivery positions stay as they are.
+4. Run the EAS build in `mobile-app/` (`npx eas build --platform ios --profile production`) and upload it as for 1.1.0. Do not change the build number by hand: EAS raises it (`autoIncrement` in `eas.json`); commit the new `ios.buildNumber` if EAS writes it to `app.json`.
+5. Install it from TestFlight on an iPhone and an iPad. Try reviews in both roles (the trial run in `docs/reviews-admin.zh-CN.md`, "试运行"), Report, Block and Unblock all, Delete account (on a spare account), and the 3D tour. A report sent from Contact, a block made while signed in, and Delete account each reach the contact inbox: check their subjects (step 3).
+6. Create the App Review test accounts and jobs (`docs/reviews-admin.zh-CN.md`, "App Review 测试账号"). Enter the review account's sign-in in App Store Connect → App Review Information.
+7. Answer App Privacy and the age rating from `app-store-metadata.md`.
+8. Fill in the review notes from `app-store-metadata.md`, then submit.
+
+The 1.1.0 screenshots still fit: they show no reviews or contractors. Any new screenshot must show no made-up contractor, review, or rating.

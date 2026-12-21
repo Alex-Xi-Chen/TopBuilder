@@ -74,12 +74,17 @@ function sendContactEmail_(doc) {
   const fields = doc.fields;
   const reference = doc.name.split('/').pop();
   const email = fields.email.stringValue.trim();
-  const body = ['Name: ' + fields.name.stringValue, 'Email: ' + email, '', fields.message.stringValue].join('\n');
+  // The account ID is the one the sender was signed in with: the rules accept
+  // no other. A message typed on the website can name any account in its text.
+  const body = ['Name: ' + fields.name.stringValue, 'Email: ' + email,
+    'Account ID: ' + (stringField_(fields, 'uid') || 'none'),
+    'Sent from: ' + (stringField_(fields, 'source') || 'unknown'),
+    '', fields.message.stringValue].join('\n');
   const sender = Session.getEffectiveUser().getEmail();
   if (!isMailbox_(sender)) throw new Error('The internal notification sender is unavailable.');
   const raw = encodeMessage_(sender, {
     to: CONTACT_INBOX, replyTo: isMailbox_(email) ? email : null,
-    subject: 'TopBuilder contact form - ' + safeReference_(reference),
+    subject: messageKind_(fields.message.stringValue).subject + safeReference_(reference),
     id: 'notice.' + safeReference_(reference), type: 'auto-generated',
     content: textPart_('plain', body),
   });
@@ -94,6 +99,33 @@ const ACK_PARAGRAPHS = [
   'If you’d like to add information while we review your inquiry, please reply to this email so we can keep the details together. For renovation projects, a brief description of the work and your preferred timeline can help us give you a more specific response.',
   'Thank you for taking the time to reach out.',
 ];
+
+// The mobile app also writes to contactMessages (mobile-app/src/moderation.js):
+// a request to delete an account, a report of a review (prefilled on the
+// Contact screen; a report written on the website gets the same subject when
+// it starts the same way), and a notice that someone blocked a person. Each
+// starts with a line of its own, so the subject can name it (compared in
+// lower case, as a person may type the line on the website). A block notice
+// gets no acknowledgement: it is not a message to the team that waits for a
+// reply, and the app has already told the person what blocking does.
+const MESSAGE_KINDS = [
+  { firstLine: 'account deletion request', subject: 'TopBuilder account deletion request - ', acknowledge: true },
+  { firstLine: 'report a review', subject: 'TopBuilder review report - ', acknowledge: true },
+  { firstLine: 'block notice', subject: 'TopBuilder block notice - ', acknowledge: false },
+];
+const CONTACT_MESSAGE = { subject: 'TopBuilder contact form - ', acknowledge: true };
+
+function messageKind_(message) {
+  const firstLine = String(message).trim().split(/\r?\n/)[0].trim().toLowerCase();
+  return MESSAGE_KINDS.find(kind => firstLine.startsWith(kind.firstLine)) || CONTACT_MESSAGE;
+}
+
+// A text field of a Firestore REST document, or '' when it is missing (a
+// message sent signed out has no uid).
+function stringField_(fields, name) {
+  const field = fields[name];
+  return field && typeof field.stringValue === 'string' ? field.stringValue : '';
+}
 
 function isMailbox_(email) {
   // Keep all form data in the staff notification, but only use a single,
@@ -116,6 +148,7 @@ function acknowledgementHtml_() {
 }
 
 function sendAcknowledgement_(doc) {
+  if (!messageKind_(doc.fields.message.stringValue).acknowledge) return;
   const address = doc.fields.email.stringValue.trim();
   if (!isMailbox_(address) || address.toLowerCase() === CONTACT_INBOX) return;
   // A double submission should get one receipt. A different inquiry from the

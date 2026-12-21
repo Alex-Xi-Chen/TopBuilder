@@ -6,7 +6,7 @@ Live site: https://topbuilderhome.com/
 
 Demonstration version: https://topbuilderhome.com/demo/
 
-This repository holds the web app (this folder) and the mobile app (`mobile-app/`, see its own README). The mobile app follows the public site: it uses the same guides, checklists, text, and drawings (copied from `src/` with `npm run sync-web` in `mobile-app/`) and the same Firebase project.
+This repository holds the web app (this folder) and the mobile app (`mobile-app/`, see its own README). The mobile app follows the public site: it uses the same guides, checklists, text, and drawings (copied from `src/` with `npm run sync-web` in `mobile-app/`) and the same Firebase project. Since version 1.2.0 it has the site's two-way reviews too (Account → Reviews and contractor profiles, writing the same review documents with the logic copied from `src/reviews.js`), plus Report and Block on reviews, which only the app has.
 
 ## What is on the public site
 
@@ -99,6 +99,12 @@ npm run test:rules
 Tests the Firestore security rules against the Firestore emulator (needs Java).
 
 ```bash
+npm run test:app
+```
+
+Runs the mobile app's Node tests (`mobile-app/test/`) with the Firestore emulator and the same rules: its review data, review writing, Report, Block, and account deletion (needs Java).
+
+```bash
 npm run dev    # in one terminal
 npm run check:browser
 ```
@@ -123,14 +129,14 @@ Authorized domains: `localhost`, `topbuilderhome.com`, `www.topbuilderhome.com`.
 | `profiles/{uid}` | The first version of the mobile app (no longer written) | That user only |
 | `inquiries` | The "Get matched" form, signed in or not | The signed-in sender; staff in the Firebase console |
 | `contractorApplications` | The "For contractors" application form | Staff in the Firebase console |
-| `contactMessages` | Contact page form | Staff in the Firebase console |
+| `contactMessages` | Contact page form, on the website or in the mobile app; the app also sends block notices and account deletion requests here | Staff in the Firebase console |
 | `contractors/{uid}` | Staff in the Firebase console, one per approved contractor (`name`, `services`, `area`, `intro`, `active`) | Anyone, for an active contractor |
 | `jobs` | Staff in the Firebase console, one per finished job (`homeownerUid`, `contractorUid`, `contractorName`, `homeownerDisplay`, `title`, `service`, `completedAt`) | The job's homeowner and contractor |
 | `reviews/{jobId}_{side}` | The job's homeowner (`homeowner`) or contractor (`contractor`), within 14 days of `completedAt` (`jobId`, `side`, `authorUid`, `aboutUid`, `rating`, `scores`, `text`, `service`, `authorDisplay`, `completedAt`, `createdAt`, `visibleFrom`; no project title). Once both reviews of a job are in, either party sets a hidden one's `visibleFrom` to the time of the write. The homeowner review gets `paired: true` in the same write that makes it public. This lets an open profile listen for publications immediately. A time query covers older records and single submissions at the 14-day deadline | The author; everyone else once `visibleFrom` has passed (reviews about a homeowner are read only by that homeowner). The public profile list (homeowner side only) is allowed when `visibleFrom <= request.time` or `paired == true`; `paired` is only ever written together with `visibleFrom == request.time`, so it never lists a hidden review. The profile's time query runs a minute behind the device's clock, corrected from the server's `Date` header if the rules refuse it. While that correction is in use, each profile load and each 10-minute check reads the header again, so a device clock set right later is followed without a reload. Staff hide a review only by deleting it in the console: editing `visibleFrom` by hand would leave a paired review listed |
 
 Every submission has `source` set to `web` or `app` (the mobile app). Requests from the "Get matched" form have `contractorId` set to `topbuilder-match`. The chosen timeline and budget are added to the end of `message`.
 
-The Contact page links to `contact@topbuilderhome.com`. A private Google Apps Script forwards new `contactMessages` to that inbox, including the visitor's name, email and message. Staff can reply to the visitor directly. Lark sends the visitor a separate branded acknowledgement from `contact@topbuilderhome.com`, with replies returning to the same address. Identical submissions from the same visitor within five minutes produce one receipt. The script checks Firestore every minute and tracks the two deliveries independently so it can resume after a mail service error. Match requests and contractor applications are reviewed in the Firebase console.
+The Contact page links to `contact@topbuilderhome.com`. A private Google Apps Script forwards new `contactMessages` to that inbox, including the visitor's name, email, account ID (or "none"), where it was sent from (`web` or `app`), and message. Account deletion requests, review reports, and block notices get their own subjects, chosen by the message's first line. Staff can reply to the visitor directly. Lark sends the visitor a separate branded acknowledgement from `contact@topbuilderhome.com`, with replies returning to the same address; block notices, which the app sends when someone blocks a person, get none. Identical submissions from the same visitor within five minutes produce one receipt. The script checks Firestore every minute and tracks the two deliveries independently so it can resume after a mail service error. Match requests and contractor applications are reviewed in the Firebase console.
 
 The notifier's source and manifest are in `contact-notifications/`. To install or update it, copy both files into the same standalone Apps Script project owned by the Firebase administrator, then run `installContactNotifications`. Each new delivery stream starts at installation time. Existing delivery cursors and the trigger are retained.
 

@@ -6,9 +6,10 @@ The TopBuilder app for iOS and Android, built with Expo (React Native). It follo
 - Guides: the same 36 guides, with search and the six categories.
 - Checklists: one per project type, in four stages. Ticks are kept on the phone (AsyncStorage, under the same keys the website uses in the browser), and a list can be shared as text.
 - Get matched: the same three-step request as the website. It is written to the `inquiries` collection with `contractorId: "topbuilder-match"`.
-- Account: log in or create an account (email and password, with email verification), see the requests you have sent, change your name, and delete the account. Below it are the help centre, how it works, the contractor application, how contractors are reviewed, about, contact, Privacy Policy, and Terms.
+- Account: log in or create an account (email and password, with email verification), then three tabs: Requests (the requests you have sent), Reviews (below), and Profile (change your name, unblock the people you blocked, delete the account, and log out). Below them are the help centre, how it works, the contractor application, how contractors are reviewed, about, contact, Privacy Policy, and Terms.
+- Reviews: the website's two-way reviews. Account → Reviews (`src/screens/reviews.js`) lists the jobs staff registered for the account, in the website's groups and with its text; a homeowner also sees their client rating, and an approved contractor a link to their public profile. "Write your review" opens a form with the website's checks, plus a box to tick to agree to the Terms; the draft is kept on the phone (`src/review-writing.js`) until the review is stored. A send that takes longer than 15 seconds shows the app's own text, "This is taking longer than usual. Keep the app open: we will tell you when your review is through, or if you need to send it again.", not the website's: the app writes reviews with Firestore lite, which sends a write once instead of waiting for the connection to return. A contractor's name opens their profile (`src/screens/contractor.js`), with the reviews homeowners have published. Every review the person did not write has Report, which reports it through Contact or blocks its author on this phone (`src/moderation.js`); the website has neither, and Apple's guideline 1.2 asks for both. Delete account first sends staff a request to remove the reviews the account wrote, the reviews about it, its project records, any contractor profile, and its requests, then deletes the sign-in and the profile.
 
-Like the public website, the app lists no contractors, ratings, or reviews, because there are no real ones yet. It is English only, as the website is.
+The app shows the same live reviews as the website and no fictional ones: only reviews of jobs staff registered, and the profiles of contractors staff approved. Like the website, it has no contractor directory. It is English only, as the website is.
 
 - Assistant: the Ask button at the top of every screen opens the same assistant as the website's chat panel (`src/screens/assistant.js`). It uses the website's own engine (`src/web/assistant.js`), so the scripted answers, the guide look-ups, and the request questions are the same; the screen only draws it natively. Its model answers come from the assistant service, which the app calls with the header `x-topbuilder-app: topbuilder-mobile` and no Origin (`APP_CLIENTS` in `assistant-worker/wrangler.jsonc`). When the service cannot be reached the assistant answers from the guides on the phone and says so. A finished request fills in the Get matched form for the person to check and send. React Native's `fetch` cannot read a stream, so the screen reads the reply with `XMLHttpRequest` as it arrives.
 
@@ -24,7 +25,7 @@ The guides, checklists, all on-screen text, the postal code check, and the line 
 npm run sync-web
 ```
 
-Run it after changing `../src/guides.js`, `checklists.js`, `content.js`, `data.js`, `drawing.js`, `retrieval.js`, `assistant.js`, `assistant-config.js`, `tour.js`, the tour styles in `styles.css`, or three.js in `vendor/`, and commit the copies. If the example kitchen changes (`exampleTour` in `../src/main.js`), change `exampleTour` in `src/screens/tour.js` and copy `tour-poster-1280.webp` to `assets/tour-poster.webp`. Do not edit `src/web/` by hand. The drawings are SVG strings styled by CSS classes on the web; `src/svg.js` turns the classes into attributes for `react-native-svg`.
+Run it after changing `../src/guides.js`, `checklists.js`, `content.js`, `data.js`, `drawing.js`, `retrieval.js`, `assistant.js`, `assistant-config.js`, `reviews.js`, `tour.js`, the tour styles in `styles.css`, or three.js in `vendor/`, and commit the copies. If the example kitchen changes (`exampleTour` in `../src/main.js`), change `exampleTour` in `src/screens/tour.js` and copy `tour-poster-1280.webp` to `assets/tour-poster.webp`. Do not edit `src/web/` by hand. The drawings are SVG strings styled by CSS classes on the web; `src/svg.js` turns the classes into attributes for `react-native-svg`.
 
 ## Design
 
@@ -38,12 +39,19 @@ App.js                     Tabs, navigation, sign-in state, checklist ticks
 src/theme.js               Colours, fonts, type sizes
 src/ui.js                  Buttons, chips, fields, checkboxes, cards, drawings
 src/svg.js                 Web drawings to react-native-svg
-src/firebase.js            The website's Firebase project; sign-in kept on the phone
+src/firebase.js            The website's Firebase project; sign-in kept on the phone; the emulator switch
 src/services.js            Firestore reads and writes
 src/storage.js             Values kept on the phone
-src/screens/               Home, guides, checklists, Get matched, account, other pages
+src/reviews-data.js        Review reads and writes: the website's code on Firestore lite
+src/reviews-store.js       Reviews, review drafts, and blocked people, held at app level
+src/review-writing.js      Review drafts, the checks before sending, and waiting for a send
+src/review-parts.js        Stars, score bars, one side of a pair of reviews, Report
+src/moderation.js          Report, Block, and deleting an account
+src/foreground.js          The app coming back to the foreground
+src/screens/               Home, guides, checklists, Get matched, account, reviews, contractor profiles, other pages
 src/web/                   Copies of the web app's content (npm run sync-web)
 scripts/                   sync-web.mjs, app-store-screenshots.mjs
+test/                      Node tests, some against the Firestore emulator (see Tests)
 ```
 
 ## Data
@@ -51,9 +59,11 @@ scripts/                   sync-web.mjs, app-store-screenshots.mjs
 The app uses the same Firebase project and collections as the website (see the root README):
 
 - `users/{uid}`: name, email, photo URL, and sign-in method, shared with the website, so a name changed in one shows in the other.
-- `inquiries`, `contractorApplications`, `contactMessages`: what the forms send, with `source: "app"`.
+- `inquiries`, `contractorApplications`, `contactMessages`: what the forms send, with `source: "app"`. Report, block notices, and account deletion requests also reach staff through `contactMessages` (`src/moderation.js`).
+- `contractors/{uid}` and `jobs`: written by staff in the Firebase console; the app only reads them, as the website does.
+- `reviews/{jobId}_{side}`: written exactly as the website writes them (`reviewDocument` and `publishFields` from `src/web/reviews.js`), with no `source` field, through Firestore lite (`src/reviews-data.js`). Every review read and write goes to the server at the time it is made.
 
-The security rules accept `source` of `web` or `app`. **Publish `firestore.rules` before releasing this version**, or the app's forms are refused:
+The security rules accept `source` of `web` or `app` (since 1.1.0). 1.2.0 needs no rules or index change, as its reviews are the website's own documents. A later change to the rules must keep accepting what app builds already on phones write (see `docs/reviews-admin.zh-CN.md`). To publish the rules:
 
 ```bash
 npx firebase-tools deploy --only firestore:rules --project topbuilder-home
@@ -71,6 +81,27 @@ npm run start
 
 Open the app with Expo Go, or press `i` in the Expo terminal to launch an iOS simulator on macOS. `npm run web` shows it in a browser, which is handy for a quick look; the phone is the real test.
 
+## Tests
+
+From the repository root:
+
+```bash
+npm run test:app
+```
+
+This runs the Node tests in `test/` with the Firestore emulator and the repository's rules: the review data (`src/reviews-data.js`: stages, sends, published pairs, profiles, the clock retry, and documents equal to the website's), review drafts and checks, Report, Block, account deletion, the return to the foreground, and the Metro cache setting. It needs Java, and the emulator tools in the root's `test/rules` (install them once from the root with `npm --prefix test/rules ci`).
+
+To see the screens against the emulators, build the web version with the emulator switch, then run the end-to-end check under the Firestore and Auth emulators:
+
+```bash
+cd mobile-app
+EXPO_PUBLIC_FIREBASE_EMULATOR=127.0.0.1 npx expo export --platform web --output-dir dist-test
+cd ..
+npm --prefix test/rules run check:app
+```
+
+With `EXPO_PUBLIC_FIREBASE_EMULATOR` set when the app is built, `src/firebase.js` uses the project `demo-topbuilder` and connects to the emulators on that host (Auth on port 9099, Firestore on 8085), so nothing reaches the real project. Release builds never set it. `dist-test/` and the check's screenshots (`test/shots/`) are not committed.
+
 ## App Store screenshots
 
 ```bash
@@ -87,7 +118,7 @@ Current app identifiers:
 - App name: `TopBuilder Home`
 - Bundle ID: `com.topbuilderhome.app`
 - SKU: `topbuilderhome-ios-001`
-- Version: `1.1.0` (iOS build 10, Android version code 2)
+- Version: `1.2.0`. EAS sets the iOS build number (`autoIncrement` in `eas.json`); 1.1.0 was build 10. Android version code 2.
 
 ```bash
 npx eas login
@@ -95,4 +126,4 @@ npx eas build --platform ios --profile production
 npx eas submit --platform ios --profile production
 ```
 
-Before submitting this version, update App Store Connect from `app-store-metadata.md`: the description, the review notes, and the App Privacy answers all changed, because the app now sends real requests and has real accounts.
+Before submitting this version, follow the 1.2.0 steps in `app-store-checklist.md`, and update App Store Connect from `app-store-metadata.md`: the description, the review notes, the App Privacy answers, and the age rating all changed, because the app now shows reviews. The App Review sign-in is entered only in App Store Connect, never in this repository.

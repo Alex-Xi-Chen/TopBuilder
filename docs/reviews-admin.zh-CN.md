@@ -1,13 +1,25 @@
 # 双向评价：站长操作指南
 
-公开网站上的双向评价由你在 Firebase 后台手动管理：批准承包商、登记完工的工程、在需要时删除评价。代码和规则已经做好，下面是你要做的事。全部在 Firebase 控制台里操作，项目 ID 是 `topbuilder-home`，地址：<https://console.firebase.google.com/project/topbuilder-home>。
+公开网站和 TopBuilder app（1.2.0 起）上的双向评价由你在 Firebase 后台手动管理：批准承包商、登记完工的工程、在需要时删除评价。代码和规则已经做好，下面是你要做的事。全部在 Firebase 控制台里操作，项目 ID 是 `topbuilder-home`，地址：<https://console.firebase.google.com/project/topbuilder-home>。
 
 ## 它是怎么运作的
 
 - 承包商和业主先在网站上正常注册账号。你批准承包商，并在工程完工后登记这个工程。
-- 登记后，业主和承包商都能在 **Account → Reviews** 里互相评价。评价期是完工日起 14 天。
+- 登记后，业主和承包商都能在网站或 app 的 **Account → Reviews** 里互相评价。评价期是完工日起 14 天。
 - 双方都提交后，业主对承包商的评价立即出现在公开资料页，星级和评价数量自动更新。承包商对业主的评价仅双方可见。如果只有一方提交，仍等到完工满 14 天后才按上述范围显示。
-- 网站不展示任何虚构的承包商或评价。没有你批准的承包商，公开网站上就没有承包商资料页。
+- 网站和 app 都不展示任何虚构的承包商或评价。没有你批准的承包商，就没有承包商资料页。
+
+## App 里也能写评价（1.2.0 起）
+
+TopBuilder app 从 1.2.0 起有和网站一样的评价：**Account → Reviews** 的分组和文字与网站相同，承包商资料页也一样。对你来说几乎没有区别：
+
+- app 写入的评价文档和网站写入的完全相同（没有 `source` 字段），你在 `reviews` 里分不出是在哪边写的，也不需要分。批准承包商、登记工程、删除评价都照本指南做，网站和 app 同时生效。
+- 两边都会拒绝含有电话号码、邮箱地址、网址或辱骂词语的评价。网站的两个评价表单下方写着"By sending your review you agree to the Terms, including the rules for reviews."（提交即同意条款）；app 每次都要求勾选"I agree to the Terms, including the rules for reviews."才能提交。
+- app 把评价草稿存在手机上，直到评价真正存进数据库。网络慢时 app 显示"This is taking longer than usual. Keep the app open: we will tell you when your review is through, or if you need to send it again."，和网站的提示不同，这是有意的：app 只发送一次，网络恢复后不会自动重发，所以请用户保持 app 打开，等它报告结果。没发送成功时，app 在这个工程上显示"Your review may not have reached us. Check it and send it again."。有人说评价没提交上，就在 `reviews` 里找 `<工程ID>_homeowner` 或 `<工程ID>_contractor`：不在的话，请他在 app 里打开这个工程再提交一次，草稿还在。
+- app 不会自动刷新：打开 Reviews、回到 app 或下拉页面时重新读取。
+- app 有网站没有的两样东西：每条评价下的 **Report**（举报或屏蔽，见下面的[举报](#举报)和[屏蔽通知](#屏蔽通知)），以及 **Account → Profile → Delete account**（见[账户删除请求](#账户删除请求)）。它们都以留言的形式存进 `contactMessages`，和联系表单的留言一样转到 contact@topbuilderhome.com。
+
+app 上架后，第 4 步的通知邮件可以在 "open the Reviews tab and write your review." 后面加一句：`You can also do it in the TopBuilder Home app on iPhone or iPad: Account → Reviews.`
 
 ## 第 1 步：发布新规则和索引（必须先做；规则有改动时要重新发布）
 
@@ -111,22 +123,118 @@ npx firebase-tools deploy --only firestore:rules,firestore:indexes --project top
 2. 评价的 Document ID 是 `<工程ID>_homeowner`（业主评价承包商）或 `<工程ID>_contractor`（承包商评价业主）。点开它，核对内容。
 3. 点文档右上角的三个点 → **Delete document**。
 
-删除后评价立即从网站消失。如果评价期（完工后 14 天）还没结束，作者可以重新写一条；已结束则不能再写。
+删除后评价立即从网站消失，app 下次读取时也不再显示。如果评价期（完工后 14 天）还没结束，作者可以重新写一条；已结束则不能再写。
 
-**要隐藏一条已公开的评价，唯一的办法是删除它的文档。** 不要手动改 `visibleFrom`：业主的评价在双方都提交后公开时，网站还会写入 `paired: true`（只有一方提交、到期自动公开的不写），资料页凭这个字段显示评价，只改 `visibleFrom` 的话评价仍然公开。万一你改过 `visibleFrom`，一定要同时删除这条评价的 `paired` 字段。
+**要隐藏一条已公开的评价，唯一的办法是删除它的文档。** 不要手动改 `visibleFrom`：业主的评价在双方都提交后公开时，网站和 app 还会写入 `paired: true`（只有一方提交、到期自动公开的不写），资料页凭这个字段显示评价，只改 `visibleFrom` 的话评价仍然公开。万一你改过 `visibleFrom`，一定要同时删除这条评价的 `paired` 字段。
 
 两条评价都已公开时，只删其中一条，另一条仍然公开，不会跟着隐藏。
 
-## 有人要求删除账号
+## 举报
 
-除了平时删除账号要做的事，还要在 **Firestore Database** → **Data** 里删除下面这些文档。在集合上用 **Filter**（筛选）按字段找，条件选 `==`，值填这个人的 User UID：
+条款写明：**每条举报都在 24 小时内处理**。谁看 contact@topbuilderhome.com 的收件箱，谁就负责。举报有两种来法：
+
+- **从 app 来**：用户点评价下的 **Report** → **Report this review**，app 打开联系表单，留言已经填好 `Report a review`、`Review: <评价的 Document ID>` 和 `Reason: `，用户写上理由后发送。邮件标题是 `TopBuilder review report - …`。
+- **从网站来**：网站没有举报按钮，用户在联系页留言。留言第一行是 `Report a review` 的，标题同上；其余的是普通的 `TopBuilder contact form - …`，要按留言里的承包商名字和评价内容自己找到那条评价。
+
+处理：
+
+1. 在 `reviews` 里打开那条评价（Document ID 是 `<工程ID>_homeowner` 或 `<工程ID>_contractor`），看内容。
+2. 对照条款里的评价规则（Terms → Reviews）：不能有威胁、骚扰、仇恨或歧视言论、色情内容、针对个人的侮辱、个人信息（电话、邮箱、住址等），不能是虚假、抄袭或收钱写的评价。写评价的人提交前都同意过这些规则：网站的评价表单下写着"By sending your review you agree to the Terms, including the rules for reviews."，app 要求勾选同意。
+3. 违反规则的，按上面的[删除一条评价](#删除一条评价)删除。明显恶意或屡次违规的账号，可以在 **Authentication** → **Users** 里停用（账号右边的三个点 → **Disable account**），条款写明我们可以关闭这类账号。
+4. 回复举报人处理结果：已删除，或者没有违反规则所以保留。
+
+## 屏蔽通知
+
+app 里点评价下的 **Report** → **Block this person**，会在这台手机上隐藏那个人写的所有评价，原处只显示"A review is hidden because you blocked its author."。用户在 **Account → Profile** → **Blocked people** 里可以 **Unblock all**。屏蔽只影响那台手机显示什么，数据库里什么都没变。
+
+登录状态下屏蔽时，app 还会发一条留言通知你：邮件标题是 `TopBuilder block notice - …`，留言写着 `Block notice (sent by the app)`、`Account ID: <屏蔽的人>`、`Blocked account: <被屏蔽的人>` 和 `Review: <评价的 Document ID>`。这种邮件不给用户发自动确认，也不需要回复。收到后：
+
+1. 看一下两个账号：在 **Authentication** 里按 UID 搜这两个人，在 `contractors` 里看谁是承包商，在 `jobs` 里看他们之间有哪些工程。
+2. 看一下那条评价。违反条款的，按[举报](#举报)处理。
+3. 需要时停止为这两个人配对：以后不要再介绍他们合作。
+4. 明显恶意的账号，可以在 **Authentication** 里停用。
+
+## 账户删除请求
+
+隐私政策承诺：有人要求删除账号后，**30 天内**删除他写的评价、关于他的评价、他的工程记录和他的请求；app 里还写明包括他的承包商资料。请求有两种来法：
+
+- **从 app 来**：用户在 **Account → Profile → Delete account** 删除账号。app 先发出删除请求，再立刻删除他的登录账号和 `users` 里的资料，所以登录账号不用你删。邮件标题是 `TopBuilder account deletion request - …`，留言第一行是 `Account deletion request (sent by the app)`。
+- **从网站或邮件来**：网站没有删除按钮，用户在联系页留言或直接发邮件。先确认是本人：留言的邮箱要和 **Authentication** → **Users** 里这个账号的邮箱一致，不一致就先写信到账号的邮箱确认。然后由你删除登录账号（账号右边的三个点 → **Delete account**）和 `users` 里 Document ID 是他 UID 的文档，再做下面的[要删除的文档](#要删除的文档)。
+
+每封留言邮件开头都有 `Account ID:`（发留言时登录的账号，规则保证只能是本人；`none` 表示没有登录）和 `Sent from:`（`app` 或 `web`）。以开头的 `Account ID` 为准，不要只凭留言正文里写的 UID 删除。
+
+### 先确认账号已经不在了
+
+删除任何东西之前，先在 **Authentication** → **Users** 里搜这个 UID，确认账号已经不存在：
+
+- 已经不存在：做下面的[要删除的文档](#要删除的文档)。
+- 还在：删除可能还没完成，过几天再查。**请求发出 7 天后账号还在**，说明删除没有完成：先写信到留言里的邮箱，问他是否还要删除账号，**他回复之前什么都不要删**。他确认要删，你就删除登录账号和 `users` 文档，再做下面的[要删除的文档](#要删除的文档)。
+
+app 发出请求前会检查他是不是刚登录过（Firebase 只允许刚登录的账号删除自己），所以这种情况应该很少。
+
+### 要删除的文档
+
+在 **Firestore Database** → **Data** 里，在集合上用 **Filter**（筛选）按字段找，条件选 `==`，值填这个人的 UID：
 
 1. `reviews` 里他写的评价：`authorUid` 等于他的 UID。
 2. `reviews` 里关于他的评价：`aboutUid` 等于他的 UID。
 3. `jobs` 里他参与的工程：`homeownerUid` 等于他的 UID 的，和 `contractorUid` 等于他的 UID 的，分两次筛选。
-4. 如果他是承包商：`contractors` 里 Document ID 是他 UID 的那个文档。
+4. `contractors` 里 Document ID 是他 UID 的那个文档（他是承包商的话）。
+5. `inquiries` 里他发的请求：`uid` 等于他的 UID。
 
-隐私政策写明了删除账号时会删这些评价和工程记录，所以每一项都要删干净。
+每一项都要删干净，30 天内做完。做完后回复到留言里的邮箱，例如：
+
+> Subject: Your TopBuilder account has been deleted
+>
+> Hi [first name],
+>
+> We have deleted your TopBuilder account, and removed the reviews you wrote, the reviews about you, the records of your projects, and your requests.
+>
+> The TopBuilder team
+
+（他是承包商的话，在 "the records of your projects," 后面加上 "your contractor profile,"。）
+
+## App Review 测试账号
+
+提交 app 给苹果审核前，要准备好测试账号和测试数据，让审核员看得到评价的各个部分（`mobile-app/app-store-metadata.md` 的 Review Notes 描述的就是这些数据）。测试承包商**不公开**（`active` 是 `false`），这样公开网站和 app 上不会出现测试承包商或测试评价。
+
+准备：
+
+1. 用两个你能收信的新邮箱在网站上各注册一个账号：**测试业主**（给审核员登录的审核账号）和**测试承包商**。
+2. 按第 2 步在 `contractors` 里为测试承包商建文档：`name` 用一看就是测试的名字，例如 `TopBuilder Test Contractor`；`intro` 写明这是 App Review 的测试账号；**`active` 填 `false`**。
+3. 按第 3 步登记至少两个工程：`homeownerUid` 是测试业主，`contractorUid` 是测试承包商，`contractorName` 和上面的 `name` 一致，`homeownerDisplay` 例如 `Test H.`，`title` 写明是测试，例如 `Test kitchen project (App Review)`，`completedAt` 填**两天前**（按第 3 步说的时区填）。
+4. 留一个工程给审核员写评价：它在测试业主的 Reviews 里显示在 "Waiting for your review" 下。
+5. 把另一个工程做成已公开的一对评价：
+   1. 把测试承包商的 `active` 临时改成 `true`。
+   2. 用测试承包商账号登录网站，**Account → Reviews**，给这个工程写评价并提交。
+   3. 马上把 `active` 改回 `false`。
+   4. 用测试业主账号（网站或 app）给同一个工程写评价并提交。两条评价立即公开，显示在测试业主的 "Published reviews" 下。
+
+   只有 `active` 为 `true` 的承包商，才能在 Reviews 里看到自己作为承包商的工程，所以要临时打开。按这个顺序做：测试承包商公开的那几分钟里，资料页上还没有评价；业主的评价公开时，资料页已经关闭了。
+6. 在 App Store Connect → **App Review Information** 填测试业主的邮箱和密码。**任何测试账号的邮箱和密码都不要写进仓库或任何文档。**
+
+审核期间：
+
+- 测试承包商不公开，所以审核员点承包商的名字会看到 "This profile is not available."；用测试承包商账号登录，Reviews 里也看不到任何工程。提交说明里已经解释了这两点。
+- 审核员可能会举报、屏蔽或删除账号，你会收到对应的邮件（review report、block notice、account deletion request）。这是审核员在测试，看一下就好，测试评价不要删。审核员删除了测试业主的话，下次提交前重新注册一个，按上面的步骤准备，并更新 App Store Connect。
+- 评价期是完工后 14 天。审核拖得久，或者被拒后重新提交时，先确认给审核员写的那个工程还在 "Waiting for your review" 下；过期了就再登记一个两天前完工的工程。
+
+审核通过后清理：
+
+1. 删除 `reviews` 里两个测试账号的评价（按 `authorUid` 和 `aboutUid` 筛选）、`jobs` 里的测试工程、`contractors` 里的测试承包商。
+2. 在 **Authentication** 里删除两个测试账号，再删除 `users` 里它们的文档。
+
+## 发布顺序：规则、网站、app
+
+以后改到评价（规则，或评价文档的字段）时，一定按这个顺序：
+
+1. 先发布**同时接受旧文档和新文档**的规则（方法见第 1 步）。
+2. 再让网站上线（合并到 `main`）。
+3. 最后发布 app（提交 App Store 审核）。
+
+原因：已经装在用户手机上的 app 会一直按它那一版的格式写评价（`reviewDocument()` 生成的字段），很多人很久都不更新。规则一旦不再接受这种格式，这些手机上的评价就提交不了。所以规则要一直接受已经发布的各版 app 写的文档。
+
+1.2.0 本身不改规则，也不改索引：app 写的评价和现在网站写的一样。先合并网站（条款、隐私政策和评价表单的新文字），再提交 app。
 
 ## 试运行（正式使用前做一次）
 
@@ -138,6 +246,8 @@ npx firebase-tools deploy --only firestore:rules,firestore:indexes --project top
 4. 保持业主的 **Reviews** 页面打开，在另一个浏览器用承包商账号提交对业主的评价。确认双方的 **Reviews** 页面自动显示这对评价。切回后台标签页时也会自动检查，无需手动刷新。
 5. 查看访客窗口，确认业主的评价、条数和平均分自动更新，承包商写给业主的评价仍然保密。网站会在双方提交后为业主的评价自动写入 `paired: true`，无需手工添加。
 6. 试完后清理：删除 `reviews` 里的两个测试文档（`<工程ID>_homeowner` 和 `<工程ID>_contractor`）、`jobs` 里的测试工程和 `contractors` 里的测试承包商。
+
+app 1.2.0 提交前，在 iPhone 和 iPad 上装 TestFlight 版本，用 app 把第 3 到第 5 步再走一遍（登记一个新的测试工程，试完按第 6 步清理），也试一下评价下的 **Report**（举报和屏蔽）和 **Account → Profile → Delete account**（用一个专门注册来删除的账号）。app 不会自动刷新：在 Reviews 页面下拉，或切回 app，就会重新读取。
 
 ## 出问题时
 
