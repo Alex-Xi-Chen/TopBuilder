@@ -14,13 +14,9 @@ import { agreeActions, draftErrors, reviewStored, TEXT_MAX, writeCopy } from "..
 import { STALE_AFTER } from "../reviews-store";
 import { colors, fonts, radius, type } from "../theme";
 import { Button, Card, Check, Field, FieldError, LinkText, ListLink, Notice, P, Screen } from "../ui";
-import { formatDate, serviceKeys } from "./shared";
+import { formatDate, serviceLabel } from "./shared";
 
 const order = ["write", "sent", "published", "closed", "upcoming"];
-
-// "" for anything but the app's own keys: a job's service is typed by staff in
-// the console, so it can be any text, even "constructor", which every object has.
-const serviceLabel = (key) => (serviceKeys.includes(key) ? copy.services[key] : "");
 
 // Shown by Account for its Reviews tab; pull-to-refresh is the Account
 // screen's (see AccountScreen). After a review is sent, Account opens it with

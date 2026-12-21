@@ -1,9 +1,9 @@
 // TopBuilder for iOS and Android. It follows the public website
 // (topbuilderhome.com): renovation guides, project checklists, a request to be
-// matched with a contractor, a help centre, and an account that lists the
-// requests sent and the two-way reviews of finished jobs. The text, guides,
-// checklists, drawings and the reviews' rules come from the web app (see
-// scripts/sync-web.mjs).
+// matched with a contractor, a help centre, an account that lists the
+// requests sent and the two-way reviews of finished jobs, and contractors'
+// public profiles. The text, guides, checklists, drawings and the reviews'
+// rules come from the web app (see scripts/sync-web.mjs).
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BackHandler, Image, KeyboardAvoidingView, Platform, Pressable, StatusBar, StyleSheet, Text, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
@@ -28,6 +28,7 @@ import { ChecklistsScreen } from "./src/screens/checklists";
 import { MatchScreen, newMatch } from "./src/screens/match";
 import { AccountScreen, AuthScreen } from "./src/screens/account";
 import { WriteReviewScreen } from "./src/screens/reviews";
+import { ContractorScreen } from "./src/screens/contractor";
 import { AboutScreen, ContactScreen, HelpScreen, HowScreen, LegalScreen, ProsScreen, ReviewScreen } from "./src/screens/pages";
 import { AssistantScreen } from "./src/screens/assistant";
 import { TourScreen } from "./src/screens/tour";
@@ -50,6 +51,7 @@ const screens = {
   login: AuthScreen,
   register: AuthScreen,
   writeReview: WriteReviewScreen,
+  contractor: ContractorScreen,
   help: HelpScreen,
   how: HowScreen,
   pros: ProsScreen,
