@@ -13,16 +13,19 @@ import { cityFsas, parsePostal, serviceKeys } from "../web/data";
 import { conversationFor, createEngine, tidyReply } from "../web/assistant";
 import { ASSISTANT_SERVICE } from "../web/assistant-config";
 import { useApp } from "../app-context";
+import { helpItems } from "../help-answers";
 import { colors, fonts, radius } from "../theme";
 import { Button, Chip, LinkText } from "../ui";
 
-// A few answers speak of the browser; in the app they speak of the app.
+// A few answers speak of the browser; in the app they speak of the app, and
+// the Help answers are those of the app's Help screen (see help-answers.js).
 const copy = {
   ...webCopy,
   assistant: {
     ...webCopy.assistant,
     kept: "What you type here is sent to the assistant service so that an AI model can write a reply. We do not store conversations, and they are gone when you close the app. Your answers to the questions I ask while filling in a request stay on your phone until you send the request yourself.",
   },
+  help: { ...webCopy.help, items: helpItems },
 };
 const text = copy.assistant;
 

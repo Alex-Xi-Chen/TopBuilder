@@ -453,7 +453,7 @@ export const copy = {
       account: ["Do I need an account?", "No. You can send a request without one. With an account you can see the requests you send while logged in."],
       password: ["How do I reset my password?", "On the log in page, enter your email address and choose Forgot password. We will email you a reset link."],
       data: ["How is my information used?", "To reply to you and to introduce you to a contractor. We do not sell it. The Privacy Policy has the details."],
-      delete: ["How do I delete my account?", "Send us a message through the Contact page and we will delete your account and the information attached to it."],
+      delete: ["How do I delete my account?", "Send us a message through the Contact page and we will delete your account and the information attached to it. In the TopBuilder app, Account → Profile → Delete account starts this for you."],
     },
   },
   pros: {

@@ -1639,6 +1639,8 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
       reviewsClient: 'Yes. Contractors rate how clear the scope was, communication, site access, and payment. Only you and the contractor who wrote the review can see it. It is never on a public page.',
       proReviews: 'Yes. After each project you rate the client on scope, communication, site access, and payment, and they rate you. Both reviews are published together, or 14 days after the job is finished.',
     };
+    // On the website too, the answer on deleting an account says what Delete account in the app does.
+    const HELP_DELETE = ['How do I delete my account?', 'Send us a message through the Contact page and we will delete your account and the information attached to it. In the TopBuilder app, Account → Profile → Delete account starts this for you.'];
     const DEMO_HELP = {
       reviewsHow: 'After a project, the homeowner and the contractor review each other. Neither review is shown until both are in, or 14 days after the job is finished, so nobody writes theirs in reply to the other.',
       reviewsClient: 'Yes. Contractors rate how clear the scope was, communication, site access, and payment. Your client rating is shown only to contractors you contact, never on a public page.',
@@ -1692,6 +1694,7 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
     await go(page, `${BASE}#help`);
     const help = await answers(page);
     check('public Help: the three review answers use the public wording', Object.values(HELP).every((text) => Object.values(help).includes(text)), JSON.stringify(Object.values(help).filter((t) => /review/i.test(t))));
+    check('public Help: the answer on deleting an account names Delete account in the app', help[HELP_DELETE[0]] === HELP_DELETE[1], help[HELP_DELETE[0]]);
     await go(page, `${BASE}#privacy`);
     const privacy = await page.evaluate(() => document.querySelector('main').innerText.replace(/\s+/g, ' '));
     check('public Privacy Policy: collects, shares and deletes reviews as they are stored, and the app starts a deletion, dated December 20, 2026', PRIVACY.every((text) => privacy.includes(text)) && !privacy.includes('title and service') && privacy.includes('Last updated December 20, 2026'), PRIVACY.filter((text) => !privacy.includes(text)).join(' | ') || privacy.slice(0, 300));
