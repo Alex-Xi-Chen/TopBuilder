@@ -914,71 +914,89 @@ export function mountAssistant({ root, copy, guides, serviceKeys, parsePostal, l
   // it, and carry data-keep-clear: the home page's first buttons, the labels of
   // its drawing and its row of services, and a 3D tour's viewer. A value names
   // the parts inside to keep clear (the drawing's labels), instead of the whole.
-  // While one of them is under the button, the button steps aside (.is-aside:
-  // it cannot be seen or clicked), and it comes back once that has scrolled on.
-  // It stays in the tab order, and shows while it has the keyboard focus.
-  const under = new Set(); // the marked parts under the button now
+  // While one of them is under the button, or within 8px of it, the button
+  // steps aside (.is-aside: it cannot be seen or clicked), and it comes back once
+  // that has scrolled on. On a phone the parts of the home page's first screen
+  // are stacked close together: there a gap of less than 300px between two of
+  // them counts as part of them, so that the button comes back once, after
+  // them, not in each gap. It stays in the tab order, and shows while it has
+  // the keyboard focus.
   let watched = []; // the marked parts on the page
+  let edges = null; // the button's box and the room around it, while parts are watched
+  let covered = false; // a marked part (or a gap between them) is under it
   let watcher = null;
   let queued = 0;
+  let keyed = false; // the visitor's last input was a key, not a pointer
 
   const markedParts = () => [...document.querySelectorAll("[data-keep-clear]")].flatMap((element) => (element.dataset.keepClear ? [...element.querySelectorAll(element.dataset.keepClear)] : [element]));
 
-  // Whether the button has the focus from the keyboard: after a click or a tap
-  // it does not, and steps aside all the same.
+  // Whether the button has the focus from the keyboard. After a click or a tap
+  // it does not, and steps aside all the same, until a key is pressed. (The
+  // browser says it with :focus-visible, but not in every case: Firefox does not
+  // when a key is pressed afterwards, and older browsers have no :focus-visible.)
   function keyboardFocus(launcher) {
+    if (document.activeElement !== launcher) return false;
+    if (keyed) return true;
     try {
       return launcher.matches(":focus-visible");
     } catch {
-      return document.activeElement === launcher;
+      return false;
     }
   }
 
   function stepAside() {
     const launcher = part(".assistant-launcher");
     if (!launcher) return;
-    const covered = [...under].some((element) => element.isConnected);
     launcher.classList.toggle("is-aside", covered && !keyboardFocus(launcher));
   }
 
-  // Watches the marked parts through the window cut down to the button's box,
-  // with a little room around it. On a phone, where the parts of the home page's
-  // first screen are stacked close together, the room above it is larger, so
-  // that it comes back once, after them, not in each gap between them. (Below
-  // it, the window ends first.)
+  // Whether a marked part is under the button now, with its room (touching
+  // counts): the parts in its column, from the top, with the gaps between them
+  // that count as part of them.
+  function measure() {
+    covered = false;
+    if (edges) {
+      const stacked = narrow.matches ? 300 : 0;
+      const spans = [];
+      // (A part no longer on the page, or not shown, has an empty box.)
+      watched
+        .map((element) => element.getBoundingClientRect())
+        .filter((rect) => (rect.width || rect.height) && rect.right >= edges.left && rect.left <= edges.right)
+        .sort((a, b) => a.top - b.top)
+        .forEach((rect) => {
+          const last = spans[spans.length - 1];
+          if (last && rect.top - last.bottom < stacked) last.bottom = Math.max(last.bottom, rect.bottom);
+          else spans.push({ top: rect.top, bottom: rect.bottom });
+        });
+      covered = spans.some((span) => span.bottom >= edges.top && span.top <= edges.bottom);
+    }
+    stepAside();
+  }
+
+  // Measures again as the page scrolls, in time for the frame that shows it,
+  // and when a part comes into the button's box or leaves it otherwise (the
+  // page's layout changes), which an observer tells, with the box cut down to
+  // whole pixels as it takes it.
   function watchClear() {
     window.cancelAnimationFrame(queued);
     queued = 0;
     watcher?.disconnect();
     watcher = null;
-    under.clear();
+    edges = null;
     watched = [];
-    if (gone) return;
-    watched = markedParts();
-    const box = part(".assistant-launcher")?.getBoundingClientRect();
-    if (box?.width && watched.length && typeof IntersectionObserver === "function") {
+    const box = gone ? null : part(".assistant-launcher")?.getBoundingClientRect();
+    if (box?.width) watched = markedParts();
+    if (watched.length) {
       const room = 8;
-      const above = narrow.matches ? 150 : room;
       const view = document.documentElement;
-      // The cut-down window, in whole pixels as the observer takes it.
-      const gaps = [box.top - above, view.clientWidth - box.right - room, view.clientHeight - box.bottom - room, box.left - room].map((gap) => Math.max(0, Math.floor(gap)));
-      const edges = { top: gaps[0], right: view.clientWidth - gaps[1], bottom: view.clientHeight - gaps[2], left: gaps[3] };
-      // What is under it now, as the observer will see it (touching counts), so
-      // that it does not show for a moment first.
-      watched.forEach((element) => {
-        const rect = element.getBoundingClientRect();
-        if (rect.right >= edges.left && rect.left <= edges.right && rect.bottom >= edges.top && rect.top <= edges.bottom) under.add(element);
-      });
-      watcher = new IntersectionObserver(
-        (entries) => {
-          entries.forEach((entry) => (entry.isIntersecting ? under.add(entry.target) : under.delete(entry.target)));
-          stepAside();
-        },
-        { rootMargin: gaps.map((gap) => `${-gap}px`).join(" ") },
-      );
-      watched.forEach((element) => watcher.observe(element));
+      const gaps = [box.top - room, view.clientWidth - box.right - room, view.clientHeight - box.bottom - room, box.left - room].map((gap) => Math.max(0, Math.floor(gap)));
+      edges = { top: gaps[0], right: view.clientWidth - gaps[1], bottom: view.clientHeight - gaps[2], left: gaps[3] };
+      if (typeof IntersectionObserver === "function") {
+        watcher = new IntersectionObserver(() => measure(), { rootMargin: gaps.map((gap) => `${-gap}px`).join(" ") });
+        watched.forEach((element) => watcher.observe(element));
+      }
     }
-    stepAside();
+    measure();
   }
 
   // Again when the window changes size (the button with it), and when the page
@@ -992,8 +1010,22 @@ export function mountAssistant({ root, copy, guides, serviceKeys, parsePostal, l
   });
   pageWatcher.observe(document.body, { childList: true, subtree: true });
   window.addEventListener("resize", rewatch);
+  window.addEventListener("scroll", measure, { passive: true });
   root.addEventListener("focusin", stepAside);
   root.addEventListener("focusout", stepAside);
+
+  // The last input, for keyboardFocus. A key pressed while the button has the
+  // focus brings it back (a shortcut, with Ctrl, Alt or Cmd, does not).
+  function onKey(event) {
+    if (event.ctrlKey || event.altKey || event.metaKey) return;
+    keyed = true;
+    if (document.activeElement === part(".assistant-launcher")) stepAside();
+  }
+  function onPointer() {
+    keyed = false;
+  }
+  document.addEventListener("keydown", onKey, true);
+  document.addEventListener("pointerdown", onPointer, true);
 
   // Esc closes the panel wherever the focus is, unless a dialog is open above it.
   function onEscape(event) {
@@ -1058,9 +1090,13 @@ export function mountAssistant({ root, copy, guides, serviceKeys, parsePostal, l
       watcher?.disconnect();
       pageWatcher.disconnect();
       window.removeEventListener("resize", rewatch);
+      window.removeEventListener("scroll", measure);
       root.removeEventListener("focusin", stepAside);
       root.removeEventListener("focusout", stepAside);
-      under.clear();
+      document.removeEventListener("keydown", onKey, true);
+      document.removeEventListener("pointerdown", onPointer, true);
+      edges = null;
+      covered = false;
       watched = [];
       root.innerHTML = "";
       root.classList.remove("is-open");

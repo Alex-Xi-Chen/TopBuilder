@@ -3737,13 +3737,19 @@ html:has(dialog[open]) {
 /* While a part of the page that must stay clear is under it (the home page's
    first buttons, the labels of its drawing and its row of services, a 3D tour's
    viewer), the button steps aside: it cannot be seen or clicked, and it comes
-   back once that has scrolled on. It goes at once, so that it is never seen over
-   what it steps aside for, and fades back in. It stays in the tab order and for
-   screen readers, and shows when it has the keyboard focus. See assistant.js. */
+   back once that has scrolled on. It goes at once, in the frame in which the
+   page has scrolled, and fades back in. It stays in the tab order and for
+   screen readers, and shows while it has the keyboard focus, also when the
+   browser decides that only after a key is pressed. See assistant.js. */
 .assistant-launcher.is-aside {
   opacity: 0;
   pointer-events: none;
   transition: none;
+}
+
+.assistant-launcher.is-aside:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
 }
 
 /* The log-in pages are short and have no site header or footer: on a phone or
