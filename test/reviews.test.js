@@ -93,6 +93,8 @@ test("reviewTextProblem leaves ordinary text alone", () => {
   assert.equal(reviewTextProblem("Our Wayfair order 4120391847 was late but they rescheduled fast."), null);
   // English words written right against Chinese text are words of their own.
   assert.equal(reviewTextProblem("师傅做的deck很漂亮，class act。"), null);
+  // The prolonged sound mark counts as a dash only between groups of digits.
+  assert.equal(reviewTextProblem("キッチンのリフォームはスムーズで、コーヒーも出してくれました。"), null);
   // The longest review there can be, with emoji and line breaks.
   const long = "Tidy, careful and on time 👍\nWould hire again 🏠\n\n".repeat(40);
   assert.equal(long.length, 2000);
@@ -116,6 +118,11 @@ test("reviewTextProblem finds contact details", () => {
   assert.equal(reviewTextProblem("电话：416－555－0199"), "contact");
   assert.equal(reviewTextProblem("電話：４１６－５５５－０１９９"), "contact");
   assert.equal(reviewTextProblem("Call (416)\u2212555\u22120199"), "contact");
+  // In kana mode a Japanese input method types "-" as the prolonged sound
+  // mark, full or half width.
+  assert.equal(reviewTextProblem("電話は416ー555ー0199です"), "contact");
+  assert.equal(reviewTextProblem("電話は４１６ー５５５ー０１９９です"), "contact");
+  assert.equal(reviewTextProblem("電話は416ｰ555ｰ0199です"), "contact");
   // A toll-free number, with the 1 before it.
   assert.equal(reviewTextProblem("Text 1-800-555-0199 for photos."), "contact");
 });
