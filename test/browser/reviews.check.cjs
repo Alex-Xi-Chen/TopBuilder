@@ -124,8 +124,9 @@ const FIELDS = ['jobId', 'side', 'authorUid', 'aboutUid', 'rating', 'scores', 't
 // many milliseconds of real time, for checks that need the real clock (a fast device clock),
 // and counts in window.__checks how many such checks have started.
 // `device` opens the page with that Playwright device (or `{ viewport }`) in place of the two usual sizes.
-async function open(browser, { init = {}, phone = false, device = null, clockAhead = 0, sdk = true, sendTimeout = 0, checkEvery = 0 } = {}) {
-  const ctx = await browser.newContext(device ? { ...device, reducedMotion: 'reduce' } : phone ? { ...devices['iPhone 13'], reducedMotion: 'reduce' } : { viewport: { width: 1280, height: 860 }, reducedMotion: 'reduce' });
+async function open(browser, { init = {}, phone = false, device = null, motion = false, clockAhead = 0, sdk = true, sendTimeout = 0, checkEvery = 0 } = {}) {
+  const reducedMotion = motion ? 'no-preference' : 'reduce';
+  const ctx = await browser.newContext(device ? { ...device, reducedMotion } : phone ? { ...devices['iPhone 13'], reducedMotion } : { viewport: { width: 1280, height: 860 }, reducedMotion });
   await ctx.route('https://www.gstatic.com/**', (route) => (sdk ? route.fulfill({ status: 200, contentType: 'text/javascript', body: stub }) : route.abort()));
   await ctx.route('**/src/assistant-config.js*', (route) => route.fulfill({ status: 200, contentType: 'text/javascript', body: 'export const ASSISTANT_SERVICE = "";' }));
   await ctx.addInitScript((value) => { window.__fb = value; }, { user: null, ...init });
@@ -161,15 +162,31 @@ async function go(page, url) {
 // a pill elsewhere, and is measured by that shape, not by its box. `mark` tags
 // the controls under it with data-under-launcher; `focused` says whether the
 // focused element is one of them; `within` looks only inside the elements that
-// selector finds. It waits for the assistant to draw its button (it loads after
-// the page): `present` says it did, `shown` that it is shown, not stepped aside.
-const underLauncher = async (page, { mark = false, within = null } = {}) => {
+// selector finds, and with `boxes` counts their own boxes too (the drawing's
+// labels). It waits for the assistant to draw its button (it loads after the
+// page): `present` says it did, `shown` that it can be seen (it is not stepped
+// aside, which makes it transparent), and `nothingNear` that it is drawn and no
+// part it must keep clear (data-keep-clear) is within 160px of it, where it must
+// be shown. (It steps aside with up to 150px of room, on a phone.)
+const underLauncher = async (page, { mark = false, within = null, boxes = false } = {}) => {
   await page.waitForSelector('.assistant-launcher', { state: 'attached', timeout: 5000 }).catch(() => {});
-  return page.evaluate(measureLauncher, { mark, within });
+  return page.evaluate(measureLauncher, { mark, within, boxes });
 };
-const measureLauncher = ({ mark = false, within = null } = {}) => {
+const measureLauncher = ({ mark = false, within = null, boxes = false } = {}) => {
   const launcher = document.querySelector('.assistant-launcher');
-  if (!launcher || !launcher.getClientRects().length || getComputedStyle(launcher).visibility === 'hidden') return { present: Boolean(launcher), shown: false, hits: [], focused: false };
+  const drawn = Boolean(launcher && launcher.getClientRects().length);
+  let nothingNear = false;
+  if (drawn) {
+    const near = 160;
+    const at = launcher.getBoundingClientRect();
+    const parts = [...document.querySelectorAll('[data-keep-clear]')].flatMap((element) => (element.dataset.keepClear ? [...element.querySelectorAll(element.dataset.keepClear)] : [element]));
+    nothingNear = !parts.some((element) => {
+      const rect = element.getBoundingClientRect();
+      return (rect.width || rect.height) && rect.right > at.left - near && rect.left < at.right + near && rect.bottom > at.top - near && rect.top < at.bottom + near;
+    });
+  }
+  const look = drawn ? getComputedStyle(launcher) : null;
+  if (!drawn || look.visibility === 'hidden' || Number(look.opacity) === 0) return { present: Boolean(launcher), shown: false, hits: [], focused: false, nothingNear };
   const box = launcher.getBoundingClientRect();
   const radius = Math.min(box.width, box.height) / 2;
   const left = box.left + radius;
@@ -194,6 +211,7 @@ const measureLauncher = ({ mark = false, within = null } = {}) => {
     if (mark && element.matches('a[href], button, input, select, textarea, summary')) element.dataset.underLauncher = '';
     if (element === document.activeElement) focused = true;
   }
+  if (boxes) for (const scope of scopes) if (seen(scope) && [...scope.getClientRects()].some(covers)) hits.push(`box "${say(scope.textContent)}"`);
   for (const scope of scopes) {
     const walker = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT);
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -203,12 +221,68 @@ const measureLauncher = ({ mark = false, within = null } = {}) => {
       if ([...range.getClientRects()].some(covers)) hits.push(`text "${say(node.textContent)}"`);
     }
   }
-  return { present: true, shown: true, hits, focused };
+  return { present: true, shown: true, hits, focused, nothingNear };
 };
 
 // Waits until the page has drawn what a scroll or a change leads to, and the
 // observers it set off have run.
 const frames = (page) => page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 0)))));
+
+// An init script that looks at every frame just before it is painted, and lists
+// in window.__overClear each frame where the assistant button can be seen while
+// a part it must keep clear is under it (their boxes overlap), unless it has the
+// keyboard focus. A ResizeObserver's callback runs after layout and before paint; a 1px
+// element that changes width in every animation frame makes it run in each one.
+const watchFrames = () => {
+  window.__overClear = [];
+  window.__frames = 0;
+  const tick = document.createElement('div');
+  tick.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none';
+  // Init scripts run before the page has an element; this one starts once it has
+  // a body (long before the assistant draws its button).
+  const start = () => {
+    if (!document.body) return false;
+    document.documentElement.append(tick);
+    return true;
+  };
+  if (!start()) new MutationObserver((records, observer) => { if (start()) observer.disconnect(); }).observe(document, { childList: true, subtree: true });
+  new ResizeObserver(() => {
+    window.__frames += 1;
+    const launcher = document.querySelector('.assistant-launcher');
+    if (!launcher || !launcher.getClientRects().length || launcher.matches(':focus-visible')) return;
+    const look = getComputedStyle(launcher);
+    if (look.visibility === 'hidden' || Number(look.opacity) === 0) return;
+    const box = launcher.getBoundingClientRect();
+    const parts = [...document.querySelectorAll('[data-keep-clear]')].flatMap((element) => (element.dataset.keepClear ? [...element.querySelectorAll(element.dataset.keepClear)] : [element]));
+    const over = parts.filter((element) => {
+      const rect = element.getBoundingClientRect();
+      return rect.width && rect.height && rect.right > box.left && rect.left < box.right && rect.bottom > box.top && rect.top < box.bottom;
+    });
+    if (over.length) window.__overClear.push(`frame ${window.__frames} at ${Math.round(scrollY)}px, opacity ${look.opacity}: ${over.map((element) => element.getAttribute('class')).join(', ')}`);
+  }).observe(tick);
+  let wide = false;
+  const flip = () => {
+    wide = !wide;
+    tick.style.width = wide ? '2px' : '1px';
+    requestAnimationFrame(flip);
+  };
+  requestAnimationFrame(flip);
+};
+
+// Scrolls the page 4px a frame, from one height to another, as a slow swipe or
+// wheel would, and waits for the last frame.
+const slowScroll = (page, from, to) => page.evaluate(([from, to]) => new Promise((resolve) => {
+  const way = from < to ? 4 : -4;
+  let y = from;
+  window.scrollTo(0, y);
+  const step = () => {
+    y += way;
+    window.scrollTo(0, y);
+    if ((way > 0 && y < to) || (way < 0 && y > to)) requestAnimationFrame(step);
+    else requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 0)));
+  };
+  requestAnimationFrame(step);
+}), [from, to]);
 
 // The site's strings (src/content.js), read from the page before the checks run.
 let copy = null;
@@ -1821,10 +1895,13 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
         await go(page, url);
         await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
         await page.waitForTimeout(100);
-        const { present, hits } = await underLauncher(page);
-        if (!present || hits.length) covered.push(`${url.replace(BASE, '') || '/'}: ${present ? hits.join(', ') : 'the assistant drew no button'}`);
+        const { present, shown, hits, nothingNear } = await underLauncher(page);
+        const where = url.replace(BASE, '') || '/';
+        if (!present) covered.push(`${where}: the assistant drew no button`);
+        else if (hits.length) covered.push(`${where}: ${hits.join(', ')}`);
+        else if (nothingNear && !shown) covered.push(`${where}: stepped aside with nothing to keep clear near it`);
       }
-      check(`end of every page, ${name}: the assistant button covers nothing there`, covered.length === 0, covered.join(' | '));
+      check(`end of every page, ${name}: the assistant button covers nothing there, and is shown`, covered.length === 0, covered.join(' | '));
       check(`no console errors (ends of pages, ${name})`, visitor.errors.length === 0 && member.errors.length === 0, [...visitor.errors, ...member.errors].join(' | '));
       await visitor.ctx.close();
       await member.ctx.close();
@@ -1858,20 +1935,25 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
     // leaves the focus on the page, not on nothing.
     for (const [name, how] of [['iPhone 13', 'Back button, then Esc'], ['1280x800', 'header Log in, then Close']]) {
       const { ctx, page, errors } = await open(browser, { device: SIZES[name] });
-      await go(page, `${BASE}#login`);
-      await page.evaluate(() => { location.hash = '#help'; });
-      await page.waitForSelector('main:not(.auth)');
-      await page.waitForSelector('.assistant-launcher');
-      await page.click('.assistant-launcher');
-      await page.waitForSelector('.assistant-panel');
-      if (name === 'iPhone 13') await page.evaluate(() => history.back());
-      else await page.click('.site-header .nav-account');
-      await page.waitForSelector('main.auth');
-      const wasOpen = await page.evaluate(() => Boolean(document.querySelector('.assistant-panel')));
-      if (name === 'iPhone 13') await page.keyboard.press('Escape');
-      else await page.click('.assistant-panel [data-assistant="close"]');
-      await page.waitForTimeout(100);
-      const where = await page.evaluate(() => ({ panel: Boolean(document.querySelector('.assistant-panel')), focus: document.activeElement === document.querySelector('main') ? 'main' : document.activeElement?.outerHTML.slice(0, 80) }));
+      let wasOpen = false;
+      let where = {};
+      try {
+        await go(page, `${BASE}#login`);
+        await page.evaluate(() => { location.hash = '#help'; });
+        await page.waitForSelector('main:not(.auth)');
+        await page.click('.assistant-launcher', { timeout: 5000 });
+        await page.waitForSelector('.assistant-panel', { timeout: 5000 });
+        if (name === 'iPhone 13') await page.evaluate(() => history.back());
+        else await page.click('.site-header .nav-account');
+        await page.waitForSelector('main.auth');
+        wasOpen = await page.evaluate(() => Boolean(document.querySelector('.assistant-panel')));
+        if (name === 'iPhone 13') await page.keyboard.press('Escape');
+        else await page.click('.assistant-panel [data-assistant="close"]', { timeout: 5000 });
+        await page.waitForTimeout(100);
+        where = await page.evaluate(() => ({ panel: Boolean(document.querySelector('.assistant-panel')), focus: document.activeElement === document.querySelector('main') ? 'main' : document.activeElement?.outerHTML.slice(0, 80) }));
+      } catch (error) {
+        where.error = `the assistant button on Help could not be used: ${error.message.split('\n')[0]}`;
+      }
       check(`assistant closed on a log-in page (${name}: ${how}): the focus goes to the page`, wasOpen && !where.panel && where.focus === 'main', JSON.stringify({ wasOpen, ...where }));
       check(`no console errors (assistant closed on a log-in page, ${name})`, errors.length === 0, errors.join(' | '));
       await ctx.close();
@@ -1945,10 +2027,13 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
     }
 
     // The home page as it opens: the button sits on none of its first buttons
-    // (Get matched, Read the guides), the labels of its drawing or the links of
-    // its row of services. Where none of them is under it, it is shown.
+    // (Get matched, Read the guides), the labels of its drawing (their boxes, not
+    // only their words) or the links of its row of services. Where none of them
+    // is near it, it is shown; in a wide window it is.
     const MORE = {
       ...SIZES,
+      'iPhone 11': devices['iPhone 11'],
+      'iPhone 15': devices['iPhone 15'],
       'Pixel 7': devices['Pixel 7'],
       'iPad Mini': devices['iPad Mini'],
       'iPad Mini landscape': devices['iPad Mini landscape'],
@@ -1958,22 +2043,62 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
       '1440x900': { viewport: { width: 1440, height: 900 } },
       '1920x1080': { viewport: { width: 1920, height: 1080 } },
     };
+    // What the button covers of the home page's first screen: the controls of
+    // its first buttons and its services, and the boxes of its drawing's labels.
+    const heroUnder = async (page) => {
+      const measured = await page.evaluate(measureLauncher, { within: '.hero .actions, .hero .schedule' });
+      const labels = await page.evaluate(measureLauncher, { within: '.hero .zone-tag', boxes: true });
+      return { ...measured, hits: [...measured.hits.filter((hit) => !hit.startsWith('text ')), ...labels.hits.map((hit) => `drawing label ${hit}`)] };
+    };
     for (const name of Object.keys(MORE)) {
       const { ctx, page, errors } = await open(browser, { device: MORE[name] });
       const covered = [];
       const shown = [];
       for (const url of [BASE, DEMO]) {
         await go(page, url);
+        await page.waitForSelector('.assistant-launcher', { state: 'attached', timeout: 5000 }).catch(() => {});
         await frames(page);
-        const measured = await underLauncher(page, { within: '.hero .actions, .hero .schedule' });
-        const labels = await page.evaluate(measureLauncher, { within: '.hero .zone-tag' });
-        const controls = [...measured.hits.filter((hit) => !hit.startsWith('text ')), ...labels.hits.map((hit) => `drawing label ${hit}`)];
-        if (!measured.present || controls.length) covered.push(`${url.replace(BASE, '') || '/'}: ${measured.present ? controls.join(', ') : 'the assistant drew no button'}`);
+        const measured = await heroUnder(page);
+        const where = url.replace(BASE, '') || '/';
+        if (!measured.present) covered.push(`${where}: the assistant drew no button`);
+        else if (measured.hits.length) covered.push(`${where}: ${measured.hits.join(', ')}`);
+        else if (measured.nothingNear && !measured.shown) covered.push(`${where}: stepped aside with nothing to keep clear near it`);
         shown.push(measured.shown);
       }
-      check(`home page as it opens, ${name}: the assistant button sits on none of its first buttons, its drawing's labels or its services`, covered.length === 0, covered.join(' | '));
-      if (['1440x900', '1920x1080', 'Galaxy S9+'].includes(name)) check(`home page as it opens, ${name}: with nothing to keep clear under it, the assistant button is shown`, shown.every(Boolean), JSON.stringify(shown));
+      check(`home page as it opens, ${name}: the assistant button sits on none of its first buttons, its drawing's labels or its services, and is shown where none is near`, covered.length === 0, covered.join(' | '));
+      if (['1440x900', '1920x1080'].includes(name)) check(`home page as it opens, ${name}: with nothing to keep clear under it, the assistant button is shown`, shown.every(Boolean), JSON.stringify(shown));
       check(`no console errors (home page as it opens, ${name})`, errors.length === 0, errors.join(' | '));
+      await ctx.close();
+    }
+
+    // Down the home page's first screen in 12px steps: the button never sits on
+    // what it keeps clear, is shown wherever none of it is near, and once it has
+    // stepped aside it comes back once, after the services, not in each gap
+    // between them (on a phone they are stacked close together).
+    for (const name of ['iPhone SE', 'iPhone 13', '1024x768', '1280x800']) {
+      const { ctx, page, errors } = await open(browser, { device: MORE[name] });
+      const wrong = [];
+      const runs = {};
+      for (const url of [BASE, DEMO]) {
+        await go(page, url);
+        await page.waitForSelector('.assistant-launcher', { state: 'attached', timeout: 5000 }).catch(() => {});
+        const where = url.replace(BASE, '') || '/';
+        const end = await page.evaluate(() => Math.ceil(document.querySelector('.hero').getBoundingClientRect().bottom + window.scrollY + 200));
+        const states = [];
+        for (let y = 0; y <= end; y += 12) {
+          await page.evaluate((y) => window.scrollTo(0, y), y);
+          await frames(page);
+          const measured = await heroUnder(page);
+          if (measured.hits.length) wrong.push(`${where} ${y}px: on ${measured.hits.join(', ')}`);
+          if (measured.nothingNear && !measured.shown) wrong.push(`${where} ${y}px: aside with nothing near`);
+          if (states[states.length - 1]?.shown !== measured.shown) states.push({ shown: measured.shown, from: y });
+        }
+        runs[where] = states.map((state) => `${state.shown ? 'shown' : 'aside'} from ${state.from}px`).join(', ');
+        const comebacks = states.filter((state, index) => state.shown && index > 0).length;
+        if (comebacks > 1) wrong.push(`${where}: back ${comebacks} times`);
+      }
+      check(`home page scrolled, ${name}: the assistant button sits on nothing it keeps clear, is shown where none is near, and comes back once`, wrong.length === 0, `${wrong.slice(0, 8).join(' | ')} || ${JSON.stringify(runs)}`);
+      check(`no console errors (home page scrolled, ${name})`, errors.length === 0, errors.join(' | '));
       await ctx.close();
     }
 
@@ -2006,30 +2131,174 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
       await ctx.close();
     }
 
-    // The panel closed over the home page's row of services: the focus goes back
-    // to the button, which stays while it has it, and steps aside once it moves on.
+    // Opened in a wide window, where it is shown, then narrowed to 1280x800: the
+    // button steps aside over the services.
+    {
+      const { ctx, page, errors } = await open(browser, { device: MORE['1920x1080'] });
+      await go(page, BASE);
+      await page.waitForSelector('.assistant-launcher', { state: 'attached', timeout: 5000 }).catch(() => {});
+      await frames(page);
+      const wide = (await underLauncher(page)).shown;
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await frames(page);
+      const narrowed = await heroUnder(page);
+      check('home page opened wide, then narrowed to 1280x800: the assistant button steps aside over the services', wide && !narrowed.shown && !narrowed.hits.length, JSON.stringify({ wide, narrowed: narrowed.shown, hits: narrowed.hits }));
+      check('no console errors (home page opened wide, then narrowed)', errors.length === 0, errors.join(' | '));
+      await ctx.close();
+    }
+
+    // The panel closed over the home page's row of services. From the keyboard
+    // (Esc), the focus goes back to the button, which shows while it has it and
+    // steps aside once it moves on. With a click on Close, the focus goes back to
+    // it too, but it steps aside at once, so that a click there goes to the
+    // service under it, as a tap would.
     {
       const { ctx, page, errors } = await open(browser, { device: SIZES['1280x800'] });
-      await go(page, `${BASE}#help`);
-      await page.click('.assistant-launcher');
-      await page.waitForSelector('.assistant-panel');
-      await page.evaluate(() => { location.hash = '#home'; });
-      await page.waitForSelector('main .hero');
-      await page.click('.assistant-panel [data-assistant="close"]');
-      await frames(page);
-      const closed = await page.evaluate(() => ({ panel: Boolean(document.querySelector('.assistant-panel')), focus: document.activeElement?.className || document.activeElement?.tagName }));
-      const kept = (await underLauncher(page)).shown;
-      await page.evaluate(() => document.getElementById('main').focus({ preventScroll: true }));
-      await frames(page);
-      const after = (await underLauncher(page)).shown;
-      check('assistant closed over the home page: the focus is back on the button, which then steps aside', !closed.panel && /assistant-launcher/.test(closed.focus) && kept && !after, JSON.stringify({ ...closed, kept, after }));
+      const openOverHome = async () => {
+        await go(page, `${BASE}#help`);
+        await page.click('.assistant-launcher', { timeout: 5000 });
+        await page.waitForSelector('.assistant-panel', { timeout: 5000 });
+        await page.evaluate(() => { location.hash = '#home'; });
+        await page.waitForSelector('main .hero');
+      };
+      const after = () => page.evaluate(() => ({ panel: Boolean(document.querySelector('.assistant-panel')), focus: document.activeElement?.className || document.activeElement?.tagName }));
+      let esc = null;
+      let click = null;
+      let phase = 'esc';
+      try {
+        await openOverHome();
+        await page.keyboard.press('Escape');
+        await frames(page);
+        esc = { ...(await after()), kept: (await underLauncher(page)).shown };
+        await page.evaluate(() => document.getElementById('main').focus({ preventScroll: true }));
+        await frames(page);
+        esc.later = (await underLauncher(page)).shown;
+        phase = 'click';
+        await openOverHome();
+        await page.click('.assistant-panel [data-assistant="close"]', { timeout: 5000 });
+        await frames(page);
+        click = { ...(await after()), shown: (await underLauncher(page)).shown };
+        const at = await page.evaluate(() => { const box = document.querySelector('.assistant-launcher').getBoundingClientRect(); return { x: box.left + box.width / 2, y: box.top + box.height / 2, under: document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)?.closest('a')?.textContent.trim().slice(0, 30) || null }; });
+        await page.mouse.click(at.x, at.y);
+        await page.waitForTimeout(300);
+        click.under = at.under;
+        click.went = await page.evaluate(() => ({ hash: location.hash, panel: Boolean(document.querySelector('.assistant-panel')) }));
+      } catch (error) {
+        const message = error.message.split('\n')[0];
+        if (phase === 'esc') esc = { ...(esc || {}), error: message };
+        else click = { ...(click || {}), error: message };
+      }
+      check('assistant closed with Esc over the home page: the focus is back on the button, which shows until the focus moves on', Boolean(esc && !esc.error && !esc.panel && /assistant-launcher/.test(esc.focus) && esc.kept && !esc.later), JSON.stringify(esc));
+      check('assistant closed with a click over the home page: the focus is back on the button, which steps aside, so a click there goes to the service under it', Boolean(click && !click.error && !click.panel && /assistant-launcher/.test(click.focus) && !click.shown && click.under && click.went.hash !== '#home' && !click.went.panel), JSON.stringify(click));
       check('no console errors (assistant closed over the home page)', errors.length === 0, errors.join(' | '));
       await ctx.close();
     }
 
+    // From the keyboard the stepped-aside button is still there: Shift+Tab from
+    // the top of the home page reaches it, and it shows while it has the focus.
+    {
+      const { ctx, page, errors } = await open(browser, { device: SIZES['1280x800'] });
+      await go(page, BASE);
+      await page.waitForSelector('.assistant-launcher', { state: 'attached', timeout: 5000 }).catch(() => {});
+      await frames(page);
+      const start = await page.evaluate(() => document.activeElement?.tagName);
+      const before = (await underLauncher(page)).shown;
+      await page.keyboard.press('Shift+Tab');
+      await frames(page);
+      const reached = await page.evaluate(() => Boolean(document.activeElement?.classList.contains('assistant-launcher')));
+      const shown = (await underLauncher(page)).shown;
+      check('assistant button from the keyboard: aside at the top of the home page, Shift+Tab reaches it, and it shows', start === 'BODY' && !before && reached && shown, JSON.stringify({ start, before, reached, shown }));
+      check('no console errors (assistant button from the keyboard)', errors.length === 0, errors.join(' | '));
+      await ctx.close();
+    }
+
+    // Frame by frame, just before each is painted, with motion allowed (as most
+    // visitors have it) and without: the button is never seen over a part it
+    // keeps clear. Not as the home page opens, not for a moment while it measures,
+    // not while fading; not when the page changes under it (Help, then the home
+    // page); not while the page scrolls slowly, down and back up, past the home
+    // page's first screen and a 3D tour, before it starts and while it runs.
+    {
+      const gl = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+      const recorded = (page) => page.evaluate(() => ({ over: window.__overClear.splice(0), frames: window.__frames }));
+      for (const motion of [true, false]) {
+        for (const name of ['iPhone SE', 'iPhone 13', 'iPad Mini landscape', '1024x768', '1280x800', '1366x768']) {
+          const { ctx, page, errors } = await open(gl, { device: MORE[name], motion });
+          await page.addInitScript(watchFrames);
+          const over = [];
+          let counted = 0;
+          for (const url of [BASE, DEMO]) {
+            await go(page, url);
+            await page.waitForSelector('.assistant-launcher', { state: 'attached', timeout: 5000 }).catch(() => {});
+            await page.waitForTimeout(500);
+            const seen = await recorded(page);
+            counted = Math.min(counted || Infinity, seen.frames);
+            over.push(...seen.over.map((frame) => `${url.replace(BASE, '') || '/'} ${frame}`));
+          }
+          check(`frame by frame, home page as it opens, ${name}${motion ? ', with motion' : ''}: the assistant button is never seen over what it keeps clear`, counted > 10 && over.length === 0, `${counted} frames; ${over.slice(0, 6).join(' | ')}`);
+          check(`no console errors (frame by frame, home page as it opens, ${name}${motion ? ', with motion' : ''})`, errors.length === 0, errors.join(' | '));
+          await ctx.close();
+        }
+      }
+      for (const name of ['iPhone SE', '1280x800']) {
+        const { ctx, page, errors } = await open(gl, { device: MORE[name], motion: true });
+        await page.addInitScript(watchFrames);
+        const over = [];
+        await go(page, `${BASE}#help`);
+        await page.waitForSelector('.assistant-launcher', { state: 'attached', timeout: 5000 }).catch(() => {});
+        await page.waitForTimeout(300);
+        await recorded(page);
+        await page.evaluate(() => { location.hash = '#home'; });
+        await page.waitForSelector('main .hero');
+        await page.waitForTimeout(500);
+        over.push(...(await recorded(page)).over.map((frame) => `Help to home: ${frame}`));
+        const heroEnd = await page.evaluate(() => Math.ceil(document.querySelector('.hero').getBoundingClientRect().bottom + window.scrollY + 100));
+        await slowScroll(page, 0, heroEnd);
+        await slowScroll(page, heroEnd, 0);
+        over.push(...(await recorded(page)).over.map((frame) => `home, slow scroll: ${frame}`));
+        check(`frame by frame, ${name}, with motion: Help to the home page, and a slow scroll down and up its first screen; the assistant button is never seen over what it keeps clear`, over.length === 0, over.slice(0, 6).join(' | '));
+        check(`no console errors (frame by frame, Help to home and slow scroll, ${name})`, errors.length === 0, errors.join(' | '));
+        await ctx.close();
+      }
+      for (const name of ['iPhone 13', '1280x800']) {
+        const { ctx, page, errors } = await open(gl, { device: MORE[name], motion: true });
+        await page.addInitScript(watchFrames);
+        const over = [];
+        await go(page, `${BASE}#how`);
+        await page.waitForSelector('.assistant-launcher', { state: 'attached', timeout: 5000 }).catch(() => {});
+        const span = () => page.evaluate(() => {
+          const stage = document.querySelector('.tour-box .tour-stage').getBoundingClientRect();
+          return { from: Math.max(0, Math.floor(stage.top + window.scrollY - window.innerHeight)), to: Math.ceil(stage.bottom + window.scrollY + 50) };
+        });
+        let { from, to } = await span();
+        await recorded(page);
+        await slowScroll(page, from, to);
+        await slowScroll(page, to, from);
+        over.push(...(await recorded(page)).over.map((frame) => `poster: ${frame}`));
+        const box = page.locator('.tour-box').first();
+        await box.scrollIntoViewIfNeeded();
+        await box.locator('[data-action="start-tour"]').click();
+        const live = await page.waitForSelector('.tour-box.is-live', { timeout: 20000 }).then(() => true, () => false);
+        await page.waitForTimeout(800);
+        if (live) {
+          ({ from, to } = await span());
+          await recorded(page);
+          await slowScroll(page, from, to);
+          await slowScroll(page, to, from);
+          over.push(...(await recorded(page)).over.map((frame) => `running: ${frame}`));
+        }
+        check(`frame by frame, 3D tour, ${name}, with motion: a slow scroll down and up past it, before it starts and while it runs; the assistant button is never seen over it`, live && over.length === 0, `${live ? '' : 'the tour did not start; '}${over.slice(0, 6).join(' | ')}`);
+        check(`no console errors (frame by frame, 3D tour, ${name})`, errors.length === 0, errors.join(' | '));
+        await ctx.close();
+      }
+      await gl.close();
+    }
+
     // The 3D tour on How it works, with the page at every height around it,
     // before the tour starts and while it runs: none of its buttons is ever under
-    // the shown button. Away from the tour, the button is back.
+    // the shown button, and wherever nothing it keeps clear is near, the button is
+    // shown. Below the viewer, with only the tour's notes (plain text) under it,
+    // and away from the tour, the button is back.
     {
       const gl = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
       for (const name of ['iPhone SE', 'iPhone 13', '1024x768', '1280x800', '1366x768']) {
@@ -2037,7 +2306,8 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
         await go(page, `${BASE}#how`);
         await page.waitForSelector('.assistant-launcher', { state: 'attached' });
         const covered = { poster: new Set(), live: new Set() };
-        const sweep = async (into) => {
+        const idle = [];
+        const sweep = async (into, when) => {
           const { from, to } = await page.evaluate(() => {
             const box = document.querySelector('.tour-box').getBoundingClientRect();
             const top = box.top + window.scrollY;
@@ -2046,21 +2316,39 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
           for (let y = from; y <= to; y += 12) {
             await page.evaluate((y) => window.scrollTo(0, y), y);
             await frames(page);
-            const { hits } = await page.evaluate(measureLauncher, { within: '.tour-box' });
-            hits.filter((hit) => !hit.startsWith('text ')).forEach((hit) => into.add(hit));
+            const measured = await page.evaluate(measureLauncher, { within: '.tour-box' });
+            measured.hits.filter((hit) => !hit.startsWith('text ')).forEach((hit) => into.add(hit));
+            if (measured.nothingNear && !measured.shown) idle.push(`${when} ${y}px`);
           }
         };
-        await sweep(covered.poster);
+        await sweep(covered.poster, 'poster');
         const box = page.locator('.tour-box').first();
         await box.scrollIntoViewIfNeeded();
         await box.locator('[data-action="start-tour"]').click();
         const live = await page.waitForSelector('.tour-box.is-live', { timeout: 20000 }).then(() => true, () => false);
         await page.waitForTimeout(1000);
-        if (live) await sweep(covered.live);
+        if (live) await sweep(covered.live, 'running');
+        let notes = null;
+        if (live) {
+          await page.evaluate(() => {
+            const stage = document.querySelector('.tour-box .tour-stage').getBoundingClientRect();
+            const button = document.querySelector('.assistant-launcher').getBoundingClientRect();
+            window.scrollBy(0, stage.bottom - (button.top - 200));
+          });
+          await frames(page);
+          notes = await page.evaluate(() => {
+            const list = document.querySelector('.tour-box .tour-notes').getBoundingClientRect();
+            const button = document.querySelector('.assistant-launcher').getBoundingClientRect();
+            return { under: list.top < button.bottom && list.bottom > button.top && list.left < button.right && list.right > button.left };
+          });
+          notes.shown = (await underLauncher(page)).shown;
+        }
         await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
         await frames(page);
         const back = (await underLauncher(page)).shown;
         check(`3D tour, ${name}: at no height of the page is the assistant button on one of the tour's buttons`, live && !covered.poster.size && !covered.live.size, JSON.stringify({ started: live, poster: [...covered.poster], running: [...covered.live] }));
+        check(`3D tour, ${name}: at every height where nothing it keeps clear is near, the assistant button is shown`, live && idle.length === 0, JSON.stringify({ started: live, aside: idle.slice(0, 8) }));
+        check(`3D tour, ${name}: with only the tour's notes under it, the assistant button is shown`, Boolean(notes?.under && notes.shown), JSON.stringify({ started: live, notes }));
         check(`3D tour, ${name}: away from the tour the assistant button is back`, back, JSON.stringify({ back }));
         check(`no console errors (3D tour, ${name})`, errors.length === 0, errors.join(' | '));
         await ctx.close();

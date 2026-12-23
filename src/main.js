@@ -1490,13 +1490,14 @@ function HowPage() {
 const liveTours = new Map(); // tour box element -> the mounted viewer
 
 // The assistant's button steps aside while a part marked data-keep-clear is
-// under it (see assistant.js): a tour, and the home page's first buttons, the
-// labels of its drawing and its row of services. (Of the drawing only the labels:
-// its parts are large, and the button covers little of any of them.)
+// under it (see assistant.js): a tour's viewer (not its notes, which are plain
+// text), and the home page's first buttons, the labels of its drawing and its
+// row of services. (Of the drawing only the labels: its parts are large, and the
+// button covers little of any of them.)
 function TourBox(spec) {
   return `
-    <div class="tour-box" data-keep-clear data-tour="${esc(JSON.stringify(spec))}">
-      <div class="tour-stage">
+    <div class="tour-box" data-tour="${esc(JSON.stringify(spec))}">
+      <div class="tour-stage" data-keep-clear>
         <div class="tour-poster">
           ${picture("tourPoster", { alt: copy.tour.poster, sizes: "(max-width: 1000px) 100vw, 640px" })}
           <button class="btn btn-primary" type="button" data-action="start-tour">${icon("cube")}${copy.tour.start}</button>

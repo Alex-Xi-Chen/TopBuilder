@@ -892,27 +892,28 @@ export function mountAssistant({ root, copy, guides, serviceKeys, parsePostal, l
 
   function close() {
     state.open = false;
-    draw();
+    // The page first, so that the button is measured where it will stay (in a
+    // narrow window the page's scroll bar comes back).
     cover();
-    // Back to what opened it: the button in the corner, which stays while it has
-    // the focus even over a part it would step aside for, or, where it is not
+    draw();
+    // Back to what opened it: the button in the corner, or, where it is not
     // shown, the page's own "Ask the assistant". A page with neither (the log-in
-    // pages) gets the focus itself.
-    const launcher = part(".assistant-launcher");
-    launcher.classList.remove("is-aside");
+    // pages) gets the focus itself. Closed from the keyboard (Esc), the button
+    // shows while it has the focus, even over a part it steps aside for; closed
+    // with a click or a tap, it steps aside there all the same.
     const shown = (element) => (element?.getClientRects().length ? element : null);
-    const opener = shown(launcher) || shown(document.querySelector('[data-action="assistant-start"]')) || document.getElementById("main");
+    const opener = shown(part(".assistant-launcher")) || shown(document.querySelector('[data-action="assistant-start"]')) || document.getElementById("main");
     opener?.focus({ preventScroll: true });
     stepAside();
   }
 
   // The button floats over the page. Some parts of a page must never be under
   // it, and carry data-keep-clear: the home page's first buttons, the labels of
-  // its drawing and its row of services, and a 3D tour. A value names the parts
-  // inside to keep clear (the drawing's labels), instead of the whole. While one
-  // of them is under the button, the button steps aside (.is-aside), and it comes
-  // back once that has scrolled on. It stays while it has the focus, so the
-  // focus is never left on nothing.
+  // its drawing and its row of services, and a 3D tour's viewer. A value names
+  // the parts inside to keep clear (the drawing's labels), instead of the whole.
+  // While one of them is under the button, the button steps aside (.is-aside:
+  // it cannot be seen or clicked), and it comes back once that has scrolled on.
+  // It stays in the tab order, and shows while it has the keyboard focus.
   const under = new Set(); // the marked parts under the button now
   let watched = []; // the marked parts on the page
   let watcher = null;
@@ -920,37 +921,57 @@ export function mountAssistant({ root, copy, guides, serviceKeys, parsePostal, l
 
   const markedParts = () => [...document.querySelectorAll("[data-keep-clear]")].flatMap((element) => (element.dataset.keepClear ? [...element.querySelectorAll(element.dataset.keepClear)] : [element]));
 
+  // Whether the button has the focus from the keyboard: after a click or a tap
+  // it does not, and steps aside all the same.
+  function keyboardFocus(launcher) {
+    try {
+      return launcher.matches(":focus-visible");
+    } catch {
+      return document.activeElement === launcher;
+    }
+  }
+
   function stepAside() {
     const launcher = part(".assistant-launcher");
+    if (!launcher) return;
     const covered = [...under].some((element) => element.isConnected);
-    launcher?.classList.toggle("is-aside", covered && document.activeElement !== launcher);
+    launcher.classList.toggle("is-aside", covered && !keyboardFocus(launcher));
   }
 
   // Watches the marked parts through the window cut down to the button's box,
-  // with a little room around it.
+  // with a little room around it. On a phone, where the parts of the home page's
+  // first screen are stacked close together, the room above it is larger, so
+  // that it comes back once, after them, not in each gap between them. (Below
+  // it, the window ends first.)
   function watchClear() {
     window.cancelAnimationFrame(queued);
     queued = 0;
     watcher?.disconnect();
     watcher = null;
     under.clear();
+    watched = [];
+    if (gone) return;
     watched = markedParts();
     const box = part(".assistant-launcher")?.getBoundingClientRect();
     if (box?.width && watched.length && typeof IntersectionObserver === "function") {
       const room = 8;
-      const edges = { top: box.top - room, right: box.right + room, bottom: box.bottom + room, left: box.left - room };
-      // What is under it now, so that it does not show for a moment first.
-      watched.forEach((element) => {
-        if ([...element.getClientRects()].some((rect) => rect.right > edges.left && rect.left < edges.right && rect.bottom > edges.top && rect.top < edges.bottom)) under.add(element);
-      });
+      const above = narrow.matches ? 150 : room;
       const view = document.documentElement;
-      const margin = [edges.top, view.clientWidth - edges.right, view.clientHeight - edges.bottom, edges.left].map((gap) => `${-Math.max(0, Math.floor(gap))}px`).join(" ");
+      // The cut-down window, in whole pixels as the observer takes it.
+      const gaps = [box.top - above, view.clientWidth - box.right - room, view.clientHeight - box.bottom - room, box.left - room].map((gap) => Math.max(0, Math.floor(gap)));
+      const edges = { top: gaps[0], right: view.clientWidth - gaps[1], bottom: view.clientHeight - gaps[2], left: gaps[3] };
+      // What is under it now, as the observer will see it (touching counts), so
+      // that it does not show for a moment first.
+      watched.forEach((element) => {
+        const rect = element.getBoundingClientRect();
+        if (rect.right >= edges.left && rect.left <= edges.right && rect.bottom >= edges.top && rect.top <= edges.bottom) under.add(element);
+      });
       watcher = new IntersectionObserver(
         (entries) => {
           entries.forEach((entry) => (entry.isIntersecting ? under.add(entry.target) : under.delete(entry.target)));
           stepAside();
         },
-        { rootMargin: margin },
+        { rootMargin: gaps.map((gap) => `${-gap}px`).join(" ") },
       );
       watched.forEach((element) => watcher.observe(element));
     }
@@ -1034,6 +1055,10 @@ export function mountAssistant({ root, copy, guides, serviceKeys, parsePostal, l
       watcher?.disconnect();
       pageWatcher.disconnect();
       window.removeEventListener("resize", rewatch);
+      root.removeEventListener("focusin", stepAside);
+      root.removeEventListener("focusout", stepAside);
+      under.clear();
+      watched = [];
       root.innerHTML = "";
       root.classList.remove("is-open");
     },
