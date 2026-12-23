@@ -730,7 +730,7 @@ export const copy = {
           "When required by law. We do not sell your personal information.",
         ]],
         ["How long we keep it", [
-          "We keep account information while your account is open, and requests and messages for as long as needed to follow up and keep basic records. When you ask us to delete your account, we also remove the reviews you wrote, the reviews about you, the records of your projects, and the requests you sent while logged in, within 30 days. You can ask us to delete your information at any time, including requests you sent without logging in.",
+          "We keep account information while your account is open, and requests and messages for as long as needed to follow up and keep basic records. When you ask us to delete your account, we also remove the reviews you wrote, the reviews about you, the records of your projects, any contractor profile, and the requests you sent while logged in, within 30 days. You can ask us to delete your information at any time, including requests you sent without logging in.",
         ]],
         ["Your choices", [
           "You can update your name from your account profile.",

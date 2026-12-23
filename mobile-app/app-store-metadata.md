@@ -99,7 +99,7 @@ Suggested answers for this version. Confirm them before submitting; they depend 
   - Other User Content: reviews (new in 1.2.0), with their star ratings and text. Linked to the user: each review is stored with the account that wrote it and the account it is about. Used for App Functionality; not used for tracking. Reviews of contractors are public on the contractor's profile. Review drafts and the list of people someone blocks stay on the phone and are not collected; a block made while signed in is sent to TopBuilder as a message with both account IDs.
   - Identifiers: User ID (the Firebase account ID), for people who create an account.
 - Linked to the user: Yes for people who are signed in (their requests and reviews carry their account ID); a request sent without an account still contains the name and email typed into it.
-- Account deletion: in the app, Account → Profile → Delete account. It sends TopBuilder a deletion request, then deletes the sign-in and the profile at once. Within 30 days TopBuilder removes the reviews the person wrote, the reviews about them, the records of their projects, and the requests they sent while logged in, as the Privacy Policy says, and any contractor profile.
+- Account deletion: in the app, Account → Profile → Delete account. It sends TopBuilder a deletion request, then deletes the sign-in and the profile at once. Within 30 days TopBuilder removes the reviews the person wrote, the reviews about them, the records of their projects, any contractor profile, and the requests they sent while logged in, as the Privacy Policy says.
 
 ## Age Rating
 

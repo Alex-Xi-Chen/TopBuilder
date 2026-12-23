@@ -158,10 +158,11 @@ app 里点评价下的 **Report** → **Block this person**，会在这台手机
 
 隐私政策承诺：有人要求删除账号后，**30 天内**删除他写的评价、关于他的评价、他的工程记录、他的承包商资料（他是承包商的话）和他登录时发的请求。没登录时发的请求不和任何账号相连，有人要删时按[修改或删除请求](#修改或删除请求)处理。
 
-**先记住两条：**
+**先记住三条：**
 
 - 留言里打的字，包括名字、邮箱、正文和正文里写的 UID，谁都可以随便填，什么都证明不了。邮件标题和 `Sent from:` 也是跟着留言内容走的，同样可以伪造。
-- 能证明身份的只有两样：留言邮件**第一行**的 `Account ID`（规则保证它就是发留言时登录的那个账号；`none` 表示没有登录），以及你**写信到一个邮箱后，从那个邮箱收到的回复**。
+- 留言邮件**第一行**的 `Account ID` 只说明留言是从哪个账号发出的（规则保证它就是发留言时登录的那个账号；`none` 表示没有登录），不能说明是谁打的字：网站上的登录会一直保持（"Remember me" 默认勾选），别人可能用了他没有退出登录的电脑。
+- 能证明是本人的只有：你**写信到一个邮箱后，从那个邮箱收到的回复**；以及，只对从 app 来的删除请求，**账号确实已经被删除了**（Firebase 只允许刚登录过的人删除自己的账号）。
 
 每封留言邮件的第一行是 `Account ID:`，第二行是 `Sent from:`（`app` 或 `web`），然后才是发信人自己填的 `Name:` 和 `Email:`。用第一行的 `Account ID` 之前，先在控制台核对：打开 **Firestore Database** → **Data** → `contactMessages`，打开这条留言（Document ID 就是邮件标题最后 ` - ` 后面那串字符），确认它的 `uid` 字段和第一行一样。
 
@@ -169,11 +170,11 @@ app 里点评价下的 **Report** → **Block this person**，会在这台手机
 
 ### 从 app 来的请求
 
-1.2.0 起，用户在 **Account → Profile → Delete account** 删除账号：app 先发出删除请求，再立刻删除他的登录账号和 `users` 里的资料。邮件标题是 `TopBuilder account deletion request - …`，第二行是 `Sent from: app`，留言第一行是 `Account deletion request (sent by the app)`。第一行的 `Account ID` 是发请求的人自己的账号，所以这种请求只能删除他自己的账号。
+1.2.0 起，用户在 **Account → Profile → Delete account** 删除账号：app 先发出删除请求，再立刻删除他的登录账号和 `users` 里的资料。邮件标题是 `TopBuilder account deletion request - …`，第二行是 `Sent from: app`，留言第一行是 `Account deletion request (sent by the app)`。第一行的 `Account ID` 是发请求的人自己的账号，所以这种请求只能删除他自己的账号。真正的 app 发的删除请求一定带着 UID：第一行是 `Account ID: none`（`contactMessages` 里这条留言没有 `uid`）的，不是 app 发的，按[从网站或邮件来的请求](#从网站或邮件来的请求)处理，不要回信到它的 `Email:`。
 
 1. 核对第一行的 `Account ID`（见上面）。
 2. 在 **Authentication** → **Users** 里搜这个 UID：
-   - 账号已经不存在：做下面的[要删除的文档](#要删除的文档)，然后回信到留言里的 `Email:`。真正的 app 在这里填的是账号的邮箱，但这一行可以伪造，所以回信里只写下面模板里的内容。
+   - 账号已经不存在：做下面的[要删除的文档](#要删除的文档)，然后用下面第二个模板回信到留言里的 `Email:`。真正的 app 在这里填的是账号的邮箱，但这一行可以伪造（例如有人用一个临时账号发了一条填着别人邮箱的请求，再删掉这个账号），所以这封回信写得让没有要求过删除的人收到也不会误会。
    - 账号还在：删除可能还没完成，过几天再查。**请求发出 7 天后账号还在**，说明删除没有完成：记下账号在 Authentication 里登记的邮箱，写信到这个邮箱，问他是否还要删除账号，**收到这个邮箱的回复之前什么都不要删**。他确认要删，你就删除登录账号（**Authentication** → **Users**，账号右边的三个点 → **Delete account**），再做[要删除的文档](#要删除的文档)，回信也寄到这个邮箱。
 
 app 发出请求前会检查他是不是刚登录过（Firebase 只允许刚登录的账号删除自己），所以账号还在的情况应该很少。
@@ -197,8 +198,8 @@ app 发出请求前会检查他是不是刚登录过（Firebase 只允许刚登�
    - `inquiries` 里每个请求的 `uid`（没有这个字段的跳过）。
 2. 逐个到 **Authentication** → **Users** 里按 UID 搜。搜得到的跳过。
 3. 搜不到的，再到 `users` 里打开 Document ID 是这个 UID 的文档。网站和 app 在每个账号第一次登录时都会建这个文档，旧版 app 删除账号时会把它删掉：
-   - 文档还在：**停下，什么都不要删**。账号多半还在，可能是 UID 复制错了：从原文档重新复制 UID 再搜一次。
-   - 文档也不在：才是已经删除的账号。不过你登记工程时抄错的 UID 也会是这样：只出现在你登记的工程里、从来没有评价或请求的 UID，先核对工程登记得对不对，抄错了就改正工程，不要删除。
+   - 文档还在：**先停下**，从原文档重新复制 UID，在 Authentication 里再搜一次，搜到了就跳过。还是搜不到，说明登录账号是在 Authentication 里被删除的（例如你在控制台删除的），只留下了这个文档：看文档里的 `name` 和 `email` 确认是谁，再把它当作已经删除的账号，`users` 里的这个文档也一起删除。
+   - 文档也不在：是已经删除的账号，或者是你登记工程或承包商时抄错的 UID。只有真实的账号才会作为评价的 `authorUid` 或请求的 `uid` 出现：这个 UID 这样出现过，就是已经删除的账号。没有这样出现过（只出现在 `jobs`、`contractors` 的 Document ID 或评价的 `aboutUid` 里，这些是你登记的，或者跟着你登记的工程走），先核对登记得对不对：在 Authentication 里按这个人的邮箱搜他的账号，UID 不一样就是抄错了，改正工程或承包商文档，不要删除；没有他的账号，才是已经删除的账号。
 4. 对每个已经删除的账号做下面的[要删除的文档](#要删除的文档)。这种情况没有人可以回复，删干净就行。
 
 ### 要删除的文档
@@ -212,7 +213,7 @@ app 发出请求前会检查他是不是刚登录过（Firebase 只允许刚登�
 5. `inquiries` 里他登录时发的请求：`uid` 等于他的 UID。没登录时发的请求没有 `uid`，不和账号相连，这里不删：回信里会请他告诉我们（见模板），他回复了就按[修改或删除请求](#修改或删除请求)处理。
 6. `users` 里 Document ID 是他 UID 的文档，和 `profiles` 里 Document ID 是他 UID 的文档（1.0 版 app 写的，可能没有）。从 app 删除的账号，这两个通常已经被 app 删掉了；由你删除账号时要自己删。
 
-每一项都要删干净，30 天内做完。做完后回信：从 app 来的请求，寄到留言里的 `Email:`；由你删除登录账号的（从网站或邮件来的请求，以及 7 天后账号还在的 app 请求），寄到你删除前记下的账号邮箱。例如：
+每一项都要删干净，30 天内做完。做完后回信。由你删除登录账号的（从网站或邮件来的请求，以及 7 天后账号还在的 app 请求），寄到你删除前记下的账号邮箱：
 
 > Subject: Your TopBuilder account has been deleted
 >
@@ -224,16 +225,29 @@ app 发出请求前会检查他是不是刚登录过（Firebase 只允许刚登�
 >
 > The TopBuilder team
 
-（他是承包商的话，在 "the records of your projects," 后面加上 "your contractor profile,"。）
+从 app 来、账号已经不存在的请求，寄到留言里的 `Email:`：
+
+> Subject: TopBuilder account deletion completed
+>
+> Hello,
+>
+> We received a request from the TopBuilder app to delete an account, and it gave this email address. We have now removed the reviews written from that account, the reviews about it, the records of its projects, and the requests sent while logged in to it.
+>
+> Requests sent without logging in are not linked to an account, so they were not part of this. If you sent any and would like them deleted too, reply to this email with the email address you gave in them.
+>
+> If you did not ask for this, you can ignore this email.
+>
+> The TopBuilder team
+
+（他是承包商的话，第一封在 "the records of your projects," 后面加上 "your contractor profile,"，第二封在 "the records of its projects," 后面加上 "its contractor profile,"。）
 
 ## 修改或删除请求
 
-有人要修改、取消或删除他发过的请求（`inquiries` 里的文档）时，先确认这些请求是他的：
+有人要修改、取消或删除他发过的请求（`inquiries` 里的文档）时，先写信确认这些请求是他的。不管请求是不是登录时发的、他的留言是从哪个账号发的，都要确认：请求里填的邮箱和名字谁都可以填，留言的 `Account ID` 也可能是别人在他没退出登录的电脑上发的。
 
-- 请求有 `uid`（登录时发的），而他的留言第一行的 `Account ID` 就是这个 UID（核对过 `contactMessages` 里的 `uid`）：是本人，可以直接处理。
-- 其他情况，包括所有没登录时发的请求：请求里填的邮箱和名字谁都可以填，不能凭它认人。写信到**请求里填的那个邮箱**，说明是哪几条请求（日期和服务），问他是否确认；**收到这个邮箱的回复后才修改或删除**，没有回复就不动。他回复的本来就是你写给这个邮箱的信（例如上面删除账号后的回信），这封回复就算确认。
+写信到**请求里填的那个邮箱**（登录时发的请求，也可以写到账号在 Authentication 里登记的邮箱），说明是哪几条请求（日期和服务），问他是否确认；**收到这个邮箱的回复后才修改或删除**，没有回复就不动。他回复的本来就是你写给这个邮箱的信（例如上面删除账号后的回信），这封回复就算确认。
 
-找没登录时发的请求：在 `inquiries` 里按 `email` 筛选，值填他给的邮箱。筛选区分大小写，而请求里的邮箱保留了填写时的大小写（例如 `Sam.K@Example.com`），所以也用全小写的写法试一次，再按他给的名字（`name`）筛选一次，在结果里看邮箱是否相同（不分大小写）。
+找请求：登录时发的，在 `inquiries` 里按 `uid` 筛选；没登录时发的，按 `email` 筛选，值填他给的邮箱。筛选区分大小写，而请求里的邮箱保留了填写时的大小写（例如 `Sam.K@Example.com`），所以也用全小写的写法试一次，再按他给的名字（`name`）筛选一次，在结果里看邮箱是否相同（不分大小写）。
 
 ## App Review 测试账号
 

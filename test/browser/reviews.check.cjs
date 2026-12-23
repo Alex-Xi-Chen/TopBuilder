@@ -1653,7 +1653,7 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
     const PRIVACY = [
       'Reviews: when we register a finished project, the homeowner and the contractor can review each other. The project record holds a short title, the service and the date the project was finished, and only the two of them see it. A review holds your ratings and text, the project\'s service and completion date, and the date it was written.',
       'A review of a contractor is public on that contractor\'s profile, with the homeowner\'s first name and last initial, the service, the month and the review. Each public review is stored with the date the project was finished, the date it was written and an identifier of the account that wrote it, and these are public as well. A review of a homeowner is seen only by that homeowner and the contractor who wrote it.',
-      'When you ask us to delete your account, we also remove the reviews you wrote, the reviews about you, the records of your projects, and the requests you sent while logged in, within 30 days.',
+      'When you ask us to delete your account, we also remove the reviews you wrote, the reviews about you, the records of your projects, any contractor profile, and the requests you sent while logged in, within 30 days.',
       'In the TopBuilder app, Account → Profile → Delete account starts this for you.',
     ];
     // Terms → Reviews: all of its paragraphs, in order.
