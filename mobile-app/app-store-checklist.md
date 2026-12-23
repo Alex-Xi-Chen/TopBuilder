@@ -85,6 +85,6 @@ Version 1.2.0 brings the website's two-way reviews into the app (Account → Rev
 5. Install it from TestFlight on an iPhone and an iPad. Try reviews in both roles (the trial run in `docs/reviews-admin.zh-CN.md`, "试运行"), Report, Block and Unblock all, Delete account (on a spare account), and the 3D tour. A report sent from Contact, a block made while signed in, and Delete account each reach the contact inbox: check their subjects (step 3).
 6. Create the App Review test accounts and jobs (`docs/reviews-admin.zh-CN.md`, "App Review 测试账号"). Enter the review account's sign-in in App Store Connect → App Review Information.
 7. Answer App Privacy and the age rating from `app-store-metadata.md`.
-8. Fill in the review notes from `app-store-metadata.md`, then submit.
+8. Paste the description and the What's New text, and fill in the review notes, all from `app-store-metadata.md`, then submit.
 
 The 1.1.0 screenshots still fit: they show no reviews or contractors. Any new screenshot must show no made-up contractor, review, or rating.

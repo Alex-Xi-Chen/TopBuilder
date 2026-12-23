@@ -107,11 +107,14 @@ const ACK_PARAGRAPHS = [
 // starts with a line of its own, so the subject can name it (compared in
 // lower case, as a person may type the line on the website). A block notice
 // gets no acknowledgement: it is not a message to the team that waits for a
-// reply, and the app has already told the person what blocking does.
+// reply, and the app has already told the person what blocking does. Only the
+// app's own notice counts as one, by its whole first line: the website has no
+// Block, and a visitor's message that happens to start with "Block notice"
+// is an ordinary message, with its acknowledgement.
 const MESSAGE_KINDS = [
   { firstLine: 'account deletion request', subject: 'TopBuilder account deletion request - ', acknowledge: true },
   { firstLine: 'report a review', subject: 'TopBuilder review report - ', acknowledge: true },
-  { firstLine: 'block notice', subject: 'TopBuilder block notice - ', acknowledge: false },
+  { firstLine: 'block notice (sent by the app)', subject: 'TopBuilder block notice - ', acknowledge: false },
 ];
 const CONTACT_MESSAGE = { subject: 'TopBuilder contact form - ', acknowledge: true };
 

@@ -1,6 +1,6 @@
 # TopBuilder App Store Metadata
 
-For version 1.2.0, which adds the website's two-way reviews. Copy these into App Store Connect before submitting it: the description, the review notes, the App Privacy answers, and the age rating all differ from 1.1.0. `app-store-checklist.md` has the order of the release.
+For version 1.2.0, which adds the website's two-way reviews. Copy these into App Store Connect before submitting it: the description, the review notes, the App Privacy answers, and the age rating all differ from 1.1.0, and the update needs its What's New text. `app-store-checklist.md` has the order of the release.
 
 ## App Information
 
@@ -51,6 +51,20 @@ renovation, contractor, home improvement, remodel, kitchen, bathroom, basement, 
 
 `https://topbuilderhome.com/`
 
+## What's New in This Version
+
+Paste into the version's "What's New in This Version" field.
+
+```
+Two-way reviews, the same as on topbuilderhome.com:
+- Once TopBuilder has registered a finished project, its homeowner and its contractor review each other in Account → Reviews. Each review stays hidden until both are in, or until 14 days after the project's completion.
+- Contractor profiles show their published reviews.
+- Report a review, or block its author, with the Report button under it.
+- Delete account (Account → Profile) also starts the removal of your reviews and project records within 30 days.
+
+Also: How it works opens at the step you need, forms keep what you typed, and VoiceOver reads out more of the app.
+```
+
 ## Review Notes
 
 Paste the paragraphs below, up to the "Review account" line, into App Review Information → Notes.
@@ -59,7 +73,7 @@ TopBuilder is a renovation planning app for the Greater Toronto Area. Guides and
 
 New in this version: two-way reviews, the same as on topbuilderhome.com. Once TopBuilder staff have registered a finished project, its homeowner and its contractor review each other in Account → Reviews, within 14 days of the project's completion. Each review stays hidden until both have written theirs, or until those 14 days are over. A homeowner's review of the contractor is then public on the contractor's profile; a contractor's review of a homeowner is seen only by that homeowner. To send a review, the person ticks "I agree to the Terms, including the rules for reviews", and the app refuses text with a phone number, an email address, a link, or an offensive word.
 
-Test accounts: for this review, TopBuilder staff made two test accounts, a homeowner and a contractor, and registered test projects between them. Please sign in as the homeowner (App Review Information). In Account → Reviews it has a project under "Waiting for your review", with "Write your review", and one under "Published reviews" that shows both reviews. The test contractor is inactive, so it has no public profile: tapping its name on a project shows "This profile is not available." A contractor sees their own projects in Reviews only once their profile is public, so staff use the test contractor's account only to write its side of the test reviews. This keeps test data off public profiles.
+Test accounts: for this review, TopBuilder staff made two test accounts, a homeowner and a contractor, and registered test projects between them. Please sign in as the homeowner (App Review Information). In Account → Reviews it has a project under "Waiting for your review", with "Write your review", and one under "Published reviews" that shows both reviews. The test contractor is inactive, so it has no public profile: tapping its name on a project shows "This profile is not available." For the same reason, the lines saying a review is, or will be, on the contractor's profile describe what happens with a real contractor, whose profile is public; the test contractor's is not. A contractor sees their own projects in Reviews only once their profile is public, so staff use the test contractor's account only to write its side of the test reviews. This keeps test data off public profiles.
 
 Report and Block (guideline 1.2): every review the person did not write has a Report button. Under "Published reviews", tap Report under the contractor's review, which opens "Report or block":
 - "Report this review" opens Contact with the review named in the message; add a reason and send it. TopBuilder looks at every report within 24 hours, as the Terms say.
