@@ -4,7 +4,7 @@
   "scripts": {
     "test": "firebase emulators:exec --only firestore --project demo-topbuilder \"node --test *.rules.test.mjs\"",
     "test:app": "firebase emulators:exec --only firestore --project demo-topbuilder \"node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test ../../mobile-app/test/*.test.mjs\"",
-    "check:app": "firebase emulators:exec --only firestore,auth --project demo-topbuilder \"node ../../mobile-app/test/app-reviews.check.cjs\""
+    "check:app": "firebase emulators:exec --only firestore,auth --project demo-topbuilder \"node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON ../../mobile-app/test/app-reviews.check.cjs\""
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^3.0.4",

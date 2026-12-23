@@ -91,11 +91,11 @@ npm run test:app
 
 This runs the Node tests in `test/` with the Firestore emulator and the repository's rules: the review data (`src/reviews-data.js`: stages, sends, published pairs, profiles, the clock retry, and documents equal to the website's), review drafts and checks, Report, Block, account deletion, the return to the foreground, and the Metro cache setting. It needs Java, and the emulator tools in the root's `test/rules` (install them once from the root with `npm --prefix test/rules ci`).
 
-To see the screens against the emulators, build the web version with the emulator switch, then run the end-to-end check under the Firestore and Auth emulators:
+To see the screens against the emulators, build the web version with the emulator switch (`npm run export:test` sets `EXPO_PUBLIC_FIREBASE_EMULATOR=127.0.0.1`), then run the end-to-end check under the Firestore and Auth emulators. The check (`test/app-reviews.check.cjs`) needs Playwright with Chromium, as the App Store screenshots do:
 
 ```bash
 cd mobile-app
-EXPO_PUBLIC_FIREBASE_EMULATOR=127.0.0.1 npx expo export --platform web --output-dir dist-test
+npm run export:test
 cd ..
 npm --prefix test/rules run check:app
 ```
