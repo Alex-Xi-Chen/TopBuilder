@@ -98,6 +98,12 @@ test("reviewTextProblem leaves ordinary text alone", () => {
   // A list of sizes with the ideographic comma, and full stops after numbers.
   assert.equal(reviewTextProblem("瓷砖尺寸有300、600、1200三种，都很合适。"), null);
   assert.equal(reviewTextProblem("总共花了12000元。2026年3月完工。"), null);
+  // A sentence that ends in a number, then one that starts with a range: an
+  // ideographic or full-width full stop counts only when it separates both
+  // groups, as in a phone number.
+  assert.equal(reviewTextProblem("层高是280。600-1200宽的柜子都放得下。"), null);
+  assert.equal(reviewTextProblem("报价单上写的是 350．600－1200 元每平"), null);
+  assert.equal(reviewTextProblem("２７０。８００〜１２００円のプランもあります。"), null);
   // The longest review there can be, with emoji and line breaks.
   const long = "Tidy, careful and on time 👍\nWould hire again 🏠\n\n".repeat(40);
   assert.equal(long.length, 2000);
@@ -129,6 +135,8 @@ test("reviewTextProblem finds contact details", () => {
   // And the full stops and the plus that such input methods type.
   assert.equal(reviewTextProblem("電話は４１６．５５５．０１９９です"), "contact");
   assert.equal(reviewTextProblem("电话416。555。0199"), "contact");
+  assert.equal(reviewTextProblem("電話は416｡555｡0199です"), "contact");
+  assert.equal(reviewTextProblem("電話は（416）．555．0199です"), "contact");
   assert.equal(reviewTextProblem("電話：＋１４１６５５５０１９９"), "contact");
   assert.equal(reviewTextProblem("電話：＋１ ４１６ ５５５ ０１９９"), "contact");
   // A toll-free number, with the 1 before it.
