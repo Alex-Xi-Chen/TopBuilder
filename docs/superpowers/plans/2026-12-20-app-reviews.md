@@ -31,11 +31,7 @@
 - Tests never write to production Firestore and never submit forms on topbuilderhome.com. Use the emulator with project `demo-topbuilder`.
 - The App Review sign-in email and password in `mobile-app/app-store-metadata.md` are never copied, quoted or moved anywhere. Task 8 deletes them.
 - No AI model names or identifiers in code, comments, docs or commit messages.
-- Commit locally on the current branch. Do not push. Every commit message ends with:
-  ```
-  Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
-  Claude-Session: https://claude.ai/code/session_01Gx6KjryYNyqwxwFmy4PKgV
-  ```
+- Commit locally on the current branch. Do not push. Every commit message ends with the two trailer lines the session uses (`Co-Authored-By: …`, `Claude-Session: …`).
 - Keep the existing code style. The app files use plain JS, `StyleSheet.create`, and the existing `colors`, `type`, `space` and `radius` from `src/theme.js`. The website has comments that explain why.
 
 ## Review Focus
