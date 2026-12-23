@@ -12,10 +12,11 @@
 // The second command starts the emulators (project demo-topbuilder) and runs
 // this file. Nothing reaches the real project or the website: the page may
 // reach only 127.0.0.1 (a request for anywhere else is stopped, and fails the
-// step), and the website's clock (siteTime in src/reviews-store.js) is answered
-// here. Accounts are made in the Auth emulator; contractors, jobs and reviews
-// are seeded with a Firestore lite instance that the emulator lets past the
-// rules (the "owner" token), which also reads what the app stored.
+// step, or the first step when the app makes it as it starts), and the
+// website's clock (siteTime in src/reviews-store.js) is answered here.
+// Accounts are made in the Auth emulator; contractors, jobs and reviews are
+// seeded with a Firestore lite instance that the emulator lets past the rules
+// (the "owner" token), which also reads what the app stored.
 //
 // It needs Playwright with Chromium, as scripts/app-store-screenshots.mjs does.
 //
@@ -38,6 +39,7 @@ const { copy } = require("../src/web/content.js");
 const { REVIEW_DAYS, reviewDocument } = require("../src/web/reviews.js");
 const { BLOCKED_KEY, blockNotice, deletionRequest, moderationCopy, reportMessage } = require("../src/moderation.js");
 const { draftsKey, writeCopy } = require("../src/review-writing.js");
+const { LOAD_TIMEOUT } = require("../src/reviews-data.js");
 
 const PROJECT = "demo-topbuilder";
 // Where the test build looks for the emulators (src/firebase.js), as
@@ -230,12 +232,14 @@ function serve() {
 
 // What the steps do to the page's connection. Every request goes through
 // `route`: only 127.0.0.1 is reached, and the website's clock is answered
-// here. `down`: Firestore cannot be reached. `holdReads`: Firestore lite's
-// reads (the reviews' requests) wait in `held` until let go. `watch(request,
-// url)` sees each request before it goes on.
-const net = { down: false, holdReads: false, held: [], watch: null, stopped: [], reads: new Set() };
+// here. `down`: Firestore cannot be reached. `hold(request, url)`: whether a
+// request waits in `held` until let go (see liteRead and accountOf).
+// `watch(request, url)` sees each request before it goes on. `answers`, while
+// it is a list, gets each response that comes.
+const net = { down: false, hold: null, held: [], watch: null, answers: null, stopped: [], reads: new Set() };
 const LOCAL = new Set(["127.0.0.1", "localhost"]);
 const SITE = new Set(["topbuilderhome.com", "www.topbuilderhome.com"]);
+// The reviews' requests: Firestore lite's reads, each a request of its own.
 const liteRead = (url) => url.port === "8085" && /:(batchGet|runQuery)$/.test(url.pathname);
 
 async function route(handled) {
@@ -249,7 +253,7 @@ async function route(handled) {
     return handled.abort("blockedbyclient");
   }
   if (url.port === "8085" && net.down) return handled.abort("connectionrefused");
-  if (net.holdReads && liteRead(url)) {
+  if (net.hold?.(request, url)) {
     net.held.push(handled);
     return undefined;
   }
@@ -268,6 +272,18 @@ function bodyOf(request) {
     return decodeURIComponent(raw.replace(/\+/g, " "));
   } catch {
     return raw;
+  }
+}
+
+// The account a request to the emulators was made for: the user_id of the ID
+// token it carries (the Auth emulator's are not signed), or null. Lite puts
+// the token of whoever is signed in on each request as it sends it.
+function accountOf(request) {
+  const token = (request.headers().authorization || "").replace(/^Bearer /, "");
+  try {
+    return JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString()).user_id || null;
+  } catch {
+    return null;
   }
 }
 
@@ -586,9 +602,17 @@ function steps(page, uid, jobs) {
       const groups = Object.fromEntries(await groupsShown(page));
       assert.ok(groups[copy.reviews.publishedTitle].includes("job-write"));
       await card(page, "job-write").getByText(texts.contractor, { exact: true }).waitFor();
+      const message = page.getByRole("textbox", { name: copy.contact.message, exact: true });
+      // On a job's card, Report names the other side's review: here the
+      // contractor's review of the homeowner, which only the two of them see.
+      await card(page, "job-published").getByRole("button", { name: moderationCopy.reportLabel(BUSINESS), exact: true }).click();
+      await dialog(page, moderationCopy.title).getByRole("button", { name: moderationCopy.reportReview, exact: true }).click();
+      await message.waitFor();
+      assert.equal(await message.inputValue(), reportMessage("job-published_contractor"));
+      await back(page).click();
+      // On the contractor's profile, Report only on the review the homeowner did not write.
       await card(page, "job-write").getByRole("link", { name: BUSINESS, exact: true }).click();
       await page.getByText(live.reviewCount(3), { exact: true }).waitFor({ timeout: 25000 });
-      // Report only on the review the homeowner did not write.
       assert.equal(await reportButtons(page).count(), 1);
       await toTop(page.getByRole("heading", { name: live.reviewsTitle, exact: true }));
       await shot(page, "profile-as-author");
@@ -598,7 +622,6 @@ function steps(page, uid, jobs) {
       assert.deepEqual(await choices.getByRole("button").allInnerTexts(), [moderationCopy.reportReview, moderationCopy.blockPerson, moderationCopy.cancel]);
       await shot(page, "report-or-block");
       await choices.getByRole("button", { name: moderationCopy.reportReview, exact: true }).click();
-      const message = page.getByRole("textbox", { name: copy.contact.message, exact: true });
       await message.waitFor();
       assert.equal(await message.inputValue(), reportMessage("job-second-old_homeowner"));
       assert.equal(await page.getByRole("textbox", { name: copy.contact.name, exact: true }).inputValue(), people.homeowner.name);
@@ -633,10 +656,28 @@ function steps(page, uid, jobs) {
       await until(async () => (await contactMessages()).some((item) => item.message === notice), { what: "the block notice" });
       const sent = (await contactMessages()).find((item) => item.message === notice);
       assert.deepEqual({ ...sent, createdAt: typeof sent.createdAt?.toMillis }, { name: people.homeowner.name, email: people.homeowner.email, message: notice, source: "app", uid: uid.homeowner, createdAt: "function" });
+      // On a job's card in Account → Reviews: blocking the contractor from their
+      // review of the homeowner hides it, and its Report, on each card that has
+      // one of their reviews.
+      await openReviews(page);
+      const pair = card(page, "job-published");
+      await pair.getByRole("button", { name: moderationCopy.reportLabel(BUSINESS), exact: true }).click();
+      await dialog(page, moderationCopy.title).getByRole("button", { name: moderationCopy.blockPerson, exact: true }).click();
+      await dialog(page, moderationCopy.blockTitle(BUSINESS)).getByRole("button", { name: moderationCopy.block, exact: true }).click();
+      await toast(page, moderationCopy.blockedToast);
+      await pair.getByText(moderationCopy.hidden, { exact: true }).waitFor();
+      assert.equal(await reportButtons(pair).count(), 0);
+      for (const text of [texts.pairContractor, texts.contractor]) assert.equal(await pageShows(page, text), false, `hidden: ${text}`);
+      assert.equal(await page.getByText(moderationCopy.hidden, { exact: true }).count(), 2, "on the cards of job-published and job-write");
+      await toTop(pair);
+      await shot(page, "blocked-on-card");
+      assert.deepEqual(await fromStorage(page, BLOCKED_KEY), [uid.second, uid.contractor]);
+      const cardNotice = blockNotice({ uid: uid.homeowner, authorUid: uid.contractor, reviewId: "job-published_contractor" });
+      await until(async () => (await contactMessages()).some((item) => item.message === cardNotice), { what: "the block notice from the card" });
       // Profile → Blocked people → Unblock all.
       await openAccount(page);
       await appTab(page, copy.account.profile).click();
-      const blocked = page.getByRole("heading", { name: moderationCopy.blockedPeople(1), exact: true });
+      const blocked = page.getByRole("heading", { name: moderationCopy.blockedPeople(2), exact: true });
       await toTop(blocked);
       await shot(page, "blocked-people");
       await page.getByRole("button", { name: moderationCopy.unblockAll, exact: true }).click();
@@ -646,8 +687,11 @@ function steps(page, uid, jobs) {
       await toast(page, moderationCopy.unblockedToast);
       await blocked.waitFor({ state: "detached" });
       assert.deepEqual(await fromStorage(page, BLOCKED_KEY), []);
-      // The review is back on the profile.
+      // The reviews are back: on the cards, then on the profile.
       await openReviews(page);
+      await card(page, "job-published").getByText(texts.pairContractor, { exact: true }).waitFor();
+      await card(page, "job-write").getByText(texts.contractor, { exact: true }).waitFor();
+      assert.equal(await pageShows(page, moderationCopy.hidden), false);
       await card(page, "job-write").getByRole("link", { name: BUSINESS, exact: true }).click();
       await page.getByText(texts.secondOld, { exact: true }).waitFor({ timeout: 25000 });
       assert.equal(await pageShows(page, moderationCopy.hidden), false);
@@ -696,37 +740,85 @@ function steps(page, uid, jobs) {
     }],
 
     ["switch accounts during a load", async () => {
-      await signOut(page);
-      // The homeowner signs in, and their reviews' requests are held on the way.
-      net.holdReads = true;
-      try {
-        await signIn(page, people.homeowner);
-        await appTab(page, copy.account.reviews).click();
-        await page.getByText(live.reviewsLoading, { exact: true }).waitFor();
-        await until(() => net.held.length > 0, { what: "a held request" });
-        await shot(page, "switch-loading");
-        await signOut(page);
-      } finally {
-        net.holdReads = false;
-      }
-      await signIn(page, people.second);
-      await openReviews(page);
+      const homeownerJobs = Object.keys(jobPlan).filter((id) => jobPlan[id].homeowner === "homeowner");
       const own = [[copy.reviews.waitingTitle, ["job-second-new"]], [copy.reviews.publishedTitle, ["job-second-old"]]];
-      assert.deepEqual(await groupsShown(page), own);
-      await shot(page, "switch-second");
-      // The homeowner's load ends now, for an account no longer signed in: nothing of it shows.
-      assert.ok(net.held.length > 0);
+      // The second homeowner's Reviews, with their own jobs and count, and nothing of the homeowner's.
+      const onlySecond = async () => {
+        assert.deepEqual(await groupsShown(page), own);
+        await card(page, "job-second-old").getByText(live.didNotReview(BUSINESS), { exact: true }).waitFor();
+        const homeowners = [...homeownerJobs.map(titleOf), people.homeowner.name, people.homeowner.display, texts.homeowner, texts.contractor, texts.sent, texts.pairHomeowner, texts.pairContractor];
+        for (const text of homeowners) assert.equal(await pageShows(page, text), false, `not shown: ${text}`);
+        await page.getByRole("heading", { name: people.second.name, exact: true }).waitFor();
+        await page.getByRole("tab", { name: withBadge(copy.account.reviews, 1), exact: true }).waitFor();
+        await page.getByRole("tab", { name: withBadge(copy.nav.account, 1), exact: true }).waitFor();
+      };
+      // The homeowner signs in and their Reviews starts loading, the requests
+      // of the load that `held` picks waiting on their way. Once `ready()`, the
+      // homeowner signs out, and the second homeowner signs in and sees their
+      // own jobs. Resolves to when the homeowner began to sign in, before their
+      // load began. `name`: a screenshot of the load, if any.
+      const switchWhileLoading = async (held, ready, name) => {
+        await signOut(page);
+        net.hold = (request, url) => liteRead(url) && accountOf(request) === uid.homeowner && held(request);
+        const began = Date.now();
+        try {
+          await signIn(page, people.homeowner);
+          await appTab(page, copy.account.reviews).click();
+          await page.getByText(live.reviewsLoading, { exact: true }).waitFor();
+          await until(ready, { what: "the homeowner's requests, held" });
+          // Without waiting for the toast: the requests must go on in time (below).
+          if (name) await shot(page, name, { toast: true });
+          await signOut(page);
+        } finally {
+          net.hold = null;
+        }
+        await signIn(page, people.second);
+        await openReviews(page);
+        assert.deepEqual(await groupsShown(page), own);
+        return began;
+      };
+
+      // 1. The last requests of the homeowner's load are held: the reads of
+      // each job's reviews, two a job, sent with the homeowner's sign-in. Let
+      // go after the switch, they are answered as the homeowner's, and the load
+      // comes back with the homeowner's jobs, for an account no longer signed
+      // in: it is dropped. In time: a load that takes longer than LOAD_TIMEOUT
+      // fails instead (see reviews-data.js).
+      const reviewReads = 2 * homeownerJobs.length;
+      const began = await switchWhileLoading((request) => bodyOf(request).includes("/documents/reviews/"), () => net.held.length === reviewReads, "switch-loading");
+      const requests = net.held.map((handled) => handled.request());
       await letGo();
+      const answers = await Promise.all(requests.map(async (request) => [bodyOf(request).match(/\/documents\/reviews\/([^"]+)"/)?.[1], (await request.response())?.status()]));
+      const answered = Date.now() - began;
+      assert.ok(answered < LOAD_TIMEOUT - 1000, `answered within the load's time limit (${answered} ms after the sign-in began)`);
+      assert.equal(new Set(answers.map(([id]) => id)).size, reviewReads, "each of the homeowner's reviews read once");
+      // All of them, but for the contractor's review of job-hidden, which the
+      // rules still hide from the homeowner, and the load reads as hidden.
+      assert.deepEqual(answers.filter(([, status]) => status !== 200).map(([id, status]) => `${id}: ${status}`), ["job-hidden_contractor: 403"]);
       await readsSettled();
       await page.waitForTimeout(500);
-      assert.deepEqual(await groupsShown(page), own);
-      const shown = await lines(page);
-      for (const id of Object.keys(jobPlan).filter((key) => jobPlan[key].homeowner !== "second")) assert.ok(!shown.includes(titleOf(id)), `not shown: ${titleOf(id)}`);
-      assert.ok(!shown.includes(people.homeowner.name));
-      await page.getByRole("heading", { name: people.second.name, exact: true }).waitFor();
-      await page.getByRole("tab", { name: withBadge(copy.account.reviews, 1), exact: true }).waitFor();
-      await page.getByRole("tab", { name: withBadge(copy.nav.account, 1), exact: true }).waitFor();
+      await onlySecond();
       await shot(page, "switch-after-late-load");
+
+      // 2. The first request of the homeowner's load is held. Let go after the
+      // switch, it is answered, and the load goes on with the second
+      // homeowner's sign-in, which the rules refuse: the load fails, for an
+      // account no longer signed in, and that is dropped too.
+      await switchWhileLoading(() => true, () => net.held.length > 0);
+      net.answers = [];
+      try {
+        await letGo();
+        await readsSettled();
+        await page.waitForTimeout(500);
+        const refused = net.answers.filter((response) => liteRead(new URL(response.url())) && response.status() === 403 && accountOf(response.request()) === uid.second);
+        assert.ok(refused.length > 0, "the homeowner's load went on as the second homeowner, and was refused");
+      } finally {
+        net.answers = null;
+      }
+      await onlySecond();
+      assert.equal(await pageShows(page, live.loadFailed), false);
+      await toTop(card(page, "job-second-old"));
+      await shot(page, "switch-after-late-failure");
     }],
 
     ["delete account sends the request first", async () => {
@@ -765,14 +857,39 @@ function steps(page, uid, jobs) {
       assert.equal(await accountExists(uid.leaving), true, "sign-in kept");
       assert.equal((await fromStorage(page, key))?.["job-leaving"]?.text, texts.draft, "draft kept");
 
-      // Signed in again, now: the request is stored, then the profile goes, then the sign-in.
+      // Signed in again, now.
       await signOut(page);
       await signIn(page, people.leaving);
       assert.notEqual(await stored("users", uid.leaving), null);
       await appTab(page, copy.account.profile).click();
       await toTop(page.getByRole("heading", { name: DELETE_ACCOUNT, exact: true }));
-      await deleteButton.click();
       const question = dialog(page, moderationCopy.deleteTitle);
+
+      // Without a connection to Firestore the request cannot be stored: the
+      // person is told so at once, nothing is deleted, and the request does
+      // not reach staff later either (counted below): it waits in no queue.
+      const notDeleted = dialog(page, moderationCopy.notDeleted);
+      net.down = true;
+      try {
+        await deleteButton.click();
+        await question.getByText(moderationCopy.deleteText, { exact: true }).waitFor();
+        const started = Date.now();
+        await question.getByRole("button", { name: moderationCopy.delete, exact: true }).click();
+        await notDeleted.getByText(moderationCopy.notDeletedText, { exact: true }).waitFor();
+        const waited = Date.now() - started;
+        assert.ok(waited < 5000, `told at once (${waited} ms)`);
+      } finally {
+        net.down = false;
+      }
+      await shot(page, "delete-offline");
+      await notDeleted.getByRole("button", { name: "OK", exact: true }).click();
+      assert.deepEqual(await deletionRequests(), []);
+      assert.notEqual(await stored("users", uid.leaving), null, "profile kept");
+      assert.equal(await accountExists(uid.leaving), true, "sign-in kept");
+      assert.equal((await fromStorage(page, key))?.["job-leaving"]?.text, texts.draft, "draft kept");
+
+      // With the connection back: the request is stored, then the profile goes, then the sign-in.
+      await deleteButton.click();
       await question.getByText(moderationCopy.deleteText, { exact: true }).waitFor();
       await shot(page, "delete-question");
       const state = async () => ({
@@ -782,13 +899,16 @@ function steps(page, uid, jobs) {
       });
       // Each step of the deletion is held on its way while what the emulators have is read.
       const seen = [];
-      const first = async (step, read) => {
-        if (!seen.some((item) => item.step === step)) seen.push({ step, ...(read ? await state() : {}) });
+      const first = async (step, read, how = {}) => {
+        if (!seen.some((item) => item.step === step)) seen.push({ step, ...how, ...(read ? await state() : {}) });
       };
       net.watch = async (request, url) => {
         if (url.port === "8085") {
           const body = bodyOf(request);
-          if (body.includes("/documents/contactMessages/")) await first("request", false);
+          // The request goes as a write of Firestore lite, a request of its own
+          // (documents:commit), not into the full SDK's queue of writes (its
+          // Write channel), which sends what it holds again when it can.
+          if (body.includes("/documents/contactMessages/")) await first("request", false, { sentAs: url.pathname.split("/").pop() });
           else if (body.includes(`/documents/users/${uid.leaving}`) && body.includes('"delete"')) await first("profile", true);
         } else if (url.port === "9099" && url.pathname.endsWith("/accounts:delete")) {
           await first("sign-in", true);
@@ -802,10 +922,11 @@ function steps(page, uid, jobs) {
         net.watch = null;
       }
       assert.deepEqual(seen, [
-        { step: "request" },
+        { step: "request", sentAs: "documents:commit" },
         { step: "profile", request: true, profile: true, signIn: true },
         { step: "sign-in", request: true, profile: false, signIn: true },
       ]);
+      // This one alone: the one tried without a connection never arrived.
       const requests = await deletionRequests();
       assert.equal(requests.length, 1);
       assert.deepEqual({ ...requests[0], createdAt: typeof requests[0].createdAt?.toMillis }, {
@@ -870,11 +991,13 @@ async function main() {
     page.on("request", (request) => liteRead(new URL(request.url())) && net.reads.add(request));
     page.on("requestfinished", (request) => net.reads.delete(request));
     page.on("requestfailed", (request) => net.reads.delete(request));
+    page.on("response", (response) => net.answers?.push(response));
     await page.goto(`http://127.0.0.1:${server.address().port}/`);
     await appTab(page, copy.nav.account).waitFor({ timeout: 30000 });
 
-    for (const [name, run] of steps(page, uid, jobs)) {
-      const before = { errors: pageErrors.length, stopped: net.stopped.length };
+    for (const [index, [name, run]] of steps(page, uid, jobs).entries()) {
+      // The first step answers for the app's start too: its errors, and any request it made elsewhere.
+      const before = index === 0 ? { errors: 0, stopped: 0 } : { errors: pageErrors.length, stopped: net.stopped.length };
       try {
         await run();
         assert.deepEqual(pageErrors.slice(before.errors), [], "errors on the page");
