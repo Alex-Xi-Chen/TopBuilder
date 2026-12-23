@@ -160,10 +160,15 @@ async function go(page, url) {
 // buttons, fields and labels under it, and the text. It is round on a phone and
 // a pill elsewhere, and is measured by that shape, not by its box. `mark` tags
 // the controls under it with data-under-launcher; `focused` says whether the
-// focused element is one of them. `shown` is false where the button is not shown.
-const underLauncher = (page, { mark = false } = {}) => page.evaluate((mark) => {
+// focused element is one of them. It waits for the assistant to draw its button
+// (it loads after the page): `present` says it did, `shown` that it is shown.
+const underLauncher = async (page, { mark = false } = {}) => {
+  await page.waitForSelector('.assistant-launcher', { state: 'attached', timeout: 5000 }).catch(() => {});
+  return page.evaluate(measureLauncher, mark);
+};
+const measureLauncher = (mark) => {
   const launcher = document.querySelector('.assistant-launcher');
-  if (!launcher || !launcher.getClientRects().length) return { shown: false, hits: [], focused: false };
+  if (!launcher || !launcher.getClientRects().length) return { present: Boolean(launcher), shown: false, hits: [], focused: false };
   const box = launcher.getBoundingClientRect();
   const radius = Math.min(box.width, box.height) / 2;
   const left = box.left + radius;
@@ -194,8 +199,8 @@ const underLauncher = (page, { mark = false } = {}) => page.evaluate((mark) => {
     range.selectNodeContents(node);
     if ([...range.getClientRects()].some(covers)) hits.push(`text "${say(node.textContent)}"`);
   }
-  return { shown: true, hits, focused };
-}, mark);
+  return { present: true, shown: true, hits, focused };
+};
 
 // The site's strings (src/content.js), read from the page before the checks run.
 let copy = null;
@@ -1771,7 +1776,8 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
   // It floats over the page: on a long page it covers a little of what scrolls
   // under it, but never what is at the end of a page. The log-in pages are short,
   // and on a phone or in a low window their fields, buttons and links would sit
-  // under it, so it is not shown there. Keyboard focus scrolls clear of it.
+  // under it, so it is not shown there. Keyboard focus scrolls clear of it, and
+  // the margin that keeps for it does not move the page under the 3D tour.
   {
     const SIZES = {
       'iPhone SE': devices['iPhone SE'],
@@ -1787,16 +1793,16 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
       const covered = [];
       for (const url of [`${BASE}#login`, `${BASE}#register`, `${DEMO}#login`, `${DEMO}#register`]) {
         await go(page, url);
-        const { hits } = await underLauncher(page);
-        if (hits.length) covered.push(`${url.replace(BASE, '')}: ${hits.join(', ')}`);
+        const { present, shown, hits } = await underLauncher(page);
+        if (!present || shown || hits.length) covered.push(`${url.replace(BASE, '')}: ${!present ? 'the assistant drew no button' : `shown, over ${hits.join(', ') || 'nothing'}`}`);
       }
-      check(`log-in pages, ${name}: the assistant button covers none of their fields, buttons, links or text`, covered.length === 0, covered.join(' | '));
+      check(`log-in pages, ${name}: the assistant button is not shown there, so it covers none of their fields, buttons, links or text`, covered.length === 0, covered.join(' | '));
       check(`no console errors (log-in pages, ${name})`, errors.length === 0, errors.join(' | '));
       await ctx.close();
     }
 
     const PAGES = ['', '#match', '#how', '#guides', '#guide/whole-home-budget', '#checklists', '#help', '#pros', '#about', '#review', '#contact', '#privacy', '#terms', '#profile/c1', '#nope'].map((hash) => BASE + hash)
-      .concat([DEMO, `${DEMO}#search`, `${DEMO}#profile/hall-built-ins`]);
+      .concat([DEMO, `${DEMO}#search`, `${DEMO}#profile/harbour-pine`]);
     for (const name of ['iPhone 13', 'iPhone SE', '1280x800']) {
       const covered = [];
       const visitor = await open(browser, { device: SIZES[name], init: { docs: c1Docs } });
@@ -1805,8 +1811,8 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
         await go(page, url);
         await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
         await page.waitForTimeout(100);
-        const { hits } = await underLauncher(page);
-        if (hits.length) covered.push(`${url.replace(BASE, '') || '/'}: ${hits.join(', ')}`);
+        const { present, hits } = await underLauncher(page);
+        if (!present || hits.length) covered.push(`${url.replace(BASE, '') || '/'}: ${present ? hits.join(', ') : 'the assistant drew no button'}`);
       }
       check(`end of every page, ${name}: the assistant button covers nothing there`, covered.length === 0, covered.join(' | '));
       check(`no console errors (ends of pages, ${name})`, visitor.errors.length === 0 && member.errors.length === 0, [...visitor.errors, ...member.errors].join(' | '));
@@ -1836,21 +1842,96 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
       await ctx.close();
     }
 
-    // The panel can be open when a log-in page comes up (a link in a reply, the
-    // Back button). Closed there, it leaves the focus on the page, not nowhere.
-    {
-      const { ctx, page, errors } = await open(browser, { device: SIZES['1280x800'] });
-      await go(page, BASE);
+    // The panel can be open when a log-in page comes up: the Back button on a
+    // phone, where the panel covers the page, or the header's Log in on a wide
+    // screen, where it does not. Closed there, by Esc or by its Close button, it
+    // leaves the focus on the page, not on nothing.
+    for (const [name, how] of [['iPhone 13', 'Back button, then Esc'], ['1280x800', 'header Log in, then Close']]) {
+      const { ctx, page, errors } = await open(browser, { device: SIZES[name] });
+      await go(page, `${BASE}#login`);
+      await page.evaluate(() => { location.hash = '#home'; });
+      await page.waitForSelector('main:not(.auth)');
+      await page.waitForSelector('.assistant-launcher');
       await page.click('.assistant-launcher');
       await page.waitForSelector('.assistant-panel');
-      await page.evaluate(() => { location.hash = '#login'; });
+      if (name === 'iPhone 13') await page.evaluate(() => history.back());
+      else await page.click('.site-header .nav-account');
       await page.waitForSelector('main.auth');
-      await page.keyboard.press('Escape');
+      const wasOpen = await page.evaluate(() => Boolean(document.querySelector('.assistant-panel')));
+      if (name === 'iPhone 13') await page.keyboard.press('Escape');
+      else await page.click('.assistant-panel [data-assistant="close"]');
       await page.waitForTimeout(100);
       const where = await page.evaluate(() => ({ panel: Boolean(document.querySelector('.assistant-panel')), focus: document.activeElement === document.querySelector('main') ? 'main' : document.activeElement?.outerHTML.slice(0, 80) }));
-      check('assistant closed on a log-in page: the focus goes to the page', !where.panel && where.focus === 'main', JSON.stringify(where));
-      check('no console errors (assistant closed on a log-in page)', errors.length === 0, errors.join(' | '));
+      check(`assistant closed on a log-in page (${name}: ${how}): the focus goes to the page`, wasOpen && !where.panel && where.focus === 'main', JSON.stringify({ wasOpen, ...where }));
+      check(`no console errors (assistant closed on a log-in page, ${name})`, errors.length === 0, errors.join(' | '));
       await ctx.close();
+    }
+
+    // The 3D tour on How it works moves the focus between its markers, its note
+    // and its picture. With the picture's lower edge just above the bottom of the
+    // window, opening a note and closing it (Close, then Esc) leaves the page where
+    // it is. A marker scrolled out of the window comes back when the focus goes to it.
+    {
+      const gl = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+      const { ctx, page, errors } = await open(gl, { device: SIZES['1280x800'] });
+      await go(page, `${BASE}#how`);
+      const box = page.locator('.tour-box').first();
+      await box.scrollIntoViewIfNeeded();
+      await box.locator('[data-action="start-tour"]').click();
+      const live = await page.waitForSelector('.tour-box.is-live', { timeout: 15000 }).then(() => true, () => false);
+      await page.waitForTimeout(1500);
+      const moves = [];
+      let back = null;
+      if (live) {
+        await page.evaluate(() => { const r = document.querySelector('.tour-box.is-live canvas').getBoundingClientRect(); window.scrollBy(0, r.bottom - (innerHeight - 40)); });
+        await page.waitForTimeout(250);
+        const lowest = () => page.evaluate(() => {
+          const r = [...document.querySelectorAll('.tour-box.is-live .tour-marker')].filter((b) => !b.hidden).map((b) => b.getBoundingClientRect()).sort((a, b) => b.top - a.top)[0];
+          return r && { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+        });
+        const scrolled = () => page.evaluate(() => Math.round(scrollY));
+        const start = await scrolled();
+        const marker = await lowest();
+        if (marker) {
+          await page.mouse.click(marker.x, marker.y);
+          await page.waitForTimeout(250);
+          moves.push(['open a note', (await scrolled()) - start]);
+          await page.click('.tour-box.is-live .tour-note-close');
+          await page.waitForTimeout(250);
+          moves.push(['Close', (await scrolled()) - start]);
+          const again = await lowest();
+          if (again) {
+            await page.mouse.click(again.x, again.y);
+            await page.waitForTimeout(250);
+            await page.keyboard.press('Escape');
+            await page.waitForTimeout(250);
+            moves.push(['Esc', (await scrolled()) - start]);
+          }
+        }
+        // The highest marker that can be clicked: open its note, put the focus on
+        // the note's close button, scroll the marker out of the window, press Esc.
+        const highest = await page.evaluate(() => {
+          const list = [...document.querySelectorAll('.tour-box.is-live .tour-marker')].filter((b) => !b.hidden).map((b) => [b, b.getBoundingClientRect()]);
+          const hit = list.filter(([b, r]) => document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === b).sort((a, b) => a[1].top - b[1].top)[0];
+          return hit && { x: hit[1].left + hit[1].width / 2, y: hit[1].top + hit[1].height / 2 };
+        });
+        if (highest) {
+          await page.mouse.click(highest.x, highest.y);
+          await page.waitForTimeout(250);
+          await page.focus('.tour-box.is-live .tour-note-close');
+          await page.evaluate(() => window.scrollBy(0, document.querySelector('.tour-box.is-live .tour-marker.is-open').getBoundingClientRect().bottom + 20));
+          await page.waitForTimeout(250);
+          const out = await page.evaluate(() => document.querySelector('.tour-box.is-live .tour-marker.is-open').getBoundingClientRect().bottom < 0);
+          await page.keyboard.press('Escape');
+          await page.waitForTimeout(250);
+          back = { out, ...(await page.evaluate(() => { const r = document.activeElement.getBoundingClientRect(); return { marker: document.activeElement.classList.contains('tour-marker'), inWindow: r.top >= 0 && r.bottom <= innerHeight }; })) };
+        }
+      }
+      check('3D tour: opening and closing a note near the bottom of the window does not move the page', live && moves.length === 3 && moves.every(([, moved]) => moved === 0), JSON.stringify({ live, moves }));
+      check('3D tour: Esc in a note whose marker is out of the window brings the marker back into it', Boolean(back && back.out && back.marker && back.inWindow), JSON.stringify({ live, back }));
+      check('no console errors (3D tour)', errors.length === 0, errors.join(' | '));
+      await ctx.close();
+      await gl.close();
     }
   }
 

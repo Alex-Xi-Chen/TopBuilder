@@ -1246,13 +1246,23 @@ export async function mountTour(container, options = {}) {
       close.textContent = "×";
       close.addEventListener("click", () => {
         showNote(null);
-        if (!entry.button.hidden) entry.button.focus();
-        else canvas.focus();
+        handFocus(entry.button.hidden ? canvas : entry.button);
       });
       note.append(title, body, close);
     }
     requestRender(); // the note changes how much of the picture is free for markers
     container.dispatchEvent(new CustomEvent("tour:hotspot", { detail: id }));
+  }
+
+  // The focus moves within the viewer, which the visitor is looking at: the page
+  // must not scroll under their pointer. (The page keeps a margin at the bottom
+  // of the window for the assistant button, and a picture near the bottom of the
+  // window would otherwise scroll up.) Only what is out of the window altogether
+  // is brought into it, as the browser would.
+  function handFocus(target) {
+    target.focus({ preventScroll: true });
+    const box = target.getBoundingClientRect();
+    if (box.bottom <= 0 || box.top >= window.innerHeight) target.scrollIntoView({ block: "nearest" });
   }
 
   const projected = new THREE.Vector3();
@@ -1270,7 +1280,7 @@ export async function mountTour(container, options = {}) {
       const y = ((1 - projected.y) / 2) * height;
       const visible = shown && projected.z > -1 && projected.z < 1 && x > 18 && x < width - 18 && y > 18 && y < floor;
       if (visible) placed.push({ button, x, y });
-      else if (document.activeElement === button) canvas.focus();
+      else if (document.activeElement === button) handFocus(canvas);
       button.hidden = !visible;
     });
     // Two notes about nearby things would sit on top of each other: push them apart.
@@ -1460,8 +1470,8 @@ export async function mountTour(container, options = {}) {
     event.preventDefault();
     event.stopPropagation();
     showNote(null);
-    if (entry && !entry.button.hidden) entry.button.focus();
-    else if (fromNote) canvas.focus();
+    if (entry && !entry.button.hidden) handFocus(entry.button);
+    else if (fromNote) handFocus(canvas);
   }
 
   function onOutsidePointer(event) {
