@@ -123,14 +123,16 @@ export function AccountScreen({ params }) {
   ];
   // Pull-to-refresh, on every tab: the reviews are loaded again (their count
   // is on the Reviews tab, which every tab shows), and so are the requests
-  // while they are shown. The lists stay on screen until the new ones come.
+  // while they are shown. The lists stay on screen until the new ones come,
+  // and when they cannot be loaded, which a toast then says on the tab that
+  // shows them.
   // Every tab has the RefreshControl so that the screen keeps one shape: a
   // ScrollView with one is a different tree from a ScrollView without, and a
   // switch between them would build the whole screen again, losing the
   // scroll position and the focus on the tab just chosen.
   function refresh() {
     setRefreshing(true);
-    Promise.all([app.reloadReviews({ quiet: true }), tab === "requests" ? requests.current?.reload() : null]).finally(() => setRefreshing(false));
+    Promise.all([app.reloadReviews({ quiet: true, asked: tab === "reviews" }), tab === "requests" ? requests.current?.reload() : null]).finally(() => setRefreshing(false));
   }
   // See place.
   function scrolled(event) {
@@ -295,26 +297,37 @@ function VerifyBanner() {
 
 // The requests sent from this account, newest first. `ref.current.reload()`
 // loads them again for pull-to-refresh, keeping the list on screen until the
-// new one comes; it resolves once the load is over.
+// new one comes, and when they cannot be loaded, which a toast then says (as
+// on the Reviews tab, see reloadReviews); it resolves once the load is over.
 function Requests({ ref }) {
   const app = useApp();
+  const { toast } = app;
   const [state, setState] = useState({ status: "loading", items: [] });
   const uid = app.user.uid;
-  // The newest load: what any other brings back is dropped.
+  // The newest load: what any other brings back is dropped. `shown`: the
+  // latest state, for a load begun before a redraw.
   const newest = useRef(0);
+  const shown = useRef(state);
+  const show = useCallback((next) => {
+    shown.current = next;
+    setState(next);
+  }, []);
 
   const load = useCallback(
     async (quiet) => {
       const id = (newest.current += 1);
-      setState((current) => (quiet && current.status === "ready" ? current : { ...current, status: "loading" }));
+      const keep = quiet && shown.current.status === "ready";
+      if (!keep) show({ ...shown.current, status: "loading" });
       try {
         const items = await loadInquiries(uid);
-        if (newest.current === id) setState({ status: "ready", items });
+        if (newest.current === id) show({ status: "ready", items });
       } catch {
-        if (newest.current === id) setState({ status: "error", items: [] });
+        if (newest.current !== id) return;
+        if (keep) toast(copy.account.messagesFailed);
+        else show({ status: "error", items: [] });
       }
     },
-    [uid],
+    [uid, show, toast],
   );
 
   useEffect(() => {

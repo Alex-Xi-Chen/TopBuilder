@@ -2,9 +2,9 @@
 // Auth emulators with the repository's rules. It drives the web build made
 // with the emulator switch (see src/firebase.js) in Chromium, at a phone's size
 // (390×844): Account → Reviews in every stage, writing and publishing a pair of
-// reviews, a contractor's profile, Report, Block, a send without a connection,
-// a switch of accounts while the reviews load, deleting an account, and How it
-// works. Run it from the repository root:
+// reviews, a contractor's profile, Report, Block, a send and a reload without
+// a connection, a switch of accounts while the reviews load, deleting an
+// account, and How it works. Run it from the repository root:
 //
 //   cd mobile-app && npm run export:test && cd ..
 //   npm --prefix test/rules run check:app
@@ -737,6 +737,34 @@ function steps(page, uid, jobs) {
       await shot(page, "offline-draft-kept");
       assert.equal(await stored("reviews", "job-hidden_homeowner"), null);
       await page.getByRole("button", { name: copy.reviews.cancel, exact: true }).click();
+    }],
+
+    ["a reload without a connection keeps the list", async () => {
+      await openReviews(page);
+      const listed = await groupsShown(page);
+      assert.ok(listed.length > 0, "the jobs are shown");
+      net.down = true;
+      try {
+        // Back in the foreground (the web build's AppState follows the page's
+        // visibility), the jobs are loaded again, quietly: that load fails.
+        const failed = page.waitForEvent("console", { predicate: (message) => message.text().startsWith("Could not load reviews"), timeout: 15000 });
+        await page.evaluate(() => {
+          for (const state of ["hidden", "visible"]) {
+            Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
+            document.dispatchEvent(new Event("visibilitychange"));
+          }
+        });
+        await failed;
+        await page.waitForTimeout(500);
+        // The list stays, with nothing on screen saying it could not be loaded.
+        assert.deepEqual(await groupsShown(page), listed);
+        assert.equal(await pageShows(page, live.loadFailed), false);
+        await page.getByRole("tab", { name: withBadge(copy.account.reviews, 1), exact: true }).waitFor();
+        await shot(page, "reload-failed-kept");
+      } finally {
+        net.down = false;
+        await page.evaluate(() => delete document.visibilityState);
+      }
     }],
 
     ["switch accounts during a load", async () => {

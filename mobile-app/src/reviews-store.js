@@ -76,47 +76,68 @@ const draftOf = (saved, jobId) => (Object.prototype.hasOwnProperty.call(saved, j
 const without = (saved, jobIds) => Object.fromEntries(Object.entries(saved).filter(([jobId]) => !jobIds.includes(jobId)));
 
 // `reviews.status`: "idle" or "loading" until a load comes back, then "ready",
-// or "error" when the last load failed. `items` are those of the last load
+// or "error" when the last load failed, unless it was a quiet one, which
+// keeps the list (see reloadReviews). `items` are those of the last load
 // that came back for this user: kept while a reload is on its way and after
 // one fails (the count on the Account tab and a review being written still
 // need them), cleared only when the user changes. `loadedAt`: when they came.
 // `stored`: the jobs whose review a send from here has stored since then (see
 // markStored), kept the same way; the next load that comes back shows them.
-// `toast` shows the result of a send (App's).
+// `toast` shows the result of a send, and a reload that failed when asked
+// for (App's).
 export function useReviewsStore(user, toast) {
   const uid = user?.uid || null;
   const [state, setState] = useState(() => blank(uid));
+  // The latest state, for changes made one after the other before a redraw
+  // (as draftsNow, below).
+  const stateNow = useRef(state);
+  const show = useCallback((next) => {
+    stateNow.current = next;
+    setState(next);
+  }, []);
   // Whom loads are for now, and the newest load: the result of any other is dropped.
   const signedIn = useRef(uid);
   const newest = useRef(0);
 
-  // A quiet reload keeps the list on screen until the new one comes; any
-  // other shows that it is loading. Resolves once the load is over.
-  const reloadReviews = useCallback(async ({ quiet = false } = {}) => {
-    const forUid = signedIn.current;
-    if (!forUid) return;
-    const load = (newest.current += 1);
-    const current = () => newest.current === load && signedIn.current === forUid;
-    const own = (shown) => (shown.uid === forUid ? shown : blank(forUid));
-    setState((shown) => (quiet && shown.uid === forUid && shown.status === "ready" ? shown : { ...own(shown), status: "loading" }));
-    try {
-      const { isContractor, items } = await reviewsData.loadReviews(forUid);
-      // The newest load, so begun with or after each mark of `stored` (each
-      // comes with a reload, see sendReviewDraft): it shows those reviews itself.
-      if (current()) setState({ status: "ready", uid: forUid, isContractor, items, loadedAt: Date.now(), stored: [] });
-    } catch (error) {
-      if (!current()) return;
-      console.warn("Could not load reviews", error?.code || error);
-      setState((shown) => ({ ...own(shown), status: "error" }));
-    }
-  }, []);
+  // A quiet reload keeps the list on screen until the new one comes, and
+  // when the load fails (the app back in the foreground before its
+  // connection is, say), as a contractor's profile does (ContractorScreen). A
+  // load the person asked for (`asked`: pull-to-refresh on the Reviews tab)
+  // then says so in a toast, as nothing on screen changes. Any other load
+  // shows that it is loading, then the list or the error. Resolves once the
+  // load is over.
+  const reloadReviews = useCallback(
+    async ({ quiet = false, asked = false } = {}) => {
+      const forUid = signedIn.current;
+      if (!forUid) return;
+      const load = (newest.current += 1);
+      const current = () => newest.current === load && signedIn.current === forUid;
+      const own = () => (stateNow.current.uid === forUid ? stateNow.current : blank(forUid));
+      const keep = quiet && stateNow.current.uid === forUid && stateNow.current.status === "ready";
+      if (!keep) show({ ...own(), status: "loading" });
+      try {
+        const { isContractor, items } = await reviewsData.loadReviews(forUid);
+        // The newest load, so begun with or after each mark of `stored` (each
+        // comes with a reload, see sendReviewDraft): it shows those reviews itself.
+        if (current()) show({ status: "ready", uid: forUid, isContractor, items, loadedAt: Date.now(), stored: [] });
+      } catch (error) {
+        if (!current()) return;
+        console.warn("Could not load reviews", error?.code || error);
+        // Kept, the list is still the newest load's (none began since), and
+        // its `loadedAt` unchanged: shown again once old, the tab loads again.
+        if (!keep) show({ ...own(), status: "error" });
+        else if (asked) toast(copy.liveReviews.loadFailed);
+      }
+    },
+    [show, toast],
+  );
 
   useEffect(() => {
     signedIn.current = uid;
     newest.current += 1; // whatever was on its way for the account before is dropped
-    setState(blank(uid));
+    show(blank(uid));
     if (uid) reloadReviews();
-  }, [uid, reloadReviews]);
+  }, [uid, reloadReviews, show]);
 
   // Back in the foreground (see foreground.js): reviews may have been sent,
   // published or released meanwhile.
@@ -229,7 +250,7 @@ export function useReviewsStore(user, toast) {
         stillHere: () => signedIn.current === forUid,
         slow: () => toast(writeCopy.slow),
         stored: (published, late) => {
-          setState((shown) => (shown.uid === forUid ? markStored(shown, jobId) : shown));
+          if (stateNow.current.uid === forUid) show(markStored(stateNow.current, jobId));
           clearReviewDraft(jobId);
           reloadReviews();
           toast(published && !late ? copy.reviews.published : copy.liveReviews.sentToast);
@@ -241,7 +262,7 @@ export function useReviewsStore(user, toast) {
         },
       });
     },
-    [setReviewDraft, clearReviewDraft, reloadReviews, toast],
+    [setReviewDraft, clearReviewDraft, reloadReviews, show, toast],
   );
 
   // The people blocked on this phone, as account ids: [] until the list kept
