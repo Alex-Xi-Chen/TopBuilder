@@ -794,17 +794,17 @@ function HomePage() {
           <div class="hero-copy">
             <h1 class="display">${copy.home.title}</h1>
             <p class="lead">${copy.home.lead}</p>
-            <div class="actions">
+            <div class="actions" data-keep-clear>
               <a class="btn btn-primary" href="#${DEMO ? "search" : "match"}">${copy.home.primary}</a>
               <a class="btn btn-secondary" href="#guides">${copy.home.secondary}</a>
             </div>
           </div>
-          <figure class="hero-figure${animate ? " is-drawing" : ""}">
+          <figure class="hero-figure${animate ? " is-drawing" : ""}" data-keep-clear=".zone-tag">
             <div class="sheet-frame">${houseSection((service) => hrefFor(zoneRoute, service), serviceLabel)}</div>
             <figcaption>${copy.home.drawingCaption}</figcaption>
           </figure>
         </div>
-        <nav class="container schedule" aria-label="${copy.home.drawingList}">
+        <nav class="container schedule" data-keep-clear aria-label="${copy.home.drawingList}">
           ${serviceKeys
             .map((key) => `<a href="${hrefFor(zoneRoute, key)}" data-zone="${key}"><b>${serviceLabel(key)}</b><span>${copy.serviceBlurb[key]}</span></a>`)
             .join("")}
@@ -1489,9 +1489,13 @@ function HowPage() {
 
 const liveTours = new Map(); // tour box element -> the mounted viewer
 
+// The assistant's button steps aside while a part marked data-keep-clear is
+// under it (see assistant.js): a tour, and the home page's first buttons, the
+// labels of its drawing and its row of services. (Of the drawing only the labels:
+// its parts are large, and the button covers little of any of them.)
 function TourBox(spec) {
   return `
-    <div class="tour-box" data-tour="${esc(JSON.stringify(spec))}">
+    <div class="tour-box" data-keep-clear data-tour="${esc(JSON.stringify(spec))}">
       <div class="tour-stage">
         <div class="tour-poster">
           ${picture("tourPoster", { alt: copy.tour.poster, sizes: "(max-width: 1000px) 100vw, 640px" })}

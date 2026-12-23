@@ -595,6 +595,7 @@ export function mountAssistant({ root, copy, guides, serviceKeys, parsePostal, l
       <button class="assistant-launcher" type="button" data-assistant="toggle" aria-expanded="${state.open}">${icon("chat")}<span>${text.launcher}</span></button>
       ${state.open ? Panel() : ""}`;
     root.classList.toggle("is-open", state.open);
+    watchClear();
     const log = part(".assistant-log");
     if (!log) return;
     log.innerHTML = state.messages.map((message, index) => Message(message, index === state.messages.length - 1 && !state.busy)).join("") + (state.busy ? (writing ? Writing() : Typing()) : "");
@@ -893,13 +894,82 @@ export function mountAssistant({ root, copy, guides, serviceKeys, parsePostal, l
     state.open = false;
     draw();
     cover();
-    // Back to what opened it: the button in the corner, or, where that is not
+    // Back to what opened it: the button in the corner, which stays while it has
+    // the focus even over a part it would step aside for, or, where it is not
     // shown, the page's own "Ask the assistant". A page with neither (the log-in
     // pages) gets the focus itself.
+    const launcher = part(".assistant-launcher");
+    launcher.classList.remove("is-aside");
     const shown = (element) => (element?.getClientRects().length ? element : null);
-    const opener = shown(part(".assistant-launcher")) || shown(document.querySelector('[data-action="assistant-start"]')) || document.getElementById("main");
+    const opener = shown(launcher) || shown(document.querySelector('[data-action="assistant-start"]')) || document.getElementById("main");
     opener?.focus({ preventScroll: true });
+    stepAside();
   }
+
+  // The button floats over the page. Some parts of a page must never be under
+  // it, and carry data-keep-clear: the home page's first buttons, the labels of
+  // its drawing and its row of services, and a 3D tour. A value names the parts
+  // inside to keep clear (the drawing's labels), instead of the whole. While one
+  // of them is under the button, the button steps aside (.is-aside), and it comes
+  // back once that has scrolled on. It stays while it has the focus, so the
+  // focus is never left on nothing.
+  const under = new Set(); // the marked parts under the button now
+  let watched = []; // the marked parts on the page
+  let watcher = null;
+  let queued = 0;
+
+  const markedParts = () => [...document.querySelectorAll("[data-keep-clear]")].flatMap((element) => (element.dataset.keepClear ? [...element.querySelectorAll(element.dataset.keepClear)] : [element]));
+
+  function stepAside() {
+    const launcher = part(".assistant-launcher");
+    const covered = [...under].some((element) => element.isConnected);
+    launcher?.classList.toggle("is-aside", covered && document.activeElement !== launcher);
+  }
+
+  // Watches the marked parts through the window cut down to the button's box,
+  // with a little room around it.
+  function watchClear() {
+    window.cancelAnimationFrame(queued);
+    queued = 0;
+    watcher?.disconnect();
+    watcher = null;
+    under.clear();
+    watched = markedParts();
+    const box = part(".assistant-launcher")?.getBoundingClientRect();
+    if (box?.width && watched.length && typeof IntersectionObserver === "function") {
+      const room = 8;
+      const edges = { top: box.top - room, right: box.right + room, bottom: box.bottom + room, left: box.left - room };
+      // What is under it now, so that it does not show for a moment first.
+      watched.forEach((element) => {
+        if ([...element.getClientRects()].some((rect) => rect.right > edges.left && rect.left < edges.right && rect.bottom > edges.top && rect.top < edges.bottom)) under.add(element);
+      });
+      const view = document.documentElement;
+      const margin = [edges.top, view.clientWidth - edges.right, view.clientHeight - edges.bottom, edges.left].map((gap) => `${-Math.max(0, Math.floor(gap))}px`).join(" ");
+      watcher = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry) => (entry.isIntersecting ? under.add(entry.target) : under.delete(entry.target)));
+          stepAside();
+        },
+        { rootMargin: margin },
+      );
+      watched.forEach((element) => watcher.observe(element));
+    }
+    stepAside();
+  }
+
+  // Again when the window changes size (the button with it), and when the page
+  // (or a dialog over it) changes what is marked on it.
+  function rewatch() {
+    if (!queued) queued = window.requestAnimationFrame(watchClear);
+  }
+  const pageWatcher = new MutationObserver(() => {
+    const marked = markedParts();
+    if (marked.length !== watched.length || marked.some((element, index) => element !== watched[index])) rewatch();
+  });
+  pageWatcher.observe(document.body, { childList: true, subtree: true });
+  window.addEventListener("resize", rewatch);
+  root.addEventListener("focusin", stepAside);
+  root.addEventListener("focusout", stepAside);
 
   // Esc closes the panel wherever the focus is, unless a dialog is open above it.
   function onEscape(event) {
@@ -960,6 +1030,10 @@ export function mountAssistant({ root, copy, guides, serviceKeys, parsePostal, l
       cover();
       narrow.removeEventListener("change", cover);
       document.removeEventListener("keydown", onEscape);
+      window.cancelAnimationFrame(queued);
+      watcher?.disconnect();
+      pageWatcher.disconnect();
+      window.removeEventListener("resize", rewatch);
       root.innerHTML = "";
       root.classList.remove("is-open");
     },

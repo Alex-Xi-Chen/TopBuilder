@@ -3723,6 +3723,9 @@ html:has(dialog[open]) {
   box-shadow:
     0 0 0 1.5px rgba(255, 255, 255, 0.4),
     0 10px 24px rgba(22, 32, 46, 0.25);
+  transition:
+    opacity 0.15s ease,
+    visibility 0.15s;
 }
 
 .assistant-launcher:hover {
@@ -3731,6 +3734,16 @@ html:has(dialog[open]) {
 
 #assistant-root.is-open .assistant-launcher {
   display: none;
+}
+
+/* While a part of the page that must stay clear is under it (the home page's
+   first buttons, the labels of its drawing and its row of services, a 3D tour),
+   the button steps aside, and comes back once that has scrolled on. See
+   assistant.js. */
+.assistant-launcher.is-aside {
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
 }
 
 /* The log-in pages are short and have no site header or footer: on a phone or
