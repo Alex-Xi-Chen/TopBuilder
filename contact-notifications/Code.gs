@@ -75,10 +75,14 @@ function sendContactEmail_(doc) {
   const reference = doc.name.split('/').pop();
   const email = fields.email.stringValue.trim();
   // The account ID is the one the sender was signed in with: the rules accept
-  // no other. A message typed on the website can name any account in its text.
-  const body = ['Name: ' + fields.name.stringValue, 'Email: ' + email,
-    'Account ID: ' + (stringField_(fields, 'uid') || 'none'),
+  // no other. A message typed on the website can name any account in its text,
+  // and so can the name and email, which the rules check only for length. Staff
+  // act on a deletion request by this line, so it comes first, and the name and
+  // email are kept to one line each: nothing typed can come before it or pass
+  // for it. The forms' name and email fields are one line, so they lose nothing.
+  const body = ['Account ID: ' + (stringField_(fields, 'uid') || 'none'),
     'Sent from: ' + (stringField_(fields, 'source') || 'unknown'),
+    'Name: ' + oneLine_(fields.name.stringValue), 'Email: ' + oneLine_(email),
     '', fields.message.stringValue].join('\n');
   const sender = Session.getEffectiveUser().getEmail();
   if (!isMailbox_(sender)) throw new Error('The internal notification sender is unavailable.');
@@ -128,6 +132,11 @@ function messageKind_(message) {
 function stringField_(fields, name) {
   const field = fields[name];
   return field && typeof field.stringValue === 'string' ? field.stringValue : '';
+}
+
+// A field on one line: any kind of line break becomes a space.
+function oneLine_(value) {
+  return String(value).replace(/[\r\n\u000b\u000c\u0085\u2028\u2029]+/g, ' ').trim();
 }
 
 function isMailbox_(email) {

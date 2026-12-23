@@ -158,13 +158,15 @@ app 里点评价下的 **Report** → **Block this person**，会在这台手机
 
 隐私政策承诺：有人要求删除账号后，**30 天内**删除他写的评价、关于他的评价、他的工程记录和他的请求；app 里还写明包括他的承包商资料。请求有两种来法：
 
-- **从 app 来**：用户在 **Account → Profile → Delete account** 删除账号。app 先发出删除请求，再立刻删除他的登录账号和 `users` 里的资料，所以登录账号不用你删。邮件标题是 `TopBuilder account deletion request - …`，留言第一行是 `Account deletion request (sent by the app)`。
+- **从 app 来**：用户在 **Account → Profile → Delete account** 删除账号。app 先发出删除请求，再立刻删除他的登录账号和 `users` 里的资料，所以登录账号不用你删。邮件标题是 `TopBuilder account deletion request - …`，邮件第二行是 `Sent from: app`，留言第一行是 `Account deletion request (sent by the app)`。
 - **从网站或邮件来**：网站没有删除按钮，用户在联系页留言或直接发邮件。留言里的邮箱是发信人自己填的，没有验证过，任何人都可以填别人的邮箱，**不能凭它确认是本人**：
-  - 留言邮件开头的 `Account ID` 就是要删除的那个账号的 UID：说明他是登录着这个账号发的留言（规则保证只能是本人），可以直接处理。
+  - 留言邮件第一行的 `Account ID` 就是要删除的那个账号的 UID：说明他是登录着这个账号发的留言（规则保证只能是本人）。按下面说的到 `contactMessages` 里核对过这条留言的 `uid` 之后，可以直接处理。
   - 其他情况（`Account ID` 是 `none` 或别的账号，或者是直接发来的邮件）：在 **Authentication** → **Users** 里找到这个账号，写信到**账号登记的邮箱**（不是留言里填的邮箱），问他是否要删除账号。**从那个邮箱收到确认之前，什么都不要删。**
   - 确认是本人后，由你删除登录账号（**Authentication** → **Users**，账号右边的三个点 → **Delete account**），再做下面的[要删除的文档](#要删除的文档)。
 
-每封留言邮件开头都有 `Account ID:`（发留言时登录的账号，规则保证只能是本人；`none` 表示没有登录）和 `Sent from:`（`app` 或 `web`）。以开头的 `Account ID` 为准，不要只凭留言正文里写的 UID 删除。
+每封留言邮件的第一行是 `Account ID:`（发留言时登录的账号，规则保证只能是本人；`none` 表示没有登录），第二行是 `Sent from:`（`app` 或 `web`），然后才是发信人自己填的 `Name:` 和 `Email:`。以第一行的 `Account ID` 为准，不要凭留言正文或其他行里写的 UID 删除。
+
+**删除任何东西之前，先在控制台核对**：打开 **Firestore Database** → **Data** → `contactMessages`，打开这条留言（Document ID 就是邮件标题最后 ` - ` 后面那串字符），确认它的 `uid` 字段就是要删除的那个账号的 UID。没有 `uid` 字段，或者是别的 UID，就按上面的"其他情况"处理：写信到账号登记的邮箱确认。
 
 ### 从 app 来的请求：先确认账号已经不在了
 
