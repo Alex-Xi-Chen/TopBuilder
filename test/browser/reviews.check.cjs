@@ -1641,13 +1641,16 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
     const TERMS_REVIEWS = [
       'Write about your own experience of the project, honestly, and leave out personal details such as phone numbers and addresses.',
       'A review cannot be edited once it is sent. We may remove a review that breaks these terms or the law.',
-      'Do not post threats, harassment, hateful or discriminatory remarks, sexual content, insults aimed at a person, personal details such as phone numbers or email or home addresses, or reviews that are false, copied or paid for. We do not tolerate abusive content or abusive users: we remove such reviews and may close the accounts that post them.',
+      'Do not post threats, harassment, hateful or discriminatory remarks, sexual content, insults aimed at a person, profanity, personal details such as phone numbers or email or home addresses, links or web addresses, or reviews that are false, copied or paid for. We do not tolerate abusive content or abusive users: we remove such reviews and may close the accounts that post them.',
       'By sending a review, you allow TopBuilder to show it on the website and in the app, and to remove it.',
       'Report a review through the contact page, or with Report in the app. We look at every report within 24 hours. In the app you can also block a person, which hides their reviews on your phone.',
     ];
-    // For contractors: the public site's line on reviews. The demo has the same
-    // benefits with its own line on reviews in its place (demoCopy.pros in
-    // content.js, which copies the public list by position).
+    // For contractors: the public site's lines on profiles and on reviews. The
+    // demo has the same benefits with its own lines on these in their place
+    // (demoCopy.pros in content.js, which copies the public list by position):
+    // its profiles show past projects and 3D tours, the public ones do not.
+    const PROS_PROFILE = ['A profile that shows your work', 'Your services, the areas you cover, an introduction to your company, and the reviews your clients write after each job.'];
+    const DEMO_PROS_PROFILE = ['A profile that shows your work', 'Past projects with the materials you used, 3D tours of finished rooms, your services, and the areas you cover.'];
     const PROS_REVIEWS = ['Reviews that go both ways', 'You review each client after the job, and they review you. Only you and that client see your review of them.'];
     const DEMO_PROS_REVIEWS = ['Reviews that go both ways', 'You review each client, and you can see how other contractors rated a homeowner before you take on their request.'];
     const benefits = (page) => page.evaluate(() => [...document.querySelectorAll('main .benefits li')].map((li) => [li.querySelector('h2')?.textContent.trim(), li.querySelector('p')?.textContent.trim()]));
@@ -1677,10 +1680,12 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
     check('public Privacy Policy: collects, shares and deletes reviews as they are stored, and the app starts a deletion, dated December 20, 2026', PRIVACY.every((text) => privacy.includes(text)) && !privacy.includes('title and service') && privacy.includes('Last updated December 20, 2026'), PRIVACY.filter((text) => !privacy.includes(text)).join(' | ') || privacy.slice(0, 300));
     await go(page, `${BASE}#terms`);
     const terms = await page.evaluate(() => document.querySelector('main').innerText.replace(/\s+/g, ' '));
-    check('public Terms: they cover the app, with a Reviews section on what is not allowed and how to report, dated December 20, 2026', terms.includes('These terms apply when you use topbuilderhome.com or the TopBuilder app.') && terms.includes(`Reviews ${TERMS_REVIEWS.join(' ')} Liability`) && terms.includes('Last updated December 20, 2026'), terms);
+    check('public Terms: they cover the app, with a Reviews section on what is not allowed and how to report, dated December 23, 2026', terms.includes('These terms apply when you use topbuilderhome.com or the TopBuilder app.') && terms.includes(`Reviews ${TERMS_REVIEWS.join(' ')} Liability`) && terms.includes('Last updated December 23, 2026'), terms);
+    check('public Terms: use and liability cover the website and the app', terms.includes('or interfere with the website or the app.') && terms.includes('for losses arising from your use of TopBuilder, on the website or in the app.') && !terms.includes('the site.'), terms);
     await go(page, `${BASE}#pros`);
     const pros = await benefits(page);
     check('public For contractors: reviews go both ways, with nothing on how other contractors rated a homeowner', pros.some((benefit) => JSON.stringify(benefit) === JSON.stringify(PROS_REVIEWS)) && !JSON.stringify(pros).includes('how other contractors rated'), JSON.stringify(pros));
+    check('public For contractors: the profile is what a live profile shows, with no past projects or 3D tours', pros.some((benefit) => JSON.stringify(benefit) === JSON.stringify(PROS_PROFILE)) && !/past projects|3D tours/i.test(JSON.stringify(pros)), JSON.stringify(pros));
     check('no console errors (public wording)', errors.length === 0, errors.join(' | '));
     await ctx.close();
 
@@ -1695,7 +1700,7 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
     check('demo Help: reviewsHow, reviewsClient and proReviews are the current text', Object.values(DEMO_HELP).every((text) => Object.values(dhelp).includes(text)), JSON.stringify(Object.values(dhelp).filter((t) => /review/i.test(t))));
     await go(demo.page, `${DEMO}#pros`);
     const dpros = await benefits(demo.page);
-    check('demo For contractors: the public site\'s benefits, with the demo\'s own line on reviews in place of the public one', JSON.stringify(dpros) === JSON.stringify(pros.map((benefit) => (benefit[0] === PROS_REVIEWS[0] ? DEMO_PROS_REVIEWS : benefit))) && dpros.some((benefit) => benefit[0] === PROS_REVIEWS[0]), JSON.stringify(dpros));
+    check('demo For contractors: the public site\'s benefits, with the demo\'s own lines on profiles and on reviews in place of the public ones', JSON.stringify(dpros) === JSON.stringify(pros.map((benefit) => (benefit[0] === PROS_REVIEWS[0] ? DEMO_PROS_REVIEWS : benefit[0] === PROS_PROFILE[0] ? DEMO_PROS_PROFILE : benefit))) && dpros.some((benefit) => benefit[0] === PROS_REVIEWS[0]) && dpros.some((benefit) => benefit[0] === PROS_PROFILE[0]), JSON.stringify(dpros));
     check('no console errors (demo wording)', demo.errors.length === 0, demo.errors.join(' | '));
     await demo.ctx.close();
   }

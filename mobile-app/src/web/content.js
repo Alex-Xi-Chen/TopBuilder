@@ -460,7 +460,7 @@ export const copy = {
     title: "Join TopBuilder as a founding contractor",
     lead: "We are building a marketplace homeowners can trust, starting in the Greater Toronto Area. Apply now and your company is reviewed before we launch in your area.",
     benefits: [
-      ["A profile that shows your work", "Past projects with the materials you used, 3D tours of finished rooms, your services, and the areas you cover."],
+      ["A profile that shows your work", "Your services, the areas you cover, an introduction to your company, and the reviews your clients write after each job."],
       ["Requests that match what you do", "Homeowners tell us the project type and location. We pass on the ones that fit your services and your area."],
       ["Checked, not just listed", "Every company is checked before it appears. That is what homeowners are looking for, and it is what sets you apart."],
       ["Reviews that go both ways", "You review each client after the job, and they review you. Only you and that client see your review of them."],
@@ -747,7 +747,7 @@ export const copy = {
     terms: {
       title: "Terms of Service",
       lead: "These terms apply when you use topbuilderhome.com or the TopBuilder app. By creating an account or sending a request, you agree to them.",
-      updated: "Last updated December 20, 2026",
+      updated: "Last updated December 23, 2026",
       sections: [
         ["What TopBuilder does", [
           "TopBuilder helps people planning a renovation find and contact contractors. We are not a party to any agreement between you and a contractor.",
@@ -762,18 +762,18 @@ export const copy = {
           "Report suspicious or inaccurate information through the contact page.",
         ]],
         ["Content and use", [
-          "Do not use TopBuilder to send spam, collect data in bulk, or interfere with the site.",
+          "Do not use TopBuilder to send spam, collect data in bulk, or interfere with the website or the app.",
           "Guides, checklists, and the assistant's answers are general information, not professional, legal, or engineering advice. The assistant's answers are written by an AI model and can be wrong.",
         ]],
         ["Reviews", [
           "Write about your own experience of the project, honestly, and leave out personal details such as phone numbers and addresses.",
           "A review cannot be edited once it is sent. We may remove a review that breaks these terms or the law.",
-          "Do not post threats, harassment, hateful or discriminatory remarks, sexual content, insults aimed at a person, personal details such as phone numbers or email or home addresses, or reviews that are false, copied or paid for. We do not tolerate abusive content or abusive users: we remove such reviews and may close the accounts that post them.",
+          "Do not post threats, harassment, hateful or discriminatory remarks, sexual content, insults aimed at a person, profanity, personal details such as phone numbers or email or home addresses, links or web addresses, or reviews that are false, copied or paid for. We do not tolerate abusive content or abusive users: we remove such reviews and may close the accounts that post them.",
           "By sending a review, you allow TopBuilder to show it on the website and in the app, and to remove it.",
           "Report a review through the contact page, or with Report in the app. We look at every report within 24 hours. In the app you can also block a person, which hides their reviews on your phone.",
         ]],
         ["Liability", [
-          "TopBuilder is provided as is. To the extent permitted by law, we are not liable for work performed by contractors or for losses arising from your use of the site.",
+          "TopBuilder is provided as is. To the extent permitted by law, we are not liable for work performed by contractors or for losses arising from your use of TopBuilder, on the website or in the app.",
         ]],
         ["Changes", [
           "We may update these terms and will change the date above when we do. Continued use of TopBuilder means you accept the updated terms.",
@@ -817,10 +817,12 @@ export const demoCopy = {
     },
   },
   pros: {
-    // The whole list, as merge() in main.js replaces arrays: the public site's
-    // first three, then the demo's line on reviews.
+    // The whole list, as merge() in main.js replaces arrays: the demo's line on
+    // profiles (its profiles show past projects and 3D tours), the public
+    // site's next two, then the demo's line on reviews.
     benefits: [
-      ...copy.pros.benefits.slice(0, 3),
+      ["A profile that shows your work", "Past projects with the materials you used, 3D tours of finished rooms, your services, and the areas you cover."],
+      ...copy.pros.benefits.slice(1, 3),
       ["Reviews that go both ways", "You review each client, and you can see how other contractors rated a homeowner before you take on their request."],
     ],
   },

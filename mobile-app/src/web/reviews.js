@@ -68,7 +68,8 @@ export function validateReview({ rating, scores, text } = {}, side) {
 // optionally after +1, in groups of 3, 3 and 4 with brackets, spaces, dots,
 // hyphens or dashes between them, and not part of a longer run of digits, so
 // prices, years and measurements pass. The area code and the exchange code
-// start with 2 to 9, so a product or order number does not pass for one. Any
+// start with 2 to 9, as they always do, so a 10-digit store or order number
+// with a group that starts with 0 or 1 is not taken for one. Any
 // kind of space or dash counts (a number copied from a web page or a contact
 // card often has no-break ones, and a minus sign may stand for a dash), and so
 // do the full-width digits, brackets and dashes that an input method for
