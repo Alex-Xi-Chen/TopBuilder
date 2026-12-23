@@ -95,6 +95,9 @@ test("reviewTextProblem leaves ordinary text alone", () => {
   assert.equal(reviewTextProblem("师傅做的deck很漂亮，class act。"), null);
   // The prolonged sound mark counts as a dash only between groups of digits.
   assert.equal(reviewTextProblem("キッチンのリフォームはスムーズで、コーヒーも出してくれました。"), null);
+  // A list of sizes with the ideographic comma, and full stops after numbers.
+  assert.equal(reviewTextProblem("瓷砖尺寸有300、600、1200三种，都很合适。"), null);
+  assert.equal(reviewTextProblem("总共花了12000元。2026年3月完工。"), null);
   // The longest review there can be, with emoji and line breaks.
   const long = "Tidy, careful and on time 👍\nWould hire again 🏠\n\n".repeat(40);
   assert.equal(long.length, 2000);
@@ -123,6 +126,11 @@ test("reviewTextProblem finds contact details", () => {
   assert.equal(reviewTextProblem("電話は416ー555ー0199です"), "contact");
   assert.equal(reviewTextProblem("電話は４１６ー５５５ー０１９９です"), "contact");
   assert.equal(reviewTextProblem("電話は416ｰ555ｰ0199です"), "contact");
+  // And the full stops and the plus that such input methods type.
+  assert.equal(reviewTextProblem("電話は４１６．５５５．０１９９です"), "contact");
+  assert.equal(reviewTextProblem("电话416。555。0199"), "contact");
+  assert.equal(reviewTextProblem("電話：＋１４１６５５５０１９９"), "contact");
+  assert.equal(reviewTextProblem("電話：＋１ ４１６ ５５５ ０１９９"), "contact");
   // A toll-free number, with the 1 before it.
   assert.equal(reviewTextProblem("Text 1-800-555-0199 for photos."), "contact");
 });

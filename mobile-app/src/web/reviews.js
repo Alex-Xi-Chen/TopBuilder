@@ -72,16 +72,18 @@ export function validateReview({ rating, scores, text } = {}, side) {
 // with a group that starts with 0 or 1 is not taken for one. Any
 // kind of space or dash counts (a number copied from a web page or a contact
 // card often has no-break ones, and a minus sign may stand for a dash), and so
-// do the full-width digits, brackets and dashes that an input method for
-// Chinese or Japanese types, and the prolonged sound mark ("ー", full or half
-// width) that a Japanese one types for "-" in kana mode. It counts only between
-// digits, so Japanese words are left alone. It does without a lookbehind, which
+// do the full-width digits, brackets, dashes, full stops and plus that an
+// input method for Chinese or Japanese types, the ideographic full stop ("。")
+// and the prolonged sound mark ("ー", full or half width) that a Japanese one
+// types for "-" in kana mode. These count only between digits, so words and
+// sentences are left alone; the ideographic comma ("、") does not count, as it
+// often separates numbers in a list. It does without a lookbehind, which
 // Safari before 16.4 cannot parse: the whole site would fail to load there.
 const DIGIT = String.raw`[\d\uFF10-\uFF19]`;
 const CODE = String.raw`[2-9\uFF12-\uFF19]${DIGIT}{2}`;
-const GAP = String.raw`[\s.\p{Pd}\u2212\u30FC\uFF70]{0,3}`;
+const GAP = String.raw`[\s.\u3002\uFF0E\p{Pd}\u2212\u30FC\uFF70]{0,3}`;
 const PHONE = new RegExp(
-  String.raw`(?:^|[^\d\uFF10-\uFF19])(?:\+1${GAP})?[(\uFF08]?${CODE}[)\uFF09]?${GAP}${CODE}${GAP}${DIGIT}{4}(?!${DIGIT})`,
+  String.raw`(?:^|[^\d\uFF10-\uFF19])(?:[+\uFF0B][1\uFF11]${GAP})?[(\uFF08]?${CODE}[)\uFF09]?${GAP}${CODE}${GAP}${DIGIT}{4}(?!${DIGIT})`,
   "u",
 );
 const EMAIL = /[\w.%+-]+@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}/i;
