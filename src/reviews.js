@@ -76,12 +76,14 @@ export function validateReview({ rating, scores, text } = {}, side) {
 // stops ("。", "．", "｡") count only when the same one separates both groups,
 // as in 416。555。0199, because Chinese and Japanese put no space after a full
 // stop: "层高是280。600-1200宽" is a sentence that ends in a number, then a
-// range. The ideographic comma ("、") does not count, as it often separates
-// numbers in a list. It does without a lookbehind, which Safari before 16.4
-// cannot parse: the whole site would fail to load there.
+// range. An ASCII full stop counts when no space follows it (416.555-0199), so
+// "Total was 850. 300-1200 is what others quoted." passes, but "280.600-1200"
+// does not. A line break does not count, nor does the ideographic comma ("、"),
+// which often separates numbers in a list. It does without a lookbehind, which
+// Safari before 16.4 cannot parse: the whole site would fail to load there.
 const DIGIT = String.raw`[\d\uFF10-\uFF19]`;
 const CODE = String.raw`[2-9\uFF12-\uFF19]${DIGIT}{2}`;
-const GAP = String.raw`[\s.\p{Pd}\u2212\u30FC\uFF70]{0,3}`;
+const GAP = String.raw`(?:[\t\p{Zs}\p{Pd}\u2212\u30FC\uFF70]|\.(?!\s)){0,3}`;
 const STOP = String.raw`[\u3002\uFF0E\uFF61]`;
 const PHONE = new RegExp(
   String.raw`(?:^|[^\d\uFF10-\uFF19])(?:[+\uFF0B][1\uFF11]${GAP})?[(\uFF08]?${CODE}[)\uFF09]?(?:${GAP}${CODE}${GAP}|(${STOP})${CODE}\1)${DIGIT}{4}(?!${DIGIT})`,

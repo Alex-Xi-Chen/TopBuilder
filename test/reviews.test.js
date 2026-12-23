@@ -104,6 +104,11 @@ test("reviewTextProblem leaves ordinary text alone", () => {
   assert.equal(reviewTextProblem("层高是280。600-1200宽的柜子都放得下。"), null);
   assert.equal(reviewTextProblem("报价单上写的是 350．600－1200 元每平"), null);
   assert.equal(reviewTextProblem("２７０。８００〜１２００円のプランもあります。"), null);
+  // The same in English, where a space follows the full stop, and a number at
+  // the end of a line followed by a range on the next.
+  assert.equal(reviewTextProblem("Total was 850. 300-1200 is what others quoted."), null);
+  assert.equal(reviewTextProblem("The ceiling is 280. 600-1200 wide cabinets fit."), null);
+  assert.equal(reviewTextProblem("Our budget was 850\n300-1200 is typical for this work."), null);
   // The longest review there can be, with emoji and line breaks.
   const long = "Tidy, careful and on time 👍\nWould hire again 🏠\n\n".repeat(40);
   assert.equal(long.length, 2000);
@@ -115,6 +120,8 @@ test("reviewTextProblem finds contact details", () => {
   assert.equal(reviewTextProblem("(416) 555 0199"), "contact");
   assert.equal(reviewTextProblem("+1 416 555 0199"), "contact");
   assert.equal(reviewTextProblem("4165550199"), "contact");
+  assert.equal(reviewTextProblem("Call 416.555.0199 after five."), "contact");
+  assert.equal(reviewTextProblem("Call 416.555-0199 after five."), "contact");
   // Groups apart with a no-break space, a non-breaking hyphen or a dash, as in
   // a number copied from a web page or a contact card.
   assert.equal(reviewTextProblem("Call 416\u00a0555\u00a00199 any time."), "contact");
