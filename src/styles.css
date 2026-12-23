@@ -45,6 +45,9 @@
 
 html {
   scroll-padding-top: calc(var(--header-h) + 20px);
+  /* A control that gets the keyboard focus under the assistant button in the
+     corner scrolls up clear of it (the button's height and offset, and a gap). */
+  scroll-padding-bottom: 84px;
   -webkit-text-size-adjust: 100%;
 }
 
@@ -3730,6 +3733,13 @@ html:has(dialog[open]) {
   display: none;
 }
 
+/* The log-in pages are short and have no site header or footer: on a phone or
+   in a low window the button would sit on their fields, their buttons or the
+   Terms and Privacy Policy links. It is not shown there. */
+body:has(main.auth) .assistant-launcher {
+  display: none;
+}
+
 .assistant-panel {
   position: fixed;
   right: 24px;
@@ -4268,6 +4278,11 @@ html:has(dialog[open]) {
     min-height: 52px;
     justify-content: center;
     padding: 0;
+  }
+
+  /* As above, for the round button. */
+  html {
+    scroll-padding-bottom: 78px;
   }
 
   .assistant-launcher span {

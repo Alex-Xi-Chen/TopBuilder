@@ -123,8 +123,9 @@ const FIELDS = ['jobId', 'side', 'authorUid', 'aboutUid', 'rating', 'scores', 't
 // `checkEvery` cuts an open profile's 10-minute count check (PROFILE_CHECK_MS) to that
 // many milliseconds of real time, for checks that need the real clock (a fast device clock),
 // and counts in window.__checks how many such checks have started.
-async function open(browser, { init = {}, phone = false, clockAhead = 0, sdk = true, sendTimeout = 0, checkEvery = 0 } = {}) {
-  const ctx = await browser.newContext(phone ? { ...devices['iPhone 13'], reducedMotion: 'reduce' } : { viewport: { width: 1280, height: 860 }, reducedMotion: 'reduce' });
+// `device` opens the page with that Playwright device (or `{ viewport }`) in place of the two usual sizes.
+async function open(browser, { init = {}, phone = false, device = null, clockAhead = 0, sdk = true, sendTimeout = 0, checkEvery = 0 } = {}) {
+  const ctx = await browser.newContext(device ? { ...device, reducedMotion: 'reduce' } : phone ? { ...devices['iPhone 13'], reducedMotion: 'reduce' } : { viewport: { width: 1280, height: 860 }, reducedMotion: 'reduce' });
   await ctx.route('https://www.gstatic.com/**', (route) => (sdk ? route.fulfill({ status: 200, contentType: 'text/javascript', body: stub }) : route.abort()));
   await ctx.route('**/src/assistant-config.js*', (route) => route.fulfill({ status: 200, contentType: 'text/javascript', body: 'export const ASSISTANT_SERVICE = "";' }));
   await ctx.addInitScript((value) => { window.__fb = value; }, { user: null, ...init });
@@ -154,6 +155,47 @@ async function go(page, url) {
   await settle(page);
   await page.waitForTimeout(150);
 }
+
+// What the assistant button in the corner covers on the screen now: the links,
+// buttons, fields and labels under it, and the text. It is round on a phone and
+// a pill elsewhere, and is measured by that shape, not by its box. `mark` tags
+// the controls under it with data-under-launcher; `focused` says whether the
+// focused element is one of them. `shown` is false where the button is not shown.
+const underLauncher = (page, { mark = false } = {}) => page.evaluate((mark) => {
+  const launcher = document.querySelector('.assistant-launcher');
+  if (!launcher || !launcher.getClientRects().length) return { shown: false, hits: [], focused: false };
+  const box = launcher.getBoundingClientRect();
+  const radius = Math.min(box.width, box.height) / 2;
+  const left = box.left + radius;
+  const right = box.right - radius;
+  const middle = box.top + box.height / 2;
+  const inside = (x, y) => (x - Math.max(left, Math.min(right, x))) ** 2 + (y - middle) ** 2 <= radius ** 2;
+  const covers = (rect) => {
+    for (let x = Math.max(rect.left, box.left) + 0.5; x < Math.min(rect.right, box.right); x += 2) {
+      for (let y = Math.max(rect.top, box.top) + 0.5; y < Math.min(rect.bottom, box.bottom); y += 2) if (inside(x, y)) return true;
+    }
+    return false;
+  };
+  const apart = (element) => element.closest('#assistant-root, #toast-root');
+  const seen = (element) => { const style = getComputedStyle(element); return style.visibility !== 'hidden' && Number(style.opacity) > 0; };
+  const say = (text) => text.trim().replace(/\s+/g, ' ').slice(0, 60);
+  const hits = [];
+  let focused = false;
+  for (const element of document.querySelectorAll('a[href], button, input:not([type=hidden]), select, textarea, summary, label, [tabindex]:not([tabindex="-1"])')) {
+    if (apart(element) || !seen(element) || ![...element.getClientRects()].some(covers)) continue;
+    hits.push(`${element.tagName.toLowerCase()} "${say(element.innerText || element.value || element.getAttribute('aria-label') || '')}"`);
+    if (mark && element.matches('a[href], button, input, select, textarea, summary')) element.dataset.underLauncher = '';
+    if (element === document.activeElement) focused = true;
+  }
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (!node.textContent.trim() || apart(node.parentElement) || !seen(node.parentElement)) continue;
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    if ([...range.getClientRects()].some(covers)) hits.push(`text "${say(node.textContent)}"`);
+  }
+  return { shown: true, hits, focused };
+}, mark);
 
 // The site's strings (src/content.js), read from the page before the checks run.
 let copy = null;
@@ -1723,6 +1765,93 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
     check('demo For contractors: the public site\'s benefits, with the demo\'s own lines on profiles and on reviews in place of the public ones', JSON.stringify(dpros) === JSON.stringify(pros.map((benefit) => (benefit[0] === PROS_REVIEWS[0] ? DEMO_PROS_REVIEWS : benefit[0] === PROS_PROFILE[0] ? DEMO_PROS_PROFILE : benefit))) && dpros.some((benefit) => benefit[0] === PROS_REVIEWS[0]) && dpros.some((benefit) => benefit[0] === PROS_PROFILE[0]), JSON.stringify(dpros));
     check('no console errors (demo wording)', demo.errors.length === 0, demo.errors.join(' | '));
     await demo.ctx.close();
+  }
+
+  // ============================================================ the assistant button in the corner
+  // It floats over the page: on a long page it covers a little of what scrolls
+  // under it, but never what is at the end of a page. The log-in pages are short,
+  // and on a phone or in a low window their fields, buttons and links would sit
+  // under it, so it is not shown there. Keyboard focus scrolls clear of it.
+  {
+    const SIZES = {
+      'iPhone SE': devices['iPhone SE'],
+      'iPhone 13': devices['iPhone 13'],
+      'Galaxy S9+': devices['Galaxy S9+'],
+      'iPhone 13 landscape': devices['iPhone 13 landscape'],
+      '800x500': { viewport: { width: 800, height: 500 } },
+      '1024x600': { viewport: { width: 1024, height: 600 } },
+      '1280x800': { viewport: { width: 1280, height: 800 } },
+    };
+    for (const name of ['iPhone SE', 'iPhone 13', 'Galaxy S9+', 'iPhone 13 landscape', '800x500', '1280x800']) {
+      const { ctx, page, errors } = await open(browser, { device: SIZES[name] });
+      const covered = [];
+      for (const url of [`${BASE}#login`, `${BASE}#register`, `${DEMO}#login`, `${DEMO}#register`]) {
+        await go(page, url);
+        const { hits } = await underLauncher(page);
+        if (hits.length) covered.push(`${url.replace(BASE, '')}: ${hits.join(', ')}`);
+      }
+      check(`log-in pages, ${name}: the assistant button covers none of their fields, buttons, links or text`, covered.length === 0, covered.join(' | '));
+      check(`no console errors (log-in pages, ${name})`, errors.length === 0, errors.join(' | '));
+      await ctx.close();
+    }
+
+    const PAGES = ['', '#match', '#how', '#guides', '#guide/whole-home-budget', '#checklists', '#help', '#pros', '#about', '#review', '#contact', '#privacy', '#terms', '#profile/c1', '#nope'].map((hash) => BASE + hash)
+      .concat([DEMO, `${DEMO}#search`, `${DEMO}#profile/hall-built-ins`]);
+    for (const name of ['iPhone 13', 'iPhone SE', '1280x800']) {
+      const covered = [];
+      const visitor = await open(browser, { device: SIZES[name], init: { docs: c1Docs } });
+      const member = await open(browser, { device: SIZES[name], init: { user: homeowner, docs: Object.fromEntries([job('j1')]) } });
+      for (const [{ page }, url] of [...PAGES.map((url) => [visitor, url]), [member, `${BASE}#account`]]) {
+        await go(page, url);
+        await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+        await page.waitForTimeout(100);
+        const { hits } = await underLauncher(page);
+        if (hits.length) covered.push(`${url.replace(BASE, '') || '/'}: ${hits.join(', ')}`);
+      }
+      check(`end of every page, ${name}: the assistant button covers nothing there`, covered.length === 0, covered.join(' | '));
+      check(`no console errors (ends of pages, ${name})`, visitor.errors.length === 0 && member.errors.length === 0, [...visitor.errors, ...member.errors].join(' | '));
+      await visitor.ctx.close();
+      await member.ctx.close();
+    }
+
+    // A control that lies under the button when the page opens gets the focus:
+    // the page scrolls it up clear of the button. A text box is scrolled only as
+    // far as its caret, so it is typed in first: the page keeps it clear of the
+    // button as the text grows (the contact form's message, here).
+    for (const [name, url] of [['1280x800', BASE], ['1024x600', `${BASE}#contact`], ['iPhone 13', `${BASE}#help`]]) {
+      const { ctx, page, errors } = await open(browser, { device: SIZES[name] });
+      await go(page, url);
+      const before = await underLauncher(page, { mark: true });
+      const target = page.locator('[data-under-launcher]').first();
+      const found = (await target.count()) > 0;
+      if (found) await target.focus();
+      if (found && (await target.evaluate((element) => element.matches('textarea')))) {
+        for (let line = 1; line <= 7; line += 1) await page.keyboard.type(`${line === 1 ? '' : '\n'}Line ${line} of the message, with enough words to reach the right edge of the box.`);
+      }
+      await page.waitForTimeout(100);
+      const after = await underLauncher(page);
+      const active = await page.evaluate(() => document.activeElement?.hasAttribute('data-under-launcher') ?? false);
+      check(`keyboard focus, ${name} ${url.replace(BASE, '') || '/'}: a control under the assistant button scrolls clear of it`, found && active && !after.focused, JSON.stringify({ before: before.hits, found, active, after: after.hits }));
+      check(`no console errors (keyboard focus, ${name})`, errors.length === 0, errors.join(' | '));
+      await ctx.close();
+    }
+
+    // The panel can be open when a log-in page comes up (a link in a reply, the
+    // Back button). Closed there, it leaves the focus on the page, not nowhere.
+    {
+      const { ctx, page, errors } = await open(browser, { device: SIZES['1280x800'] });
+      await go(page, BASE);
+      await page.click('.assistant-launcher');
+      await page.waitForSelector('.assistant-panel');
+      await page.evaluate(() => { location.hash = '#login'; });
+      await page.waitForSelector('main.auth');
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(100);
+      const where = await page.evaluate(() => ({ panel: Boolean(document.querySelector('.assistant-panel')), focus: document.activeElement === document.querySelector('main') ? 'main' : document.activeElement?.outerHTML.slice(0, 80) }));
+      check('assistant closed on a log-in page: the focus goes to the page', !where.panel && where.focus === 'main', JSON.stringify(where));
+      check('no console errors (assistant closed on a log-in page)', errors.length === 0, errors.join(' | '));
+      await ctx.close();
+    }
   }
 
   await browser.close();

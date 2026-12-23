@@ -894,9 +894,10 @@ export function mountAssistant({ root, copy, guides, serviceKeys, parsePostal, l
     draw();
     cover();
     // Back to what opened it: the button in the corner, or, where that is not
-    // shown, the page's own "Ask the assistant".
-    const launcher = part(".assistant-launcher");
-    const opener = launcher?.getClientRects().length ? launcher : document.querySelector('[data-action="assistant-start"]');
+    // shown, the page's own "Ask the assistant". A page with neither (the log-in
+    // pages) gets the focus itself.
+    const shown = (element) => (element?.getClientRects().length ? element : null);
+    const opener = shown(part(".assistant-launcher")) || shown(document.querySelector('[data-action="assistant-start"]')) || document.getElementById("main");
     opener?.focus({ preventScroll: true });
   }
 
