@@ -232,18 +232,22 @@ export function ReviewPair({ children }) {
 
 // What contractors have said about the user as a client: `rating` is
 // summarize()'s { count, rating, scores }, or null before any can be read.
-// `note` says who sees it; `none` replaces it without one.
+// `note` says who sees it; `none` replaces it without one. At the
+// accessibility text sizes the rating goes above the words, as a score's
+// label goes above its bar: beside it, they would have a few letters a line.
 export function ClientRatingCard({ rating, note, none }) {
+  const { fontScale } = useWindowDimensions();
+  const stacked = fontScale > LARGE_TEXT_SCALE;
   return (
     <View style={styles.client}>
-      <View style={styles.clientMain}>
+      <View style={[styles.clientMain, stacked && styles.clientStacked]}>
         {rating ? (
           <View style={styles.bigRating} accessible accessibilityRole="image" accessibilityLabel={copy.reviews.outOfFive(rating.rating.toFixed(1))}>
             <Star on size={30} strokeWidth={1.9} />
             <Text style={styles.bigRatingText}>{rating.rating.toFixed(1)}</Text>
           </View>
         ) : null}
-        <View style={styles.clientWords}>
+        <View style={[styles.clientWords, !stacked && styles.clientWordsBeside]}>
           <Text style={type.h3} accessibilityRole="header">{copy.reviews.clientRating}</Text>
           <Text style={styles.clientText}>{rating ? `${copy.reviews.clientRatingCount(rating.count)} ${note}` : none}</Text>
         </View>
@@ -277,8 +281,10 @@ const styles = StyleSheet.create({
   reportText: { fontFamily: fonts.semibold, fontSize: 15, color: colors.ink2, textDecorationLine: "underline", textDecorationColor: colors.line2 },
   client: { gap: 18, borderWidth: 1.5, borderColor: colors.ink, borderRadius: radius.lg, padding: 18, backgroundColor: colors.paper },
   clientMain: { flexDirection: "row", alignItems: "center", gap: 16 },
+  clientStacked: { flexDirection: "column", alignItems: "flex-start" },
   bigRating: { flexDirection: "row", alignItems: "center", gap: 6 },
   bigRatingText: { fontFamily: fonts.display, fontSize: 38, lineHeight: 42, color: colors.ink },
-  clientWords: { flex: 1, gap: 4 },
+  clientWords: { gap: 4 },
+  clientWordsBeside: { flex: 1 },
   clientText: { fontFamily: fonts.regular, fontSize: 15, lineHeight: 21, color: colors.ink2 },
 });

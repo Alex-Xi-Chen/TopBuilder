@@ -333,7 +333,8 @@ const styles = StyleSheet.create({
   choiceSelected: { borderColor: colors.ink, backgroundColor: colors.brandWash, borderWidth: 2 },
   choiceTitle: { fontFamily: fonts.semibold, fontSize: 15, lineHeight: 20, color: colors.ink, marginTop: 6 },
   choiceBlurb: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 18, color: colors.ink3 },
-  formActions: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 12, marginTop: 4 },
+  // At the accessibility text sizes the two buttons no longer fit side by side: the second goes below.
+  formActions: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 12, marginTop: 4 },
   miniStep: { flexDirection: "row", gap: 12, alignItems: "flex-start" },
   miniNumber: { width: 26, height: 26, borderRadius: 13, overflow: "hidden", textAlign: "center", lineHeight: 26, backgroundColor: colors.sheet, fontFamily: fonts.bold, fontSize: 14, color: colors.ink },
   doneCard: { gap: 18, marginTop: 12 },

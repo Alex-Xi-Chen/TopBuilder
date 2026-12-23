@@ -428,5 +428,6 @@ const styles = StyleSheet.create({
   count: { alignSelf: "flex-end", fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, color: colors.ink3, fontVariant: ["tabular-nums"] },
   note: { fontFamily: fonts.regular, fontSize: 15, lineHeight: 22, color: colors.ink2 },
   agree: { gap: 6 },
-  formActions: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 12, marginTop: 4 },
+  // At the accessibility text sizes the two buttons no longer fit side by side: the second goes below.
+  formActions: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 12, marginTop: 4 },
 });
