@@ -86,5 +86,6 @@ Version 1.2.0 brings the website's two-way reviews into the app (Account → Rev
 6. Create the App Review test accounts and jobs (`docs/reviews-admin.zh-CN.md`, "App Review 测试账号"). Enter the review account's sign-in in App Store Connect → App Review Information.
 7. Answer App Privacy and the age rating from `app-store-metadata.md`.
 8. Paste the description and the What's New text, and fill in the review notes, all from `app-store-metadata.md`, then submit.
+9. Once 1.2.0 is out: an account deleted with 1.1.0 sent staff no deletion request, so its reviews, project records and requests are still stored. Find these accounts and remove what they left (`docs/reviews-admin.zh-CN.md`, "找出用旧版 app 删除的账号"), and do it again every month while people still use 1.1.0.
 
 The 1.1.0 screenshots still fit: they show no reviews or contractors. Any new screenshot must show no made-up contractor, review, or rating.
