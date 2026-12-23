@@ -252,7 +252,7 @@ export const copy = {
     welcome: "You are welcome. Ask me anything else about your renovation.",
     kept: "What you type here is sent to the assistant service so that an AI model can write a reply. We do not store conversations, and they are gone from the page when you close or reload it. Your answers to the questions I ask while filling in a request stay in your browser until you send the request yourself.",
     human: "You can reach the TopBuilder team through the contact page or at contact@topbuilderhome.com. We reply by email.",
-    changeRequest: "To change or cancel a request you have sent, write to us through the contact page from the email address you used, and we will update or remove it.",
+    changeRequest: "To change or cancel a request you have sent, write to us through the contact page and give the email address you used in it. We will write to that address to confirm, then update or remove it.",
     noQuote: "TopBuilder does not quote jobs itself: contractors do. I can help you describe yours so that a contractor can quote it.",
     join: "Contractors apply on the For contractors page. Applying is free, and each company is reviewed before it is introduced to homeowners.",
     starters: ["Help me describe my project", "Do I need a permit to finish my basement?", "How do I compare contractor quotes?", "How do reviews work?"],

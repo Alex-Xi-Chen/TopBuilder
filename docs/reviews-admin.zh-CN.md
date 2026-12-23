@@ -156,38 +156,50 @@ app 里点评价下的 **Report** → **Block this person**，会在这台手机
 
 ## 账户删除请求
 
-隐私政策承诺：有人要求删除账号后，**30 天内**删除他写的评价、关于他的评价、他的工程记录和他登录时发的请求；app 里还写明包括他的承包商资料。没登录时发的请求，他确认后也删除（见[要删除的文档](#要删除的文档)第 5 项）。请求有两种来法；用旧版 app 删除的账号不发请求，要你自己去找：
+隐私政策承诺：有人要求删除账号后，**30 天内**删除他写的评价、关于他的评价、他的工程记录、他的承包商资料（他是承包商的话）和他登录时发的请求。没登录时发的请求不和任何账号相连，有人要删时按[修改或删除请求](#修改或删除请求)处理。
 
-- **从 app 来（1.2.0 起）**：用户在 **Account → Profile → Delete account** 删除账号。app 先发出删除请求，再立刻删除他的登录账号和 `users` 里的资料，所以登录账号不用你删。邮件标题是 `TopBuilder account deletion request - …`，邮件第二行是 `Sent from: app`，留言第一行是 `Account deletion request (sent by the app)`。
-- **从网站或邮件来**：网站没有删除按钮，用户在联系页留言或直接发邮件。留言里的邮箱是发信人自己填的，没有验证过，任何人都可以填别人的邮箱，**不能凭它确认是本人**：
-  - 留言邮件第一行的 `Account ID` 就是要删除的那个账号的 UID：说明他是登录着这个账号发的留言（规则保证只能是本人）。按下面说的到 `contactMessages` 里核对过这条留言的 `uid` 之后，可以直接处理。
-  - 其他情况（`Account ID` 是 `none` 或别的账号，或者是直接发来的邮件）：在 **Authentication** → **Users** 里找到这个账号，写信到**账号登记的邮箱**（不是留言里填的邮箱），问他是否要删除账号。**从那个邮箱收到确认之前，什么都不要删。**
-  - 确认是本人后，先记下这个账号在 Authentication 里的邮箱（[要删除的文档](#要删除的文档)第 5 项要用），再由你删除登录账号（**Authentication** → **Users**，账号右边的三个点 → **Delete account**），然后做下面的[要删除的文档](#要删除的文档)。
-- **用旧版 app 删除的，没有请求**：1.2.0 之前的 app（1.1.0 及更早）里的 Delete account 只删除登录账号和 `users`、`profiles` 里的资料，不发删除请求，你收不到任何邮件，但他的评价、工程记录和请求都还在。这些账号要你自己找：合并到 `main` 那天找一次（从那天起，网站的隐私政策写明 app 里的 Delete account 会开始删除这些内容，而用户手上的还是旧版 app），之后只要还有人在用旧版 app，每两周找一次，这样每个账号都能在 30 天内处理完。方法见下面的[找出用旧版 app 删除的账号](#找出用旧版-app-删除的账号)。
+**先记住两条：**
 
-每封留言邮件的第一行是 `Account ID:`（发留言时登录的账号，规则保证只能是本人；`none` 表示没有登录），第二行是 `Sent from:`（`app` 或 `web`），然后才是发信人自己填的 `Name:` 和 `Email:`。以第一行的 `Account ID` 为准，不要凭留言正文或其他行里写的 UID 删除。
+- 留言里打的字，包括名字、邮箱、正文和正文里写的 UID，谁都可以随便填，什么都证明不了。邮件标题和 `Sent from:` 也是跟着留言内容走的，同样可以伪造。
+- 能证明身份的只有两样：留言邮件**第一行**的 `Account ID`（规则保证它就是发留言时登录的那个账号；`none` 表示没有登录），以及你**写信到一个邮箱后，从那个邮箱收到的回复**。
 
-**删除任何东西之前，先在控制台核对**：打开 **Firestore Database** → **Data** → `contactMessages`，打开这条留言（Document ID 就是邮件标题最后 ` - ` 后面那串字符），确认它的 `uid` 字段就是要删除的那个账号的 UID。没有 `uid` 字段，或者是别的 UID，就按上面的"其他情况"处理：写信到账号登记的邮箱确认。
+每封留言邮件的第一行是 `Account ID:`，第二行是 `Sent from:`（`app` 或 `web`），然后才是发信人自己填的 `Name:` 和 `Email:`。用第一行的 `Account ID` 之前，先在控制台核对：打开 **Firestore Database** → **Data** → `contactMessages`，打开这条留言（Document ID 就是邮件标题最后 ` - ` 后面那串字符），确认它的 `uid` 字段和第一行一样。
 
-### 从 app 来的请求：先确认账号已经不在了
+请求有三种来法：从 app 来、从网站或邮件来，以及用旧版 app 删除的账号（不发请求，要你自己找）。
 
-这一节只适用于从 app 来的请求（从网站或邮件来的请求，账号由你确认后自己删除，见上面）。删除任何东西之前，先在 **Authentication** → **Users** 里搜这个 UID，确认账号已经不存在：
+### 从 app 来的请求
 
-- 已经不存在：做下面的[要删除的文档](#要删除的文档)。
-- 还在：删除可能还没完成，过几天再查。**请求发出 7 天后账号还在**，说明删除没有完成：先写信到**账号在 Authentication 里登记的邮箱**，问他是否还要删除账号，**他回复之前什么都不要删**。他确认要删，你就删除登录账号，再做下面的[要删除的文档](#要删除的文档)。
+1.2.0 起，用户在 **Account → Profile → Delete account** 删除账号：app 先发出删除请求，再立刻删除他的登录账号和 `users` 里的资料。邮件标题是 `TopBuilder account deletion request - …`，第二行是 `Sent from: app`，留言第一行是 `Account deletion request (sent by the app)`。第一行的 `Account ID` 是发请求的人自己的账号，所以这种请求只能删除他自己的账号。
 
-app 发出请求前会检查他是不是刚登录过（Firebase 只允许刚登录的账号删除自己），所以这种情况应该很少。
+1. 核对第一行的 `Account ID`（见上面）。
+2. 在 **Authentication** → **Users** 里搜这个 UID：
+   - 账号已经不存在：做下面的[要删除的文档](#要删除的文档)，然后回信到留言里的 `Email:`。真正的 app 在这里填的是账号的邮箱，但这一行可以伪造，所以回信里只写下面模板里的内容。
+   - 账号还在：删除可能还没完成，过几天再查。**请求发出 7 天后账号还在**，说明删除没有完成：记下账号在 Authentication 里登记的邮箱，写信到这个邮箱，问他是否还要删除账号，**收到这个邮箱的回复之前什么都不要删**。他确认要删，你就删除登录账号（**Authentication** → **Users**，账号右边的三个点 → **Delete account**），再做[要删除的文档](#要删除的文档)，回信也寄到这个邮箱。
+
+app 发出请求前会检查他是不是刚登录过（Firebase 只允许刚登录的账号删除自己），所以账号还在的情况应该很少。
+
+### 从网站或邮件来的请求
+
+网站没有删除按钮，用户在联系页留言或直接发邮件。不管第一行的 `Account ID` 是什么，都要先写信确认：网站上的登录会一直保持（"Remember me" 默认勾选），所以即使留言是从这个账号发出的，也可能是别人用了他没有退出登录的电脑。
+
+1. 找到账号：第一行的 `Account ID` 是一个 UID 的（核对过 `contactMessages` 里的 `uid`），在 **Authentication** → **Users** 里按这个 UID 找；是 `none` 或者是直接发来的邮件，就按他说的邮箱在 Authentication 里找。
+2. 记下账号在 Authentication 里登记的邮箱，写信到**这个邮箱**（不是留言里填的邮箱），问他是否确认删除账号，并说明会删除哪些内容（见下面的模板）。
+3. **收到这个邮箱的确认之后**，删除登录账号（**Authentication** → **Users**，账号右边的三个点 → **Delete account**），再做[要删除的文档](#要删除的文档)，回信寄到这个邮箱。没收到确认，什么都不要删。
 
 ### 找出用旧版 app 删除的账号
 
-在 **Firestore Database** → **Data** 里记下下面这些 UID，逐个到 **Authentication** → **Users** 里按 UID 搜：
+1.2.0 之前的 app（1.1.0 及更早）里的 Delete account 只删除登录账号和 `users`、`profiles` 里的资料，不发删除请求，你收不到任何邮件，但他的评价、工程记录和请求都还在。这些账号要你自己找：合并到 `main` 那天找一次（从那天起，网站的隐私政策写明 app 里的 Delete account 会开始删除这些内容，而用户手上的还是旧版 app），之后只要还有人在用旧版 app，每两周找一次，这样每个账号都能在 30 天内处理完。
 
-- `jobs` 里每个工程的 `homeownerUid` 和 `contractorUid`；
-- `reviews` 里每条评价的 `authorUid` 和 `aboutUid`；
-- `contractors` 里每个文档的 Document ID；
-- `inquiries` 里每个请求的 `uid`（没登录时发的请求没有这个字段，跳过）。
-
-搜不到的 UID 就是已经删除的账号（除非是你登记工程时抄错的 UID：那要改正，不要删除）。对每个这样的 UID 做下面的[要删除的文档](#要删除的文档)，但第 5 项只删 `uid` 等于他的 UID 的请求：没登录时发的请求没法确认是他的（他登录时发的请求里填的邮箱，也可能是别人的邮箱），不要按邮箱或名字删除。这种情况没有人可以回复，删干净就行。
+1. 在 **Firestore Database** → **Data** 里记下下面这些 UID（从文档里复制，不要手打）：
+   - `jobs` 里每个工程的 `homeownerUid` 和 `contractorUid`；
+   - `reviews` 里每条评价的 `authorUid` 和 `aboutUid`；
+   - `contractors` 里每个文档的 Document ID；
+   - `inquiries` 里每个请求的 `uid`（没有这个字段的跳过）。
+2. 逐个到 **Authentication** → **Users** 里按 UID 搜。搜得到的跳过。
+3. 搜不到的，再到 `users` 里打开 Document ID 是这个 UID 的文档。网站和 app 在每个账号第一次登录时都会建这个文档，旧版 app 删除账号时会把它删掉：
+   - 文档还在：**停下，什么都不要删**。账号多半还在，可能是 UID 复制错了：从原文档重新复制 UID 再搜一次。
+   - 文档也不在：才是已经删除的账号。不过你登记工程时抄错的 UID 也会是这样：只出现在你登记的工程里、从来没有评价或请求的 UID，先核对工程登记得对不对，抄错了就改正工程，不要删除。
+4. 对每个已经删除的账号做下面的[要删除的文档](#要删除的文档)。这种情况没有人可以回复，删干净就行。
 
 ### 要删除的文档
 
@@ -197,23 +209,31 @@ app 发出请求前会检查他是不是刚登录过（Firebase 只允许刚登�
 2. `reviews` 里关于他的评价：`aboutUid` 等于他的 UID。
 3. `jobs` 里他参与的工程：`homeownerUid` 等于他的 UID 的，和 `contractorUid` 等于他的 UID 的，分两次筛选。
 4. `contractors` 里 Document ID 是他 UID 的那个文档（他是承包商的话）。
-5. `inquiries` 里他发的请求：
-   - 登录时发的：`uid` 等于他的 UID。全部删除。
-   - 没登录时发的：这些请求没有 `uid`，只能凭里面填的邮箱和名字对上，可是谁都可以填别人的邮箱和名字（账号的邮箱也不一定验证过），所以**不能直接删**。先按 `email` 筛选，值填他的账号邮箱；筛选区分大小写，而请求里的邮箱保留了填写时的大小写（例如 `Sam.K@Example.com`），所以再按他的名字（`name`）筛选一次，在结果里看邮箱是否相同（不分大小写）。找到的话，在下面做完后回复他的信里问他是否也要删除这些请求，**收到这个邮箱的回复确认后才删**，没有回复就保留。
-   - 账号邮箱：由你删除登录账号的，是你删除前记下的 Authentication 里的邮箱；从 app 来的请求，是留言邮件里的 `Email:`（app 填的是账号的邮箱）。
+5. `inquiries` 里他登录时发的请求：`uid` 等于他的 UID。没登录时发的请求没有 `uid`，不和账号相连，这里不删：回信里会请他告诉我们（见模板），他回复了就按[修改或删除请求](#修改或删除请求)处理。
 6. `users` 里 Document ID 是他 UID 的文档，和 `profiles` 里 Document ID 是他 UID 的文档（1.0 版 app 写的，可能没有）。从 app 删除的账号，这两个通常已经被 app 删掉了；由你删除账号时要自己删。
 
-每一项都要删干净，30 天内做完。做完后回复他：从 app 来的请求，回复到留言里的邮箱（app 填的是账号的邮箱，不是他打的）；从网站或邮件来的请求，回复到你删除前记下的账号邮箱。例如：
+每一项都要删干净，30 天内做完。做完后回信：从 app 来的请求，寄到留言里的 `Email:`；由你删除登录账号的（从网站或邮件来的请求，以及 7 天后账号还在的 app 请求），寄到你删除前记下的账号邮箱。例如：
 
 > Subject: Your TopBuilder account has been deleted
 >
-> Hi [first name],
+> Hello,
 >
 > We have deleted your TopBuilder account, and removed the reviews you wrote, the reviews about you, the records of your projects, and the requests you sent while logged in.
 >
+> Requests sent without logging in are not linked to an account, so they were not part of this. If you sent any and would like them deleted too, reply to this email with the email address you gave in them.
+>
 > The TopBuilder team
 
-（他是承包商的话，在 "the records of your projects," 后面加上 "your contractor profile,"。第 5 项找到了没登录时发的请求的话，在署名前加一段："We also found [number] requests sent from this email address while no one was logged in: [dates]. If they are yours and you would like us to delete them too, reply to this email."，收到这个邮箱的回复后再删。）
+（他是承包商的话，在 "the records of your projects," 后面加上 "your contractor profile,"。）
+
+## 修改或删除请求
+
+有人要修改、取消或删除他发过的请求（`inquiries` 里的文档）时，先确认这些请求是他的：
+
+- 请求有 `uid`（登录时发的），而他的留言第一行的 `Account ID` 就是这个 UID（核对过 `contactMessages` 里的 `uid`）：是本人，可以直接处理。
+- 其他情况，包括所有没登录时发的请求：请求里填的邮箱和名字谁都可以填，不能凭它认人。写信到**请求里填的那个邮箱**，说明是哪几条请求（日期和服务），问他是否确认；**收到这个邮箱的回复后才修改或删除**，没有回复就不动。他回复的本来就是你写给这个邮箱的信（例如上面删除账号后的回信），这封回复就算确认。
+
+找没登录时发的请求：在 `inquiries` 里按 `email` 筛选，值填他给的邮箱。筛选区分大小写，而请求里的邮箱保留了填写时的大小写（例如 `Sam.K@Example.com`），所以也用全小写的写法试一次，再按他给的名字（`name`）筛选一次，在结果里看邮箱是否相同（不分大小写）。
 
 ## App Review 测试账号
 
@@ -237,7 +257,7 @@ app 发出请求前会检查他是不是刚登录过（Firebase 只允许刚登�
 审核期间：
 
 - 测试承包商不公开，所以审核员点承包商的名字会看到 "This profile is not available."；用测试承包商账号登录，Reviews 里也看不到任何工程。提交说明里已经解释了这两点。
-- 审核员可能会举报、屏蔽或删除账号，你会收到对应的邮件（review report、block notice、account deletion request）。这是审核员在测试，看一下就好，测试评价不要删。审核员删除了测试业主的话，下次提交前重新注册一个，按上面的步骤准备，并更新 App Store Connect。
+- 审核员可能会举报、屏蔽或删除账号，你会收到对应的邮件（review report、block notice、account deletion request）。举报和屏蔽：这是审核员在测试，照常在 24 小时内看一下，测试评价不要删。删除账号：和别的删除请求一样处理（见[账户删除请求](#账户删除请求)）。提交说明请审核员删除的是他自己新建的账号，删除的只是这个账号自己的东西；审核员删除了测试业主的话，测试业主的评价和工程也照常删除，下次提交前按上面的步骤重新准备，并更新 App Store Connect。
 - 评价期是完工后 14 天。审核拖得久，或者被拒后重新提交时，先确认给审核员写的那个工程还在 "Waiting for your review" 下；过期了就再登记一个两天前完工的工程。
 
 审核通过后清理：
