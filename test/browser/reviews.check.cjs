@@ -1653,7 +1653,7 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
     const PRIVACY = [
       'Reviews: when we register a finished project, the homeowner and the contractor can review each other. The project record holds a short title, the service and the date the project was finished, and only the two of them see it. A review holds your ratings and text, the project\'s service and completion date, and the date it was written.',
       'A review of a contractor is public on that contractor\'s profile, with the homeowner\'s first name and last initial, the service, the month and the review. Each public review is stored with the date the project was finished, the date it was written and an identifier of the account that wrote it, and these are public as well. A review of a homeowner is seen only by that homeowner and the contractor who wrote it.',
-      'When you ask us to delete your account, we also remove the reviews you wrote, the reviews about you, the records of your projects, and your requests, within 30 days.',
+      'When you ask us to delete your account, we also remove the reviews you wrote, the reviews about you, the records of your projects, and the requests you sent while logged in, within 30 days.',
       'In the TopBuilder app, Account → Profile → Delete account starts this for you.',
     ];
     // Terms → Reviews: all of its paragraphs, in order.
@@ -1697,7 +1697,7 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
     check('public Help: the answer on deleting an account names Delete account in the app', help[HELP_DELETE[0]] === HELP_DELETE[1], help[HELP_DELETE[0]]);
     await go(page, `${BASE}#privacy`);
     const privacy = await page.evaluate(() => document.querySelector('main').innerText.replace(/\s+/g, ' '));
-    check('public Privacy Policy: collects, shares and deletes reviews as they are stored, and the app starts a deletion, dated December 20, 2026', PRIVACY.every((text) => privacy.includes(text)) && !privacy.includes('title and service') && privacy.includes('Last updated December 20, 2026'), PRIVACY.filter((text) => !privacy.includes(text)).join(' | ') || privacy.slice(0, 300));
+    check('public Privacy Policy: collects, shares and deletes reviews as they are stored, and the app starts a deletion, dated December 23, 2026', PRIVACY.every((text) => privacy.includes(text)) && !privacy.includes('title and service') && privacy.includes('Last updated December 23, 2026'), PRIVACY.filter((text) => !privacy.includes(text)).join(' | ') || privacy.slice(0, 300));
     await go(page, `${BASE}#terms`);
     const terms = await page.evaluate(() => document.querySelector('main').innerText.replace(/\s+/g, ' '));
     check('public Terms: they cover the app, with a Reviews section on what is not allowed and how to report, dated December 23, 2026', terms.includes('These terms apply when you use topbuilderhome.com or the TopBuilder app.') && terms.includes(`Reviews ${TERMS_REVIEWS.join(' ')} Liability`) && terms.includes('Last updated December 23, 2026'), terms);

@@ -41,7 +41,7 @@ export function senderName(name) {
 
 // The app's own words for Report, Block and deleting an account.
 const deleteNote =
-  "Deletes your sign-in and profile now. Within 30 days, TopBuilder also removes the reviews you wrote, the reviews about you, the records of your projects, any contractor profile, and your requests.";
+  "Deletes your sign-in and profile now. Within 30 days, TopBuilder also removes the reviews you wrote, the reviews about you, the records of your projects, any contractor profile, and the requests you sent while logged in.";
 export const moderationCopy = {
   report: "Report",
   // What VoiceOver and TalkBack say for Report: a profile lists many reviews.

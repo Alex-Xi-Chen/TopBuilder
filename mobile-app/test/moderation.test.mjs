@@ -49,7 +49,7 @@ test("the app's own words for Report, Block and deleting an account", () => {
   assert.equal(moderationCopy.deleting, "Deleting…");
   assert.equal(
     moderationCopy.deleteNote,
-    "Deletes your sign-in and profile now. Within 30 days, TopBuilder also removes the reviews you wrote, the reviews about you, the records of your projects, any contractor profile, and your requests.",
+    "Deletes your sign-in and profile now. Within 30 days, TopBuilder also removes the reviews you wrote, the reviews about you, the records of your projects, any contractor profile, and the requests you sent while logged in.",
   );
   assert.equal(moderationCopy.deleteTitle, "Delete account?");
   assert.equal(moderationCopy.deleteText, `${moderationCopy.deleteNote} This cannot be undone.`);

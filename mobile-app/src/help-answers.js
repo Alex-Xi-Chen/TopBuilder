@@ -8,7 +8,7 @@ import { copy } from "./web/content.js";
 
 const inTheApp = {
   assistant: "Yes. Choose Ask at the top of any screen. It answers questions from our guides, asks about your project the way a contractor would, and fills in your request for you to check and send. An AI model writes its answers, so check anything important with a professional.",
-  delete: "In the app, go to Account → Profile → Delete account. Your sign-in and profile are deleted at once, and within 30 days we remove the reviews you wrote, the reviews about you, the records of your projects, any contractor profile, and your requests. You can also ask through the Contact page.",
+  delete: "In the app, go to Account → Profile → Delete account. Your sign-in and profile are deleted at once, and within 30 days we remove the reviews you wrote, the reviews about you, the records of your projects, any contractor profile, and the requests you sent while logged in. You can also ask through the Contact page.",
 };
 
 // [question, answer] by key, as copy.help.items.
