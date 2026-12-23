@@ -281,6 +281,34 @@ test("jobs without a timestamp completedAt are skipped", async (t) => {
   assert.deepEqual(skipped.sort(), ["empty", "map", "number", "text", "unset"]);
 });
 
+test("a job whose own review the rules refuse to this account is skipped; the others load", async (t) => {
+  // Staff changed a job's homeownerUid or contractorUid after the account
+  // first entered there had written its review. The rules refuse that review
+  // to the account now entered: a homeowner's while it is hidden, a
+  // contractor's always. Nor could it write one there, so the job is left out.
+  const warn = t.mock.method(console, "warn", () => {});
+  const moved = job({ completedAt: daysAgo(3) });
+  const movedPro = job({ homeownerUid: "h3", completedAt: daysAgo(4) });
+  await seed({
+    contractors: { c1: activeContractor },
+    jobs: { good: job(), moved, movedPro },
+    reviews: {
+      moved_homeowner: storedReview("moved", { ...moved, homeownerUid: "a1" }, "homeowner", { createdAt: daysAgo(1) }),
+      movedPro_contractor: storedReview("movedPro", { ...movedPro, contractorUid: "c9" }, "contractor", { createdAt: daysAgo(1), visibleFrom: daysAgo(1) }),
+    },
+  });
+  const homeowner = await createReviewsData({ db: dbFor("h1") }).loadReviews("h1");
+  assert.deepEqual(homeowner.items.map((item) => item.job.id), ["good"]);
+  assert.equal(liveStage(homeowner.items[0], Date.now()), "write");
+  const contractor = await createReviewsData({ db: dbFor("c1") }).loadReviews("c1");
+  assert.deepEqual(contractor.items.map((item) => [item.job.id, item.role]), [["good", "contractor"], ["moved", "contractor"]]);
+  assert.deepEqual(byJob(contractor.items).moved.other, { state: "hidden" });
+  const skipped = warn.mock.calls
+    .filter((call) => call.arguments[0] === "Skipped a job whose review this account cannot read")
+    .map((call) => call.arguments[1]);
+  assert.deepEqual(skipped.sort(), ["moved", "movedPro"]);
+});
+
 test("sending twice at once writes once", async () => {
   await seed({ jobs: { j1: job() } });
   const data = createReviewsData({ db: dbFor("h1") });

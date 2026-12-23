@@ -121,10 +121,14 @@ export function createReviewsData({
   // Account → Reviews: the user's finished jobs (as the homeowner, and as the
   // contractor when staff have approved them as one), each with the user's own
   // review and the other side's, newest first. Staff register jobs by hand, so
-  // one without a usable completion date is left out with a warning. A pair
-  // left half-published is finished before this resolves (see
-  // finishPublishing). A read that fails rejects: lite has no local copy to
-  // answer from, so no connection is never mistaken for "no jobs".
+  // one without a usable completion date is left out with a warning, and so is
+  // one whose review by this user the rules refuse to read: staff changed the
+  // job's homeownerUid or contractorUid after the account first entered there
+  // had written its review, which the rules keep from the account entered now
+  // (and refuse it a review of its own there). A pair left half-published is
+  // finished before this resolves (see finishPublishing). Any other read that
+  // fails rejects: lite has no local copy to answer from, so no connection is
+  // never mistaken for "no jobs".
   async function loadReviews(uid) {
     const contractor = await getDoc(doc(db, "contractors", uid));
     const isContractor = contractor.exists() && contractor.data().active === true;
@@ -138,7 +142,13 @@ export function createReviewsData({
       if (!dated) console.warn("Skipped a job without a completion date", job.id);
       return dated;
     });
-    const items = await Promise.all(usable.map((job) => loadJobReviews(job, roleIn(job, uid))));
+    // readOtherReview takes a refusal as "hidden", so one from here is of the user's own review.
+    const loaded = await Promise.all(usable.map((job) => loadJobReviews(job, roleIn(job, uid)).catch((error) => {
+      if (error?.code !== "permission-denied") throw error;
+      console.warn("Skipped a job whose review this account cannot read", job.id);
+      return null;
+    })));
+    const items = loaded.filter(Boolean);
     items.sort((a, b) => toMillis(b.job.completedAt) - toMillis(a.job.completedAt));
     return { isContractor, items: await finishPublishing(items, uid) };
   }

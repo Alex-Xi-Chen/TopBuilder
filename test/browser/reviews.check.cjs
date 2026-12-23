@@ -1503,6 +1503,23 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
     await ctx.close();
   }
 
+  // ============================================================ account → reviews: a job whose review slot another account holds
+  {
+    // Staff entered h1 as job jm's homeowner after another account had written
+    // its review there, still hidden: the rules refuse that review to h1.
+    const docs = Object.fromEntries([
+      job('jg', { title: 'Deck stain' }),
+      job('jm', { title: 'Basement finish', completedAt: at(NOW - 4 * DAY) }),
+      ownReview('jm', { authorUid: 'h-other', authorDisplay: 'Other O.', completedAt: at(NOW - 4 * DAY), createdAt: at(NOW - DAY), visibleFrom: at(NOW + 10 * DAY) }),
+    ]);
+    const { ctx, page, errors, warnings } = await open(browser, { init: { user: homeowner, docs } });
+    await openReviews(page);
+    const v = await reviewsView(page);
+    check('account reviews: a job whose own review the rules refuse is left out with a warning, and the other jobs load', v.cards.length === 1 && v.cards[0].id === 'review-jg' && !v.text.includes(copy.liveReviews.loadFailed) && warnings.some((text) => text.includes('Skipped a job whose review this account cannot read')), JSON.stringify({ cards: v.cards.map((card) => card.id), text: v.text.slice(0, 300), warnings }));
+    check('no console errors (a job whose review slot another account holds)', errors.length === 0, errors.join(' | '));
+    await ctx.close();
+  }
+
   // ============================================================ account → reviews: a device clock past the deadline before the server
   {
     // Both reviews were sent on their own, so both wait for the deadline, five minutes away on the server.
