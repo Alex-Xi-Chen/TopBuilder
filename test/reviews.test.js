@@ -86,6 +86,13 @@ test("reviewTextProblem leaves ordinary text alone", () => {
   assert.equal(reviewTextProblem("Kike and his crew finished the tiling a day early, very tidy."), null);
   // More than 10 digits in a row is not a phone number.
   assert.equal(reviewTextProblem("The serial number 416555019912 is on the furnace."), null);
+  // Nor is a product or order number whose area or exchange code would start
+  // with 0 or 1: in North America both start with 2 to 9.
+  assert.equal(reviewTextProblem("Store SKU 1000771234 for the vanity, if anyone wants the same one."), null);
+  assert.equal(reviewTextProblem("Home Depot SKU 1001234567 for the toilet — same one they recommended."), null);
+  assert.equal(reviewTextProblem("Our Wayfair order 4120391847 was late but they rescheduled fast."), null);
+  // English words written right against Chinese text are words of their own.
+  assert.equal(reviewTextProblem("师傅做的deck很漂亮，class act。"), null);
   // The longest review there can be, with emoji and line breaks.
   const long = "Tidy, careful and on time 👍\nWould hire again 🏠\n\n".repeat(40);
   assert.equal(long.length, 2000);
@@ -103,6 +110,14 @@ test("reviewTextProblem finds contact details", () => {
   assert.equal(reviewTextProblem("Call +1\u00a0(416)\u00a0555\u20110199 any time."), "contact");
   assert.equal(reviewTextProblem("Call 416\u2013555\u20130199 any time."), "contact");
   assert.equal(reviewTextProblem("write to jane.doe@example.com"), "contact");
+  // As an input method for Chinese or Japanese types it: full-width brackets,
+  // dashes and digits. And a minus sign for a dash.
+  assert.equal(reviewTextProblem("有问题打电话（416）555-0199找王师傅"), "contact");
+  assert.equal(reviewTextProblem("电话：416－555－0199"), "contact");
+  assert.equal(reviewTextProblem("電話：４１６－５５５－０１９９"), "contact");
+  assert.equal(reviewTextProblem("Call (416)\u2212555\u22120199"), "contact");
+  // A toll-free number, with the 1 before it.
+  assert.equal(reviewTextProblem("Text 1-800-555-0199 for photos."), "contact");
 });
 
 test("reviewTextProblem finds links", () => {
@@ -114,11 +129,20 @@ test("reviewTextProblem finds links", () => {
   assert.equal(reviewTextProblem("See HTTPS://EXAMPLE.CA/photos"), "link");
   assert.equal(reviewTextProblem("Photos at WWW.EXAMPLE.COM"), "link");
   assert.equal(reviewTextProblem("Their photos are on TopBuilderHome.com too."), "link");
+  // Short links, whose hosts end in other suffixes.
+  assert.equal(reviewTextProblem("Video of the finished basement: youtu.be/dQw4w9WgXcQ"), "link");
+  assert.equal(reviewTextProblem("Before and after photos: bit.ly/3xYzAbC"), "link");
+  assert.equal(reviewTextProblem("All their links are at linktr.ee/daverenos"), "link");
+  assert.equal(reviewTextProblem("Map to their showroom: goo.gl/maps/AbCdEf"), "link");
 });
 
 test("reviewTextProblem finds abusive words", () => {
   assert.equal(reviewTextProblem("The foreman was an ASSHOLE to my wife."), "language");
   assert.equal(reviewTextProblem("Rude assholes, and they left a mess."), "language");
+  // Written right against Chinese or Japanese text, with no space between.
+  assert.equal(reviewTextProblem("这个老板就是个asshole，别找他"), "language");
+  assert.equal(reviewTextProblem("這個師傅是個bastard，騙了我們的定金"), "language");
+  assert.equal(reviewTextProblem("その職人はassholeだった"), "language");
 });
 
 test("reviewTextProblem checks contact first", () => {

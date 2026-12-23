@@ -67,21 +67,32 @@ export function validateReview({ rating, scores, text } = {}, side) {
 // What reviewTextProblem looks for. A North American phone number: 10 digits,
 // optionally after +1, in groups of 3, 3 and 4 with brackets, spaces, dots,
 // hyphens or dashes between them, and not part of a longer run of digits, so
-// prices, years and measurements pass. Any kind of space or dash counts: a
-// number copied from a web page or a contact card often has no-break ones.
-// It does without a lookbehind, which Safari before 16.4 cannot parse: the
-// whole site would fail to load there.
-const GAP = String.raw`[\s.\u2010-\u2015-]{0,3}`;
-const PHONE = new RegExp(String.raw`(?:^|\D)(?:\+1${GAP})?\(?\d{3}\)?${GAP}\d{3}${GAP}\d{4}(?!\d)`);
+// prices, years and measurements pass. The area code and the exchange code
+// start with 2 to 9, so a product or order number does not pass for one. Any
+// kind of space or dash counts (a number copied from a web page or a contact
+// card often has no-break ones, and a minus sign may stand for a dash), and so
+// do the full-width digits, brackets and dashes that an input method for
+// Chinese or Japanese types. It does without a lookbehind, which Safari before
+// 16.4 cannot parse: the whole site would fail to load there.
+const DIGIT = String.raw`[\d\uFF10-\uFF19]`;
+const CODE = String.raw`[2-9\uFF12-\uFF19]${DIGIT}{2}`;
+const GAP = String.raw`[\s.\p{Pd}\u2212]{0,3}`;
+const PHONE = new RegExp(
+  String.raw`(?:^|[^\d\uFF10-\uFF19])(?:\+1${GAP})?[(\uFF08]?${CODE}[)\uFF09]?${GAP}${CODE}${GAP}${DIGIT}{4}(?!${DIGIT})`,
+  "u",
+);
 const EMAIL = /[\w.%+-]+@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}/i;
-// A web address: http://, https:// or www. in any case, or a word ending in a
-// common domain suffix, such as "example.ca". The suffix counts in lower case
-// only: a capitalised word after a full stop is the next sentence with its
-// space left out ("on time.Me and my husband").
-const LINK = /https?:\/\/|\bwww\./i;
+// A web address: http://, https:// or www. in any case, a common short link
+// ("bit.ly/…"), or a word ending in a common domain suffix, such as
+// "example.ca". The suffix counts in lower case only: a capitalised word after
+// a full stop is the next sentence with its space left out ("on time.Me and my
+// husband").
+const LINK = /https?:\/\/|\bwww\.|\b(?:bit\.ly|youtu\.be|linktr\.ee|goo\.gl|amzn\.to)\//i;
 const DOMAIN = /[A-Za-z0-9-]\.(?:com|ca|net|org|io|co|info|biz|me|app|dev|xyz|online|site|shop)\b/;
 // Insults aimed at a person and common slurs, one line each with its usual
-// forms, matched as whole words in any case. Mild words (damn, hell, crap) are
+// forms, matched as whole words in any case. A word is a run of Latin letters,
+// so one written right against Chinese or Japanese text, with no space between,
+// is a word of its own ("这个老板就是个asshole"). Mild words (damn, hell, crap) are
 // not on it, and neither are words often meant innocently: "retard" is a delay
 // in French, and Kike is short for Enrique. A few words on it have a rare
 // innocent sense (a bastard file, retarded mortar, a fag for a cigarette in
@@ -129,7 +140,7 @@ export function reviewTextProblem(text) {
   if (typeof text !== "string") return null;
   if (PHONE.test(text) || EMAIL.test(text)) return "contact";
   if (LINK.test(text) || DOMAIN.test(text)) return "link";
-  const words = text.toLowerCase().match(/\p{L}+/gu) || [];
+  const words = text.toLowerCase().match(/\p{Script=Latin}+/gu) || [];
   return words.some((word) => ABUSIVE_WORDS.has(word)) ? "language" : null;
 }
 
