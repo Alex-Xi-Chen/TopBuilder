@@ -11,7 +11,7 @@ For version 1.2.0, which adds the website's two-way reviews. Copy these into App
 - Primary language: English (U.S.)
 - Category: Lifestyle
 - Secondary category: Utilities
-- Content rights: TopBuilder wrote the guides, checklists, and text, and owns or has rights to the photos and drawings in the app.
+- Content rights: The app displays third-party content. TopBuilder has rights to the photos and drawings it uses. Reviewers authorize TopBuilder to display and remove submitted reviews under the Terms.
 - Encryption: Uses standard platform encryption only; `ITSAppUsesNonExemptEncryption` is set to `false`.
 
 ## Privacy Policy URL
@@ -94,8 +94,10 @@ Suggested answers for this version. Confirm them before submitting; they depend 
 
 - Tracking: No. The app has no analytics, advertising, or tracking.
 - Data collected, all for App Functionality, none used for tracking:
-  - Contact Info: name, email address, phone number (optional), from the request, contact, and contractor application forms, and the account.
-  - User Content: the project description, messages, and application text. Questions typed into the assistant are sent to the assistant service to be answered and are not stored or logged there (Cloudflare does not keep them either); the answers to the request questions (postal code, budget) are not sent to it.
+  - Contact Info: name, email address, and phone number. A phone number is optional for a project request and required for a contractor application.
+  - Coarse Location: the project postal code or its first three characters, and the city on a contractor application.
+  - Customer Support: contact messages, review reports, and account deletion requests.
+  - User Content: the project description, budget range, timeline, and application text. Free-text questions and conversation context can reach the assistant service. The guided request answers stay on the device until submission. Check the provider’s logging settings when reviewing retention.
   - Other User Content: reviews (new in 1.2.0), with their star ratings and text. Linked to the user: each review is stored with the account that wrote it and the account it is about. Used for App Functionality; not used for tracking. Reviews of contractors are public on the contractor's profile. Review drafts and the list of people someone blocks stay on the phone and are not collected; a block made while signed in is sent to TopBuilder as a message with both account IDs.
   - Identifiers: User ID (the Firebase account ID), for people who create an account.
 - Linked to the user: Yes for people who are signed in (their requests and reviews carry their account ID); a request sent without an account still contains the name and email typed into it.
@@ -103,6 +105,6 @@ Suggested answers for this version. Confirm them before submitting; they depend 
 
 ## Age Rating
 
-- User-generated content: Yes. Homeowners and contractors write reviews that other people see in the app and on the website. The app checks review text before it is sent, asks for agreement to the Terms, offers Report and Block on every review, and TopBuilder looks at every report within 24 hours.
+- User-generated content: Yes. Homeowners and contractors write reviews that other people see in the app and on the website. The app checks review text before it is sent, asks for agreement to the Terms, offers Report and Block on other people’s reviews, and TopBuilder looks at every report within 24 hours.
 
 The other answers stay as they are in App Store Connect.

@@ -65,7 +65,7 @@ src/styles.css        Styles
 src/assets/           Logo, icons, WebP photos, and the Archivo font
 ```
 
-There is no build step. The only third-party code kept in the repository is three.js, in `src/vendor/` and loaded on demand; the Firebase SDK is loaded from Google (`www.gstatic.com`) at run time. Pages are hash routes, for example `#how/reviews`, `#match/kitchen`, `#guides/basement`, `#guide/adu-design`, `#checklists/bathroom`. Addresses from the earlier version of the site (`#community`, `#article/<id>`, `#join`, `#search`, `#team`) lead to the matching new page.
+The site runs locally without a build step. It loads three.js from `src/vendor/` on demand and the Firebase SDK from Google (`www.gstatic.com`) at run time. Pages are hash routes, for example `#how/reviews`, `#match/kitchen`, `#guides/basement`, `#guide/adu-design`, `#checklists/bathroom`. Addresses from the earlier version of the site (`#community`, `#article/<id>`, `#join`, `#search`, `#team`) lead to the matching new page.
 
 ## Local development
 
@@ -119,7 +119,9 @@ Enabled sign-in providers: Email/Password and Google.
 
 Authorized domains: `localhost`, `topbuilderhome.com`, `www.topbuilderhome.com`.
 
-`firebase-config.js` contains the public Firebase web app config. It is safe to publish, but the API key should be restricted to the site's domains in the Google Cloud console.
+The website (`firebase-config.js`) and the mobile app (`mobile-app/src/firebase.js`) share a public Firebase API key. In Google Cloud → APIs & Services → Credentials, keep **Application restrictions** set to **None** while the clients share this key. A Websites restriction requires an HTTP referrer, which native app requests lack. Firebase Authentication and Firestore rules control access to user data.
+
+If you set **API restrictions**, allow the Firebase services both clients use, including Identity Toolkit API, Token Service API and Cloud Firestore API. After a change, test email and Google sign-in on the website, email sign-in on the app, and contractor reviews in both clients.
 
 ### Firestore collections
 
@@ -138,7 +140,9 @@ Every submission has `source` set to `web` or `app` (the mobile app). Requests f
 
 The Contact page links to `contact@topbuilderhome.com`. A private Google Apps Script forwards new `contactMessages` to that inbox, including the visitor's name, email, account ID (or "none"), where it was sent from (`web` or `app`), and message. Account deletion requests, review reports, and block notices get their own subjects, chosen by the message's first line. Staff can reply to the visitor directly. Lark sends the visitor a separate branded acknowledgement from `contact@topbuilderhome.com`, with replies returning to the same address; block notices, which the app sends when someone blocks a person, get none. Identical submissions from the same visitor within five minutes produce one receipt. The script checks Firestore every minute and tracks the two deliveries independently so it can resume after a mail service error. Match requests and contractor applications are reviewed in the Firebase console.
 
-The notifier's source and manifest are in `contact-notifications/`. To install or update it, copy both files into the same standalone Apps Script project owned by the Firebase administrator, then run `installContactNotifications`. Each new delivery stream starts at installation time. Existing delivery cursors and the trigger are retained.
+For a first installation, copy both files in `contact-notifications/` into a standalone Apps Script project owned by the Firebase administrator, then run `installContactNotifications`. Each new delivery stream starts at installation time.
+
+For the 1.2.0 update, replace only `Code.gs` in the existing project. Keep its manifest, script properties and trigger, and skip the installer. Under **Triggers**, edit `forwardContactMessages` and set **Failure notification settings** to **Notify me immediately**. Check **Executions** for errors and confirm that the next staff notification starts with `Account ID:` and `Sent from:`.
 
 The Google account that installed the trigger sends the internal staff notification. Lark's email allowlist accepts that exact sender with sender authentication enabled. The company mailbox sends customer receipts through a private Lark app scoped to `mail:user_mailbox.message:send` and `offline_access`. Register `https://script.google.com/macros/d/<SCRIPT_ID>/usercallback` as its redirect URL, and store its app ID and secret in the private Apps Script properties `larkClientId` and `larkClientSecret`. To connect or renew the mailbox, run `authorizeLarkMailbox` in the private editor and open the consent link in its execution log as the company mailbox owner. The script rotates its access and refresh tokens automatically. Lark requires fresh user consent every 365 days.
 
@@ -189,10 +193,10 @@ The panel says under its title that an AI model writes the answers and that they
 
 ## Deployment
 
-The site is published with GitHub Pages by the workflow in `.github/workflows/pages.yml` on every push to `main`. It publishes `index.html`, `demo/`, `src/`, and the few root files the site needs.
+GitHub Pages uses **Settings → Pages → Build and deployment → Source → GitHub Actions**. On each push to `main`, [the Pages workflow](.github/workflows/pages.yml) prepares and publishes the website. You can also run it manually from Actions.
 
-The workflow replaces the `__BUILD__` placeholder in asset URLs with the commit ID, so browsers never mix files from two different releases. Locally the placeholder is left as is.
+The workflow copies `index.html`, `favicon.ico`, `firebase-config.js`, `CNAME`, `.nojekyll`, `src/` and `demo/` into `_site/`. It replaces `__BUILD__` in asset URLs with the first eight characters of the commit ID so browsers fetch matching versions of the files. Locally the placeholder is left as is.
 
-The repository's Pages setting is still "Deploy from a branch", so GitHub also publishes the whole repository on every push. The workflow waits for that deployment to finish and then publishes over it, which keeps the workflow's build as the one that stays live. Setting Settings → Pages → Build and deployment → Source to "GitHub Actions" removes the duplicate deployment; the "Wait for GitHub's own branch deployment" step can then be deleted.
+Publish any required Firestore rule and index changes before deploying the website. The notification script and mobile app also have separate release steps.
 
 Repository: https://github.com/Alex-Xi-Chen/TopBuilder

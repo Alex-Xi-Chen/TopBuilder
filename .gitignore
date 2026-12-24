@@ -1,3 +1,21 @@
 server.*.log
 node_modules/
 .wrangler/
+
+# Local credentials, signing files and build outputs
+.env
+.env.*
+!.env.example
+!.env.*.example
+.secrets/
+credentials.json
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.jks
+*.keystore
+*.ipa
+*.xcarchive/
+*.aab
+*.apk

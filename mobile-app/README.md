@@ -120,10 +120,25 @@ Current app identifiers:
 - SKU: `topbuilderhome-ios-001`
 - Version: `1.2.0`. EAS sets the iOS build number (`autoIncrement` in `eas.json`); 1.1.0 was build 10. Android version code 2.
 
+Run these commands in `mobile-app/` with EAS CLI 16.0.0 or newer. If you have no current global installation, replace `eas` in each command with `npx eas-cli@latest`.
+
 ```bash
-npx eas login
-npx eas build --platform ios --profile production
-npx eas submit --platform ios --profile production
+npm ci
+eas --version
+eas login
+eas whoami
+```
+
+Confirm that the account matches `expo.owner` in `app.json`. Check that `EXPO_PUBLIC_FIREBASE_EMULATOR` is unset in the shell, local environment files and EAS production environment. A build with this variable set connects to test data.
+
+```bash
+eas build --platform ios --profile production
+```
+
+Wait for the build to finish. Check the version and build number. If this is the latest iOS build, upload it to App Store Connect with the command below. Otherwise replace `--latest` with `--id <EAS_BUILD_ID>` using the intended build's ID. The App Store Connect key referenced by `ascApiKeyPath` in `eas.json` must be available locally in `.secrets/`. Keep the `.p8` file out of Git.
+
+```bash
+eas submit --platform ios --profile production --latest
 ```
 
 Before submitting this version, follow the 1.2.0 steps in `app-store-checklist.md`, and update App Store Connect from `app-store-metadata.md`: the description, the review notes, the App Privacy answers, and the age rating all changed, because the app now shows reviews. The App Review sign-in is entered only in App Store Connect, never in this repository.

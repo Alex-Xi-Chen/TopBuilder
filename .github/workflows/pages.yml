@@ -10,7 +10,6 @@ permissions:
   contents: read
   pages: write
   id-token: write
-  actions: read
 
 concurrency:
   group: pages
@@ -24,9 +23,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Configure Pages
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - name: Prepare web artifact
         run: |
           mkdir _site
@@ -44,43 +45,11 @@ jobs:
             exit 1
           fi
       - name: Upload artifact
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: _site
-      - name: Wait for GitHub's own branch deployment
-        # While Settings > Pages > Source is "Deploy from a branch", GitHub also
-        # publishes the whole repository on every push. Deploying after it keeps
-        # this build as the one that stays live. Once Source is set to
-        # "GitHub Actions" this step does nothing and can be removed.
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          build_type="$(gh api "repos/${GITHUB_REPOSITORY}/pages" --jq '.build_type // "unknown"' || echo unknown)"
-          echo "Pages source type: ${build_type}"
-          if [ "${build_type}" = "workflow" ]; then
-            exit 0
-          fi
-          for attempt in $(seq 1 60); do
-            status="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs?head_sha=${GITHUB_SHA}&per_page=100" \
-              --jq '[.workflow_runs[] | select(.path | startswith("dynamic/pages/"))] | sort_by(.created_at) | last | .status // "missing"' \
-              || echo error)"
-            echo "Branch deployment: ${status}"
-            case "${status}" in
-              completed)
-                exit 0
-                ;;
-              queued | in_progress | requested | waiting | pending)
-                ;;
-              *)
-                if [ "${attempt}" -ge 12 ]; then
-                  echo "No branch deployment found for this commit; continuing."
-                  exit 0
-                fi
-                ;;
-            esac
-            sleep 5
-          done
-          echo "Branch deployment did not finish in time; deploying anyway."
+          # Keep the staged .nojekyll file in the archive.
+          include-hidden-files: true
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
