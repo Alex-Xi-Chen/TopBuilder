@@ -76,18 +76,18 @@ Build 10 was submitted on Dec 10, 2026. App Store Connect marked it Ready for Di
 
 ## Version 1.2.0
 
-### Release record — December 23, 2026 (Toronto)
+### Release record — December 23–24, 2026 (Toronto)
 
 - [x] Retired the previous App Review sign-in and its test profiles. Checked for old account deletions and leftover public tests. Keep checking every two weeks while older versions are in use.
 - [x] Verified the live Firestore review rules, composite index and shared Firebase key settings. A production trial confirmed that the first review stays private, both accounts update when the second arrives, and the public profile updates with just the homeowner review. Removed the trial data.
 - [x] Updated the existing notification script and enabled immediate failure alerts. A website test reached the company inbox with the review report subject, account and source. The receipt came from the company mailbox.
 - [x] Built 1.2.0 (11) from `945c64d` with Xcode. App Store Connect processed the upload, assigned it to internal testing and attached it to the 1.2.0 draft. The app dSYM matches. Three prebuilt frameworks lack matching symbols (React, ReactNativeDependencies and hermesvm).
-- [x] Saved description, What's New and review notes. Verified Other User Content, set user-generated content to Yes and updated content rights. Kept Canada-only distribution, the standard license and manual release.
+- [x] Saved description, What's New and review notes. Verified Other User Content, set user-generated content to Yes and updated content rights. Kept Canada-only distribution and the standard license. Switched from manual to automatic release after submission.
 - [x] Tested the TestFlight build on iPhone 16 Pro. Confirmed two-way reviews with a separate contractor session, including the Terms gate, phone-number filter, private client rating, Report, Block, Unblock and account deletion before and after reauthentication. Verified all three notification subjects and removed the test records. The owner confirmed the offline draft check, iPad smoke tests, VoiceOver and daily coverage.
 - [x] Created fresh App Review accounts and two sample jobs. Verified the saved sign-in in a separate session, with one published review pair and one job waiting for the reviewer. Confirmed the contractor profile is unavailable to visitors.
-- [x] Submitted iOS 1.2.0 (11) on Dec 23, 2026 at 11:39 p.m. Toronto time. The App Review receipt lists one item, Waiting for Review.
-- [ ] Monitor App Review and email. If review takes longer, verify the pending job before its Jan 4, 2027 noon Toronto deadline and again before any resubmission.
-- [ ] After approval, release manually in Canada. Once 1.2.0 is available, remove the review fixtures and update the project completion email.
+- [x] Submitted iOS 1.2.0 (11) on Dec 23, 2026 at 11:39 p.m. Toronto time. The submission contained one item.
+- [x] Apple approved build 11 and marked it Ready for Distribution on Dec 24 at 6:21 a.m. Toronto time. Verified version 1.2.0 on the Canadian App Store and added the iPhone and iPad instructions to the project completion email template.
+- [x] Removed the two dedicated sign-ins and their user records, both sample jobs, both reviews and the inactive contractor profile. Verified the cleanup in Authentication and Firestore. No requests belonged to the test accounts.
 
 ### Release procedure
 

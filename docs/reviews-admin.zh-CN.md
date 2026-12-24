@@ -19,8 +19,6 @@ TopBuilder app 从 1.2.0 起有和网站一样的评价：**Account → Reviews*
 - app 不会自动刷新：打开 Reviews、回到 app 或下拉页面时重新读取。
 - app 有网站没有的两样东西：每条评价下的 **Report**（举报或屏蔽，见下面的[举报](#举报)和[屏蔽通知](#屏蔽通知)），以及 **Account → Profile → Delete account**（见[账户删除请求](#账户删除请求)）。它们都以留言的形式存进 `contactMessages`，和联系表单的留言一样转到 contact@topbuilderhome.com。
 
-app 上架后，第 4 步的通知邮件可以在 "open the Reviews tab and write your review." 后面加一句：`You can also do it in the TopBuilder Home app on iPhone or iPad: Account → Reviews.`
-
 ## 第 1 步：发布新规则和索引（必须先做；规则有改动时要重新发布）
 
 新规则里有 `contractors`、`jobs`、`reviews` 三个集合；评价列表还要一个索引。**没发布之前，评价功能不会工作。**
@@ -122,7 +120,7 @@ npx firebase-tools deploy --only firestore:rules,firestore:indexes --project top
 >
 > Hi [first name],
 >
-> Thanks for working on "[project title]". You can now review [the other party's name] on TopBuilder. Sign in at https://topbuilderhome.com/#account, open the Reviews tab and write your review.
+> Thanks for working on "[project title]". You can now review [the other party's name] on TopBuilder. Sign in at https://topbuilderhome.com/#account, open the Reviews tab and write your review. You can also do it in the TopBuilder Home app on iPhone or iPad: Account → Reviews.
 >
 > You have until [completedAt + 14 days, for example March 14, 2027] to write it. Reviews stay hidden until both of you have written one, or until that date, whichever comes first.
 >
