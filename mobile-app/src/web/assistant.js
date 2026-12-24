@@ -921,14 +921,34 @@ export function mountAssistant({ root, copy, guides, serviceKeys, parsePostal, l
   // them counts as part of them, so that the button comes back once, after
   // them, not in each gap. It stays in the tab order, and shows while it has
   // the keyboard focus.
+  const room = 8;
   let watched = []; // the marked parts on the page
-  let edges = null; // the button's box and the room around it, while parts are watched
   let covered = false; // a marked part (or a gap between them) is under it
   let watcher = null;
   let queued = 0;
   let keyed = false; // the visitor's last input was a key, not a pointer
+  let lastY = window.scrollY; // where the page was when it last scrolled
+  let ahead = 0; // how much further the room reaches as the visitor scrolls: below the button (more than 0) or above it (less)
+  let scrolling = false; // the visitor scrolls: with the wheel, a swipe or the keys
+  let dragging = false; // the visitor holds the page's scroll bar
+  let autoscroll = false; // the visitor pressed the middle button, which can start the browser's autoscroll
+  let still = 0;
 
   const markedParts = () => [...document.querySelectorAll("[data-keep-clear]")].flatMap((element) => (element.dataset.keepClear ? [...element.querySelectorAll(element.dataset.keepClear)] : [element]));
+
+  // A part in a dialog that is open over the page (in the browser's top layer)
+  // is above the button, which is under the dialog's backdrop: there is nothing
+  // to keep clear.
+  function overPage(element) {
+    const dialog = element.closest("dialog");
+    if (!dialog?.open) return false;
+    try {
+      return dialog.matches(":modal");
+    } catch {
+      // A browser without :modal: the site opens its dialogs with showModal() where there is one.
+      return typeof dialog.showModal === "function";
+    }
+  }
 
   // Whether the button has the focus from the keyboard. After a click or a tap
   // it does not, and steps aside all the same, until a key is pressed. (The
@@ -951,15 +971,19 @@ export function mountAssistant({ root, copy, guides, serviceKeys, parsePostal, l
   }
 
   // Whether a marked part is under the button now, with its room (touching
-  // counts): the parts in its column, from the top, with the gaps between them
-  // that count as part of them.
+  // counts), in whole pixels: the parts in its column, from the top, with the
+  // gaps between them that count as part of them. The button is measured where
+  // it is now: on a phone it moves down as the browser's toolbar goes away.
   function measure() {
     covered = false;
-    if (edges) {
+    const box = watched.length ? part(".assistant-launcher")?.getBoundingClientRect() : null;
+    if (box?.width) {
+      const edges = { top: Math.floor(box.top) - room + Math.min(0, ahead), right: Math.ceil(box.right) + room, bottom: Math.ceil(box.bottom) + room + Math.max(0, ahead), left: Math.floor(box.left) - room };
       const stacked = narrow.matches ? 300 : 0;
       const spans = [];
       // (A part no longer on the page, or not shown, has an empty box.)
       watched
+        .filter((element) => !overPage(element))
         .map((element) => element.getBoundingClientRect())
         .filter((rect) => (rect.width || rect.height) && rect.right >= edges.left && rect.left <= edges.right)
         .sort((a, b) => a.top - b.top)
@@ -974,27 +998,26 @@ export function mountAssistant({ root, copy, guides, serviceKeys, parsePostal, l
   }
 
   // Measures again as the page scrolls, in time for the frame that shows it,
-  // and when a part comes into the button's box or leaves it otherwise (the
-  // page's layout changes), which an observer tells, with the box cut down to
-  // whole pixels as it takes it.
+  // and when a part comes near the button or leaves it otherwise (the page's
+  // layout changes), which an observer tells: it looks at the window, less its
+  // scroll bars and less what lies beyond the button's room. (On a phone whose
+  // toolbar has gone, the window is taller than the page's clientHeight, which
+  // stays as it was: cut to the smaller, what it looks at holds the room.)
   function watchClear() {
     window.cancelAnimationFrame(queued);
     queued = 0;
     watcher?.disconnect();
     watcher = null;
-    edges = null;
     watched = [];
     const box = gone ? null : part(".assistant-launcher")?.getBoundingClientRect();
     if (box?.width) watched = markedParts();
-    if (watched.length) {
-      const room = 8;
+    if (watched.length && typeof IntersectionObserver === "function") {
       const view = document.documentElement;
-      const gaps = [box.top - room, view.clientWidth - box.right - room, view.clientHeight - box.bottom - room, box.left - room].map((gap) => Math.max(0, Math.floor(gap)));
-      edges = { top: gaps[0], right: view.clientWidth - gaps[1], bottom: view.clientHeight - gaps[2], left: gaps[3] };
-      if (typeof IntersectionObserver === "function") {
-        watcher = new IntersectionObserver(() => measure(), { rootMargin: gaps.map((gap) => `${-gap}px`).join(" ") });
-        watched.forEach((element) => watcher.observe(element));
-      }
+      const right = Math.min(view.clientWidth, window.innerWidth);
+      const bottom = Math.min(view.clientHeight, window.innerHeight);
+      const gaps = [Math.floor(box.top) - room, right - Math.ceil(box.right) - room, bottom - Math.ceil(box.bottom) - room, Math.floor(box.left) - room].map((gap) => Math.max(0, gap));
+      watcher = new IntersectionObserver(() => measure(), { rootMargin: gaps.map((gap) => `${-gap}px`).join(" ") });
+      watched.forEach((element) => watcher.observe(element));
     }
     measure();
   }
@@ -1010,22 +1033,75 @@ export function mountAssistant({ root, copy, guides, serviceKeys, parsePostal, l
   });
   pageWatcher.observe(document.body, { childList: true, subtree: true });
   window.addEventListener("resize", rewatch);
-  window.addEventListener("scroll", measure, { passive: true });
   root.addEventListener("focusin", stepAside);
   root.addEventListener("focusout", stepAside);
 
+  // The browser scrolls the page by itself for the visitor's wheel, swipe, keys,
+  // scroll bar and middle-button autoscroll, and can show two frames of it
+  // before the page has answered (an instant scroll by a script it shows with
+  // the answer). So while the visitor scrolls, the room reaches further on the
+  // side the page comes from: by three times the last step, as the steps vary
+  // (240px at most). As the scroll slows down (the end of a wheel's notch, an
+  // uneven finger) it draws back no faster than the page moves, so that a part
+  // it has reached stays in it: the button does not come back and go again.
+  // Once the page has been still for a moment, it is measured without that.
+  function onScroll() {
+    const step = window.scrollY - lastY;
+    lastY = window.scrollY;
+    if (scrolling || dragging || autoscroll) {
+      if (step) {
+        const kept = Math.sign(step) === Math.sign(ahead) ? Math.abs(ahead) - Math.abs(step) : 0;
+        ahead = Math.sign(step) * Math.max(Math.min(240, 3 * Math.abs(step)), kept);
+      }
+      settle();
+    }
+    measure();
+  }
+  function onScrolling() {
+    scrolling = true;
+    settle();
+  }
+  function settle() {
+    window.clearTimeout(still);
+    still = window.setTimeout(() => {
+      scrolling = false;
+      if (!ahead) return;
+      ahead = 0;
+      measure();
+    }, 120);
+  }
+  window.addEventListener("scroll", onScroll, { passive: true });
+  window.addEventListener("wheel", onScrolling, { passive: true });
+  window.addEventListener("touchmove", onScrolling, { passive: true });
+
   // The last input, for keyboardFocus. A key pressed while the button has the
-  // focus brings it back (a shortcut, with Ctrl, Alt or Cmd, does not).
+  // focus brings it back; a shortcut (with Ctrl, Alt or Cmd) does not, but
+  // Option+Tab, with which Safari moves the focus to a button, does. The keys
+  // that scroll the page say that the visitor scrolls; so does a press on the
+  // page's own scroll bar (beside or below it), until it is let go, and a press
+  // of the middle button, whose autoscroll goes on until the next press or Esc.
+  const scrollKeys = ["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "];
   function onKey(event) {
-    if (event.ctrlKey || event.altKey || event.metaKey) return;
+    if (event.key === "Escape") autoscroll = false;
+    if (scrollKeys.includes(event.key)) onScrolling();
+    if (event.ctrlKey || event.metaKey || (event.altKey && event.key !== "Tab")) return;
     keyed = true;
     if (document.activeElement === part(".assistant-launcher")) stepAside();
   }
-  function onPointer() {
+  function onPointer(event) {
     keyed = false;
+    const view = document.documentElement;
+    autoscroll = event.pointerType === "mouse" && event.button === 1;
+    if (event.target === view && (event.clientX >= view.clientWidth || event.clientY >= view.clientHeight)) dragging = true;
+    if (autoscroll || dragging) settle();
+  }
+  function onRelease() {
+    dragging = false;
   }
   document.addEventListener("keydown", onKey, true);
   document.addEventListener("pointerdown", onPointer, true);
+  document.addEventListener("pointerup", onRelease, true);
+  document.addEventListener("pointercancel", onRelease, true);
 
   // Esc closes the panel wherever the focus is, unless a dialog is open above it.
   function onEscape(event) {
@@ -1087,15 +1163,19 @@ export function mountAssistant({ root, copy, guides, serviceKeys, parsePostal, l
       narrow.removeEventListener("change", cover);
       document.removeEventListener("keydown", onEscape);
       window.cancelAnimationFrame(queued);
+      window.clearTimeout(still);
       watcher?.disconnect();
       pageWatcher.disconnect();
       window.removeEventListener("resize", rewatch);
-      window.removeEventListener("scroll", measure);
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("wheel", onScrolling);
+      window.removeEventListener("touchmove", onScrolling);
       root.removeEventListener("focusin", stepAside);
       root.removeEventListener("focusout", stepAside);
       document.removeEventListener("keydown", onKey, true);
       document.removeEventListener("pointerdown", onPointer, true);
-      edges = null;
+      document.removeEventListener("pointerup", onRelease, true);
+      document.removeEventListener("pointercancel", onRelease, true);
       covered = false;
       watched = [];
       root.innerHTML = "";

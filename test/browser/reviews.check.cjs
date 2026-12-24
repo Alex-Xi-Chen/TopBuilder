@@ -6,6 +6,7 @@
 const { chromium, devices } = require('playwright');
 const fs = require('fs');
 const path = require('path');
+const zlib = require('zlib');
 
 const stub = fs.readFileSync(path.join(__dirname, 'firebase-stub.js'), 'utf8');
 const BASE = process.argv[2] || 'http://localhost:4173/';
@@ -328,6 +329,92 @@ const swipe = (page, from, to, step) => page.evaluate(([from, to, step]) => new 
   requestAnimationFrame(() => requestAnimationFrame(() => channel.port2.postMessage(0)));
 }), [from, to, step]);
 
+// Reads a PNG as Chromium's screencast sends it (8 bits a channel, RGB or RGBA,
+// not interlaced): its width, its height, and the colour of a pixel.
+const readPng = (buffer) => {
+  let at = 8;
+  let width = 0;
+  let height = 0;
+  let channels = 0;
+  const data = [];
+  while (at < buffer.length) {
+    const length = buffer.readUInt32BE(at);
+    const kind = buffer.toString('ascii', at + 4, at + 8);
+    const chunk = buffer.subarray(at + 8, at + 8 + length);
+    if (kind === 'IHDR') {
+      width = chunk.readUInt32BE(0);
+      height = chunk.readUInt32BE(4);
+      channels = { 2: 3, 6: 4 }[chunk[9]] || 0;
+      if (chunk[8] !== 8 || chunk[12] !== 0 || !channels) throw new Error('a PNG this reader does not read');
+    }
+    if (kind === 'IDAT') data.push(chunk);
+    at += length + 12;
+  }
+  const raw = zlib.inflateSync(Buffer.concat(data));
+  const stride = width * channels;
+  const out = Buffer.alloc(stride * height);
+  for (let y = 0; y < height; y += 1) {
+    const filter = raw[y * (stride + 1)];
+    for (let x = 0; x < stride; x += 1) {
+      const left = x >= channels ? out[y * stride + x - channels] : 0;
+      const up = y ? out[(y - 1) * stride + x] : 0;
+      const corner = x >= channels && y ? out[(y - 1) * stride + x - channels] : 0;
+      let value = raw[y * (stride + 1) + 1 + x];
+      if (filter === 1) value += left;
+      else if (filter === 2) value += up;
+      else if (filter === 3) value += (left + up) >> 1;
+      else if (filter === 4) {
+        const guess = left + up - corner;
+        const [a, b, c] = [Math.abs(guess - left), Math.abs(guess - up), Math.abs(guess - corner)];
+        value += a <= b && a <= c ? left : b <= c ? up : corner;
+      }
+      out[y * stride + x] = value & 255;
+    }
+  }
+  return { width, height, pixel: (x, y) => [...out.subarray((y * width + x) * channels, (y * width + x) * channels + 3)] };
+};
+
+// Records the frames the browser draws, as it draws them (a screencast): also
+// those of a visitor's wheel or swipe that it shows before the page has
+// answered. Each has the page's scroll offset in it. `shots` is the list so far
+// (empty it between passes); `stop()` ends the recording.
+const record = async (page) => {
+  const cdp = await page.context().newCDPSession(page);
+  const shots = [];
+  cdp.on('Page.screencastFrame', (frame) => {
+    shots.push({ data: frame.data, y: frame.metadata.scrollOffsetY, width: frame.metadata.deviceWidth, top: frame.metadata.offsetTop });
+    cdp.send('Page.screencastFrameAck', { sessionId: frame.sessionId }).catch(() => {});
+  });
+  await cdp.send('Page.startScreencast', { format: 'png', everyNthFrame: 1 });
+  return { cdp, shots, stop: () => cdp.send('Page.stopScreencast').catch(() => {}) };
+};
+
+// Paints the assistant button magenta, so that a recorded frame shows whether
+// it is drawn (an init script).
+const paintLauncher = () => {
+  const style = document.createElement('style');
+  style.textContent = '.assistant-launcher { background: #f0f !important; border-color: #f0f !important; box-shadow: none !important; }';
+  const add = () => (document.head ? document.head.append(style) : setTimeout(add, 5));
+  add();
+};
+
+// Whether a recorded frame shows the button, painted magenta, in its box (`box`,
+// in the page's pixels): more than a few of a grid of points inside it are magenta.
+const drawnIn = (shot, box) => {
+  const png = readPng(Buffer.from(shot.data, 'base64'));
+  const scale = png.width / shot.width;
+  let all = 0;
+  let magenta = 0;
+  for (let x = Math.ceil(box.left + 4); x < box.right - 4; x += 3) {
+    for (let y = Math.ceil(box.top + 4); y < box.bottom - 4; y += 3) {
+      const [r, g, b] = png.pixel(Math.floor(x * scale), Math.floor((y + shot.top) * scale));
+      all += 1;
+      if (r > 150 && g < 120 && b > 150) magenta += 1;
+    }
+  }
+  return magenta / all > 0.15;
+};
+
 // The site's strings (src/content.js), read from the page before the checks run.
 let copy = null;
 
@@ -445,7 +532,7 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
     await go(page, BASE);
     const strings = await page.evaluate(async () => {
       const { copy } = await import(new URL('src/content.js', location.href).href);
-      return { liveReviews: copy.liveReviews || {}, reviews: copy.reviews, errors: copy.errors, notFound: copy.notFound.title, count2: copy.liveReviews?.reviewCount?.(2) ?? null };
+      return { liveReviews: copy.liveReviews || {}, reviews: copy.reviews, errors: copy.errors, notFound: copy.notFound.title, count2: copy.liveReviews?.reviewCount?.(2) ?? null, assistantLauncher: copy.assistant.launcher };
     });
     await ctx.close();
     return strings;
@@ -2202,6 +2289,36 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
       await ctx.close();
     }
 
+    // The home page drawn again, with the same parts in new elements: a checklist
+    // ticked in another tab of the browser redraws it. The button watches the new
+    // ones, and stays aside over the services.
+    {
+      const { ctx, page, errors } = await open(browser, { device: SIZES['1280x800'] });
+      let seen = {};
+      try {
+        await go(page, BASE);
+        await page.waitForSelector('.assistant-launcher', { state: 'attached', timeout: 5000 });
+        await frames(page);
+        seen.before = await page.evaluate(() => {
+          document.querySelector('.hero .schedule').dataset.drawnBefore = '';
+          return document.querySelector('.assistant-launcher').classList.contains('is-aside');
+        });
+        const other = await ctx.newPage();
+        await go(other, `${BASE}#checklists`);
+        await other.click('main label.check:has([data-check])', { timeout: 5000 });
+        await other.close();
+        await page.waitForTimeout(500);
+        seen.redrawn = await page.evaluate(() => !document.querySelector('.hero .schedule').hasAttribute('data-drawn-before'));
+        const measured = await heroUnder(page);
+        seen.after = { aside: await page.evaluate(() => document.querySelector('.assistant-launcher').classList.contains('is-aside')), shown: measured.shown, hits: measured.hits };
+      } catch (error) {
+        seen.error = error.message.split('\n')[0];
+      }
+      check('home page drawn again with the same parts (a checklist ticked in another tab): the assistant button stays aside over the services', Boolean(!seen.error && seen.before && seen.redrawn && seen.after.aside && !seen.after.shown && !seen.after.hits.length), JSON.stringify(seen));
+      check('no console errors (home page drawn again)', errors.length === 0, errors.join(' | '));
+      await ctx.close();
+    }
+
     // The panel closed over the home page's row of services. From the keyboard
     // (Esc), the focus goes back to the button, which shows while it has it and
     // steps aside once it moves on. With a click on Close, the focus goes back to
@@ -2249,8 +2366,9 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
       await ctx.close();
     }
 
-    // From the keyboard the stepped-aside button is still there: Shift+Tab from
-    // the top of the home page reaches it, and it shows while it has the focus.
+    // From the keyboard and for a screen reader the stepped-aside button is still
+    // there: a screen reader finds it, as it would a shown one; Shift+Tab from the
+    // top of the home page reaches it, and it shows while it has the focus.
     {
       const { ctx, page, errors } = await open(browser, { device: SIZES['1280x800'] });
       await go(page, BASE);
@@ -2258,6 +2376,8 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
       await frames(page);
       const start = await page.evaluate(() => document.activeElement?.tagName);
       const before = (await underLauncher(page)).shown;
+      const read = await page.locator('#assistant-root').ariaSnapshot().catch((error) => `error: ${error.message.split('\n')[0]}`);
+      check('assistant button stepped aside: a screen reader still finds it, by its name', !before && read.includes(`button "${copy.assistantLauncher}"`), JSON.stringify({ before, read }));
       await page.keyboard.press('Shift+Tab');
       await frames(page);
       const reached = await page.evaluate(() => Boolean(document.activeElement?.classList.contains('assistant-launcher')));
@@ -2279,8 +2399,9 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
     // steps aside over what it keeps clear, also when the visitor typed in the
     // panel before. A key pressed then (Shift, here) makes that focus keyboard
     // focus: the button shows, with its focus ring, so that the focus is never
-    // left on something nobody can see. Ctrl alone (as for a shortcut) does not.
-    // Over the home page's services, and over the 3D tour's viewer.
+    // left on something nobody can see. Ctrl, Alt or Cmd alone, or a shortcut
+    // with them (Ctrl+C, Cmd+C, Alt+C), does not. Over the home page's services, and
+    // over the 3D tour's viewer.
     {
       const { ctx, page, errors } = await open(browser, { device: SIZES['1280x800'] });
       const state = () => page.evaluate(() => {
@@ -2314,10 +2435,13 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
           await page.click('.assistant-panel [data-assistant="close"]', { timeout: 5000 });
           await frames(page);
           const closed = await state();
-          await page.keyboard.press('Control');
-          await frames(page);
-          await page.waitForTimeout(250);
-          const shortcut = await state();
+          const shortcut = {};
+          for (const key of ['Control', 'Alt', 'Meta', 'Control+c', 'Meta+c', 'Alt+c']) {
+            await page.keyboard.press(key);
+            await frames(page);
+            await page.waitForTimeout(250);
+            shortcut[key] = await state();
+          }
           await page.keyboard.press('Shift');
           await frames(page);
           await page.waitForTimeout(250);
@@ -2326,18 +2450,54 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
           seen[where] = { error: error.message.split('\n')[0] };
         }
       }
-      const fine = (result) => Boolean(result && !result.error && result.closed.focused && result.closed.opacity === 0 && result.shortcut.opacity === 0 && result.key.focused && result.key.opacity === 1 && result.key.ring);
-      check('assistant closed with a click over the services, then a key: the button, which has the focus, shows with its focus ring (not for Ctrl alone)', fine(seen.services), JSON.stringify(seen.services));
-      check('assistant closed with a click over the 3D tour, then a key: the button, which has the focus, shows with its focus ring (not for Ctrl alone)', fine(seen.tour), JSON.stringify(seen.tour));
+      const fine = (result) => Boolean(result && !result.error && result.closed.focused && result.closed.opacity === 0 && Object.values(result.shortcut).every((after) => after.opacity === 0) && result.key.focused && result.key.opacity === 1 && result.key.ring);
+      check('assistant closed with a click over the services, then a key: the button, which has the focus, shows with its focus ring (not for Ctrl, Alt or Cmd, alone or in a shortcut)', fine(seen.services), JSON.stringify(seen.services));
+      check('assistant closed with a click over the 3D tour, then a key: the button, which has the focus, shows with its focus ring (not for Ctrl, Alt or Cmd, alone or in a shortcut)', fine(seen.tour), JSON.stringify(seen.tour));
       check('no console errors (a key after the assistant closed with a click)', errors.length === 0, errors.join(' | '));
       await ctx.close();
     }
 
+    // The same on a phone, with taps: after a tap on Close (the visitor typed in
+    // the panel first) the focus is back on the button, which steps aside over the
+    // home page's first screen, so that a tap there reaches the page, not the button.
+    {
+      const { ctx, page, errors } = await open(browser, { device: MORE['iPhone 13'] });
+      let seen = {};
+      try {
+        await go(page, `${BASE}#help`);
+        await page.tap('.assistant-launcher', { timeout: 5000 });
+        await page.waitForSelector('.assistant-panel', { timeout: 5000 });
+        await page.evaluate(() => { location.hash = '#home'; });
+        await page.waitForSelector('main .hero');
+        await page.waitForTimeout(200);
+        await page.tap('#assistant-input', { timeout: 5000 });
+        await page.keyboard.type('a');
+        await page.tap('.assistant-panel [data-assistant="close"]', { timeout: 5000 });
+        await frames(page);
+        seen = await page.evaluate(() => {
+          const launcher = document.querySelector('.assistant-launcher');
+          const box = launcher.getBoundingClientRect();
+          return { focused: document.activeElement === launcher, aside: launcher.classList.contains('is-aside'), opacity: Number(getComputedStyle(launcher).opacity), x: box.left + box.width / 2, y: box.top + box.height / 2 };
+        });
+        await page.touchscreen.tap(seen.x, seen.y);
+        await page.waitForTimeout(300);
+        seen.panel = await page.evaluate(() => Boolean(document.querySelector('.assistant-panel')));
+      } catch (error) {
+        seen.error = error.message.split('\n')[0];
+      }
+      check('assistant closed with a tap over the home page on a phone (after typing in it): the focus is back on the button, which steps aside, so a tap there reaches the page', Boolean(!seen.error && seen.focused && seen.aside && seen.opacity === 0 && seen.panel === false), JSON.stringify(seen));
+      check('no console errors (assistant closed with a tap on a phone)', errors.length === 0, errors.join(' | '));
+      await ctx.close();
+    }
+
     // In a browser without :focus-visible (there, matches(':focus-visible')
-    // throws), the button tells keyboard focus by the last input: closed with Esc
-    // over the services, it shows; then, in the same page, opened and closed with
-    // clicks, it steps aside; a key then brings it back. (Its class says so; the
-    // page's styles do the rest.)
+    // throws, and the page's rule for it is dropped), the button tells keyboard
+    // focus by the last input: closed with Esc over the services, it shows; then,
+    // in the same page, opened and closed with clicks, it steps aside, and stays
+    // aside after Ctrl+C, Cmd+C and Alt+C; a key then brings it back. Shift+Tab from the top of the home page reaches it, and it
+    // shows; so does Option+Tab, with which Safari reaches buttons, after a click
+    // on the page. (Chromium does not move the focus for Option+Tab: the check
+    // moves it, as Safari would.)
     {
       const { ctx, page, errors } = await open(browser, { device: SIZES['1280x800'] });
       await page.addInitScript(() => {
@@ -2347,7 +2507,29 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
           return matches.call(this, selector);
         };
       });
-      const state = () => page.evaluate(() => ({ focused: Boolean(document.activeElement?.classList.contains('assistant-launcher')), aside: document.querySelector('.assistant-launcher')?.classList.contains('is-aside') ?? null }));
+      // Such a browser drops the page's rule that shows the stepped-aside button while it has the focus.
+      const dropRule = () => page.evaluate(() => {
+        let dropped = 0;
+        for (const sheet of document.styleSheets) {
+          let rules = [];
+          try {
+            rules = sheet.cssRules;
+          } catch {
+            continue;
+          }
+          for (let index = rules.length - 1; index >= 0; index -= 1) {
+            if (rules[index].selectorText?.includes('.assistant-launcher') && rules[index].selectorText.includes(':focus-visible')) {
+              sheet.deleteRule(index);
+              dropped += 1;
+            }
+          }
+        }
+        return dropped;
+      });
+      const state = () => page.evaluate(() => {
+        const launcher = document.querySelector('.assistant-launcher');
+        return { focused: Boolean(launcher && document.activeElement === launcher), aside: launcher?.classList.contains('is-aside') ?? null, opacity: launcher ? Number(getComputedStyle(launcher).opacity) : null };
+      });
       const openOverHome = async () => {
         await page.evaluate(() => { location.hash = '#help'; });
         await page.waitForSelector('main .hero', { state: 'detached' });
@@ -2361,6 +2543,7 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
       const seen = {};
       try {
         await go(page, BASE);
+        seen.dropped = await dropRule();
         await openOverHome();
         await page.keyboard.press('Escape');
         await frames(page);
@@ -2369,13 +2552,39 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
         await page.click('.assistant-panel [data-assistant="close"]', { timeout: 5000 });
         await frames(page);
         seen.click = await state();
+        seen.shortcuts = [];
+        for (const key of ['Control+c', 'Meta+c', 'Alt+c']) {
+          await page.keyboard.press(key);
+          await frames(page);
+          seen.shortcuts.push(await state());
+        }
         await page.keyboard.press('Shift');
         await frames(page);
         seen.key = await state();
+        // A fresh home page, at the top: Shift+Tab, then a click and Option+Tab.
+        await go(page, BASE);
+        await page.waitForSelector('.assistant-launcher', { state: 'attached', timeout: 5000 });
+        seen.dropped += await dropRule();
+        await frames(page);
+        seen.top = await state();
+        await page.keyboard.press('Shift+Tab');
+        await frames(page);
+        seen.shiftTab = await state();
+        await page.click('.hero h1');
+        await frames(page);
+        seen.clicked = await state();
+        await page.keyboard.down('Alt');
+        await page.keyboard.press('Tab');
+        await page.keyboard.up('Alt');
+        await page.evaluate(() => document.querySelector('.assistant-launcher').focus());
+        await frames(page);
+        seen.optionTab = await state();
       } catch (error) {
         seen.error = error.message.split('\n')[0];
       }
-      check('without :focus-visible: closed with Esc over the services, the assistant button shows; opened and closed with clicks, it steps aside; a key brings it back', Boolean(!seen.error && seen.esc?.focused && seen.esc.aside === false && seen.click?.focused && seen.click.aside === true && seen.key?.focused && seen.key.aside === false), JSON.stringify(seen));
+      const showing = (after) => Boolean(after?.focused && after.aside === false && after.opacity === 1);
+      check('without :focus-visible: closed with Esc over the services, the assistant button shows; opened and closed with clicks, it steps aside (also after Ctrl+C, Cmd+C and Alt+C); a key brings it back', Boolean(!seen.error && seen.dropped === 2 && showing(seen.esc) && seen.click?.focused && seen.click.aside === true && seen.click.opacity === 0 && seen.shortcuts.length === 3 && seen.shortcuts.every((after) => after.focused && after.aside === true && after.opacity === 0) && showing(seen.key)), JSON.stringify(seen));
+      check('without :focus-visible: at the top of the home page Shift+Tab reaches the stepped-aside button and it shows; after a click on the page, so does Option+Tab (as Safari reaches buttons)', Boolean(!seen.error && seen.dropped === 2 && seen.top?.aside === true && showing(seen.shiftTab) && !seen.clicked?.focused && showing(seen.optionTab)), JSON.stringify(seen));
       check('no console errors (without :focus-visible)', errors.length === 0, errors.join(' | '));
       await ctx.close();
     }
@@ -2522,6 +2731,123 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
       });
       check('assistant button as the page\'s layout changes without a scroll: the services move under it and it steps aside; they move back and it is back', !seen.before && seen.moved && !seen.back, JSON.stringify(seen));
       check('no console errors (the page\'s layout changes under the assistant button)', errors.length === 0, errors.join(' | '));
+      await ctx.close();
+    }
+
+    // On a phone the browser's toolbar goes away as the visitor scrolls down: the
+    // window grows (with a resize) and the button, fixed to its bottom, moves down
+    // with it, while the page's clientHeight stays what it was with the toolbar
+    // shown (Chrome on Android and Safari on the iPhone keep it so). The 3D tour's
+    // viewer then comes up under the button, in 4px steps: wherever it is surely
+    // within the button's room, the button is aside, and a tap there reaches the page.
+    {
+      const wrong = [];
+      const seen = {};
+      for (const [name, width, shown, hidden] of [['iPhone 13', 390, 664, 750], ['Pixel 7', 412, 783, 839]]) {
+        const { ctx, page, errors } = await open(browser, { device: { ...MORE[name], viewport: { width, height: shown } } });
+        await page.addInitScript(() => {
+          const real = Object.getOwnPropertyDescriptor(Element.prototype, 'clientHeight');
+          Object.defineProperty(Element.prototype, 'clientHeight', {
+            configurable: true,
+            get() {
+              const value = real.get.call(this);
+              return this === document.documentElement && window.__toolbarShown ? window.__toolbarShown : value;
+            },
+          });
+        });
+        try {
+          await go(page, `${BASE}#how`);
+          await page.waitForSelector('.assistant-launcher', { state: 'attached', timeout: 5000 });
+          const top = await page.evaluate(() => document.querySelector('.tour-box .tour-stage').getBoundingClientRect().top + window.scrollY);
+          await page.evaluate((y) => window.scrollTo(0, y), Math.round(top - shown - 60));
+          await frames(page);
+          // The toolbar goes: the window grows, and clientHeight stays.
+          await page.evaluate((height) => { window.__toolbarShown = height; }, shown);
+          await page.setViewportSize({ width, height: hidden });
+          await frames(page);
+          await page.waitForTimeout(100);
+          const box = await page.evaluate(() => {
+            const rect = document.querySelector('.assistant-launcher').getBoundingClientRect();
+            return { top: rect.top, bottom: rect.bottom, client: document.documentElement.clientHeight, inner: window.innerHeight };
+          });
+          seen[name] = { ...box, tested: 0 };
+          for (let edge = Math.ceil(box.bottom + 40); edge >= box.top - 20; edge -= 4) {
+            await page.evaluate((y) => window.scrollTo(0, y), Math.round(top - edge));
+            await frames(page);
+            const at = await page.evaluate(() => {
+              const launcher = document.querySelector('.assistant-launcher');
+              const rect = launcher.getBoundingClientRect();
+              const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+              return { stage: document.querySelector('.tour-box .tour-stage').getBoundingClientRect().top, aside: launcher.classList.contains('is-aside'), opacity: Number(getComputedStyle(launcher).opacity), reaches: hit?.closest('.assistant-launcher') ? 'the button' : 'the page' };
+            });
+            if (at.stage > box.bottom + 5) continue;
+            seen[name].tested += 1;
+            if (!at.aside || at.opacity !== 0 || at.reaches !== 'the page') wrong.push(`${name}, the viewer's top at ${Math.round(at.stage)}px (the button ${Math.round(box.top)}-${Math.round(box.bottom)}px): ${at.aside ? 'aside' : 'shown'}, a tap reaches ${at.reaches}`);
+          }
+        } catch (error) {
+          seen[name] = { ...(seen[name] || {}), error: error.message.split('\n')[0] };
+        }
+        if (errors.length) wrong.push(`${name}: ${errors.join(' | ')}`);
+        await ctx.close();
+      }
+      const played = Object.entries(seen).every(([, at]) => !at.error && at.client < at.inner && at.bottom > at.client && at.tested > 10);
+      check('a phone whose toolbar has gone (the button below the page\'s clientHeight): wherever the 3D tour\'s viewer is within the button\'s room, the button is aside, and a tap there reaches the page; no console errors', played && wrong.length === 0, `${JSON.stringify(seen)} ${wrong.slice(0, 6).join(' | ')}`);
+    }
+
+    // A 3D tour opened in a dialog over a contractor's profile (the demo) lies
+    // above the button, which is under the dialog's backdrop: there is nothing for
+    // the button to keep clear, and it does not change as the dialog scrolls (it
+    // does not blink behind the backdrop). Closed with Esc, the dialog gives the
+    // focus back, and the button is shown. Also in a browser without :modal
+    // (there, matches(':modal') throws).
+    for (const [name, label, modal] of [['1280x800', '1280x800', true], ['1366x768', '1366x768', true], ['1280x800', '1280x800, without :modal', false]]) {
+      const { ctx, page, errors } = await open(browser, { device: MORE[name] });
+      if (!modal) {
+        await page.addInitScript(() => {
+          const matches = Element.prototype.matches;
+          Element.prototype.matches = function (selector) {
+            if (String(selector).includes(':modal')) throw new DOMException(`'${selector}' is not a valid selector.`, 'SyntaxError');
+            return matches.call(this, selector);
+          };
+        });
+      }
+      let seen = {};
+      try {
+        await go(page, `${DEMO}#profile/harbour-pine`);
+        await page.waitForSelector('.assistant-launcher', { state: 'attached', timeout: 5000 });
+        await page.click('[data-tour-open]', { timeout: 5000 });
+        await page.waitForSelector('dialog[open] .tour-stage', { timeout: 5000 });
+        await page.waitForTimeout(300);
+        const aside = () => page.evaluate(() => document.querySelector('.assistant-launcher').classList.contains('is-aside'));
+        seen.near = await page.evaluate(() => {
+          const stage = document.querySelector('dialog[open] .tour-stage').getBoundingClientRect();
+          const button = document.querySelector('.assistant-launcher').getBoundingClientRect();
+          return stage.right > button.left - 8 && stage.bottom > button.top - 8;
+        });
+        await page.evaluate(() => {
+          const launcher = document.querySelector('.assistant-launcher');
+          window.__changes = [];
+          new MutationObserver(() => window.__changes.push(launcher.classList.contains('is-aside') ? 'aside' : 'shown')).observe(launcher, { attributes: true, attributeFilter: ['class'] });
+        });
+        seen.opened = await aside();
+        const head = await page.evaluate(() => { const rect = document.querySelector('dialog[open] .dialog-head').getBoundingClientRect(); return { x: rect.left + 40, y: rect.top + rect.height / 2 }; });
+        await page.mouse.move(head.x, head.y);
+        await page.mouse.wheel(0, 160);
+        await page.waitForTimeout(400);
+        seen.scrolled = await page.evaluate(() => document.querySelector('dialog[open]').scrollTop);
+        seen.down = await aside();
+        await page.mouse.wheel(0, -160);
+        await page.waitForTimeout(400);
+        seen.up = await aside();
+        seen.changes = await page.evaluate(() => window.__changes);
+        await page.keyboard.press('Escape');
+        await page.waitForTimeout(300);
+        seen.closed = await page.evaluate(() => ({ open: Boolean(document.querySelector('dialog[open]')), focus: Boolean(document.activeElement?.matches('[data-tour-open]')), aside: document.querySelector('.assistant-launcher').classList.contains('is-aside') }));
+      } catch (error) {
+        seen.error = error.message.split('\n')[0];
+      }
+      check(`3D tour in a dialog over a profile, ${label}: the assistant button under its backdrop stays as it is as the dialog scrolls, and is shown when it closes`, Boolean(!seen.error && seen.near && seen.scrolled > 0 && seen.opened === false && seen.down === false && seen.up === false && seen.changes.length === 0 && !seen.closed.open && seen.closed.focus && !seen.closed.aside), JSON.stringify(seen));
+      check(`no console errors (3D tour in a dialog, ${label})`, errors.length === 0, errors.join(' | '));
       await ctx.close();
     }
 
@@ -2700,6 +3026,361 @@ const waitForReload = (page, path) => page.waitForFunction((path) => window.__fb
         await ctx.close();
       }
       await gl.close();
+    }
+
+    // What the screen shows as a visitor scrolls. For a wheel, a swipe, the
+    // scroll bar, the keys or the middle button's autoscroll the browser scrolls
+    // the page by itself, and can draw a frame of it before the page has
+    // answered: while the visitor scrolls, the button keeps more room on the side
+    // the page comes from. Recorded as the browser draws them (a screencast, with
+    // the page's scroll offset in each frame; the button painted magenta), the
+    // parts coming at the button from either side, from 150px away or more: the
+    // wheel, a swipe and the scroll bar at 20 and 40px a frame, a swipe and the
+    // scroll bar also after the finger or the thumb has been held still for a
+    // moment; 8 presses of an arrow key, and Page Up or Down; autoscroll with the
+    // middle button held, and toggled (pressed and let go, then pressed again to
+    // stop). No frame shows the button over the home page's services or the 3D
+    // tour's viewer, and in each pass some frame shows it (the paint is seen).
+    {
+      const gl = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--enable-blink-features=MiddleClickAutoscroll'], ignoreDefaultArgs: ['--hide-scrollbars'] });
+      const wrong = [];
+      const passes = [];
+      for (const name of ['1280x800', 'iPhone 13']) {
+        const { ctx, page, errors } = await open(gl, { device: { ...MORE[name], deviceScaleFactor: 1 }, motion: true });
+        await page.addInitScript(paintLauncher);
+        const desk = !MORE[name].isMobile;
+        const cdp = await ctx.newCDPSession(page);
+        const recording = await record(page);
+        // The page at rest: the button's box, the parts in its column (in the
+        // page's coordinates), and the scroll bar.
+        const geometry = () => page.evaluate((keep) => {
+          const box = document.querySelector('.assistant-launcher').getBoundingClientRect();
+          const view = document.documentElement;
+          const parts = [...document.querySelectorAll(keep)]
+            .map((element) => ({ name: element.getAttribute('class'), rect: element.getBoundingClientRect() }))
+            .filter(({ rect }) => (rect.width || rect.height) && rect.right > box.left && rect.left < box.right)
+            .map(({ name, rect }) => ({ name, top: rect.top + window.scrollY, bottom: rect.bottom + window.scrollY }));
+          return { box: { left: box.left, right: box.right, top: box.top, bottom: box.bottom }, parts, bar: (view.clientWidth + window.innerWidth) / 2, height: view.clientHeight, length: view.scrollHeight, most: view.scrollHeight - view.clientHeight };
+        }, KEEP_CLEAR);
+        // A visitor's scroll, down (`way` 1) or up (-1). The wheel, a swipe and the
+        // scroll bar's thumb: 300px, `step` px a frame, the finger or the thumb held
+        // still for `rest` ms first. The arrow keys: 8 presses; the page keys: one.
+        // Autoscroll: the mouse `step` px from where the middle button was pressed,
+        // for a second.
+        const scroll = async (how, way, step, rest, geo) => {
+          if (how === 'wheel') {
+            await page.mouse.move(40, 300);
+            for (let moved = 0; moved < 300; moved += step) { await page.mouse.wheel(0, way * step); await page.waitForTimeout(16); }
+          } else if (how === 'swipe') {
+            // The finger moves the other way from the scroll.
+            await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 40, y: 500 }] });
+            await page.waitForTimeout(rest);
+            for (let moved = step; moved <= 300; moved += step) {
+              await page.waitForTimeout(16);
+              await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 40, y: 500 - way * moved }] });
+            }
+            await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+          } else if (how === 'scroll bar') {
+            // The thumb, held and dragged: a pixel of it moves the page by length / height.
+            const y = await page.evaluate(() => window.scrollY);
+            const thumb = ((y + geo.height / 2) / geo.length) * geo.height;
+            await page.mouse.move(geo.bar, thumb);
+            await page.mouse.down();
+            await page.waitForTimeout(rest);
+            for (let moved = step; moved <= 300; moved += step) { await page.mouse.move(geo.bar, thumb + (way * moved * geo.height) / geo.length); await page.waitForTimeout(16); }
+            await page.mouse.up();
+          } else if (how === 'arrow keys' || how === 'page keys') {
+            await page.evaluate(() => document.activeElement?.blur());
+            const key = how === 'arrow keys' ? (way > 0 ? 'ArrowDown' : 'ArrowUp') : (way > 0 ? 'PageDown' : 'PageUp');
+            for (let time = 0; time < (how === 'arrow keys' ? 8 : 1); time += 1) { await page.keyboard.press(key); await page.waitForTimeout(16); }
+          } else {
+            await page.mouse.move(200, 400);
+            await page.mouse.down({ button: 'middle' });
+            if (how === 'autoscroll, toggled') await page.mouse.up({ button: 'middle' });
+            for (let part = 1; part <= 10; part += 1) { await page.mouse.move(200, 400 + (way * step * part) / 10); await page.waitForTimeout(16); }
+            await page.waitForTimeout(1000);
+            if (how === 'autoscroll, toggled') await page.mouse.click(200, 400 + way * step, { button: 'middle' });
+            else await page.mouse.up({ button: 'middle' });
+          }
+          await page.waitForTimeout(500);
+        };
+        // Each recorded frame in which a part lies under the button's box (at that
+        // frame's offset) must not show the button.
+        const run = async (where, how, way, step, rest, from, start, geo) => {
+          await page.evaluate((y) => window.scrollTo(0, y), start);
+          await frames(page);
+          await page.waitForTimeout(300);
+          recording.shots.splice(0);
+          await scroll(how, way, step, rest, geo);
+          const shots = recording.shots.splice(0);
+          const pace = how.startsWith('autoscroll') ? `, the mouse ${step}px away` : step ? ` at ${step}px a frame` : '';
+          const label = `${name}, ${where}, ${how} ${way > 0 ? 'down' : 'up'}${pace}${rest ? `, after ${rest}ms held still` : ''}, from ${from}px away`;
+          let over = 0;
+          let deepest = 0;
+          let seen = 0;
+          for (const shot of shots) {
+            const under = geo.parts.map((part) => Math.min(part.bottom - shot.y, geo.box.bottom) - Math.max(part.top - shot.y, geo.box.top)).filter((depth) => depth > 1);
+            const drawn = drawnIn(shot, geo.box);
+            if (!under.length) seen += drawn ? 1 : 0;
+            else if (drawn) {
+              over += 1;
+              deepest = Math.max(deepest, ...under);
+            }
+          }
+          passes.push({ label, frames: shots.length, seen, moved: Math.max(0, ...shots.map((shot) => Math.abs(shot.y - start))) });
+          if (over) wrong.push(`${label}: ${over} frame(s) with the button over a part, by up to ${Math.round(deepest)}px`);
+        };
+        // The passes toward a part from `from` px beyond the button's room: `edge` is where that part's near edge has to come.
+        const toward = async (where, way, edge, geo) => {
+          const at = (from) => Math.round(way > 0 ? edge - (geo.box.bottom + 8 + from) : edge - (geo.box.top - 8 - from));
+          for (const how of desk ? ['wheel', 'scroll bar'] : ['swipe']) {
+            for (const step of [20, 40]) {
+              for (const from of [150, 157, 165]) await run(where, how, way, step, 0, from, at(from), geo);
+              if (how !== 'wheel') await run(where, how, way, step, 250, 150, at(150), geo);
+            }
+          }
+          if (!desk) return;
+          for (const how of ['arrow keys', 'page keys']) {
+            for (const from of [150, 165]) await run(where, how, way, 0, 0, from, at(from), geo);
+          }
+          for (const how of ['autoscroll, held', 'autoscroll, toggled']) {
+            for (const step of [80, 200]) await run(where, how, way, step, 0, 200, at(200), geo);
+          }
+        };
+        // The home page: its services come down onto the button as the visitor scrolls up.
+        await go(page, BASE);
+        await page.waitForSelector('.assistant-launcher', { state: 'attached', timeout: 5000 });
+        await page.waitForTimeout(300);
+        let geo = await geometry();
+        await toward('home', -1, Math.max(...geo.parts.map((part) => part.bottom)), geo);
+        // The 3D tour: its viewer comes up from below as the visitor scrolls down, and down from above as they scroll up.
+        await go(page, `${BASE}#how`);
+        await page.waitForSelector('.assistant-launcher', { state: 'attached', timeout: 5000 });
+        await page.waitForTimeout(300);
+        geo = await geometry();
+        const stage = geo.parts.find((part) => /tour-stage/.test(part.name));
+        await toward('3D tour', 1, stage.top, geo);
+        await toward('3D tour', -1, stage.bottom, geo);
+        await recording.stop();
+        if (errors.length) wrong.push(`${name}: ${errors.join(' | ')}`);
+        await ctx.close();
+      }
+      await gl.close();
+      // Each pass scrolled the page (at least 150px, in at least 5 frames), and some frame of it shows the button.
+      const short = passes.filter((pass) => pass.frames < 5 || pass.moved < 150 || !pass.seen);
+      check('as a visitor scrolls (the frames the browser draws, with the wheel, a swipe, the scroll bar, the keys or autoscroll): the assistant button is never drawn over the home page\'s services or the 3D tour\'s viewer; no console errors', passes.length === 90 && !short.length && wrong.length === 0, `${passes.length} passes${short.length ? `; too short, or the button never seen: ${short.map((pass) => `${pass.label} (${pass.frames} frames, ${Math.round(pass.moved)}px, seen in ${pass.seen})`).join(', ')}` : ''}; ${wrong.slice(0, 8).join(' | ')}`);
+    }
+
+    // As the visitor's scroll slows down and speeds up again on its way to a part,
+    // the button, once aside, stays aside: it does not come back while the page
+    // is still moving toward that part, to go again a moment later. The notches
+    // of a mouse wheel 250ms apart (one event each, which the browser plays out
+    // over a few frames, fast, then slow), and a trackpad's uneven steps of 1 to
+    // 14px a frame, at 1280x800; on an iPhone 13, a finger that moves 6px and 2px
+    // a frame in turn. Toward the home page's services and the 3D tour's viewer.
+    {
+      const bench = await chromium.launch({ args: ['--enable-gpu-benchmarking'] });
+      const wrong = [];
+      const counted = { passes: 0, aside: 0 };
+      // A seeded series of numbers from 0 to 1, the same in each run.
+      const series = (seed) => {
+        let state = seed >>> 0;
+        return () => {
+          state = (state * 1664525 + 1013904223) >>> 0;
+          return state / 4294967296;
+        };
+      };
+      for (const name of ['1280x800', 'iPhone 13']) {
+        const { ctx, page, errors } = await open(bench, { device: MORE[name], motion: true });
+        const cdp = await ctx.newCDPSession(page);
+        // Frame by frame: the time, the page's offset, how far the part is from
+        // the button's room (less than 0: in it), and whether the button is aside.
+        const watch = (selector, way) => page.evaluate(([selector, way]) => {
+          const launcher = document.querySelector('.assistant-launcher');
+          const part = document.querySelector(selector);
+          window.__frames = [];
+          window.__watching = true;
+          const tick = () => {
+            const box = launcher.getBoundingClientRect();
+            const rect = part.getBoundingClientRect();
+            window.__frames.push({ time: performance.now(), y: window.scrollY, far: way > 0 ? rect.top - (box.bottom + 8) : box.top - 8 - rect.bottom, aside: launcher.classList.contains('is-aside') });
+            if (window.__watching) requestAnimationFrame(tick);
+          };
+          requestAnimationFrame(tick);
+        }, [selector, way]);
+        // A pass: from `from` px beyond the room, the visitor's `move` toward the
+        // part; then each time the button came back while the part was still
+        // beyond the room and the page had moved in the last 100ms.
+        const pass = async (label, selector, way, from, move) => {
+          const start = await page.evaluate(([selector, way, from]) => {
+            const box = document.querySelector('.assistant-launcher').getBoundingClientRect();
+            const rect = document.querySelector(selector).getBoundingClientRect();
+            return Math.round(window.scrollY + (way > 0 ? rect.top - (box.bottom + 8 + from) : rect.bottom - (box.top - 8 - from)));
+          }, [selector, way, from]);
+          await page.evaluate((y) => window.scrollTo(0, y), start);
+          await frames(page);
+          await page.waitForTimeout(250);
+          await watch(selector, way);
+          await move();
+          await page.waitForTimeout(400);
+          const log = await page.evaluate(() => {
+            window.__watching = false;
+            return window.__frames;
+          });
+          let moved = -Infinity;
+          const back = [];
+          log.forEach((frame, index) => {
+            if (index && frame.y !== log[index - 1].y) moved = frame.time;
+            if (index && log[index - 1].aside && !frame.aside && frame.far > 0 && frame.time - moved < 100) back.push(Math.round(frame.far));
+          });
+          counted.passes += 1;
+          if (log.some((frame) => frame.aside)) counted.aside += 1;
+          if (back.length) wrong.push(`${name}, ${label}, from ${from}px: back with the part ${back.join(', ')}px from the room`);
+        };
+        try {
+          if (!MORE[name].isMobile) {
+            const notch = (way) => page.evaluate((way) => new Promise((resolve) => chrome.gpuBenchmarking.smoothScrollByXY(0, way * 100, resolve, 400, 400, chrome.gpuBenchmarking.MOUSE_INPUT, 100000, false)), way);
+            const notches = (way, from) => async () => {
+              for (let count = Math.ceil((from + 60) / 100); count > 0; count -= 1) {
+                const started = Date.now();
+                await notch(way);
+                await page.waitForTimeout(Math.max(0, 250 - (Date.now() - started)));
+              }
+            };
+            const trackpad = (way, seed) => async () => {
+              const next = series(seed);
+              let step = 4;
+              await page.mouse.move(60, 300);
+              for (let moved = 0; moved < 360; moved += step) {
+                step = Math.max(1, Math.min(14, step + Math.round((next() - 0.5) * 8)));
+                await page.mouse.wheel(0, way * step);
+                await page.waitForTimeout(16);
+              }
+            };
+            for (const [where, path, selector, way] of [['home', '', '.hero .schedule', -1], ['3D tour', '#how', '.tour-box .tour-stage', 1]]) {
+              await go(page, `${BASE}${path}`);
+              await page.waitForSelector('.assistant-launcher', { state: 'attached', timeout: 5000 });
+              await page.waitForTimeout(300);
+              for (let from = 60; from <= 230; from += 10) await pass(`${where}, wheel notches`, selector, way, from, notches(way, from));
+              for (let seed = 1; seed <= 6; seed += 1) await pass(`${where}, trackpad (series ${seed})`, selector, way, 300, trackpad(way, seed));
+            }
+          } else {
+            const finger = (way) => async () => {
+              let y = 600;
+              await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 60, y }] });
+              for (let count = 0; count < 40; count += 1) {
+                await page.waitForTimeout(16);
+                y -= way * (count % 2 ? 2 : 6);
+                await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 60, y }] });
+              }
+              await page.waitForTimeout(200);
+              await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+            };
+            await go(page, `${BASE}#how`);
+            await page.waitForSelector('.assistant-launcher', { state: 'attached', timeout: 5000 });
+            await page.waitForTimeout(300);
+            for (let from = 40; from <= 120; from += 16) {
+              await pass('3D tour, a finger moving up', '.tour-box .tour-stage', 1, from, finger(1));
+              await pass('3D tour, a finger moving down', '.tour-box .tour-stage', -1, from, finger(-1));
+            }
+          }
+        } catch (error) {
+          wrong.push(`${name}: ${error.message.split('\n')[0]}`);
+        }
+        if (errors.length) wrong.push(`${name}: ${errors.join(' | ')}`);
+        await ctx.close();
+      }
+      await bench.close();
+      // Each pass took the part into the button's room (so the button went aside).
+      check('as the visitor\'s scroll slows down and speeds up again on its way to a part (mouse wheel notches, a trackpad, an uneven finger): the assistant button, once aside, does not come back while the page still moves toward it; no console errors', counted.passes === 60 && counted.aside === counted.passes && wrong.length === 0, `${JSON.stringify(counted)} ${wrong.slice(0, 8).join(' | ')}`);
+    }
+
+    // After a fast scroll that stops close to a part, but clear of the button's
+    // room, the button is back in a moment, as the page is still. When it comes
+    // back it fades in, in 0.15s. Once the visitor's scroll has ended (the wheel
+    // still, the scroll bar let go), a script's jump (as Back and Forward make)
+    // gets no lead: the button is shown with the services 40px beyond its room.
+    // (A window with scroll bars.)
+    {
+      const bars = await chromium.launch({ ignoreDefaultArgs: ['--hide-scrollbars'] });
+      const { ctx, page, errors } = await open(bars, { device: SIZES['1280x800'], motion: true });
+      let seen = {};
+      // From 300px further down, a jump by script to the services 40px beyond
+      // the button's room; then, in each of the next 4 frames, whether it is aside.
+      const jump = () => page.evaluate(async () => {
+        const launcher = document.querySelector('.assistant-launcher');
+        const services = document.querySelector('.hero .schedule');
+        const to = Math.round(services.getBoundingClientRect().bottom + window.scrollY - (launcher.getBoundingClientRect().top - 8 - 40));
+        window.scrollTo(0, to + 300);
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        window.scrollTo(0, to);
+        const aside = [];
+        for (let count = 0; count < 4; count += 1) {
+          await new Promise((resolve) => requestAnimationFrame(resolve));
+          aside.push(launcher.classList.contains('is-aside'));
+        }
+        return { gap: Math.round(launcher.getBoundingClientRect().top - services.getBoundingClientRect().bottom), aside };
+      });
+      try {
+        await go(page, BASE);
+        await page.waitForSelector('.assistant-launcher', { state: 'attached', timeout: 5000 });
+        await page.waitForTimeout(300);
+        // The services' lower edge 30px above the button, reached with the wheel at 40px a frame, from 200px further down.
+        const target = await page.evaluate(() => Math.round(document.querySelector('.hero .schedule').getBoundingClientRect().bottom + window.scrollY - (document.querySelector('.assistant-launcher').getBoundingClientRect().top - 30)));
+        await page.evaluate((y) => window.scrollTo(0, y), target + 200);
+        await frames(page);
+        await page.waitForTimeout(300);
+        await page.mouse.move(40, 300);
+        for (let time = 0; time < 5; time += 1) { await page.mouse.wheel(0, -40); await page.waitForTimeout(16); }
+        await page.waitForTimeout(250);
+        seen.stopped = await page.evaluate(() => {
+          const launcher = document.querySelector('.assistant-launcher');
+          return { gap: Math.round(launcher.getBoundingClientRect().top - document.querySelector('.hero .schedule').getBoundingClientRect().bottom), aside: launcher.classList.contains('is-aside') };
+        });
+        await page.waitForTimeout(200);
+        seen.stopped.opacity = await page.evaluate(() => Number(getComputedStyle(document.querySelector('.assistant-launcher')).opacity));
+        seen.afterWheel = await jump();
+        // The scroll bar's thumb, dragged by 60px and let go.
+        const geo = await page.evaluate(() => ({ y: window.scrollY, bar: (document.documentElement.clientWidth + window.innerWidth) / 2, height: document.documentElement.clientHeight, length: document.documentElement.scrollHeight }));
+        const thumb = ((geo.y + geo.height / 2) / geo.length) * geo.height;
+        await page.mouse.move(geo.bar, thumb);
+        await page.mouse.down();
+        for (let moved = 10; moved <= 60; moved += 10) { await page.mouse.move(geo.bar, thumb + moved); await page.waitForTimeout(16); }
+        await page.mouse.up();
+        seen.dragged = Math.round((await page.evaluate(() => window.scrollY)) - geo.y);
+        await page.waitForTimeout(300);
+        seen.afterDrag = await jump();
+        // Aside at the top, then the page moved below the services at once: the opacity, frame by frame, from the moment it is back.
+        seen.fade = await page.evaluate(async () => {
+          const wait = (count) => new Promise((resolve) => { const next = (left) => (left ? requestAnimationFrame(() => next(left - 1)) : setTimeout(resolve, 0)); next(count); });
+          const launcher = document.querySelector('.assistant-launcher');
+          window.scrollTo(0, 0);
+          await wait(3);
+          await new Promise((resolve) => setTimeout(resolve, 300));
+          const before = launcher.classList.contains('is-aside');
+          window.scrollTo(0, document.querySelector('.hero .schedule').getBoundingClientRect().bottom + window.scrollY - launcher.getBoundingClientRect().top + 40);
+          const start = performance.now();
+          const samples = [];
+          await new Promise((resolve) => {
+            const sample = () => {
+              samples.push([Math.round(performance.now() - start), Number(getComputedStyle(launcher).opacity)]);
+              if (performance.now() - start < 600) requestAnimationFrame(sample);
+              else resolve();
+            };
+            requestAnimationFrame(sample);
+          });
+          return { before, back: !launcher.classList.contains('is-aside'), fading: samples.some(([, opacity]) => opacity > 0 && opacity < 1), full: samples.find(([, opacity]) => opacity === 1)?.[0] ?? null };
+        });
+      } catch (error) {
+        seen.error = error.message.split('\n')[0];
+      }
+      const noLead = (after) => Boolean(after && Math.abs(after.gap - 48) <= 1 && after.aside.every((aside) => !aside));
+      check('after a fast wheel scroll that stops with the services clear of the assistant button\'s room (30px above it), the button is back within 0.25s, and shown 0.2s later', Boolean(!seen.error && seen.stopped.gap > 8 + 3 && seen.stopped.gap <= 30 + 3 && !seen.stopped.aside && seen.stopped.opacity === 1), JSON.stringify(seen));
+      check('once the visitor\'s scroll has ended (the wheel still, the scroll bar let go), a script\'s jump gets no lead: with the services 40px beyond its room, the assistant button is shown', Boolean(!seen.error && noLead(seen.afterWheel) && seen.dragged > 50 && noLead(seen.afterDrag)), JSON.stringify(seen));
+      check('the assistant button fades back in, in 0.15s (with a frame to spare)', Boolean(!seen.error && seen.fade.before && seen.fade.back && seen.fade.fading && seen.fade.full !== null && seen.fade.full <= 150 + 40), JSON.stringify(seen));
+      check('no console errors (a fast scroll that stops near a part, a script\'s jump, and the fade)', errors.length === 0, errors.join(' | '));
+      await ctx.close();
+      await bars.close();
     }
 
     // The 3D tour on How it works, with the page at every height around it,
