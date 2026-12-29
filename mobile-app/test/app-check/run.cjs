@@ -28,8 +28,9 @@
 // Nothing reaches the real project, the website or the assistant service: the
 // page may reach only 127.0.0.1. A request for anywhere else is stopped and
 // fails the step, and so does an error on the page, up to a MOMENT after the
-// step (the first one answers for the app's start too). Before the first group
-// the check tries whether it still notices both, and stops if it does not.
+// step (the first one answers for the app's start too), and a page that crashes
+// or no longer answers. Before the first group the check tries whether it still
+// notices all but the last of these, and stops if it does not.
 //
 // Each step prints PASS or FAIL. A step that fails stops nobody; one that never
 // ends breaks its group off, and the steps left count as failed. At the end the
@@ -116,9 +117,11 @@ async function runGroup({ mark, steps, ...needs }, { open, report, limit }) {
       brokenOff = !phone || Boolean(error?.endless);
     }
     // What went wrong on the page meanwhile, which may be why the step failed,
-    // or in the moment after it. After the last step nobody else would tell.
+    // or in the moment after it. After the last step nobody else would tell,
+    // also not that the page has frozen.
     if (phone) {
-      await closing(phone.settle());
+      const end = await within(Math.min(limit, CLOSE_LIMIT), phone.settle()).catch((error) => error);
+      if (end?.endless) errors.push("The page no longer answers.");
       errors.push(...phone.problems.splice(0));
     }
     report(mark, name, errors);
@@ -199,6 +202,8 @@ const alarms = [
     ({ page }) => page.evaluate(() => new Promise((resolve) => (new WebSocket(location.origin.replace("http://127.0.0.1", "ws://elsewhere.localhost")).onclose = () => resolve()))),
     "A request for another host, stopped: WebSocket ws://elsewhere.localhost",
   ],
+  // The last one, as nothing works on that page afterwards.
+  ["a page that crashes", ({ page }) => page.goto("chrome://crash").catch(() => {}), "The page crashed."],
 ];
 
 // Tries them on a phone like any other. Fails if one is not noticed, or if the
@@ -277,6 +282,7 @@ async function openPhone(browser, address, { mark, people: names = [], jobs: pla
   const page = await context.newPage();
   page.setDefaultTimeout(15000);
   page.on("pageerror", (error) => problems.push(`An error on the page: ${error.message}`));
+  page.on("crash", () => problems.push("The page crashed."));
   page.on("dialog", (question) => question.accept()); // "Log out?"
   const shot = camera(page, path.join(SHOTS, mark));
   const settle = () => page.evaluate((ms) => new Promise((resolve) => setTimeout(resolve, ms)), MOMENT);

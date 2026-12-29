@@ -99,10 +99,13 @@ test("what breaks a moment after a step is still told with it, also after the la
 test("a phone that cannot be closed or photographed, or does not answer, holds up nobody", async () => {
   const never = () => new Promise(() => {});
   const gone = async () => assert.fail("gone");
-  for (const broken of [{ close: never }, { close: gone }, { shot: never }, { shot: gone }, { settle: never }, { settle: gone }]) {
-    const { told } = await run({ a: [fails, passes], b: [passes] }, { open: ({ mark }) => (mark === "a" ? broken : {}), limit: 60 });
-    assert.deepEqual(told, { a: ["fails: wrong", "passes"], b: ["passes"] });
+  const withPhone = (broken) => run({ a: [fails, passes], b: [passes] }, { open: ({ mark }) => (mark === "a" ? broken : {}), limit: 60 });
+  for (const broken of [{ close: never }, { close: gone }, { shot: never }, { shot: gone }, { settle: gone }]) {
+    assert.deepEqual((await withPhone(broken)).told, { a: ["fails: wrong", "passes"], b: ["passes"] });
   }
+  // A page that has frozen by the end of a step did not pass it, also not the last one.
+  const frozen = "The page no longer answers.";
+  assert.deepEqual((await withPhone({ settle: never })).told, { a: [`fails: wrong: ${frozen}`, `passes: ${frozen}`], b: ["passes"] });
 });
 
 test("three groups run at a time, the longest first", async () => {
@@ -150,21 +153,21 @@ test("a check that does not notice what must fail a step says so, and does not r
   const trial = (noticed, answered = false) => {
     const problems = [];
     let alarm = 0;
-    const evaluate = async () => {
+    const go = async () => {
       problems.push(...noticed[alarm]);
       alarm += 1;
       return answered;
     };
-    return tryAlarms(() => ({ page: { evaluate }, problems, settle: async () => {}, close: async () => {} }));
+    return tryAlarms(() => ({ page: { evaluate: go, goto: go }, problems, settle: async () => {}, close: async () => {} }));
   };
   const stopped = "A request for another host, stopped:";
-  const all = [["An error on the page: made up"], [`${stopped} GET http://elsewhere.localhost:1/`], [`${stopped} WebSocket ws://elsewhere.localhost:1/`]];
+  const all = [["An error on the page: made up"], [`${stopped} GET http://elsewhere.localhost:1/`], [`${stopped} WebSocket ws://elsewhere.localhost:1/`], ["The page crashed."]];
   await trial(all);
   // An error of the app itself neither stops the check, as the groups tell of
   // it, nor passes for the one expected.
   const own = "An error on the page: as the app started";
   await trial(all.with(0, [own, ...all[0]]));
-  for (const [index, what] of ["an error on the page", "a request for another host", "a WebSocket to another host"].entries()) {
+  for (const [index, what] of ["an error on the page", "a request for another host", "a WebSocket to another host", "a page that crashes"].entries()) {
     for (const noticed of [[], [own]]) {
       await assert.rejects(trial(all.with(index, noticed)), new RegExp(`no longer notices ${what}.* told ${noticed[0] || "nothing"}\\.$`));
     }

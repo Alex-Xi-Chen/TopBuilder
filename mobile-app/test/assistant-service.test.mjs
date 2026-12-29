@@ -3,6 +3,7 @@
 // Runs with the other app tests: npm run test:app.
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { ASSISTANT_SERVICE } from "../src/web/assistant-config.js";
 import { guides } from "../src/web/guides.js";
@@ -40,6 +41,24 @@ test("only a build made with the switch is a test build", async (t) => {
   assert.equal((await import("../src/test-build.js?without")).emulatorHost, "");
   process.env.EXPO_PUBLIC_FIREBASE_EMULATOR = "127.0.0.1";
   assert.equal((await import("../src/test-build.js?with")).emulatorHost, "127.0.0.1");
+});
+
+// The module decides where to ask when it is loaded, so this loads it once more,
+// in a process of its own without the switch. Its call reaches nothing.
+test("a build made without the switch asks the real service", () => {
+  const program = `
+    import { callService } from ${JSON.stringify(new URL("../src/assistant-service.js", import.meta.url))};
+    globalThis.XMLHttpRequest = class {
+      open(method, url) { console.log(method, url); }
+      setRequestHeader() {}
+      send() {}
+      abort() {}
+    };
+    callService("/chat", {}, { patience: 1 }).catch((error) => console.log(error.code));
+  `;
+  const { EXPO_PUBLIC_FIREBASE_EMULATOR, ...env } = process.env;
+  const said = execFileSync(process.execPath, ["--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", "--input-type=module", "--eval", program], { env, encoding: "utf8" });
+  assert.deepEqual(said.trim().split("\n"), [`POST ${ASSISTANT_SERVICE}/chat`, "timeout"]);
 });
 
 test("how long the service is left alone after a failure", () => {
