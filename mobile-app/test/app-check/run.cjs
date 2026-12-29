@@ -7,8 +7,9 @@
 //   npm --prefix test/rules run check:app
 //
 // The second command starts the emulators (project demo-topbuilder) and runs
-// this file. With CHECK=reviews before it only that group of steps runs; more
-// names are separated by commas, and a name given twice runs two copies.
+// this file, which stops at a build older than the app's files. With
+// CHECK=reviews before it only that group of steps runs; more names are
+// separated by commas, and a name given twice runs two copies.
 //
 // The steps are in groups: every file beside this one is a group, but for the
 // tools (page.cjs, data.cjs and assistant-stand-in.cjs). It exports
@@ -26,8 +27,9 @@
 //
 // Nothing reaches the real project, the website or the assistant service: the
 // page may reach only 127.0.0.1. A request for anywhere else is stopped and
-// fails the step, and so does an error on the page (the first step answers for
-// the app's start too).
+// fails the step, and so does an error on the page, up to a MOMENT after the
+// step (the first one answers for the app's start too). Before the first group
+// the check tries whether it still notices both, and stops if it does not.
 //
 // Each step prints PASS or FAIL. A step that fails stops nobody; one that never
 // ends breaks its group off, and the steps left count as failed. At the end the
@@ -46,14 +48,17 @@ const { startStandIn } = require("./assistant-stand-in.cjs");
 const { AUTH, clearEmulators, createPerson, FIRESTORE, people: everyone, seed } = require("./data.cjs");
 const { appTab, camera, connect } = require("./page.cjs");
 
-const ROOT = path.join(__dirname, "..", "..", "dist-test");
-const SHOTS = path.join(__dirname, "..", "shots");
+const APP = path.join(__dirname, "..", "..");
+const ROOT = path.join(APP, "dist-test");
+const SHOTS = path.join(APP, "test", "shots");
 const TOOLS = ["run", "page", "data", "assistant-stand-in"];
 // How many groups run at a time, and how long a step may take, in ms: many
-// times what the longest one needs. A phone gets CLOSE_LIMIT for a last
-// picture, and again to close.
+// times what the longest one needs. What it set off has a MOMENT more to go
+// wrong. A phone gets CLOSE_LIMIT to let that pass, again for a last picture,
+// and again to close.
 const AT_ONCE = 3;
 const STEP_LIMIT = 120000;
+const MOMENT = 100;
 const CLOSE_LIMIT = 20000;
 
 // ------------------------------------------------------------ the groups
@@ -110,8 +115,12 @@ async function runGroup({ mark, steps, ...needs }, { open, report, limit }) {
       // Without a phone, or with a step still running on it, there is no going on.
       brokenOff = !phone || Boolean(error?.endless);
     }
-    // What went wrong on the page meanwhile, which may be why the step failed.
-    if (phone) errors.push(...phone.problems.splice(0));
+    // What went wrong on the page meanwhile, which may be why the step failed,
+    // or in the moment after it. After the last step nobody else would tell.
+    if (phone) {
+      await closing(phone.settle());
+      errors.push(...phone.problems.splice(0));
+    }
     report(mark, name, errors);
     if (phone && errors.length) await closing(phone.shot(`failed-${name.replace(/\W+/g, "-")}`));
     if (phone && brokenOff) await closing(phone.close());
@@ -128,6 +137,83 @@ async function runGroups(groups, { open, report, limit = STEP_LIMIT }) {
     while (waiting.length) await runGroup(waiting.shift(), { open, report, limit });
   };
   await Promise.all(Array.from({ length: AT_ONCE }, work));
+}
+
+// The count of a run: how many checks there are comes from what is to run, not
+// from what happened to. `report` is told how each step ended, and prints it.
+// An error that reaches no step, such as that of a promise nobody waits for, is
+// for `stray`: one more check that failed. `verdict` prints the result, and is
+// true only if there were checks and every one of them passed.
+function tally(groups, print = console.log) {
+  let checks = groups.reduce((sum, { steps }) => sum + steps.length, 0);
+  let passed = 0;
+  function report(mark, name, errors) {
+    if (!errors.length) passed += 1;
+    const details = errors.map((error) => `\n      ${String(error?.stack || error).split("\n").slice(0, 8).join("\n      ")}`);
+    print(`${errors.length ? "FAIL" : "PASS"}  ${mark} > ${name}${details.join("")}`);
+  }
+  function stray(error) {
+    checks += 1;
+    report("run", "an error that no step waited for", [error]);
+  }
+  function verdict() {
+    print(`\n${passed}/${checks} checks passed`);
+    return checks > 0 && passed === checks;
+  }
+  return { report, stray, verdict };
+}
+
+// Ends the process once `run` has ended: with 0 only if its verdict is true.
+const finish = (run) =>
+  run.then(
+    (good) => process.exit(good ? 0 : 1),
+    (error) => {
+      console.error(error);
+      process.exit(1);
+    },
+  );
+
+// ------------------------------------------------------------ the alarms
+
+// What must fail the step it happens in, though the step itself passes: each a
+// step, with the error it must get. A check that no longer notices one of these
+// still prints "N/N checks passed", so main() tries them before anything else.
+// The other host is a name of this machine: nothing leaves it, even if nothing
+// stops the request.
+const alarms = [
+  [
+    "an error on the page",
+    ({ page }) => page.evaluate(() => void setTimeout(() => { throw new Error("made up"); }, 30)),
+    "An error on the page: made up",
+  ],
+  [
+    "a request for another host",
+    async ({ page }) => {
+      const answered = await page.evaluate(() => fetch(location.origin.replace("127.0.0.1", "elsewhere.localhost"), { mode: "no-cors" }).then(() => true, () => false));
+      if (answered) throw new Error("A request for another host was let through.");
+    },
+    "A request for another host, stopped: GET http://elsewhere.localhost",
+  ],
+  [
+    "a WebSocket to another host",
+    ({ page }) => page.evaluate(() => new Promise((resolve) => (new WebSocket(location.origin.replace("http://127.0.0.1", "ws://elsewhere.localhost")).onclose = () => resolve()))),
+    "A request for another host, stopped: WebSocket ws://elsewhere.localhost",
+  ],
+];
+
+// Tries them on a phone like any other. Fails if one is not noticed, or if the
+// app does not open.
+async function tryAlarms(open) {
+  const report = (mark, name, errors) => {
+    const broken = errors.find((error) => error instanceof Error);
+    if (broken) throw broken;
+    const [, , expected] = alarms.find(([alarm]) => alarm === name);
+    if (errors.some((error) => error.startsWith(expected))) return;
+    throw new Error(`The check no longer notices ${name}, so its result would say nothing. It should have told "${expected}", and told ${errors.join("; ") || "nothing"}.`);
+  };
+  // No pictures of what fails on purpose.
+  const opened = async (group) => ({ ...(await open(group)), shot: async () => {} });
+  await runGroups([{ mark: "alarms", steps: alarms }], { open: opened, report });
 }
 
 // ------------------------------------------------------------- the phone
@@ -150,6 +236,16 @@ function serve() {
   return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server)));
 }
 
+// The first file the app is built from that is newer than `bundle`, if any.
+function newerThan(bundle, app = APP) {
+  const built = fs.statSync(bundle).mtimeMs;
+  const inside = (folder) => fs.readdirSync(path.join(app, folder), { recursive: true }).map((file) => path.join(folder, file));
+  return ["App.js", "app.json", "index.js", ...inside("src"), ...inside("assets")].find((file) => {
+    const now = fs.statSync(path.join(app, file));
+    return now.isFile() && now.mtimeMs > built;
+  });
+}
+
 // Makes a group's people and jobs, opens the app at `address` on a phone of its
 // own, and resolves to what its steps get:
 //
@@ -161,6 +257,9 @@ function serve() {
 //   own        the id a job or review of data.cjs has in this group: own("job-write")
 //   assistant  its stand-in for the assistant service (see assistant-stand-in.cjs)
 //   shot       takes a screenshot: shot("name")
+//
+// The runner also gets `problems`, what went wrong on the page, `settle`, which
+// gives the page the moment after a step, and `close`.
 async function openPhone(browser, address, { mark, people: names = [], jobs: plan = {} }) {
   const own = (id) => `${mark}-${id}`;
   const people = {};
@@ -180,16 +279,18 @@ async function openPhone(browser, address, { mark, people: names = [], jobs: pla
   page.on("pageerror", (error) => problems.push(`An error on the page: ${error.message}`));
   page.on("dialog", (question) => question.accept()); // "Log out?"
   const shot = camera(page, path.join(SHOTS, mark));
+  const settle = () => page.evaluate((ms) => new Promise((resolve) => setTimeout(resolve, ms)), MOMENT);
+  const close = () => Promise.all([context.close(), assistant.close()]);
   try {
     await page.goto(address);
     await appTab(page, copy.nav.account).waitFor({ timeout: 30000 });
   } catch (error) {
     // Why is more likely in what went wrong on the page than in the error here.
     await shot("did-not-open").catch(() => {});
+    await within(CLOSE_LIMIT, close()).catch(() => {});
     throw new Error(["The app did not open.", ...problems, error].map((reason) => reason.message || reason).join("\n"));
   }
-  const close = () => Promise.all([context.close(), assistant.close()]);
-  return { page, net, people, uid, jobs, own, assistant, shot, problems, close };
+  return { page, net, people, uid, jobs, own, assistant, shot, problems, settle, close };
 }
 
 // --------------------------------------------------------------- the run
@@ -201,45 +302,31 @@ async function main() {
   }
   // A build without the emulator switch would use the real project.
   const bundles = path.join(ROOT, "_expo", "static", "js", "web");
-  const built = fs.existsSync(bundles) && fs.readdirSync(bundles).some((name) => fs.readFileSync(path.join(bundles, name), "utf8").includes('"127.0.0.1"'));
-  if (!built) throw new Error(`No test build in ${ROOT}: run \`npm run export:test\` in mobile-app first.`);
+  const built = fs.existsSync(bundles) ? fs.readdirSync(bundles).map((name) => path.join(bundles, name)) : [];
+  const bundle = built.find((file) => fs.readFileSync(file, "utf8").includes('"127.0.0.1"'));
+  if (!bundle) throw new Error(`No test build in ${ROOT}: run \`npm run export:test\` in mobile-app first.`);
+  const changed = newerThan(bundle);
+  if (changed) throw new Error(`The build in ${ROOT} is older than ${changed}: run \`npm run export:test\` in mobile-app again.`);
   fs.rmSync(SHOTS, { recursive: true, force: true });
   fs.mkdirSync(SHOTS, { recursive: true });
 
-  // Counted from what is to run, not from what happened to.
-  let checks = groups.reduce((sum, { steps }) => sum + steps.length, 0);
-  let passed = 0;
-  const report = (mark, name, errors) => {
-    if (!errors.length) passed += 1;
-    const details = errors.map((error) => `\n      ${String(error?.stack || error).split("\n").slice(0, 8).join("\n      ")}`);
-    console.log(`${errors.length ? "FAIL" : "PASS"}  ${mark} > ${name}${details.join("")}`);
-  };
-  // An error that reaches no step, such as that of a promise nobody waits for,
-  // is one more check that failed, and stops nobody.
-  const stray = (error) => {
-    checks += 1;
-    report("run", "an error that no step waited for", [error]);
-  };
-  process.on("unhandledRejection", stray);
+  const { report, stray, verdict } = tally(groups);
+  // Also for the promises that nobody waits for: Node brings their errors here.
   process.on("uncaughtException", stray);
 
   await clearEmulators();
   const server = await serve();
-  const browser = await require("playwright").chromium.launch();
-  await runGroups(groups, { report, open: (group) => openPhone(browser, `http://127.0.0.1:${server.address().port}/`, group) });
+  // A second net under the one in page.cjs: whatever is not on this machine is
+  // asked of a proxy that is not there. (A rule for names would not do: where
+  // the environment names a proxy, that proxy looks them up.)
+  const browser = await require("playwright").chromium.launch({ proxy: { server: "http://127.0.0.1:1", bypass: "127.0.0.1" } });
+  const open = (group) => openPhone(browser, `http://127.0.0.1:${server.address().port}/`, group);
+  await tryAlarms(open);
+  await runGroups(groups, { open, report });
   await within(CLOSE_LIMIT, browser.close()).catch(() => {});
-  console.log(`\n${passed}/${checks} checks passed`);
-  return passed === checks;
+  return verdict();
 }
 
-module.exports = { chosen, runGroups };
+module.exports = { chosen, finish, newerThan, runGroups, tally, tryAlarms };
 
-if (require.main === module) {
-  main().then(
-    (ok) => process.exit(ok ? 0 : 1),
-    (error) => {
-      console.error(error);
-      process.exit(1);
-    },
-  );
-}
+if (require.main === module) finish(main());

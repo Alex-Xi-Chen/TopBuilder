@@ -38,8 +38,13 @@ const liteRead = (request, url) => toFirestore(request, url) && /:(batchGet|runQ
 //                above, or any other test of (request, url)
 //   net.hold     which requests wait, in `net.held`, until net.letGo()
 //   net.watch    sees each request, which goes on once this has resolved
-//   net.answers  while it is a list, gets each response that comes
+//   net.answers  while it is a list, gets each response that comes. The
+//                assistant's carry the stand-in's own port, so toAssistant does
+//                not know them: `assistant.received` is the thing to read
 //   net.reads    the lite reads on their way (see readsSettled)
+//
+// The website obeys only net.fail: what is held or watched goes on afterwards,
+// which here would be to the real one.
 async function connect(context, { assistant, problems }) {
   const net = { fail: null, hold: null, held: [], watch: null, answers: null, reads: new Set() };
 
@@ -55,17 +60,21 @@ async function connect(context, { assistant, problems }) {
     for (const handled of net.held.splice(0)) await goOn(handled);
   };
 
+  const stopped = (method, { origin, pathname }) => problems.push(`A request for another host, stopped: ${method} ${origin}${pathname}`);
+
   async function route(handled) {
     const request = handled.request();
     const url = new URL(request.url());
-    if (!LOCAL.has(url.hostname)) {
-      if (SITE.has(url.hostname)) {
-        return handled.fulfill({ status: 200, headers: { date: new Date().toUTCString(), "access-control-allow-origin": "*", "access-control-expose-headers": "date" }, body: "" });
-      }
-      problems.push(`A request for another host, stopped: ${url.origin}${url.pathname}`);
+    // The website may be read. Whatever is sent to it is stopped like the rest.
+    const site = SITE.has(url.hostname) && ["GET", "HEAD"].includes(request.method());
+    if (!site && !LOCAL.has(url.hostname)) {
+      stopped(request.method(), url);
       return handled.abort("blockedbyclient");
     }
     if (net.fail?.(request, url)) return handled.abort("connectionrefused");
+    if (site) {
+      return handled.fulfill({ status: 200, headers: { date: new Date().toUTCString(), "access-control-allow-origin": "*", "access-control-expose-headers": "date" }, body: "" });
+    }
     if (net.hold?.(request, url)) {
       net.held.push(handled);
       return undefined;
@@ -75,6 +84,11 @@ async function connect(context, { assistant, problems }) {
   }
 
   await context.route("**/*", (handled) => route(handled).catch((error) => problems.push(error)));
+  // A WebSocket does not come through there.
+  await context.routeWebSocket((url) => !LOCAL.has(url.hostname), (socket) => {
+    stopped("WebSocket", new URL(socket.url()));
+    return socket.close();
+  });
   context.on("request", (request) => liteRead(request, new URL(request.url())) && net.reads.add(request));
   context.on("requestfinished", (request) => net.reads.delete(request));
   context.on("requestfailed", (request) => net.reads.delete(request));

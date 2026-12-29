@@ -1,13 +1,21 @@
 // How the browser check runs its groups of steps (app-check/run.cjs): a step
 // that fails, a group that breaks off and a step that never ends stop nobody
-// else, and every step is told and counted. The groups here are made up, and
-// their phones have no browser. Runs with the other app tests: npm run test:app.
+// else, every step is told and counted, and only a run in which all of them
+// passed is a good one. Also what its pages may reach (page.cjs). The groups
+// here are made up, and their phones have no browser: that the browser's errors
+// and requests do arrive, the check tries itself before each run (tryAlarms).
+// Runs with the other app tests: npm run test:app.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { createRequire } from "node:module";
+import os from "node:os";
+import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
-const { chosen, runGroups } = createRequire(import.meta.url)("./app-check/run.cjs");
+const require = createRequire(import.meta.url);
+const { chosen, finish, newerThan, runGroups, tally, tryAlarms } = require("./app-check/run.cjs");
+const { connect } = require("./app-check/page.cjs");
 
 const passes = ["passes", async () => {}];
 const fails = ["fails", async () => assert.fail("wrong")];
@@ -22,7 +30,7 @@ async function run(groups, { open = () => ({}), limit = 1000 } = {}) {
     Object.entries(groups).map(([mark, steps]) => ({ mark, steps })),
     {
       limit,
-      open: async (group) => ({ problems: [], shot: async () => {}, close: async () => closed.push(group.mark), ...(await open(group)) }),
+      open: async (group) => ({ problems: [], settle: async () => {}, shot: async () => {}, close: async () => closed.push(group.mark), ...(await open(group)) }),
       report: (mark, name, errors) => told[mark].push([name, ...errors.map((error) => error.message || error)].join(": ")),
     },
   );
@@ -81,9 +89,17 @@ test("what goes wrong on the page fails the step it happens in", async () => {
   assert.deepEqual(told.a, ["passes: as the app started", "passes", "breaks: one: two", "fails: wrong: meanwhile", "passes"]);
 });
 
-test("a phone that cannot be closed or photographed holds up nobody", async () => {
+test("what breaks a moment after a step is still told with it, also after the last one", async () => {
+  const problems = [];
+  const breaks = ["breaks later", async () => void setTimeout(() => problems.push("late"), 20)];
+  const { told } = await run({ a: [breaks, passes, breaks] }, { open: () => ({ problems, settle: () => delay(60) }) });
+  assert.deepEqual(told.a, ["breaks later: late", "passes", "breaks later: late"]);
+});
+
+test("a phone that cannot be closed or photographed, or does not answer, holds up nobody", async () => {
   const never = () => new Promise(() => {});
-  for (const broken of [{ close: never }, { close: async () => assert.fail("gone") }, { shot: never }, { shot: async () => assert.fail("gone") }]) {
+  const gone = async () => assert.fail("gone");
+  for (const broken of [{ close: never }, { close: gone }, { shot: never }, { shot: gone }, { settle: never }, { settle: gone }]) {
     const { told } = await run({ a: [fails, passes], b: [passes] }, { open: ({ mark }) => (mark === "a" ? broken : {}), limit: 60 });
     assert.deepEqual(told, { a: ["fails: wrong", "passes"], b: ["passes"] });
   }
@@ -103,4 +119,113 @@ test("three groups run at a time, the longest first", async () => {
   await run({ short: [step], longest: [step, step, step, step], long: [step, step, step], middle: [step, step], last: [step] }, { open });
   assert.equal(most, 3);
   assert.deepEqual(began, ["longest", "long", "middle", "short", "last"]);
+});
+
+test("a run is good only if it had checks and every one of them passed", () => {
+  // `planned` steps, told with these errors each, and what reached no step.
+  const result = (planned, told, strays = []) => {
+    const printed = [];
+    const { report, stray, verdict } = tally([{ steps: Array(planned).fill(passes) }], (line) => printed.push(line.trim()));
+    told.forEach((errors, index) => report("a", `step ${index + 1}`, errors));
+    strays.forEach(stray);
+    return [verdict(), ...printed];
+  };
+  assert.deepEqual(result(2, [[], []]), [true, "PASS  a > step 1", "PASS  a > step 2", "2/2 checks passed"]);
+  assert.deepEqual(result(2, [[], ["one", "two"]]), [false, "PASS  a > step 1", "FAIL  a > step 2\n      one\n      two", "1/2 checks passed"]);
+  assert.deepEqual(result(2, [[]]), [false, "PASS  a > step 1", "1/2 checks passed"], "a step nobody told of counts");
+  assert.deepEqual(result(1, [[]], ["lost"]), [false, "PASS  a > step 1", "FAIL  run > an error that no step waited for\n      lost", "1/2 checks passed"]);
+  assert.deepEqual(result(0, []), [false, "0/0 checks passed"]);
+});
+
+test("only a good run ends with exit code 0", async (t) => {
+  const codes = [];
+  t.mock.method(process, "exit", (code) => codes.push(code));
+  t.mock.method(console, "error", () => {});
+  for (const main of [async () => true, async () => false, async () => {}, async () => assert.fail("no test build")]) await finish(main());
+  assert.deepEqual(codes, [0, 1, 1, 1]);
+});
+
+test("a check that does not notice what must fail a step says so, and does not run", async () => {
+  // Tries the alarms on a phone that notices these problems at each in turn.
+  const trial = (noticed, answered = false) => {
+    const problems = [];
+    let alarm = 0;
+    const evaluate = async () => {
+      problems.push(...noticed[alarm]);
+      alarm += 1;
+      return answered;
+    };
+    return tryAlarms(() => ({ page: { evaluate }, problems, settle: async () => {}, close: async () => {} }));
+  };
+  const stopped = "A request for another host, stopped:";
+  const all = [["An error on the page: made up"], [`${stopped} GET http://elsewhere.localhost:1/`], [`${stopped} WebSocket ws://elsewhere.localhost:1/`]];
+  await trial(all);
+  // An error of the app itself neither stops the check, as the groups tell of
+  // it, nor passes for the one expected.
+  const own = "An error on the page: as the app started";
+  await trial(all.with(0, [own, ...all[0]]));
+  for (const [index, what] of ["an error on the page", "a request for another host", "a WebSocket to another host"].entries()) {
+    for (const noticed of [[], [own]]) {
+      await assert.rejects(trial(all.with(index, noticed)), new RegExp(`no longer notices ${what}.* told ${noticed[0] || "nothing"}\\.$`));
+    }
+  }
+  await assert.rejects(trial(all, true), /let through/);
+  await assert.rejects(tryAlarms(() => assert.fail("The app did not open.")), /^AssertionError.*The app did not open/);
+});
+
+test("a page reaches 127.0.0.1 only, the website is answered in its place, and anything else is stopped and told", async () => {
+  const problems = [];
+  let route;
+  const context = { on() {}, route: async (pattern, handler) => (route = handler), routeWebSocket: async () => {} };
+  const net = await connect(context, { assistant: { port: 5 }, problems });
+  const ask = async (method, url) => {
+    let end = "waits";
+    await route({
+      request: () => ({ method: () => method, url: () => url }),
+      continue: async ({ url: to = url }) => (end = `goes to ${to}`),
+      fulfill: async () => (end = "answered here"),
+      abort: async () => (end = "stopped"),
+    });
+    return end;
+  };
+  assert.equal(await ask("POST", "http://127.0.0.1:9099/x"), "goes to http://127.0.0.1:9099/x");
+  assert.equal(await ask("POST", "http://127.0.0.1:8790/chat"), "goes to http://127.0.0.1:5/chat", "the group's own stand-in");
+  assert.equal(await ask("HEAD", "https://topbuilderhome.com/?clock=1"), "answered here");
+  assert.equal(await ask("GET", "https://www.topbuilderhome.com/"), "answered here");
+  assert.deepEqual(problems.splice(0), []);
+  assert.equal(await ask("GET", "https://elsewhere.test/x?not=told"), "stopped");
+  assert.equal(await ask("POST", "https://topbuilderhome.com/form"), "stopped", "nothing is sent to the website");
+  const told = ["A request for another host, stopped: GET https://elsewhere.test/x", "A request for another host, stopped: POST https://topbuilderhome.com/form"];
+  assert.deepEqual(problems.splice(0), told);
+
+  // Without a connection the website does not answer either, and what may not
+  // be asked is told all the same.
+  net.fail = () => true;
+  const ends = [await ask("HEAD", "https://topbuilderhome.com/"), await ask("POST", "http://127.0.0.1:9099/x"), await ask("GET", "https://elsewhere.test/x")];
+  assert.deepEqual([ends, problems], [["stopped", "stopped", "stopped"], [told[0]]]);
+  // What is held must never go on to the real website.
+  net.fail = null;
+  net.hold = () => true;
+  assert.deepEqual([await ask("POST", "http://127.0.0.1:9099/x"), await ask("HEAD", "https://topbuilderhome.com/")], ["waits", "answered here"]);
+});
+
+test("a build older than a file of the app is found out", (t) => {
+  const app = fs.mkdtempSync(path.join(os.tmpdir(), "app-check-"));
+  t.after(() => fs.rmSync(app, { recursive: true }));
+  const write = (file, seconds) => {
+    const full = path.join(app, file);
+    fs.mkdirSync(path.dirname(full), { recursive: true });
+    fs.writeFileSync(full, "");
+    fs.utimesSync(full, seconds, seconds);
+    return full;
+  };
+  const sources = ["App.js", "app.json", "index.js", "assets/photo.webp", "src/theme.js", "src/screens/home.js"].map(path.normalize);
+  for (const file of sources) write(file, 1000);
+  const bundle = write("dist-test/bundle.js", 2000);
+  assert.equal(newerThan(bundle, app), undefined);
+  for (const file of sources) {
+    write(file, 3000);
+    assert.equal(newerThan(bundle, app), file);
+    write(file, 1000);
+  }
 });

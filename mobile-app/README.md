@@ -39,7 +39,9 @@ App.js                     Tabs, navigation, sign-in state, checklist ticks
 src/theme.js               Colours, fonts, type sizes
 src/ui.js                  Buttons, chips, fields, checkboxes, cards, drawings
 src/svg.js                 Web drawings to react-native-svg
-src/firebase.js            The website's Firebase project; sign-in kept on the phone; the emulator switch
+src/firebase.js            The website's Firebase project; sign-in kept on the phone
+src/test-build.js          The emulator switch: whether this is a test build (see Tests)
+src/assistant-service.js   Calls to the assistant service
 src/services.js            Firestore reads and writes
 src/storage.js             Values kept on the phone
 src/reviews-data.js        Review reads and writes: the website's code on Firestore lite
@@ -89,9 +91,9 @@ From the repository root:
 npm run test:app
 ```
 
-This runs the Node tests in `test/` with the Firestore emulator and the repository's rules: the review data (`src/reviews-data.js`: stages, sends, published pairs, profiles, the clock retry, and documents equal to the website's), review drafts and checks, Report, Block, account deletion, the return to the foreground, and the Metro cache setting. It needs Java, and the emulator tools in the root's `test/rules` (install them once from the root with `npm --prefix test/rules ci`).
+This runs the Node tests in `test/` with the Firestore emulator and the repository's rules: the review data (`src/reviews-data.js`: stages, sends, published pairs, profiles, the clock retry, and documents equal to the website's), review drafts and checks, Report, Block, account deletion, the return to the foreground, calls to the assistant service, the emulator switch and the Metro cache setting, and how the end-to-end check below runs its steps. It needs Java, and the emulator tools in the root's `test/rules` (install them once from the root with `npm --prefix test/rules ci`).
 
-To see the screens against the emulators, build the web version with the emulator switch (`npm run export:test` sets `EXPO_PUBLIC_FIREBASE_EMULATOR=127.0.0.1`), then run the end-to-end check under the Firestore and Auth emulators. The check (`test/app-check/`, a file for each group of steps) needs Playwright with Chromium, as the App Store screenshots do. With `CHECK=reviews` before the last command, only that group runs (separate several with commas):
+To see the screens against the emulators, build the web version with the emulator switch (`npm run export:test` sets `EXPO_PUBLIC_FIREBASE_EMULATOR=127.0.0.1`), then run the end-to-end check under the Firestore and Auth emulators. The check (`test/app-check/`, a file for each group of steps) needs Playwright with Chromium, as the App Store screenshots do. With `CHECK=reviews` before the last command, only that group runs (separate several with commas). The check stops at a build older than the app's files, so build again after each change:
 
 ```bash
 cd mobile-app
@@ -100,7 +102,7 @@ cd ..
 npm --prefix test/rules run check:app
 ```
 
-With `EXPO_PUBLIC_FIREBASE_EMULATOR` set when the app is built, `src/firebase.js` uses the project `demo-topbuilder` and connects to the emulators on that host (Auth on port 9099, Firestore on 8085), so nothing reaches the real project. Release builds never set it. `dist-test/` and the check's screenshots (`test/shots/`) are not committed.
+With `EXPO_PUBLIC_FIREBASE_EMULATOR` set when the app is built (`src/test-build.js`), `src/firebase.js` uses the project `demo-topbuilder` and connects to the emulators on that host (Auth on port 9099, Firestore on 8085), and the assistant's questions go to a stand-in for its service there (port 8790, `test/app-check/assistant-stand-in.cjs`), so nothing reaches the real project or the real service. Release builds never set it. `dist-test/` and the check's screenshots (`test/shots/`) are not committed.
 
 ## App Store screenshots
 
