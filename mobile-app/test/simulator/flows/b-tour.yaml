@@ -1,21 +1,21 @@
-# For one run only: the 3D tour, whose message had lost its place on iPhones.
+# For one run only: the 3D tour, whose message while it loads had lost its place
+# over the model on iPhones.
 appId: com.topbuilderhome.app
 ---
 - runFlow: parts/start.yaml
-- tapOn: "Account"
 - scrollUntilVisible:
-    element: "Contact us"
-    speed: 80
-- tapOn: "How it works"
-- tapOn: "3. Compare"
-- scrollUntilVisible:
-    element: "How we review contractors"
-    speed: 80
-- takeScreenshot: trial-how
-- tapOn: "Start the 3D tour"
+    element: "Try a 3D tour"
+    centerElement: true
+    timeout: 60000
+- tapOn: "Try a 3D tour"
 - takeScreenshot: trial-tour-at-first
 - extendedWaitUntil:
     notVisible: "Loading the 3D tour."
     timeout: 60000
-- waitForAnimationToEnd
 - takeScreenshot: trial-tour
+- tapOn: "Bathroom"
+- takeScreenshot: trial-bathroom-at-first
+- extendedWaitUntil:
+    notVisible: "Loading the 3D tour."
+    timeout: 60000
+- takeScreenshot: trial-bathroom
