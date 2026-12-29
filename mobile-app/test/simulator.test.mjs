@@ -35,6 +35,7 @@ const app = path.join(base, "Made up.app");
 //   silent   the calls of maestro that break off without a word about any flow
 //   breaks   the calls that break off after the first flow
 //   stops    the calls that say nothing more after the first flow, and do not end
+//   talks    the calls that go on talking after the first flow, and do not end
 //   twice    the calls that tell each result twice
 const PROGRAM = `#!/usr/bin/env node
 const fs = require("node:fs");
@@ -45,7 +46,7 @@ const args = process.argv.slice(2);
 const calls = path.join(tools, "calls");
 const before = fs.readFileSync(calls, "utf8").split("\\n").filter((line) => line.startsWith(JSON.stringify([name, ...args.slice(0, 2)]).slice(0, -1))).length;
 fs.appendFileSync(calls, JSON.stringify([name, ...args]) + "\\n");
-const { boots = 99, crashes, fails = [], silent = [], breaks = [], stops = [], twice = [] } = JSON.parse(fs.readFileSync(path.join(tools, "plan"), "utf8"));
+const { boots = 99, crashes, fails = [], silent = [], breaks = [], stops = [], talks = [], twice = [] } = JSON.parse(fs.readFileSync(path.join(tools, "plan"), "utf8"));
 const save = (file, text) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); };
 const forever = () => setInterval(() => {}, 1000);
 const types = [{ name: "iPhone SE (3rd generation)", identifier: "type.se3" }, { name: "iPad (A16)", identifier: "type.ipad" }];
@@ -101,7 +102,12 @@ const programs = {
       ]));
       const result = why === undefined ? "[Passed] " + flow + " (12s)" : "[Failed] " + flow + " (1m 5s)" + (why && " (" + why + ")");
       for (let times = twice.includes(call) ? 2 : 1; times > 0; times -= 1) console.log(result);
-      if (stops.includes(call)) return forever();
+      if (stops.includes(call) || talks.includes(call)) {
+        // The driver, a program of its own that Maestro has started.
+        save(path.join(tools, "driver"), String(require("node:child_process").spawn("sleep", ["60"], { stdio: "ignore" }).pid));
+        if (talks.includes(call)) setInterval(() => console.log("still at it"), 100);
+        return forever();
+      }
       if (breaks.includes(call)) process.exit(1);
     }
     process.exit(failed ? 1 : 0);
@@ -145,11 +151,11 @@ async function run(plan = {}, options = {}) {
       .trim()
       .split("\n")
       .map((line) => JSON.parse(line));
-  const limits = { call: 5000, boot: 1500, open: 100, quiet: 1500 };
+  const limits = { call: 5000, boot: 1500, open: 100, quiet: 1500, all: 60000, ...options.limits };
   let good;
   let error;
   try {
-    good = await walk({ name: "pretend", os: "18.6", device: "iPhone SE (3rd generation)", app, flows, pictures, limits, print: (text) => printed.push(...text.split("\n")), ...options });
+    good = await walk({ name: "pretend", os: "18.6", device: "iPhone SE (3rd generation)", app, flows, pictures, print: (text) => printed.push(...text.split("\n")), ...options, limits });
   } catch (reason) {
     error = reason;
   }
@@ -158,13 +164,14 @@ async function run(plan = {}, options = {}) {
   const given = calls()
     .filter(([program]) => program === "maestro")
     .map((call) => call.filter((arg) => arg.endsWith(".yaml")).map((file) => path.relative(flows, file)));
-  // The phone's log is read apart from that.
+  // The phone's log is read apart from that, and what is switched off at a start is told apart.
   const all = calls()
     .filter(([program]) => program === "xcrun")
-    .map(([, , ...rest]) => rest.filter((arg) => !arg.startsWith("--stderr=")).join(" "));
-  const simctl = all.filter((call) => !call.startsWith("spawn"));
-  const logs = all.filter((call) => call.startsWith("spawn"));
-  return { good, error, printed, results, given, simctl, logs, calls: calls() };
+    .map(([, , ...rest]) => rest);
+  const simctl = all.filter(([call]) => call !== "spawn").map((call) => call.filter((arg) => !/^--(stderr|disabledJob)=/.test(arg)).join(" "));
+  const logs = all.filter(([call]) => call === "spawn").map((call) => call.join(" "));
+  const off = all.filter(([call]) => call === "boot").map((call) => call.filter((arg) => arg.startsWith("--disabledJob=")).map((arg) => arg.slice(14)));
+  return { good, error, printed, results, given, simctl, logs, off, calls: calls() };
 }
 
 // ----------------------------------------------------------------- the run
@@ -178,7 +185,8 @@ test("all flows go to Maestro in one call, first.yaml before the others, and tho
   assert.deepEqual(simctl, [
     "list runtimes --json",
     "create TopBuilder pretend type.se3 runtime.18-6",
-    "bootstatus UDID-1 -b",
+    "boot UDID-1",
+    "bootstatus UDID-1",
     `install UDID-1 ${app}`,
     "launch UDID-1 com.topbuilderhome.app",
     "ui UDID-1 content_size large",
@@ -196,7 +204,17 @@ test("a flow that fails is tried once more after a restart, alone, and its line 
   assert.equal(good, true);
   assert.deepEqual(given, [["first.yaml", "home.yaml"], ["home.yaml"], ["request-large.yaml"]]);
   assert.deepEqual(results, ["PASS  pretend > first (12s)", "PASS  pretend > home (12s, second try)", "PASS  pretend > request-large (12s)"]);
-  assert.deepEqual(simctl.slice(5, 9), ["ui UDID-1 content_size large", "shutdown UDID-1", "bootstatus UDID-1 -b", "ui UDID-1 content_size large"]);
+  assert.deepEqual(simctl.slice(6, 11), ["ui UDID-1 content_size large", "shutdown UDID-1", "boot UDID-1", "bootstatus UDID-1", "ui UDID-1 content_size large"]);
+});
+
+test("the simulator starts without what iOS does for itself, each time, and with what the flows need", async () => {
+  const { off } = await run({ fails: [{ home: "Element not found: Log in" }] });
+  assert.equal(off.length, 2);
+  assert.deepEqual(off[1], off[0]);
+  for (const job of ["PosterBoard", "chronod", "healthd", "intelligenceplatformd"]) assert.ok(off[0].includes(`com.apple.${job}`), job);
+  assert.equal(new Set(off[0]).size, off[0].length);
+  // The Home Screen, the screen, apps, the share sheet, the driver.
+  for (const job of ["SpringBoard", "backboardd", "runningboardd", "sharingd", "testmanagerd", "gamed"]) assert.ok(!off[0].includes(`com.apple.${job}`), job);
 });
 
 test("a flow that fails twice fails the run, with the reason in its line and a picture of the screen", async () => {
@@ -251,6 +269,30 @@ test("a Maestro that says nothing any more is stopped, and the flows it had told
   assert.equal(good, true);
   assert.deepEqual(given, [["first.yaml", "home.yaml"], ["home.yaml"], ["request-large.yaml"]]);
   assert.deepEqual(results, ["PASS  pretend > first (12s)", "PASS  pretend > home (12s, second try)", "PASS  pretend > request-large (12s)"]);
+});
+
+// Whether a program still runs. One that has ended can stay in the list of
+// programs as "Z" until somebody asks how it ended.
+function runs(pid) {
+  try {
+    return !execFileSync("ps", ["-o", "stat=", "-p", String(pid)], { encoding: "utf8" }).startsWith("Z");
+  } catch {
+    return false;
+  }
+}
+
+test("a run that takes too long ends by itself, with a line for each flow, and leaves nothing behind", async () => {
+  const { good, results, given, printed, simctl } = await run({ talks: [0] }, { limits: { all: 2500 } });
+  assert.equal(good, false);
+  assert.deepEqual(given, [["first.yaml", "home.yaml"]], "no time for a second try");
+  assert.deepEqual(results, [
+    "PASS  pretend > first (12s)",
+    "FAIL  pretend > home: Maestro did not tell how it ended: the time for all flows is up",
+    "FAIL  pretend > request-large: the time for all flows is up",
+  ]);
+  assert.ok(printed.includes("1/3 flows passed"));
+  assert.deepEqual(simctl.slice(-2), ["shutdown UDID-1", "delete UDID-1"]);
+  assert.equal(runs(Number(fs.readFileSync(path.join(tools, "driver"), "utf8"))), false, "what Maestro had started is stopped with it");
 });
 
 test("a simulator that does not start ends the run at once, with one line for a reason", async () => {

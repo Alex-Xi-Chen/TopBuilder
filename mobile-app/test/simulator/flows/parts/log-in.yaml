@@ -7,19 +7,25 @@ appId: com.topbuilderhome.app
 - extendedWaitUntil:
     visible: "Log in to TopBuilder"
     timeout: 15000
-# Maestro cannot type into a field that hides what is typed.
+# So that type.yaml can see what it has typed.
 - tapOn: "Show password"
 # A field's name stands above it as well: the second is the field. Return closes
 # the keyboard, which may be over what comes next.
 - tapOn:
     text: "Email"
     index: 1
-- inputText: ${JSON.parse(PEOPLE)[WHO].email}
+- runFlow:
+    file: type.yaml
+    env:
+      TEXT: ${JSON.parse(PEOPLE)[WHO].email}
 - pressKey: Enter
 - tapOn:
     text: "Password"
     index: 1
-- inputText: ${PASSWORD}
+- runFlow:
+    file: type.yaml
+    env:
+      TEXT: ${PASSWORD}
 - pressKey: Enter
 - tapOn: "Log in"
 - extendedWaitUntil:

@@ -72,12 +72,47 @@ const ASSISTANT_PORT = 8790;
 // run does not start before they do.
 const REAL = ["firestore.googleapis.com", "identitytoolkit.googleapis.com", "securetoken.googleapis.com", "assistant.topbuilderhome.com", "topbuilderhome.com"];
 
+// What iOS does for itself, as launchd calls it, after "com.apple.": widgets and
+// wallpapers, Siri, search, iCloud and the stores, mail and contacts, Safari's
+// lists, Screen Time, Health and Home, photos, news and maps, calls, AirDrop and
+// the Watch, statistics, Wallet and downloads. A new simulator does all of it at
+// once, with 280 processes. On GitHub's Macs (3 cores, 7 GB) letters that were
+// typed got lost over it, the app gave up on Firestore and one Mac died. So it
+// starts without. These ran in a new simulator with iOS 26.5; a name that a
+// system does not know does no harm.
+//
+// A flow that needs one of them gets it back when its name is taken out here.
+// These stay, though it does not show: sharingd for the share sheet, gamed for
+// the start of Maestro's driver, assistantd for the keyboard's dictation.
+const OFF = `
+  PosterBoard chronod liveactivitiesd linkd
+  assistant_cdmd siriactionsd siriinferenced siriknowledged sirittsd siri.context.service corespeechd voicebankingd
+  intelligenceplatformd intelligencetasksd generativeexperiencesd textunderstandingd modelcatalogd modelmanagerd mlhostd
+  suggestd parsecd parsec-fbf searchd spotlightknowledged.updater
+  appleaccountd akd amsaccountsd amsengagementd amsondevicestoraged cloudd bird syncdefaultsd cdpd communicationtrustd
+  appstored apsd itunescloudd itunesstored storekitd videosubscriptionsd assetsubscriptiond
+  icloudmailagent email.maild dataaccess.dataaccessd calaccessd remindd contactsd contacts.postersyncd peopled
+  SafariBookmarksSyncAgent Safari.passwordbreachd WebBookmarks.webbookmarksd swcd
+  familycircled FamilyControlsAgent askpermissiond ScreenTimeAgent UsageTrackingAgent remotemanagementd managedassetsd
+  healthd healthappd homed homeeventsd fitcore fitnesscoachingd fitnessintelligenced activityawardsd activitysharingd
+  photoanalysisd mediaanalysisd medialibraryd assetsd
+  newsd weatherd navd Maps.mapssyncd MapKit.SnapshotService jetpackassetd GameController.gamecontrollerd
+  identityservicesd ids_simd telephonyutilities.callservicesd
+  rapportd carkitd wcd tvremoted avatarsd sociallayerd findmy.findmylocated deviceaccessd replicatord StatusKitAgent
+  ap.adprivacyd ap.promotedcontentd diagnosticextensionsd geoanalyticsd triald followupd purplebuddy.budd
+  passd financed coreidvd businessservicesd ind countryd mobileassetd accessibility.axassetsd ClipServices.clipserviced
+`.trim().split(/\s+/);
+
 // How long things may take, in ms: many times what they need. `quiet` is for
 // Maestro, which prints a line when its driver runs, after about two minutes,
 // and one when a flow has ended: without any for this long, it hangs. `open` is
-// how long the app must stay open to have started.
+// how long the app must stay open to have started. `all` is for all flows
+// together, and less than the workflow gives the job: this way the run tells
+// how each flow ended, and shuts the simulator down, which is what keeps a slow
+// Mac from handing over the log.
 const MINUTE = 60000;
-const LIMITS = { call: 5 * MINUTE, boot: 8 * MINUTE, open: 10000, quiet: 8 * MINUTE };
+const LIMITS = { call: 5 * MINUTE, boot: 8 * MINUTE, open: 10000, quiet: 8 * MINUTE, all: 30 * MINUTE };
+const NO_TIME = "the time for all flows is up";
 
 // Something the flows need is not there: the run ends, and says so in one line.
 class NotStarted extends Error {}
@@ -87,23 +122,26 @@ class NotStarted extends Error {}
 // Runs a program. Resolves to its exit code and the lines it printed: `output`,
 // and `all` with its errors among them. It is stopped if it takes longer than
 // `limit` ms, or with `heard`, which gets each line of the output as it comes,
-// if it prints none for that long.
-function run(program, args, { limit, heard, env = process.env }) {
+// if it prints none for that long, and in any case at the time `end`.
+function run(program, args, { limit, end = Infinity, heard, env = process.env }) {
   return new Promise((resolve, reject) => {
-    const child = spawn(program, args, { stdio: ["ignore", "pipe", "pipe"], env });
+    // At the head of a group, so that what it has started can be stopped with it.
+    const child = spawn(program, args, { stdio: ["ignore", "pipe", "pipe"], env, detached: true });
     const output = [];
     const all = [];
     const stop = () => {
-      child.kill("SIGKILL");
-      reject(new Error(heard ? `it said nothing more for ${limit / 1000} s` : `it took longer than ${limit / 1000} s`));
+      process.kill(-child.pid, "SIGKILL");
+      if (Date.now() >= end) reject(new Error(NO_TIME));
+      else reject(new Error(heard ? `it said nothing more for ${limit / 1000} s` : `it took longer than ${limit / 1000} s`));
     };
-    let alarm = setTimeout(stop, limit);
+    const setAlarm = () => setTimeout(stop, Math.min(limit, end - Date.now()));
+    let alarm = setAlarm();
     createInterface({ input: child.stdout }).on("line", (line) => {
       output.push(line);
       all.push(line);
       if (!heard) return;
       clearTimeout(alarm);
-      alarm = setTimeout(stop, limit);
+      alarm = setAlarm();
       heard(line);
     });
     createInterface({ input: child.stderr }).on("line", (line) => all.push(line));
@@ -154,7 +192,12 @@ async function openPhone({ name, system, device, app, limits }) {
     if (code !== 0) throw new Error(lastOf(all));
     return output.join("\n");
   };
-  const start = () => simctl(["bootstatus", udid, "-b"], limits.boot); // starts it, and ends when it can be used
+  const start = async () => {
+    // ALSO_OFF for now, to see what else can go.
+    const off = [...OFF, ...(process.env.ALSO_OFF || "").split(" ").filter(Boolean)];
+    await simctl(["boot", udid, ...off.map((job) => `--disabledJob=com.apple.${job}`)]);
+    await simctl(["bootstatus", udid], limits.boot); // ends when it can be used
+  };
   const shutDown = () => simctl(["shutdown", udid]).catch(() => {}); // it may be down already
   const close = async () => {
     if (!udid) return;
@@ -199,7 +242,7 @@ async function openPhone({ name, system, device, app, limits }) {
     // A release build of React Native writes nothing else into it.
     log: async (since) => {
       const errors = 'process == "TopBuilderHome" AND (subsystem == "com.facebook.react.log" OR (subsystem == "com.apple.CFNetwork" AND messageType == error))';
-      const lines = await simctl(["spawn", udid, "log", "show", "--style", "compact", "--start", `@${Math.floor(since / 1000)}`, "--predicate", errors]);
+      const lines = await simctl(["spawn", udid, "log", "show", "--style", "compact", "--start", `@${Math.floor(since / 1000)}`, "--predicate", errors], MINUTE);
       return lines.split("\n").slice(1, 41); // the first names the columns
     },
     close,
@@ -257,7 +300,7 @@ const ENDED = /^\[(Passed|Failed)\] (\S+) \(([^)]*)\)(?: \((.*?)\)?)?$/;
 // says so. Resolves to the others, by name, with `time` and `why`: a flow that
 // Maestro did not tell of has not passed. Their pictures go to `pictures`, and
 // `tell(what, lines)` hears more than fits a line.
-async function callMaestro(flows, { folder, phone, pictures, limits, passed, tell }) {
+async function callMaestro(flows, { folder, phone, pictures, limits, end, passed, tell }) {
   // A folder inside one of ours, because Maestro tidies the one above its own.
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "walk-"));
   const saved = path.join(work, "maestro");
@@ -280,7 +323,7 @@ async function callMaestro(flows, { folder, phone, pictures, limits, passed, tel
   // The flows run in the order given: it came as far as the first it has not told of.
   const cameToPrivate = () => flows.slice(0, Object.keys(ended).length + 1).some(isPrivate);
   try {
-    const last = await run("maestro", args, { limit: limits.quiet, heard, env }).then(
+    const last = await run("maestro", args, { limit: limits.quiet, end, heard, env }).then(
       ({ all }) => (cameToPrivate() ? " (its last words are not told, as this log is public)" : `: ${lastOf(all)}`),
       (error) => `: ${error.message}`,
     );
@@ -297,7 +340,7 @@ async function callMaestro(flows, { folder, phone, pictures, limits, passed, tel
       if (fs.existsSync(taken)) for (const file of fs.readdirSync(taken)) fs.copyFileSync(path.join(taken, file), path.join(pictures, file));
       if (step?.picture) fs.copyFileSync(path.join(own, step.picture), path.join(pictures, `${flow}-failed.png`));
       const list = steps.map(({ name, on, status, seconds }) => [`${seconds.toFixed(1).padStart(7)} s `, name, on, status !== "COMPLETED" && status].filter(Boolean).join(" "));
-      tell(flow, [...list, ...(steps.length ? await phone.log(steps[0].began).catch((error) => [`(The phone's log could not be read: ${error.message})`]) : [])]);
+      tell(flow, [...list, ...(step ? await phone.log(steps[0].began).catch((error) => [`(The phone's log could not be read: ${error.message})`]) : [])]);
     }
     // Not even the first flow was told of: perhaps its driver did not start.
     if (!Object.keys(ended).length && !cameToPrivate()) {
@@ -345,6 +388,7 @@ async function walk({ name, os: system, device, app = APP, flows: folder = FLOWS
   };
 
   print(`Starting ${device} with iOS ${system}`);
+  const end = Date.now() + limits.all;
   const phone = await openPhone({ name, system, device, app, limits });
   // Resolves to the flows that did not pass, with why, and never fails itself.
   const attempt = async (left, size, second) => {
@@ -355,9 +399,10 @@ async function walk({ name, os: system, device, app = APP, flows: folder = FLOWS
     // GitHub folds away what stands between these marks.
     const tell = (what, lines) => print([`::group::${what}, ${second ? "second" : "first"} try`, ...lines.map((line) => line.slice(0, 400)), "::endgroup::"].join("\n"));
     try {
+      if (Date.now() >= end) throw new Error(NO_TIME);
       if (second) await phone.restart();
       await phone.textSize(size);
-      return await callMaestro(left, { folder, phone, pictures, limits, passed, tell });
+      return await callMaestro(left, { folder, phone, pictures, limits, end, passed, tell });
     } catch (error) {
       return Object.fromEntries(left.map((flow) => [flow, { why: error.message }]));
     }
@@ -371,10 +416,12 @@ async function walk({ name, os: system, device, app = APP, flows: folder = FLOWS
         print(`Maestro: ${left.join(", ")} at the text size ${size} (the Mac's load is ${os.loadavg()[0].toFixed(0)})`);
         const failed = await attempt(left, size, second);
         left = Object.keys(failed);
+        const last = second || Date.now() >= end;
         for (const flow of left) {
-          if (second) tellResult("FAIL", flow, { ...failed[flow], second });
+          if (last) tellResult("FAIL", flow, { ...failed[flow], second });
           else print(`      ${flow} did not pass and is tried once more: ${failed[flow].why}`);
         }
+        if (last) break;
       }
     }
   } finally {
