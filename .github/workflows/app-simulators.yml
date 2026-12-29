@@ -144,19 +144,45 @@ jobs:
             assistant.topbuilderhome.com topbuilderhome.com; do
             printf '127.0.0.1 %s\n::1 %s\n' "$host" "$host"
           done | sudo tee -a /etc/hosts > /dev/null
+      # For now, to see what makes some of these Macs so slow.
+      - name: Watch what weighs on the Mac
+        run: |
+          xcrun simctl help boot
+          df -h / | tail -n 1
+          cat > "$RUNNER_TEMP/weigh.sh" <<'END'
+          for (( minute = 0; ; minute++ )); do
+            [ $minute = 8 ] && xcrun simctl spawn booted launchctl list | awk '$1 != "-" { printf "%s ", $3 } END { print "" }'
+            date +%T
+            sysctl -n hw.ncpu hw.memsize vm.loadavg vm.swapusage
+            memory_pressure -Q | tail -n 1
+            ps -Ao rss=,pcpu=,time=,comm= > "$1.now"
+            awk '{ where = /CoreSimulator/ ? "simulator" : "mac"; mb[where] += $1 / 1024; cpu[where] += $2; count[where]++ }
+              END { for (w in mb) printf "%s: %d processes, %d MB, %d%% CPU\n", w, count[w], mb[w], cpu[w] }' "$1.now"
+            for by in 2 1; do
+              echo "  most $([ $by = 1 ] && echo memory || echo CPU):"
+              sort -n -r -k $by "$1.now" | head -n 14 | awk '{ n = split($0, part, "/"); printf "  %5d MB %6s%% %10s  %s%s\n", $1 / 1024, $2, $3, part[n], /CoreSimulator/ ? " (simulator)" : "" }'
+            done
+            sleep 50
+          done
+          END
+          nohup bash "$RUNNER_TEMP/weigh.sh" "$RUNNER_TEMP/weight" > "$RUNNER_TEMP/weight.txt" 2>&1 &
       - name: Walk through the app
         working-directory: test/rules
+        timeout-minutes: 30
         env:
           NAME: ${{ matrix.name }}
           OS: ${{ matrix.os }}
           DEVICE: ${{ matrix.device }}
         run: |
           started="$RUNNER_TEMP/started"
-          if ! npx firebase emulators:exec --only firestore,auth --project demo-topbuilder \
+          if ! node_modules/.bin/firebase emulators:exec --only firestore,auth --project demo-topbuilder \
             "touch '$started' && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON ../../mobile-app/test/simulator/run.cjs --name '$NAME' --os '$OS' --device '$DEVICE'"; then
-            [ -e "$started" ] || echo "FAIL  $NAME: The emulators did not start, see above."
+            [ -e "$started" ] || echo "::error::$NAME: The emulators did not start, see above."
             exit 1
           fi
+      - name: Tell what weighed on the Mac
+        if: ${{ !cancelled() }}
+        run: cat "$RUNNER_TEMP/weight.txt"
       - name: Keep the pictures
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

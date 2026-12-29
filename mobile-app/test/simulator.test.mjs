@@ -63,6 +63,8 @@ const programs = {
       if (before >= boots) return forever();
       console.log("Device already booted, nothing to do.");
     },
+    // Reads the phone's log.
+    spawn: () => console.log("Timestamp                       Ty Process[PID:TID]\\n2026-12-24 12:36:01.234 E  TopBuilderHome[7:8] [com.facebook.react.log:javascript] the app's own error"),
     // The app is a process of the same Mac: this one's parent goes on, itself does not.
     launch: () => {
       if (crashes) save(args.find((arg) => arg.startsWith("--stderr=")).slice(9), crashes);
@@ -75,7 +77,8 @@ const programs = {
     save(path.join(folder, "maestro.log"), "Test Contractor Co.");
     if (silent.includes(call)) {
       console.log("Running on UDID-1");
-      console.error("iOS driver not ready in time");
+      console.error("IOSDriverTimeoutException: iOS driver not ready in time\\n\\tat xcuitest.installer.start(Installer.kt:134)\\n\\t... 9 more");
+      save(path.join(folder, "xctest_runner_2026-12-24_123601.log"), "Testing started\\nthe driver's own error\\n");
       process.exit(1);
     }
     console.log("Waiting for flows to complete...");
@@ -85,16 +88,17 @@ const programs = {
       const out = path.join(folder, flow);
       for (const [, picture] of fs.readFileSync(file, "utf8").matchAll(/takeScreenshot: (\\S+)/g)) save(path.join(out, "takeScreenshot", picture + ".png"), picture + " in call " + (call + 1));
       const why = fails[call]?.[flow];
+      const shot = "screenshots/step-003-tapOnElement.png";
+      const last = why === undefined ? { status: "COMPLETED" } : { status: "FAILED", error: { message: why }, artifacts: [{ type: "SCREEN_HIERARCHY", path: "screen-hierarchy/step-003.json" }, { type: "SCREENSHOT", path: shot }] };
       if (why !== undefined) {
         failed += 1;
-        const shot = "screenshots/step-003-tapOnElement.png";
         save(path.join(out, shot), flow + " when it failed in call " + (call + 1));
-        save(path.join(out, "commands.json"), JSON.stringify([
-          { command: { launchAppCommand: {} }, metadata: { status: "COMPLETED", sequenceNumber: 1 } },
-          { command: { runFlowCommand: {} }, metadata: { status: "FAILED", sequenceNumber: 2, error: { message: why } } },
-          { command: { tapOnElement: {} }, metadata: { status: "FAILED", sequenceNumber: 3, error: { message: why }, artifacts: [{ type: "SCREEN_HIERARCHY", path: "screen-hierarchy/step-003.json" }, { type: "SCREENSHOT", path: shot }] } },
-        ]));
       }
+      save(path.join(out, "commands.json"), JSON.stringify([
+        { command: { launchAppCommand: { appId: "com.topbuilderhome.app" } }, metadata: { status: "COMPLETED", timestamp: 1798115761000, duration: 8120, sequenceNumber: 1 } },
+        { command: { runFlowCommand: {} }, metadata: { ...last, timestamp: 1798115770000, duration: 17400, sequenceNumber: 2 } },
+        { command: { tapOnElement: { selector: { textRegex: "Log in", optional: false } } }, metadata: { ...last, timestamp: 1798115770000, duration: 17380, sequenceNumber: 3 } },
+      ]));
       const result = why === undefined ? "[Passed] " + flow + " (12s)" : "[Failed] " + flow + " (1m 5s)" + (why && " (" + why + ")");
       for (let times = twice.includes(call) ? 2 : 1; times > 0; times -= 1) console.log(result);
       if (stops.includes(call)) return forever();
@@ -154,10 +158,13 @@ async function run(plan = {}, options = {}) {
   const given = calls()
     .filter(([program]) => program === "maestro")
     .map((call) => call.filter((arg) => arg.endsWith(".yaml")).map((file) => path.relative(flows, file)));
-  const simctl = calls()
+  // The phone's log is read apart from that.
+  const all = calls()
     .filter(([program]) => program === "xcrun")
     .map(([, , ...rest]) => rest.filter((arg) => !arg.startsWith("--stderr=")).join(" "));
-  return { good, error, printed, results, given, simctl, calls: calls() };
+  const simctl = all.filter((call) => !call.startsWith("spawn"));
+  const logs = all.filter((call) => call.startsWith("spawn"));
+  return { good, error, printed, results, given, simctl, logs, calls: calls() };
 }
 
 // ----------------------------------------------------------------- the run
@@ -198,7 +205,7 @@ test("a flow that fails twice fails the run, with the reason in its line and a p
   assert.equal(good, false);
   assert.deepEqual(results, [
     "PASS  pretend > first (12s)",
-    "FAIL  pretend > home (1m 5s, second try): step 3, tapOnElement: Assertion is false: \"TopBuilder .* \\(test\\)\" is visible",
+    "FAIL  pretend > home (1m 5s, second try): step 3 tapOnElement: Assertion is false: \"TopBuilder .* \\(test\\)\" is visible",
     "PASS  pretend > request-large (12s)",
   ]);
   assert.ok(printed.includes("2/3 flows passed"));
@@ -208,7 +215,20 @@ test("a flow that fails twice fails the run, with the reason in its line and a p
 
 test("a flow that fails without a reason names its step at least", async () => {
   const { results } = await run({ fails: [{ home: "" }, { home: "" }] });
-  assert.equal(results[1], "FAIL  pretend > home (1m 5s, second try): step 3, tapOnElement: Maestro gave no reason");
+  assert.equal(results[1], "FAIL  pretend > home (1m 5s, second try): step 3 tapOnElement: Maestro gave no reason");
+});
+
+test("a flow that fails tells its steps with their seconds, and what the app wrote into the phone's log", async () => {
+  const { printed, logs } = await run({ fails: [{ home: "Element not found: Log in" }] });
+  assert.match(logs[0], /^spawn UDID-1 log show .*--start @1798115761 /, "since the flow began");
+  const from = printed.indexOf("::group::home, first try");
+  assert.deepEqual(printed.slice(from, printed.indexOf("::endgroup::", from)), [
+    "::group::home, first try",
+    "    8.1 s  1 launchApp",
+    "   17.4 s  2 runFlow FAILED",
+    "   17.4 s  3 tapOnElement \"Log in\" FAILED",
+    "2026-12-24 12:36:01.234 E  TopBuilderHome[7:8] [com.facebook.react.log:javascript] the app's own error",
+  ]);
 });
 
 test("a flow that Maestro tells nothing of has not passed", async () => {
@@ -221,7 +241,8 @@ test("a flow that Maestro tells nothing of has not passed", async () => {
   const always = await run({ silent: [0, 1, 2, 3] });
   assert.equal(always.good, false);
   assert.equal(always.results.length, 3);
-  for (const line of always.results) assert.match(line, /^FAIL .*Maestro did not tell how it ended.*iOS driver not ready in time/);
+  for (const line of always.results) assert.match(line, /^FAIL .*Maestro did not tell how it ended.*iOS driver not ready in time$/, "without the lines that tell where in its code it was");
+  assert.ok(always.printed.includes("the driver's own error"));
   assert.ok(always.printed.includes("0/3 flows passed"));
 });
 
@@ -281,7 +302,7 @@ test("nothing of a private flow is kept or told: no picture, and a step instead 
   const why = "Element not found: Review Test Contractor Co.";
   const { good, results, printed } = await run({ fails: [{ "private-reviews": why }, { "private-reviews": why }] });
   assert.equal(good, false);
-  assert.deepEqual(results, ["PASS  pretend > home (12s)", "FAIL  pretend > private-reviews (1m 5s, second try): step 3, tapOnElement (why is not told, as this log is public)"]);
+  assert.deepEqual(results, ["PASS  pretend > home (12s)", "FAIL  pretend > private-reviews (1m 5s, second try): step 3 tapOnElement (why is not told, as this log is public)"]);
   assert.deepEqual(fs.readdirSync(pictures), ["home.png"]);
   assert.doesNotMatch(printed.join("\n"), /Contractor/);
   assert.equal(printed.filter((line) => line.includes("BEGIN PICTURE")).length, 1);

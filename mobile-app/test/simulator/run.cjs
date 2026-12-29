@@ -42,9 +42,11 @@
 // the simulator has been restarted, and its line says so. At the end the run
 // prints "N/N flows passed", and exits with 1 if one failed or if something the
 // flows need did not start. A second try finds what the first has stored: a
-// flow must bear that. The pictures go to test/shots/<name>/, with one of the
-// screen each flow failed on, even if its second try passed, and into the log,
-// where pictures.mjs finds them.
+// flow must bear that. Folded away in the log are each flow's steps with their
+// seconds, and after a failure what the app wrote into the phone's log. The
+// pictures go to test/shots/<name>/, with one of the screen each flow failed on,
+// even if its second try passed, and into the log, where pictures.mjs finds
+// them.
 "use strict";
 
 const { spawn } = require("node:child_process");
@@ -116,8 +118,12 @@ function run(program, args, { limit, heard, env = process.env }) {
   });
 }
 
-// The last things a program said, as one line.
-const lastOf = (lines) => lines.map((line) => line.trim()).filter(Boolean).slice(-3).join(" / ").slice(0, 400) || "it said nothing";
+// The last things a program said, as one line. Not the lines with which Java
+// tells where in its code it was.
+const lastOf = (lines) => {
+  const said = lines.map((line) => line.trim()).filter((line) => line && !/^(at |\.\.\. \d+ more)/.test(line));
+  return said.slice(-3).join(" / ").slice(0, 400) || "it said nothing";
+};
 
 // ----------------------------------------------------------- the simulator
 
@@ -139,6 +145,7 @@ function idsOf(runtimes, system, device) {
 //   udid            its id
 //   textSize(size)  sets the size of the text, in simctl's words
 //   restart()       shuts it down and starts it again, with all that is on it
+//   log(since)      the errors of the app and of its connections, by line
 //   close()         shuts it down and deletes it
 async function openPhone({ name, system, device, app, limits }) {
   let udid = "";
@@ -189,6 +196,12 @@ async function openPhone({ name, system, device, app, limits }) {
         throw new Error(`the simulator did not start again: ${error.message}`);
       });
     },
+    // A release build of React Native writes nothing else into it.
+    log: async (since) => {
+      const errors = 'process == "TopBuilderHome" AND (subsystem == "com.facebook.react.log" OR (subsystem == "com.apple.CFNetwork" AND messageType == error))';
+      const lines = await simctl(["spawn", udid, "log", "show", "--style", "compact", "--start", `@${Math.floor(since / 1000)}`, "--predicate", errors]);
+      return lines.split("\n").slice(1, 41); // the first names the columns
+    },
     close,
   };
 }
@@ -204,33 +217,35 @@ function flowsIn(folder) {
 const isLarge = (flow) => flow.endsWith("-large");
 const isPrivate = (flow) => flow.startsWith("private-");
 
-// The step a flow failed on: its name, Maestro's reason, and the picture it
-// took of the screen by itself. From its list of the steps it has run, the last
-// that failed: the use of a part stands there too, before the part's own steps.
-// Nothing without such a list, as when Maestro broke off.
-function failedStep(folder) {
-  try {
-    const steps = JSON.parse(fs.readFileSync(path.join(folder, "commands.json"), "utf8"));
-    const { command, metadata } = steps.findLast((step) => step.metadata.status === "FAILED");
+// The steps a flow has run, from Maestro's own list of them. None without that
+// list, as when Maestro broke off.
+function stepsOf(folder) {
+  const file = path.join(folder, "commands.json");
+  if (!fs.existsSync(file)) return [];
+  return JSON.parse(fs.readFileSync(file, "utf8")).map(({ command, metadata }) => {
     const [kind = "unknown"] = Object.keys(command); // such as "tapOnElement" or "assertConditionCommand"
+    const [, on] = JSON.stringify(command).match(/"textRegex":("(?:[^"\\]|\\.)*")/) || [];
     return {
-      name: `step ${metadata.sequenceNumber}, ${kind.replace(/Command$/, "")}`,
+      name: `${metadata.sequenceNumber} ${kind.replace(/Command$/, "")}`,
+      on, // the text it is about, in quotes
+      status: metadata.status,
       reason: metadata.error?.message,
+      began: metadata.timestamp,
+      seconds: metadata.duration / 1000,
       picture: metadata.artifacts?.find((file) => file.path.endsWith(".png"))?.path,
     };
-  } catch {
-    return {};
-  }
+  });
 }
 
 // Why a flow has not passed, in one line. `ended` is what Maestro told of it, if
-// anything, and `last` how Maestro ended. What a private flow looked for can be
-// a contractor's name, so of that flow only the step is told.
+// anything, `step` the one it failed on, if known, and `last` how Maestro ended.
+// What a private flow looked for can be a contractor's name, so of that flow
+// only the step is told.
 function whyNot(flow, ended, step, last) {
   if (!ended) return `Maestro did not tell how it ended${last}`;
-  if (isPrivate(flow)) return `${step.name || "unknown step"} (why is not told, as this log is public)`;
-  const reason = (ended.reason || step.reason || "Maestro gave no reason").split("\n")[0];
-  return step.name ? `${step.name}: ${reason}` : reason;
+  if (isPrivate(flow)) return `step ${step?.name || "unknown"} (why is not told, as this log is public)`;
+  const reason = (ended.reason || step?.reason || "Maestro gave no reason").split("\n")[0];
+  return step ? `step ${step.name}: ${reason}` : reason;
 }
 
 // How Maestro tells that a flow has ended: "[Failed] open (1m 5s) (reason)".
@@ -240,8 +255,9 @@ const ENDED = /^\[(Passed|Failed)\] (\S+) \(([^)]*)\)(?: \((.*?)\)?)?$/;
 // Gives flows to Maestro in one call, as starting its driver takes about two
 // minutes. `passed(flow, time)` hears of each that passes as soon as Maestro
 // says so. Resolves to the others, by name, with `time` and `why`: a flow that
-// Maestro did not tell of has not passed. Their pictures go to `pictures`.
-async function callMaestro(flows, { folder, udid, pictures, limits, passed }) {
+// Maestro did not tell of has not passed. Their pictures go to `pictures`, and
+// `tell(what, lines)` hears more than fits a line.
+async function callMaestro(flows, { folder, phone, pictures, limits, passed, tell }) {
   // A folder inside one of ours, because Maestro tidies the one above its own.
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "walk-"));
   const saved = path.join(work, "maestro");
@@ -253,7 +269,7 @@ async function callMaestro(flows, { folder, udid, pictures, limits, passed }) {
     if (ended[flow].good) passed(flow, time);
   };
   const args = [
-    ...["test", "--no-ansi", "--udid", udid, "--debug-output", saved, "--flatten-debug-output"],
+    ...["test", "--no-ansi", "--udid", phone.udid, "--debug-output", saved, "--flatten-debug-output"],
     // Asked for a report, Maestro tells of a single flow as it does of several.
     // The report itself is of no use: it comes last, and never if Maestro breaks off.
     ...["--format", "JUNIT", "--output", path.join(work, "report.xml")],
@@ -271,13 +287,22 @@ async function callMaestro(flows, { folder, udid, pictures, limits, passed }) {
     const failed = {};
     for (const flow of flows) {
       const own = path.join(saved, flow);
-      const { good, time, reason } = ended[flow] || {};
-      const step = good ? {} : failedStep(own);
-      if (!good) failed[flow] = { time, why: whyNot(flow, ended[flow], step, last) };
-      if (isPrivate(flow)) fs.rmSync(own, { recursive: true, force: true });
+      const steps = stepsOf(own);
+      const good = Boolean(ended[flow]?.good);
+      // The use of a part stands in the list too, before the part's own steps.
+      const step = good ? undefined : steps.findLast(({ status }) => status === "FAILED");
+      if (!good) failed[flow] = { time: ended[flow]?.time, why: whyNot(flow, ended[flow], step, last) };
+      if (isPrivate(flow)) continue;
       const taken = path.join(own, "takeScreenshot");
       if (fs.existsSync(taken)) for (const file of fs.readdirSync(taken)) fs.copyFileSync(path.join(taken, file), path.join(pictures, file));
-      if (step.picture && fs.existsSync(own)) fs.copyFileSync(path.join(own, step.picture), path.join(pictures, `${flow}-failed.png`));
+      if (step?.picture) fs.copyFileSync(path.join(own, step.picture), path.join(pictures, `${flow}-failed.png`));
+      const list = steps.map(({ name, on, status, seconds }) => [`${seconds.toFixed(1).padStart(7)} s `, name, on, status !== "COMPLETED" && status].filter(Boolean).join(" "));
+      tell(flow, [...list, ...(steps.length ? await phone.log(steps[0].began).catch((error) => [`(The phone's log could not be read: ${error.message})`]) : [])]);
+    }
+    // Not even the first flow was told of: perhaps its driver did not start.
+    if (!Object.keys(ended).length && !cameToPrivate()) {
+      const [log] = fs.existsSync(saved) ? fs.readdirSync(saved).filter((file) => file.startsWith("xctest_runner")) : [];
+      if (log) tell("Maestro's driver", fs.readFileSync(path.join(saved, log), "utf8").trim().split("\n").slice(-40));
     }
     return failed;
   } finally {
@@ -314,7 +339,7 @@ async function walk({ name, os: system, device, app = APP, flows: folder = FLOWS
   fs.rmSync(pictures, { recursive: true, force: true });
   fs.mkdirSync(pictures, { recursive: true });
   let count = 0;
-  const tell = (result, flow, { time, second, why }) => {
+  const tellResult = (result, flow, { time, second, why }) => {
     const notes = [time, second && "second try"].filter(Boolean).join(", ");
     print(`${result}  ${name} > ${flow}${notes && ` (${notes})`}${why ? `: ${why}` : ""}`);
   };
@@ -325,12 +350,14 @@ async function walk({ name, os: system, device, app = APP, flows: folder = FLOWS
   const attempt = async (left, size, second) => {
     const passed = (flow, time) => {
       count += 1;
-      tell("PASS", flow, { time, second });
+      tellResult("PASS", flow, { time, second });
     };
+    // GitHub folds away what stands between these marks.
+    const tell = (what, lines) => print([`::group::${what}, ${second ? "second" : "first"} try`, ...lines.map((line) => line.slice(0, 400)), "::endgroup::"].join("\n"));
     try {
       if (second) await phone.restart();
       await phone.textSize(size);
-      return await callMaestro(left, { folder, udid: phone.udid, pictures, limits, passed });
+      return await callMaestro(left, { folder, phone, pictures, limits, passed, tell });
     } catch (error) {
       return Object.fromEntries(left.map((flow) => [flow, { why: error.message }]));
     }
@@ -341,11 +368,11 @@ async function walk({ name, os: system, device, app = APP, flows: folder = FLOWS
       let left = part;
       for (const second of [false, true]) {
         if (!left.length) break;
-        print(`Maestro: ${left.join(", ")} at the text size ${size}`);
+        print(`Maestro: ${left.join(", ")} at the text size ${size} (the Mac's load is ${os.loadavg()[0].toFixed(0)})`);
         const failed = await attempt(left, size, second);
         left = Object.keys(failed);
         for (const flow of left) {
-          if (second) tell("FAIL", flow, { ...failed[flow], second });
+          if (second) tellResult("FAIL", flow, { ...failed[flow], second });
           else print(`      ${flow} did not pass and is tried once more: ${failed[flow].why}`);
         }
       }
