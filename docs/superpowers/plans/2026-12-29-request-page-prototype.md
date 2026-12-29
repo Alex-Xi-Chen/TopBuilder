@@ -36,7 +36,7 @@
 - [x] The three steps, the request page in every status, the three forms on it and the page that confirms them, the inbox with every email, the date control, the list of screens and the three test stories.
 - [x] Walk through every path in a browser at phone size and at computer size: errors, Back, reload, edit from the check, wrong address, missing postal code, change, close, another contractor, all events, the three stories.
 - [x] Open every screen at 360, 390, 720, 900 and 1280 px: nothing cut off, nothing below 13 px, no request to another host, no console errors.
-- [x] Press twice in quick succession, tap a button at the bottom edge right after typing, use Back and other tabs while something is being sent, and use the page at random for some thousand steps: nothing is skipped, sent twice or lost.
+- [x] Press twice in quick succession, tap a button at the bottom edge right after typing, use Back and other tabs while something is being sent, and use the page at random for some thousand steps: nothing is skipped, sent twice or lost. Ask, confirm and refuse changes in random order: no page and no email contradicts itself.
 
 ### Task 3: Test material
 
@@ -44,9 +44,9 @@
 
 ### Task 4: Independent check
 
-- [ ] Readers who did not write it look at the rules and the wording before the page is finished, and go through the finished page and the script. Check each finding before acting on it, then walk through the changed parts again.
+- [x] Readers who did not write it look at the rules and the wording before the page is finished, and go through the finished page and the script. Check each finding before acting on it, then walk through the changed parts again.
 
 ### Task 5: Hand over
 
-- [ ] Create the page, private to the owner. Update the design review page: the draft that was picked, a link to the prototype, the test.
-- [ ] Give the owner the links and the one decision to make.
+- [x] Create the page, private to the owner. Update the design review page: the draft that was picked, a link to the prototype, the test.
+- [x] Give the owner the links and the one decision to make.
