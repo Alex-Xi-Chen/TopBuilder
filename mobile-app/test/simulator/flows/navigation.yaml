@@ -6,12 +6,12 @@ appId: com.topbuilderhome.app
 - runFlow: parts/start.yaml
 
 # A guide from far down on Home. The swipe from the left edge goes back to Home,
-# at the place where it was left.
+# at the place where it was left. (Scrolled faster, a small phone would pass by
+# the row.)
 - scrollUntilVisible:
     element: "How to set a realistic whole-home renovation budget.*"
     centerElement: true
-    speed: 80
-    timeout: 60000
+    timeout: 90000
 - tapOn: "How to set a realistic whole-home renovation budget.*"
 - extendedWaitUntil:
     visible: "In this guide"
@@ -84,8 +84,7 @@ appId: com.topbuilderhome.app
 - scrollUntilVisible:
     element: "Bathroom fans.*"
     centerElement: true
-    speed: 80
-    timeout: 60000
+    timeout: 90000
 - waitForAnimationToEnd
 - takeScreenshot: guides-scrolled
 - scrollUntilVisible:

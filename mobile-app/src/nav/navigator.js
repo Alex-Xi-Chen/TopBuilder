@@ -58,16 +58,33 @@ const today = (Screen, { under = false } = {}) =>
     );
   };
 
+// A trial for one run on the simulators, which goes again: what stands between
+// a page and its ScrollView, so that its large title shrinks.
+const alone = (Screen) =>
+  function Page({ route }) {
+    const { person } = useContext(AppContext);
+    return <Screen key={person} route={route} />;
+  };
+const inView = (Screen) =>
+  function Page({ route }) {
+    const { person } = useContext(AppContext);
+    return (
+      <View style={styles.fill}>
+        <Screen key={person} route={route} />
+      </View>
+    );
+  };
+
 const Ask = today(AssistantScreen);
 const Account = today(AccountScreen);
 const Auth = today(AuthScreen);
 const Legal = today(LegalScreen);
 const screens = {
-  Home: today(HomeScreen, { under: true }),
+  Home: alone(HomeScreen),
   Guides: today(GuidesScreen, { under: true }),
-  Checklists: today(ChecklistsScreen, { under: true }),
+  Checklists: alone(ChecklistsScreen),
   Ask,
-  Account: today(AccountScreen, { under: true }),
+  Account: inView(AccountScreen),
   GuideType: today(GuidesScreen),
   Guide: today(GuideScreen),
   Checklist: today(ChecklistsScreen),

@@ -63,7 +63,7 @@ export function Screen({ children, scrollRef, contentStyle, onLayout, onContentS
       contentContainerStyle={[styles.screen, contentStyle]}
       contentInsetAdjustmentBehavior="automatic"
       keyboardShouldPersistTaps="handled"
-      scrollToOverflowEnabled
+      scrollToOverflowEnabled={!["Guides", "Checklists"].includes(name)}
       scrollEventThrottle={16}
       onScroll={({ nativeEvent }) => {
         if (!seen.scrolled && nativeEvent.contentOffset.y <= 0) seen.rest = nativeEvent.contentOffset.y;

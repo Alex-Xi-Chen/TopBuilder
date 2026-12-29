@@ -1,0 +1,110 @@
+# A trial for one run, which goes again: four ways to hold a page under a large
+# title, before and after somebody has logged out, which draws the pages anew.
+appId: com.topbuilderhome.app
+---
+- runFlow: parts/start.yaml
+- waitForAnimationToEnd
+- swipe:
+    start: "50%, 70%"
+    end: "50%, 30%"
+    duration: 600
+- waitForAnimationToEnd
+- takeScreenshot: trial-home
+- tapOn:
+    id: tab-Home
+- waitForAnimationToEnd
+- takeScreenshot: trial-home-top
+- tapOn:
+    id: tab-Guides
+- waitForAnimationToEnd
+- swipe:
+    start: "50%, 70%"
+    end: "50%, 30%"
+    duration: 600
+- waitForAnimationToEnd
+- takeScreenshot: trial-guides
+- tapOn:
+    id: tab-Guides
+- waitForAnimationToEnd
+- takeScreenshot: trial-guides-top
+- tapOn:
+    id: tab-Checklists
+- waitForAnimationToEnd
+- swipe:
+    start: "50%, 70%"
+    end: "50%, 30%"
+    duration: 600
+- waitForAnimationToEnd
+- takeScreenshot: trial-checklists
+- tapOn:
+    id: tab-Checklists
+- waitForAnimationToEnd
+- takeScreenshot: trial-checklists-top
+- tapOn:
+    id: tab-Account
+- waitForAnimationToEnd
+- swipe:
+    start: "50%, 70%"
+    end: "50%, 30%"
+    duration: 600
+- waitForAnimationToEnd
+- takeScreenshot: trial-account
+- tapOn:
+    id: tab-Account
+- waitForAnimationToEnd
+- takeScreenshot: trial-account-top
+- runFlow:
+    file: parts/log-in.yaml
+    env:
+      WHO: planning
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element: "Log out"
+    speed: 80
+- tapOn: "Log out"
+- extendedWaitUntil:
+    visible: "Log out\\?"
+    timeout: 15000
+- tapOn:
+    text: "Log out"
+    rightOf: "Cancel"
+- extendedWaitUntil:
+    visible: "Log in"
+    timeout: 30000
+- waitForAnimationToEnd
+- tapOn:
+    id: tab-Home
+- waitForAnimationToEnd
+- swipe:
+    start: "50%, 70%"
+    end: "50%, 30%"
+    duration: 600
+- waitForAnimationToEnd
+- takeScreenshot: trial-home-next
+- tapOn:
+    id: tab-Guides
+- waitForAnimationToEnd
+- swipe:
+    start: "50%, 70%"
+    end: "50%, 30%"
+    duration: 600
+- waitForAnimationToEnd
+- takeScreenshot: trial-guides-next
+- tapOn:
+    id: tab-Checklists
+- waitForAnimationToEnd
+- swipe:
+    start: "50%, 70%"
+    end: "50%, 30%"
+    duration: 600
+- waitForAnimationToEnd
+- takeScreenshot: trial-checklists-next
+- tapOn:
+    id: tab-Account
+- waitForAnimationToEnd
+- swipe:
+    start: "50%, 70%"
+    end: "50%, 30%"
+    duration: 600
+- waitForAnimationToEnd
+- takeScreenshot: trial-account-next
