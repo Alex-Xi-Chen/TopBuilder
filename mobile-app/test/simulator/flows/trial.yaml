@@ -1,5 +1,6 @@
-# A trial for one run, which goes again: the swipes, on the 3D tour too, the list
-# of guides above the keyboard, and the large titles after somebody logged out.
+# A trial for one run, which goes again: what counts as a swipe from the edge, on
+# the 3D tour, where only the edge does; a swipe from the middle of a guide; and
+# the last of the guides above the keyboard.
 appId: com.topbuilderhome.app
 ---
 - runFlow: parts/start.yaml
@@ -7,151 +8,144 @@ appId: com.topbuilderhome.app
     element: "Try a 3D tour"
     centerElement: true
     timeout: 60000
-- tapOn: "Try a 3D tour"
+- runFlow:
+    when:
+      notVisible: "An example kitchen.*"
+    commands:
+      - tapOn: "Try a 3D tour"
 - extendedWaitUntil:
-    notVisible: "Loading the 3D tour."
-    timeout: 60000
+    visible: "An example kitchen.*"
+    timeout: 30000
 - waitForAnimationToEnd
-- takeScreenshot: trial-tour
 - swipe:
-    start: "40%, 40%"
-    end: "95%, 40%"
+    start: "1%, 20%"
+    end: "90%, 20%"
 - waitForAnimationToEnd
-- takeScreenshot: trial-tour-middle
+- takeScreenshot: trial-swipe-1
+- runFlow:
+    when:
+      notVisible: "An example kitchen.*"
+    commands:
+      - tapOn: "Try a 3D tour"
+- extendedWaitUntil:
+    visible: "An example kitchen.*"
+    timeout: 30000
+- waitForAnimationToEnd
 - swipe:
-    start: "1%, 40%"
-    end: "90%, 40%"
+    start: "0%, 20%"
+    end: "90%, 20%"
 - waitForAnimationToEnd
-- takeScreenshot: trial-tour-edge
+- takeScreenshot: trial-swipe-2
+- runFlow:
+    when:
+      notVisible: "An example kitchen.*"
+    commands:
+      - tapOn: "Try a 3D tour"
+- extendedWaitUntil:
+    visible: "An example kitchen.*"
+    timeout: 30000
+- waitForAnimationToEnd
+- swipe:
+    start: "0%, 20%"
+    end: "60%, 20%"
+    duration: 1
+- waitForAnimationToEnd
+- takeScreenshot: trial-swipe-3
+- runFlow:
+    when:
+      notVisible: "An example kitchen.*"
+    commands:
+      - tapOn: "Try a 3D tour"
+- extendedWaitUntil:
+    visible: "An example kitchen.*"
+    timeout: 30000
+- waitForAnimationToEnd
+- swipe:
+    start: "3%, 20%"
+    end: "90%, 20%"
+- waitForAnimationToEnd
+- takeScreenshot: trial-swipe-4
+- runFlow:
+    when:
+      notVisible: "An example kitchen.*"
+    commands:
+      - tapOn: "Try a 3D tour"
+- extendedWaitUntil:
+    visible: "An example kitchen.*"
+    timeout: 30000
+- waitForAnimationToEnd
+- swipe:
+    start: "0%, 20%"
+    end: "15%, 20%"
+    duration: 1
+- waitForAnimationToEnd
+- takeScreenshot: trial-swipe-5
+- runFlow:
+    when:
+      notVisible: "An example kitchen.*"
+    commands:
+      - tapOn: "Try a 3D tour"
+- extendedWaitUntil:
+    visible: "An example kitchen.*"
+    timeout: 30000
+- waitForAnimationToEnd
+- swipe:
+    start: "0%, 20%"
+    end: "50%, 20%"
+    duration: 1500
+- waitForAnimationToEnd
+- takeScreenshot: trial-swipe-6
 - tapOn:
     id: tab-Guides
 - waitForAnimationToEnd
-- tapOn: "Search guides"
-- inputText: "kitchen"
+- tapOn: "How to set a realistic whole-home renovation budget.*"
+- extendedWaitUntil:
+    visible: ".*min read.*"
+    timeout: 15000
 - waitForAnimationToEnd
-- swipe:
-    start: "50%, 70%"
-    end: "50%, 30%"
-    duration: 600
-- waitForAnimationToEnd
-- swipe:
-    start: "50%, 70%"
-    end: "50%, 30%"
-    duration: 600
-- waitForAnimationToEnd
-- swipe:
-    start: "50%, 70%"
-    end: "50%, 30%"
-    duration: 600
-- waitForAnimationToEnd
-- takeScreenshot: trial-guides-typing
-- pressKey: Enter
-- waitForAnimationToEnd
-- takeScreenshot: trial-guides-typed
-- tapOn: "How to set a realistic whole-home renovation budget.*|Kitchen.*what.*|.*kitchen.*"
-- waitForAnimationToEnd
-- takeScreenshot: trial-guide
 - swipe:
     start: "40%, 50%"
     end: "95%, 50%"
 - waitForAnimationToEnd
 - takeScreenshot: trial-guide-middle
-- launchApp:
-    clearState: true
-- extendedWaitUntil:
-    visible: "Guides"
-    timeout: 60000
-- swipe:
-    start: "50%, 70%"
-    end: "50%, 30%"
-    duration: 600
-- waitForAnimationToEnd
-- tapOn:
-    id: tab-Guides
-- waitForAnimationToEnd
-- swipe:
-    start: "50%, 70%"
-    end: "50%, 30%"
-    duration: 600
-- waitForAnimationToEnd
 - tapOn:
     id: tab-Checklists
 - waitForAnimationToEnd
-- swipe:
-    start: "50%, 70%"
-    end: "50%, 30%"
-    duration: 600
-- waitForAnimationToEnd
-- runFlow:
-    file: parts/log-in.yaml
-    env:
-      WHO: planning
-- extendedWaitUntil:
-    visible: "Replied"
-    timeout: 30000
-- waitForAnimationToEnd
-- swipe:
-    start: "50%, 70%"
-    end: "50%, 30%"
-    duration: 600
-- waitForAnimationToEnd
-- takeScreenshot: trial-account-in
-- tapOn:
-    id: tab-Account
-- waitForAnimationToEnd
-- takeScreenshot: trial-account-in-top
-- tapOn: "Profile"
-- waitForAnimationToEnd
-- scrollUntilVisible:
-    element: "Log out"
-    centerElement: true
-- waitForAnimationToEnd
-- tapOn: "Log out"
-- extendedWaitUntil:
-    visible: "Log out\\?"
-    timeout: 15000
-- takeScreenshot: trial-question
-- tapOn:
-    text: "Log out"
-    rightOf: "Cancel"
-- extendedWaitUntil:
-    visible: "Create an account"
-    timeout: 30000
-- takeScreenshot: trial-logged-out
-- waitForAnimationToEnd
-- swipe:
-    start: "50%, 70%"
-    end: "50%, 30%"
-    duration: 600
-- waitForAnimationToEnd
-- takeScreenshot: trial-account-out
 - tapOn:
     id: tab-Home
 - waitForAnimationToEnd
-- takeScreenshot: trial-home-out-top
-- swipe:
-    start: "50%, 70%"
-    end: "50%, 30%"
-    duration: 600
-- waitForAnimationToEnd
-- takeScreenshot: trial-home-out
+- launchApp
+- extendedWaitUntil:
+    visible: "Guides"
+    timeout: 60000
 - tapOn:
     id: tab-Guides
+- tapOn: "Search guides"
+- inputText: "kitchen"
 - waitForAnimationToEnd
-- takeScreenshot: trial-guides-out-top
 - swipe:
-    start: "50%, 70%"
-    end: "50%, 30%"
+    start: "50%, 55%"
+    end: "50%, 18%"
     duration: 600
 - waitForAnimationToEnd
-- takeScreenshot: trial-guides-out
-- tapOn:
-    id: tab-Checklists
-- waitForAnimationToEnd
-- takeScreenshot: trial-checklists-out-top
 - swipe:
-    start: "50%, 70%"
-    end: "50%, 30%"
+    start: "50%, 55%"
+    end: "50%, 18%"
     duration: 600
 - waitForAnimationToEnd
-- takeScreenshot: trial-checklists-out
+- swipe:
+    start: "50%, 55%"
+    end: "50%, 18%"
+    duration: 600
+- waitForAnimationToEnd
+- swipe:
+    start: "50%, 55%"
+    end: "50%, 18%"
+    duration: 600
+- waitForAnimationToEnd
+- swipe:
+    start: "50%, 55%"
+    end: "50%, 18%"
+    duration: 600
+- waitForAnimationToEnd
+- takeScreenshot: trial-guides-typing

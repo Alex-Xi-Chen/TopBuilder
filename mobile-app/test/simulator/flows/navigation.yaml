@@ -19,7 +19,7 @@ appId: com.topbuilderhome.app
 - waitForAnimationToEnd
 - takeScreenshot: guide-from-home
 - swipe:
-    start: "1%, 50%"
+    start: "0%, 50%"
     end: "90%, 50%"
 - extendedWaitUntil:
     notVisible: ".*min read.*"
