@@ -97,10 +97,10 @@ const programs = {
     // Runs a program inside the simulator: here one that reads its log, or tells what is switched off.
     spawn: () => {
       if (args[3] === "log") {
-        // The app has written two lines in each flow, the second right before the next begins.
+        // The app has written two lines in each flow: in its last second, and right before the next begins.
         const at = (option, otherwise) => (args.includes(option) ? Number(args[args.indexOf(option) + 1].slice(1)) * 1000 : otherwise);
         const flows = called().findLast(([program]) => program === "maestro").filter((arg) => arg.endsWith(".yaml")).map((file) => path.basename(file, ".yaml"));
-        const lines = flows.flatMap((flow, index) => [20000, 29900].map((after) => [began(index) + after, "the app's own error" + (isPrivate(flow) ? " about Test Contractor Co." : "")])).filter(([time]) => time >= at("--start", 0) && time <= at("--end", Infinity));
+        const lines = flows.flatMap((flow, index) => [26100, 29900].map((after) => [began(index) + after, "the app's own error" + (isPrivate(flow) ? " about Test Contractor Co." : "")])).filter(([time]) => time >= at("--start", 0) && time <= at("--end", Infinity));
         console.log(["Timestamp                       Ty Process[PID:TID]", ...lines.map(([time, text]) => new Date(time).toISOString().replace("T", " ").slice(0, 23) + " E  TopBuilderHome[7:8] [com.facebook.react.log:javascript] " + text)].join("\\n"));
       }
       if (args[3] !== "launchctl") return;
@@ -325,8 +325,8 @@ test("a flow that fails tells its steps with their seconds, and what the app wro
   };
   const steps = ["    8.1 s  1 launchApp", "   17.4 s  2 runFlow parts/log-in.yaml FAILED", "   17.4 s  3 tapOnElement \"Log in\" FAILED"];
   // Nothing of the private flow, which began right after the one and ended right before the other.
-  assert.deepEqual(told("open"), [...steps, "2026-12-24 12:36:21.400 E  TopBuilderHome[7:8] [com.facebook.react.log:javascript] the app's own error"]);
-  assert.deepEqual(told("request"), [...steps, "2026-12-24 12:37:21.400 E  TopBuilderHome[7:8] [com.facebook.react.log:javascript] the app's own error"]);
+  assert.deepEqual(told("open"), [...steps, "2026-12-24 12:36:27.500 E  TopBuilderHome[7:8] [com.facebook.react.log:javascript] the app's own error"]);
+  assert.deepEqual(told("request"), [...steps, "2026-12-24 12:37:27.500 E  TopBuilderHome[7:8] [com.facebook.react.log:javascript] the app's own error"]);
   assert.doesNotMatch(printed.join("\n"), /Contractor/);
 });
 

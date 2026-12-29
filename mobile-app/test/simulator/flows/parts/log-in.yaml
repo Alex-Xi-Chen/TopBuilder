@@ -9,22 +9,17 @@ appId: com.topbuilderhome.app
     timeout: 15000
 # So that type.yaml can see what it has typed.
 - tapOn: "Show password"
-# A field's name stands above it as well: the second is the field. Return closes
-# the keyboard, which may be over what comes next.
-- tapOn:
-    text: "Email"
-    index: 1
 - runFlow:
     file: type.yaml
     env:
+      FIELD: Email
       TEXT: ${JSON.parse(PEOPLE)[WHO].email}
+# Return closes the keyboard, which may be over what comes next.
 - pressKey: Enter
-- tapOn:
-    text: "Password"
-    index: 1
 - runFlow:
     file: type.yaml
     env:
+      FIELD: Password
       TEXT: ${PASSWORD}
 - pressKey: Enter
 - tapOn: "Log in"

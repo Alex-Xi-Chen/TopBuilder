@@ -29,10 +29,10 @@ appId: com.topbuilderhome.app
 
 # The assistant: the stand-in gives this answer to every question.
 - tapOn: "Ask the assistant"
-- tapOn: "Ask about your renovation"
 - runFlow:
     file: parts/type.yaml
     env:
+      FIELD: Ask about your renovation
       TEXT: How long does a kitchen take?
 - pressKey: Enter
 - extendedWaitUntil:

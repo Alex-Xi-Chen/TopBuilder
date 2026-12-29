@@ -23,14 +23,15 @@
 //       env:
 //         WHO: planning
 //
-// To type into a field, which must be empty, without a letter getting lost. The
-// page may not hold the text yet, neither as a text nor as a field's hint or a
-// name for VoiceOver: the part would take it for typed.
+// To type into a field, which must be empty, without a letter getting lost.
+// FIELD is its name for VoiceOver or its hint. The page may not hold the text
+// yet, neither as a text nor as such a name or hint: the part would take it for
+// typed.
 //
-//   - tapOn: "Search guides"
 //   - runFlow:
 //       file: parts/type.yaml
 //       env:
+//         FIELD: Search guides
 //         TEXT: permit
 //
 // To take a picture, under a name that no other flow uses. It is a file's name
