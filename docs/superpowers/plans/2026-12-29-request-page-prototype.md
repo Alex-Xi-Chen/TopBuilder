@@ -12,11 +12,11 @@
 
 ## Global Constraints
 
-- No change to the live site, `/demo/`, the rules or the mail script.
+- No change to the live site, `/demo/`, the database rules or the mail script.
 - Nothing typed leaves the browser, and the page requests only its own files.
 - Contractors are invented and marked as invented. Example people use `.example` or `example.com` addresses.
 - The request page never shows name, phone, description, the question or the contractor. It shows the email address only in the browser that sent the request, until the page is opened from an email.
-- Readable at 360, 720 and 1280 px wide. Targets at least 44 px high on a phone, inputs at least 16 px.
+- Readable at 360, 720 and 1280 px wide. Targets at least 44 px high on a phone, except links inside a sentence; inputs at least 16 px.
 
 ## Review Focus
 
@@ -34,7 +34,7 @@
 ### Task 2: Page
 
 - [x] The three steps, the request page in every status, the three forms on it and the page that confirms them, the inbox with every email, the date control, the list of screens and the three test stories.
-- [x] Walk through every path in a browser on a phone and on a computer: errors, Back, reload, edit from the check, wrong address, missing postal code, change, close, another contractor, all events, the three stories.
+- [x] Walk through every path in a browser at phone size and at computer size: errors, Back, reload, edit from the check, wrong address, missing postal code, change, close, another contractor, all events, the three stories.
 - [x] Open every screen at 360, 390, 720, 900 and 1280 px: nothing cut off, nothing below 13 px, no request to another host, no console errors.
 - [x] Press twice in quick succession, tap a button at the bottom edge right after typing, use Back and other tabs while something is being sent, and use the page at random for some thousand steps: nothing is skipped, sent twice or lost.
 

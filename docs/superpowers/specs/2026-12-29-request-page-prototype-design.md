@@ -15,7 +15,7 @@ One web page that behaves like the site and like the homeowner's inbox:
 - every email the homeowner gets, with working links and a reply box;
 - a date that can be moved forward, because the real wait is days or weeks.
 
-What a tester types appears on the later pages and in the emails.
+What a tester types comes back in the emails. The request page shows only the project and the first three characters of the postal code.
 
 ## Approaches considered
 
@@ -30,7 +30,7 @@ What a tester types appears on the later pages and in the emails.
 | On the page | What sets it | Email |
 | --- | --- | --- |
 | Received | the site, when the request is stored | "We have your request": the link, the promised date, and a copy of the request without the phone number |
-| Looking for a contractor | staff, after reading the request or an answer; or the site, after a confirmed change or "another contractor" | "We are looking" or "Thank you for your answer", with the date |
+| Looking for a contractor | staff, after reading the request or an answer; or the site, after a confirmed change to a request with "No contractor yet" or a confirmed "another contractor" | "We are looking" or "Thank you for your answer", with the date |
 | Waiting for your answer | staff, who write the question into the request | the question; the answer is a reply |
 | Contractor found | staff, after the contractor has said yes and has been sent the request in an email of its own | the contractor's name, phone and email |
 | No contractor yet | staff, when nobody fits | the date of the second look |
@@ -40,17 +40,17 @@ What a tester types appears on the later pages and in the emails.
 
 Staff may skip "Looking" when they already have an answer. Every status email is sent by the mail script when the status changes, so that the page and the email cannot disagree. Staff write only the question and the introduction, both in the request itself.
 
-Other emails: please confirm (three kinds), your request is changed, we are looking for another contractor, your request is open again, our answer is late, and an automatic "We have your email" after every reply.
+Other emails: please confirm (three kinds), your request has been changed, we are looking for another contractor, your request is open again, our answer is late, and an automatic "We have your email" after every reply.
 
 ## Rules
 
-1. **The page shows progress, never content.** Anyone with the link can open it, so it leaves out name, email, phone, description, the question and the contractor. Of the postal code it shows the first three characters. The browser that sent the request also sees the email address, until the page is opened from an email. The page that a confirmation email opens has an address of its own and shows what was asked for, because only that email leads there.
-2. **Ask on the page, confirm from the email.** Change, close and "another contractor" work the same way. The button in the email opens a page that asks once more; only the button on that page does it, because some mail programs open every link by themselves. Each of these emails works once, in any order, until the request is closed. The same thing asked for twice is confirmed once. A reply from the homeowner's own address counts as well: staff then do it by hand, as the staff guide says today.
-3. **There is always a date.** Five business days from the last thing the homeowner sent: the request, an answer, a confirmed change, a confirmed "another contractor" or the reply that opens a closed request again. Four weeks for a second look. Weekends and Ontario holidays are not business days. Every text that moves a date says so. While staff wait for an answer there is no date; the question names the one that counts if the homeowner replies the same day. Staff type in the day the answer came, and the five days run from there. A request that is first read after its date gets a new one.
-4. **A missed date is admitted.** The page and one email say that the answer is late, without a new date, because only staff can give one. The next email with news apologizes, whatever the news is. An email that only asks for a confirmation, or says that a reply has arrived, does not.
-5. **Nothing is lost by a change.** The lists in the form leave out what the request already says, so that every choice changes something. A change does not answer an open question. What the homeowner wrote in it is read like a reply, because the answer may be in it. A change does not start a new search after an introduction. Something that was asked for and never confirmed is named in the next email, so that nobody thinks it counted.
+1. **The page shows progress, never content.** Anyone with the link can open it, so it leaves out name, email, phone, description, the question and the contractor. Of the postal code it shows the first three characters. The browser that sent the request also sees the email address, until the page is opened from an email. The page that a confirmation email opens has an address of its own and shows what was asked for, because only that email leads there. The form for a change does not know what the request says now. It offers every choice, because a missing one would give the answer away.
+2. **Ask on the page, confirm from the email.** Change, close and "another contractor" work the same way. The button in the email opens a page that asks once more; only the button on that page does it, because some mail programs open every link by themselves. Each of these emails works once, in any order, until the request is closed. The same thing asked for twice is confirmed or refused once. If two different things were asked for, a Yes or a No to one leaves the other waiting. A reply from the homeowner's own address counts as well: staff then do it by hand, as the staff guide says today.
+3. **There is always a date.** Five business days from the last thing the homeowner sent: the request, an answer, a confirmed change, a confirmed "another contractor" or the reply that opens a closed request again. Four weeks for a second look. Weekends and Ontario holidays are not business days. Every text that moves a date says so. While staff wait for an answer there is no date; the question names the one that counts if the homeowner replies the same day. Staff type in the day the answer came, and the five days run from there. A request that is first read after its date gets a new one. The automatic reply to an email promises the same five days to everyone who answered a question or asked one.
+4. **A missed date is admitted.** The page and one email say that the answer is late and that there is no new date yet, because only staff can give one. The next email with news apologizes, whatever the news is. An email that only asks for a confirmation, or says that a reply has arrived, does not.
+5. **Nothing is lost by a change.** A change that repeats what the request already says is not a change: the email says so, and no date moves. A change does not answer an open question. What the homeowner wrote in it is read like a reply, because the answer may be in it. A change does not start a new search after an introduction. Everything that was asked for and never confirmed is named once, in the next email with news, so that nobody thinks it counted.
 6. **A corrected email address replaces the first request** when it is sent, not before. The first link then stops working, nothing more is sent there, and staff see one request.
-7. **Every working morning staff get a list** of what is due, what is late and who waits for an answer.
+7. **Every business day staff get a list** of what is due, what is late and who waits for an answer.
 8. **Limits on typed text in outgoing email**, so that the form cannot be used to send messages to strangers: web addresses are left out, and there is a limit for each address, each request and each day. The numbers are kept outside this repository.
 
 Five business days and four weeks are placeholders until the owner sets them, like the limits in rule 8. So is the week after which the page stops asking for a confirmation. Rules 7 and 8 are for the real service. The prototype does not play them.
@@ -59,8 +59,10 @@ Five business days and four weeks are placeholders until the owner sets them, li
 
 - **Confirming takes effect at once.** In the draft, staff then made the change by hand, a second wait for the homeowner. Staff now get an email about it.
 - **"Wrong email address? Correct it and send again"** in the browser that sent the request, until the page is opened from an email. A mistyped address is the one mistake that cuts the homeowner off completely.
+- **The last step of the form says who gets the request and the contact details:** the contractor TopBuilder finds. The homeowner knows this before sending, not only when a contractor calls.
 - **Plainer status words.** "Looking" became "Looking for a contractor", "Introduced" became "Contractor found", "No match yet" became "No contractor yet". "Our answer is late" is new.
 - **"Keep it open" is a sentence, not a choice.** It looked like a button and did nothing.
+- **After an introduction the page says how to write a review:** create an account with the same email address, and tell TopBuilder when the job is finished. Today nothing asks for that.
 - **Cases the draft did not draw:** a question to the homeowner, the wait for another contractor, a date that passes, a closed request, a clear "We cannot help", and a link that no longer works.
 
 If the test shows that confirming is too much work, there is a lighter way: the link in the email carries the right to change the request, and a link the homeowner passes on does not.
@@ -68,7 +70,7 @@ If the test shows that confirming is too much work, there is a lighter way: the 
 ## Two ways to open it
 
 - **To look around:** a menu offers every event that is possible next, and a list opens any screen with example data.
-- **For a test:** three links (`#test-1` to `#test-3`) start a story: a room the tester chooses, from the empty form to an introduction; a bathroom with a question, some days without news and a late answer; a basement for which nobody fits. One button, "Go to a later day", moves the date and does not say what will happen, so the person who runs the test does not give the answer away. It can be taken back once. Emails that answer something the tester just did arrive after 15 seconds, because on the real site they would not be there at once either, and a short notice says so. Every tab keeps its own story.
+- **For a test:** three links (`#test-1` to `#test-3`) start a story: a room the tester chooses, from the empty form to an introduction; a bathroom with a question, some days without news and a late answer; a basement for which nobody fits. One button, "Go to a later day", moves the date and does not say what will happen, so the person who runs the test does not give the answer away. It can be taken back once. Emails that answer something the tester just did arrive after 15 seconds, because on the real site they would not be there at once either, and a short notice says when one has arrived. Every tab keeps its own story.
 
 ## Before this is built
 
@@ -85,7 +87,7 @@ The prototype does not settle these. They belong to the plan for the real thing.
 
 ## Non-goals
 
-- The live site, `/demo/`, the rules, the mail script and the iPhone app stay as they are.
+- The live site, `/demo/`, the database rules, the mail script and the iPhone app stay as they are.
 - The assistant, accounts and all other pages. Their links say they are not part of the prototype.
 - Finding a request again without the email. The test asks how people would try.
 
