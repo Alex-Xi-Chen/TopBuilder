@@ -1,6 +1,6 @@
-// The emulator switch (src/firebase.js) is written into the bundle when the
+// The emulator switch (src/test-build.js) is written into the bundle when the
 // app is built, so Metro's cache has to keep builds with and without it apart
-// (metro.config.js), or a build can reuse firebase.js built with the other
+// (metro.config.js), or a build can reuse test-build.js built with the other
 // setting. Runs with the other app tests: npm run test:app.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -31,7 +31,7 @@ test("Metro's cache version follows the emulator setting", () => {
   const release = cacheVersionWith(undefined);
   const emulator = cacheVersionWith("127.0.0.1");
   assert.notEqual(release, emulator);
-  assert.equal(cacheVersionWith(""), release, "an empty value means no emulator, as in firebase.js");
+  assert.equal(cacheVersionWith(""), release, "an empty value means no emulator, as in test-build.js");
   assert.equal(cacheVersionWith("127.0.0.1"), emulator, "the same setting keeps its cache");
   assert.notEqual(cacheVersionWith("10.0.2.2"), emulator, "another host is another build");
 });

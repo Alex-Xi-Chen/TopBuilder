@@ -1,0 +1,266 @@
+// What the groups of the browser check share: the phone's connection, with the
+// switches a step may use on it, and the helpers that press and read. `page` is
+// Playwright's page with the app open on it.
+"use strict";
+
+const assert = require("node:assert/strict");
+// The app's own text and rules: ES modules, which Node loads with require.
+const { serviceAddress } = require("../../src/assistant-service.js");
+const { moderationCopy } = require("../../src/moderation.js");
+const { writeCopy } = require("../../src/review-writing.js");
+const { copy } = require("../../src/web/content.js");
+const { AUTH, FIRESTORE, jobPlan, PASSWORD, titleOf } = require("./data.cjs");
+
+const live = copy.liveReviews;
+
+// ---------------------------------------------------------- the connection
+
+const LOCAL = new Set(["127.0.0.1", "localhost"]);
+const SITE = new Set(["topbuilderhome.com", "www.topbuilderhome.com"]);
+// Where a test build asks the assistant service.
+const ASSISTANT = new URL(serviceAddress("127.0.0.1")).host;
+
+// Kinds of requests, for the switches below.
+const toFirestore = (request, url) => url.host === FIRESTORE;
+const toAuth = (request, url) => url.host === AUTH;
+const toAssistant = (request, url) => url.host === ASSISTANT;
+// The reviews' requests: Firestore lite's reads, each a request of its own.
+const liteRead = (request, url) => toFirestore(request, url) && /:(batchGet|runQuery)$/.test(url.pathname);
+
+// Every request of the page goes through here. Only 127.0.0.1 is reached: a
+// request for anywhere else is stopped, and is one of the `problems` that fail
+// the step. The website, which the app asks for the time (siteTime in
+// src/reviews-store.js), is answered here, and what the app asks the assistant
+// service goes to `assistant`, the group's own stand-in. Resolves to what a step
+// can do to the connection, nothing at first:
+//
+//   net.fail     which requests fail, as without a connection: one of the kinds
+//                above, or any other test of (request, url)
+//   net.hold     which requests wait, in `net.held`, until net.letGo()
+//   net.watch    sees each request, which goes on once this has resolved
+//   net.answers  while it is a list, gets each response that comes
+//   net.reads    the lite reads on their way (see readsSettled)
+async function connect(context, { assistant, problems }) {
+  const net = { fail: null, hold: null, held: [], watch: null, answers: null, reads: new Set() };
+
+  function goOn(handled) {
+    const request = handled.request();
+    const url = new URL(request.url());
+    const asked = toAssistant(request, url);
+    if (asked) url.port = assistant.port;
+    // The page may be gone by now.
+    return handled.continue(asked ? { url: url.href } : {}).catch(() => {});
+  }
+  net.letGo = async () => {
+    for (const handled of net.held.splice(0)) await goOn(handled);
+  };
+
+  async function route(handled) {
+    const request = handled.request();
+    const url = new URL(request.url());
+    if (!LOCAL.has(url.hostname)) {
+      if (SITE.has(url.hostname)) {
+        return handled.fulfill({ status: 200, headers: { date: new Date().toUTCString(), "access-control-allow-origin": "*", "access-control-expose-headers": "date" }, body: "" });
+      }
+      problems.push(`A request for another host, stopped: ${url.origin}${url.pathname}`);
+      return handled.abort("blockedbyclient");
+    }
+    if (net.fail?.(request, url)) return handled.abort("connectionrefused");
+    if (net.hold?.(request, url)) {
+      net.held.push(handled);
+      return undefined;
+    }
+    if (net.watch) await net.watch(request, url);
+    return goOn(handled);
+  }
+
+  await context.route("**/*", (handled) => route(handled).catch((error) => problems.push(error)));
+  context.on("request", (request) => liteRead(request, new URL(request.url())) && net.reads.add(request));
+  context.on("requestfinished", (request) => net.reads.delete(request));
+  context.on("requestfailed", (request) => net.reads.delete(request));
+  context.on("response", (response) => net.answers?.push(response));
+  return net;
+}
+
+// A request's body as sent: Firestore's channel sends its messages form-encoded.
+function bodyOf(request) {
+  const raw = request.postData() || "";
+  try {
+    return decodeURIComponent(raw.replace(/\+/g, " "));
+  } catch {
+    return raw;
+  }
+}
+
+// The account a request to the emulators was made for: the user_id of the ID
+// token it carries (the Auth emulator's are not signed), or null. Lite puts
+// the token of whoever is signed in on each request as it sends it.
+function accountOf(request) {
+  const token = (request.headers().authorization || "").replace(/^Bearer /, "");
+  try {
+    return JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString()).user_id || null;
+  } catch {
+    return null;
+  }
+}
+
+// ------------------------------------------------- waiting and pictures
+
+async function until(condition, { timeout = 15000, what = "the page" } = {}) {
+  const end = Date.now() + timeout;
+  for (;;) {
+    if (await condition()) return;
+    if (Date.now() > end) throw new Error(`Timed out waiting for ${what}.`);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+}
+
+// Until no lite read has been on its way for `calm` ms.
+async function readsSettled(net, calm = 1000) {
+  let since = Date.now();
+  await until(() => {
+    if (net.reads.size) since = Date.now();
+    return Date.now() - since >= calm;
+  }, { timeout: 40000, what: "the reviews' requests to end" });
+}
+
+// Takes one phone's screenshots, numbered in the order taken: `${place}-01-…`.
+// Each waits until the toast is gone (up to 7 s), unless it shows the toast.
+function camera(page, place) {
+  let count = 0;
+  return async (name, { toast: keep = false } = {}) => {
+    if (!keep) await page.getByRole("alert").first().waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
+    count += 1;
+    await page.screenshot({ path: `${place}-${String(count).padStart(2, "0")}-${name}.png` });
+  };
+}
+
+// Scrolls the screen so that `locator` is near its top, for a screenshot: a
+// little lower, so that the top of a box around it shows too.
+async function toTop(locator) {
+  await locator.evaluate((element) => {
+    element.scrollIntoView({ block: "start" });
+    for (let box = element.parentElement; box; box = box.parentElement) {
+      if (box.scrollHeight > box.clientHeight && getComputedStyle(box).overflowY !== "visible") {
+        box.scrollTop -= 32;
+        break;
+      }
+    }
+  });
+  await locator.page().waitForTimeout(250);
+}
+
+// ---------------------------------------------------- reading the screen
+
+// Whether `locator` is on the screen, between the header and the tab bar.
+async function onScreen(locator) {
+  const box = await locator.boundingBox();
+  return !!box && box.y >= 60 && box.y + box.height <= locator.page().viewportSize().height - 60;
+}
+
+const lines = (page) => page.evaluate(() => document.body.innerText.split("\n").map((line) => line.trim()).filter(Boolean));
+
+// Whether the page shows `text` anywhere, on the screen or scrolled out of it.
+async function pageShows(page, text) {
+  return (await page.evaluate(() => document.body.innerText)).includes(text);
+}
+
+// A date as the app shows it (formatDate in src/screens/shared.js), in the browser's time zone.
+const day = (page, ms) => page.evaluate((time) => new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "short", day: "numeric" }).format(new Date(time)), ms);
+
+// A value the app keeps on the phone (src/storage.js).
+const fromStorage = (page, key) => page.evaluate((name) => JSON.parse(localStorage.getItem(name) || "null"), key);
+
+const literally = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+// A tab, with or without its badge.
+const appTab = (page, name) => page.getByRole("tab", { name: new RegExp(`^${literally(name)}(,|$)`) });
+// A tab's name with its badge, as toWrite in src/review-parts.js says it (that
+// file draws, so Node does not load it).
+const withBadge = (name, n) => `${name}, ${n === 1 ? "1 review to write" : `${n} reviews to write`}`;
+const back = (page) => page.getByRole("button", { name: "Back", exact: true });
+const dialog = (page, title) => page.getByRole("alertdialog", { name: title, exact: true });
+// A row that opens a screen (ListLink in src/ui.js): its name ends with its arrow's glyph.
+const listLink = (page, title) => page.getByRole("link", { name: new RegExp(`^${literally(title)}\\W*$`) });
+// Report under each review the viewer did not write, whoever wrote it.
+const reportButtons = (scope) => scope.getByRole("button", { name: new RegExp(`^${literally(moderationCopy.reportLabel("NAME")).replace("NAME", ".+")}$`) });
+const writeButton = (page, jobId) => page.getByRole("button", { name: `${copy.reviews.write}: ${titleOf(jobId)}`, exact: true });
+
+// A job's card on Account → Reviews: the box around its title.
+const card = (page, jobId) => page.locator("div").filter({ has: page.getByRole("heading", { name: titleOf(jobId), exact: true }) }).last();
+
+async function toast(page, text) {
+  const shown = page.getByRole("alert").filter({ hasText: text });
+  await shown.first().waitFor({ timeout: 10000 });
+  assert.equal((await shown.first().innerText()).trim(), text);
+}
+
+const groupTitles = [copy.reviews.waitingTitle, live.sentTitle, copy.reviews.publishedTitle, live.closedTitle, live.upcomingTitle];
+
+// The groups on Account → Reviews, in the order shown, each with its jobs' ids.
+async function groupsShown(page) {
+  const titles = new Map(Object.keys(jobPlan).map((id) => [titleOf(id), id]));
+  const groups = [];
+  for (const line of await lines(page)) {
+    if (groupTitles.includes(line)) groups.push([line, []]);
+    else if (titles.has(line) && groups.length) groups[groups.length - 1][1].push(titles.get(line));
+  }
+  return groups;
+}
+
+// -------------------------------------------------------- moving around
+
+// The first screen of the Account tab. A tab not shown opens at the screen it
+// was left on; pressed while shown, it goes back to its first screen. (The web
+// build does not say which tab is shown, so it is pressed twice.)
+async function openAccount(page) {
+  const tab = appTab(page, copy.nav.account);
+  await tab.click();
+  await tab.click();
+  await back(page).waitFor({ state: "detached" });
+}
+
+async function signIn(page, person) {
+  await openAccount(page);
+  await page.getByRole("button", { name: copy.auth.login, exact: true }).click();
+  await page.getByLabel(copy.auth.email, { exact: true }).fill(person.email);
+  await page.getByLabel(copy.auth.password, { exact: true }).fill(PASSWORD);
+  await page.getByRole("button", { name: copy.auth.login, exact: true }).click();
+  await appTab(page, copy.account.profile).waitFor();
+  await page.getByRole("heading", { name: person.name, exact: true }).waitFor();
+}
+
+// Log out asks first: with window.confirm in the web build, which the page accepts (see openPhone in run.cjs).
+async function signOut(page) {
+  await openAccount(page);
+  await appTab(page, copy.account.profile).click();
+  await page.getByRole("button", { name: copy.account.signOut, exact: true }).click();
+  await page.getByRole("button", { name: copy.auth.login, exact: true }).waitFor();
+}
+
+async function openReviews(page) {
+  await openAccount(page);
+  await appTab(page, copy.account.reviews).click();
+  await until(async () => {
+    const shown = await lines(page);
+    return !shown.includes(live.reviewsLoading) && (shown.includes(copy.reviews.empty) || shown.includes(live.loadFailed) || shown.some((line) => groupTitles.includes(line)));
+  }, { what: "Account → Reviews to load" });
+}
+
+async function fillReview(page, side, { rating, scores, text }) {
+  const areas = side === "homeowner" ? copy.reviews.categories : copy.reviews.clientCategories;
+  const star = (group, n) => page.getByRole("radiogroup", { name: group, exact: true }).getByRole("radio", { name: copy.reviews.stars(n), exact: true });
+  await star(copy.reviews.overall, rating).click();
+  for (const [index, area] of areas.entries()) await star(area, scores[index]).click();
+  await page.getByRole("textbox", { name: side === "homeowner" ? copy.reviews.text : live.clientText, exact: true }).fill(text);
+  const agree = page.getByRole("checkbox", { name: writeCopy.agree, exact: true });
+  // The box itself: the middle of its label is the link to the Terms.
+  if ((await agree.getAttribute("aria-checked")) !== "true") await agree.click({ position: { x: 12, y: 12 } });
+}
+
+const sendReview = (page) => page.getByRole("button", { name: live.send, exact: true }).click();
+
+module.exports = {
+  accountOf, appTab, back, bodyOf, camera, card, connect, day, dialog, fillReview, fromStorage, groupsShown, lines, listLink,
+  liteRead, onScreen, openAccount, openReviews, pageShows, readsSettled, reportButtons, sendReview, signIn, signOut, toast,
+  toAssistant, toAuth, toFirestore, toTop, until, withBadge, writeButton,
+};

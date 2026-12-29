@@ -13,6 +13,7 @@ import { cityFsas, parsePostal, serviceKeys } from "../web/data";
 import { conversationFor, createEngine, tidyReply } from "../web/assistant";
 import { ASSISTANT_SERVICE } from "../web/assistant-config";
 import { useApp } from "../app-context";
+import { callService, Problem, restFor } from "../assistant-service";
 import { helpItems } from "../help-answers";
 import { colors, fonts, radius } from "../theme";
 import { Button, Chip, LinkText } from "../ui";
@@ -45,14 +46,6 @@ const links = {
 const engine = createEngine({ copy, guides, serviceKeys, parsePostal, links, places: Object.keys(cityFsas) });
 const label = (list, value) => list.find(([key]) => key === value)?.[1] || "";
 
-class Problem extends Error {
-  constructor(code, written = "") {
-    super(code);
-    this.code = code;
-    this.written = written;
-  }
-}
-
 // The conversation lasts while the app is open, wherever the person goes in it.
 const session = {
   messages: [{ from: "bot", text: text.intro, choices: text.starters.map((name) => [name, ""]) }],
@@ -64,88 +57,9 @@ const session = {
 const canCall = () => Boolean(ASSISTANT_SERVICE) && Date.now() >= session.quietUntil;
 
 // After a failure the service is left alone for a while, and the replies come
-// from the phone: until the minute's limit has passed, or for longer when the
-// day's free allowance is used up.
+// from the phone (see restFor).
 function rest(code) {
-  session.quietUntil = Date.now() + (code === "quota" ? 30 * 60000 : code === "rate_limited" ? 60000 : 45000);
-}
-
-/**
- * Sends `body` to the service. With `onText`, the reply is read as it arrives:
- * a stream of "data:" lines of JSON, one per piece of text. Gives up if no
- * answer has begun within `patience` ms, or a reply stops arriving for 15 s.
- * React Native's fetch cannot read a reply as it arrives; XMLHttpRequest can.
- */
-function callService(path, body, { patience, onText, register }) {
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    let seen = 0;
-    let buffer = "";
-    let written = "";
-    let timer = setTimeout(() => fail("timeout"), patience);
-    let settled = false;
-    function fail(code) {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      xhr.abort();
-      reject(new Problem(code, written));
-    }
-    const parse = (event) =>
-      event.split("\n").forEach((line) => {
-        if (!line.startsWith("data:")) return;
-        const data = line.slice(5).trim();
-        if (!data || data === "[DONE]") return;
-        try {
-          const parsed = JSON.parse(data);
-          const piece = parsed.choices?.[0]?.delta?.content ?? parsed.response ?? "";
-          if (typeof piece === "string" && piece) {
-            written += piece;
-            onText(written);
-          }
-        } catch {
-          // A line that is not JSON carries no text.
-        }
-      });
-    function consume(final) {
-      if (!onText) return;
-      buffer += xhr.responseText.slice(seen).replace(/\r\n/g, "\n");
-      seen = xhr.responseText.length;
-      const events = buffer.split("\n\n");
-      buffer = final ? "" : events.pop();
-      events.forEach(parse);
-    }
-    register?.(() => fail("cancelled"));
-    xhr.open("POST", `${ASSISTANT_SERVICE}${path}`);
-    xhr.setRequestHeader("content-type", "application/json");
-    xhr.setRequestHeader("x-topbuilder-app", "topbuilder-mobile");
-    xhr.onprogress = () => {
-      if (settled || xhr.status !== 200) return;
-      clearTimeout(timer);
-      timer = setTimeout(() => fail("stalled"), 15000);
-      consume(false);
-    };
-    xhr.onload = () => {
-      if (settled) return;
-      clearTimeout(timer);
-      if (xhr.status !== 200) {
-        settled = true;
-        let code = "unavailable";
-        try {
-          code = JSON.parse(xhr.responseText)?.error || code;
-        } catch {
-          // Not JSON: the code stays "unavailable".
-        }
-        reject(new Problem(code));
-        return;
-      }
-      consume(true);
-      settled = true;
-      resolve({ header: (name) => xhr.getResponseHeader(name) || "", body: xhr.responseText, written });
-    };
-    xhr.onerror = () => fail("network");
-    xhr.send(JSON.stringify(body));
-  });
+  session.quietUntil = Date.now() + restFor(code);
 }
 
 // Text as paragraphs and lists: lines that start with "- " become list items.

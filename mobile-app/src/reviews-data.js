@@ -38,7 +38,7 @@ export const SEND_TIMEOUT = 15000;
 // the failure, with Try again. Its requests cannot be stopped; what they bring
 // is dropped. Long enough for a slow connection, and for a profile's reading of
 // the site's clock (which gives up after 5 seconds). The end-to-end check
-// (test/app-reviews.check.cjs) lets a held load go on within it.
+// (test/app-check/reviews.cjs) lets a held load go on within it.
 export const LOAD_TIMEOUT = 20000;
 
 // A write whose answer did not come may still have been stored (see

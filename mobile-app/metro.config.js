@@ -1,4 +1,4 @@
-// Expo's Metro settings, with one change. src/firebase.js reads
+// Expo's Metro settings, with one change. src/test-build.js reads
 // EXPO_PUBLIC_FIREBASE_EMULATOR, and Expo writes its value into the
 // transformed file when the app is built. Metro's transform cache is not keyed
 // on that value, so a build could reuse a file transformed with the other

@@ -431,7 +431,7 @@ export function Divider() {
 // shows the last button given on the right, or on top when they are stacked,
 // and a Cancel first on the left, or at the bottom: so there the buttons go in
 // the other order, Cancel first. The web build, which is used for testing (see
-// firebase.js), has no Alert (react-native-web's does nothing): there the
+// test-build.js), has no Alert (react-native-web's does nothing): there the
 // question is drawn over the app by QuestionHost, which App draws once, with
 // the buttons as iOS shows them.
 let showQuestion = null;
