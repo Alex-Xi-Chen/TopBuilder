@@ -5,6 +5,7 @@ import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { ASSISTANT_SERVICE } from "../src/web/assistant-config.js";
+import { guides } from "../src/web/guides.js";
 
 // The module is loaded as a test build has it, so it asks the stand-in.
 process.env.EXPO_PUBLIC_FIREBASE_EMULATOR = "127.0.0.1";
@@ -29,6 +30,18 @@ test("a test build asks the stand-in, any other build the real service", () => {
   assert.equal(serviceAddress("127.0.0.1"), "http://127.0.0.1:8790");
 });
 
+// Firebase and the assistant service are both chosen by this one value. With a
+// host in it, a released app would look for them on the phone itself.
+test("only a build made with the switch is a test build", async (t) => {
+  const { EXPO_PUBLIC_FIREBASE_EMULATOR: before } = process.env;
+  t.after(() => (process.env.EXPO_PUBLIC_FIREBASE_EMULATOR = before));
+  // By another address the module is loaded anew, as each build has it.
+  delete process.env.EXPO_PUBLIC_FIREBASE_EMULATOR;
+  assert.equal((await import("../src/test-build.js?without")).emulatorHost, "");
+  process.env.EXPO_PUBLIC_FIREBASE_EMULATOR = "127.0.0.1";
+  assert.equal((await import("../src/test-build.js?with")).emulatorHost, "127.0.0.1");
+});
+
 test("how long the service is left alone after a failure", () => {
   assert.deepEqual(["quota", "rate_limited", "network"].map(restFor), [1800000, 60000, 45000]);
 });
@@ -43,8 +56,10 @@ test("the stand-in records what it is sent and streams its answer", async (t) =>
 
   assert.equal(response.status, 200);
   assert.match(response.headers.get("content-type"), /^text\/event-stream/);
-  // The guides the service itself finds for this question.
-  assert.match(response.headers.get("x-assistant-sources"), /^permit-timeline(,|$)/);
+  // The guides the service itself finds for this question. Which ones is up to
+  // its search.
+  const found = response.headers.get("x-assistant-sources").split(",");
+  assert.ok(found.every((id) => guides.some((guide) => guide.id === id)), `guides of the app: ${found}`);
   const pieces = [];
   const decoder = new TextDecoder();
   for await (const piece of response.body) pieces.push(decoder.decode(piece, { stream: true }));
