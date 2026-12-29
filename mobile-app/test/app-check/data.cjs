@@ -1,5 +1,6 @@
-// Who and what the app's checks put into the Firestore and Auth emulators, and
-// how they read what the app has stored there. Everything is made up and named
+// Who and what the app's checks (this folder's in a browser, ../simulator/ on
+// iPhone simulators) put into the Firestore and Auth emulators, and how they
+// read what the app has stored there. Everything is made up and named
 // as test data. It needs the emulators as test/rules/firebase.json starts them
 // (project demo-topbuilder); nothing here can reach the real project.
 //
@@ -9,8 +10,9 @@
 "use strict";
 
 const { initializeApp } = require("firebase/app");
-const { collection, connectFirestoreEmulator, doc, getDoc, getDocs, getFirestore, query, setDoc, setLogLevel, Timestamp, where } = require("firebase/firestore/lite");
-// The app's own rules: an ES module, which Node loads with require.
+const { addDoc, collection, connectFirestoreEmulator, doc, getDoc, getDocs, getFirestore, query, setDoc, setLogLevel, Timestamp, where } = require("firebase/firestore/lite");
+// The app's own names and rules: ES modules, which Node loads with require.
+const { MATCH_ID } = require("../../src/web/data.js");
 const { REVIEW_DAYS, reviewDocument, reviewId } = require("../../src/web/reviews.js");
 
 const PROJECT = "demo-topbuilder";
@@ -30,6 +32,10 @@ const people = {
   contractor: { email: "contractor@example.test", name: "Test Contractor" },
   second: { email: "second-homeowner@example.test", name: "Second Tester", display: "Second T." },
   leaving: { email: "leaving@example.test", name: "Leaving Tester", display: "Leaving T." },
+  // Two requests (see requestPlan) and no jobs, so that nothing on this
+  // person's screens names a contractor or shows a review: the only one signed
+  // in where a simulator's pictures are kept, which anybody can see.
+  planning: { email: "planning@example.test", name: "Planning Tester" },
 };
 
 const texts = {
@@ -101,6 +107,30 @@ const jobPlan = {
   "job-second-new": { homeowner: "second", title: "Fence gate (test)", service: "home", daysAgo: 1 },
   "job-leaving": { homeowner: "leaving", title: "Deck stairs (test)", service: "home", daysAgo: 2 },
 };
+
+// Requests to be matched, by the person who sent them, in the fields the app
+// stores (src/screens/match.js); seedRequests adds the rest of them. `daysAgo`
+// is when it was sent. Its status is "new" until staff change it, to "replied"
+// or "quoted".
+const requestPlan = {
+  planning: [
+    {
+      service: "kitchen",
+      postal: "M4C",
+      message: "Test request: new cabinets and a longer counter, with the sink where it is now.\n\nTimeline: In 1 to 3 months\nBudget: $25,000 to $75,000",
+      status: "replied",
+      daysAgo: 6,
+    },
+    {
+      service: "bathroom",
+      postal: "",
+      message: "Test request: a walk-in shower in place of the tub, and new floor tiles.\n\nTimeline: As soon as possible",
+      status: "new",
+      daysAgo: 1,
+    },
+  ],
+};
+
 const titleOf = (jobId) => jobPlan[jobId].title;
 const completedOf = (jobId) => NOW - jobPlan[jobId].daysAgo * DAY;
 const deadlineOf = (jobId) => completedOf(jobId) + REVIEW_DAYS * DAY;
@@ -210,7 +240,15 @@ async function seed(uids, plan = {}) {
   return jobs;
 }
 
+// Stores a person's requests (see requestPlan) as if the app had sent them for
+// that account. No contractor is named, not even the team that makes the match.
+async function seedRequests({ uid, name, email }, requests) {
+  const write = ({ daysAgo, ...request }) =>
+    addDoc(collection(owner, "inquiries"), { contractorId: MATCH_ID, contractorName: "", name, email, phone: "", ...request, source: "app", createdAt: at(NOW - daysAgo * DAY), uid });
+  await Promise.all(requests.map(write));
+}
+
 module.exports = {
   accountExists, all, at, AUTH, BUSINESS, clearEmulators, completedOf, createPerson, DAY, deadlineOf, drafts, FIRESTORE,
-  jobPlan, MINUTE, NOW, PASSWORD, people, PROJECT, seed, signedInAgo, stored, texts, titleOf,
+  jobPlan, MINUTE, NOW, PASSWORD, people, PROJECT, requestPlan, seed, seedRequests, signedInAgo, stored, texts, titleOf,
 };

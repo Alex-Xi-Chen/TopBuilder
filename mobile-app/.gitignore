@@ -27,3 +27,5 @@ yarn-debug.*
 yarn-error.*
 dist-test/
 test/shots/
+/ios
+/android

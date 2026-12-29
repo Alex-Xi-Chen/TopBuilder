@@ -1,0 +1,17 @@
+# Runs before all others. iOS lays an introduction over the keyboard the first
+# time a new simulator shows it. hideKeyboard presses it away, so that it is in
+# nobody's way when the other flows type.
+appId: com.topbuilderhome.app
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: "Guides"
+    timeout: 60000
+- tapOn: "Guides"
+- tapOn: "Search guides"
+- hideKeyboard:
+    # The introduction goes, but today's pages keep the keyboard when they are
+    # dragged, which is how Maestro closes it.
+    optional: true
+- assertNotVisible: "Speed up your typing.*"

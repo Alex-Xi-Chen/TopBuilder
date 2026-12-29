@@ -1,0 +1,409 @@
+// Walks through the app on an iPhone or iPad simulator with Maestro, against
+// the Firestore and Auth emulators and the stand-in for the assistant service.
+// .github/workflows/app-simulators.yml runs it on GitHub's Macs after a push
+// that touches the app, once for each kind of simulator:
+//
+//   run.cjs --name small-18 --os 18.6 --device "iPhone SE (3rd generation)"
+//
+// The flows are the files in flows/. To add one, add a file: it runs by itself.
+// All run on one phone, by name, so each begins with starting the app anew:
+//
+//   appId: com.topbuilderhome.app
+//   ---
+//   - launchApp:
+//       clearState: true     # nothing stored, nobody signed in
+//
+// To log in as one of `people` in ../app-check/data.cjs (their jobs and
+// requests are there too):
+//
+//   - runFlow:
+//       file: parts/log-in.yaml
+//       env:
+//         WHO: planning
+//
+// To take a picture, under a name that no other flow uses:
+//
+//   - takeScreenshot: home
+//
+// For large text, end the file's name in -large: the flow then runs at the text
+// size accessibility-large.
+//
+// The log and the pictures are public. A flow that shows a contractor or a
+// review, or logs in as anyone but `planning`, gets a name that starts with
+// private-: it takes no picture, what Maestro saves of it is deleted, and the
+// log names the step it failed on but not why. test/simulator.test.mjs holds
+// the flows to that.
+//
+// flows/parts/ is for what several flows share; nothing there runs by itself.
+// first.yaml runs before all others. A mistake in how one flow is written stops
+// all of them: `maestro check-syntax <file>` finds it on any computer.
+//
+// Each flow gets a line, PASS or FAIL. One that fails is tried once more, after
+// the simulator has been restarted, and its line says so. At the end the run
+// prints "N/N flows passed", and exits with 1 if one failed or if something the
+// flows need did not start. A second try finds what the first has stored: a
+// flow must bear that. The pictures go to test/shots/<name>/, with one of the
+// screen each flow failed on, even if its second try passed, and into the log,
+// where pictures.mjs finds them.
+"use strict";
+
+const { spawn } = require("node:child_process");
+const dns = require("node:dns/promises");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { createInterface } = require("node:readline");
+const { setTimeout: wait } = require("node:timers/promises");
+const { parseArgs } = require("node:util");
+const { startStandIn } = require("../app-check/assistant-stand-in.cjs");
+const { AUTH, clearEmulators, createPerson, FIRESTORE, jobPlan, PASSWORD, people, requestPlan, seed, seedRequests } = require("../app-check/data.cjs");
+
+const FLOWS = path.join(__dirname, "flows");
+const SHOTS = path.join(__dirname, "..", "shots");
+// Where the workflow puts the app it has built.
+const APP = path.join(__dirname, "..", "..", "build", "TopBuilderHome.app");
+const APP_ID = "com.topbuilderhome.app";
+// Where a test build asks for the assistant (src/assistant-service.js).
+const ASSISTANT_PORT = 8790;
+// The real services. A test build never asks them. In case one is ever built
+// without the switch, the workflow leads these names to this machine, and the
+// run does not start before they do.
+const REAL = ["firestore.googleapis.com", "identitytoolkit.googleapis.com", "securetoken.googleapis.com", "assistant.topbuilderhome.com", "topbuilderhome.com"];
+
+// How long things may take, in ms: many times what they need. `quiet` is for
+// Maestro, which prints a line when its driver runs, after about two minutes,
+// and one when a flow has ended: without any for this long, it hangs. `open` is
+// how long the app must stay open to have started.
+const MINUTE = 60000;
+const LIMITS = { call: 5 * MINUTE, boot: 8 * MINUTE, open: 10000, quiet: 8 * MINUTE };
+
+// Something the flows need is not there: the run ends, and says so in one line.
+class NotStarted extends Error {}
+
+// ------------------------------------------------------------ the programs
+
+// Runs a program. Resolves to its exit code and the lines it printed: `output`,
+// and `all` with its errors among them. It is stopped if it takes longer than
+// `limit` ms, or with `heard`, which gets each line of the output as it comes,
+// if it prints none for that long.
+function run(program, args, { limit, heard, env = process.env }) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(program, args, { stdio: ["ignore", "pipe", "pipe"], env });
+    const output = [];
+    const all = [];
+    const stop = () => {
+      child.kill("SIGKILL");
+      reject(new Error(heard ? `it said nothing more for ${limit / 1000} s` : `it took longer than ${limit / 1000} s`));
+    };
+    let alarm = setTimeout(stop, limit);
+    createInterface({ input: child.stdout }).on("line", (line) => {
+      output.push(line);
+      all.push(line);
+      if (!heard) return;
+      clearTimeout(alarm);
+      alarm = setTimeout(stop, limit);
+      heard(line);
+    });
+    createInterface({ input: child.stderr }).on("line", (line) => all.push(line));
+    child.on("error", (error) => {
+      clearTimeout(alarm);
+      reject(error);
+    });
+    child.on("close", (code) => {
+      clearTimeout(alarm);
+      resolve({ code, output, all });
+    });
+  });
+}
+
+// The last things a program said, as one line.
+const lastOf = (lines) => lines.map((line) => line.trim()).filter(Boolean).slice(-3).join(" / ").slice(0, 400) || "it said nothing";
+
+// ----------------------------------------------------------- the simulator
+
+// The ids by which simctl knows a system and a type of device.
+function idsOf(runtimes, system, device) {
+  const systems = runtimes.filter(({ name, isAvailable }) => isAvailable && name.startsWith("iOS "));
+  const fitting = systems.filter(({ version }) => version === system || version.startsWith(`${system}.`));
+  if (!fitting.length) throw new NotStarted(`This Mac has no iOS ${system}. It has: ${systems.map(({ name }) => name).join(", ") || "none"}.`);
+  for (const { identifier, supportedDeviceTypes } of fitting) {
+    const type = supportedDeviceTypes.find(({ name }) => name === device);
+    if (type) return { runtime: identifier, type: type.identifier };
+  }
+  const devices = fitting.flatMap(({ supportedDeviceTypes }) => supportedDeviceTypes.map(({ name }) => name));
+  throw new NotStarted(`This Mac has no ${device} with iOS ${system}. It has: ${devices.join(", ") || "none"}.`);
+}
+
+// Makes a simulator, starts it, and installs and opens the app. Resolves to
+//
+//   udid            its id
+//   textSize(size)  sets the size of the text, in simctl's words
+//   restart()       shuts it down and starts it again, with all that is on it
+//   close()         shuts it down and deletes it
+async function openPhone({ name, system, device, app, limits }) {
+  let udid = "";
+  const simctl = async (args, limit = limits.call) => {
+    const { code, output, all } = await run("xcrun", ["simctl", ...args], { limit });
+    if (code !== 0) throw new Error(lastOf(all));
+    return output.join("\n");
+  };
+  const start = () => simctl(["bootstatus", udid, "-b"], limits.boot); // starts it, and ends when it can be used
+  const shutDown = () => simctl(["shutdown", udid]).catch(() => {}); // it may be down already
+  const close = async () => {
+    if (!udid) return;
+    await shutDown();
+    await simctl(["delete", udid]).catch(() => {});
+  };
+  // One that crashes as it opens would cost every flow the time it waits.
+  const open = async () => {
+    const errors = path.join(os.tmpdir(), `${udid}.txt`);
+    const pid = Number((await simctl(["launch", `--stderr=${errors}`, udid, APP_ID])).split(": ")[1]); // a process of this Mac
+    await wait(limits.open);
+    try {
+      process.kill(pid, 0); // sends nothing, and fails if there is no such process
+    } catch {
+      const said = fs.existsSync(errors) ? fs.readFileSync(errors, "utf8").split("\n") : [];
+      throw new Error(`it closed within ${limits.open / 1000} s: ${said.find((line) => line.includes("Terminating app")) || lastOf(said)}`);
+    } finally {
+      fs.rmSync(errors, { force: true });
+    }
+  };
+  const needed = (what, work) =>
+    work.catch(async (error) => {
+      await close();
+      throw new NotStarted(`${what}: ${error.message}.`);
+    });
+
+  const { runtimes } = JSON.parse(await needed("The Mac did not tell its simulators", simctl(["list", "runtimes", "--json"])));
+  const { runtime, type } = idsOf(runtimes, system, device);
+  udid = (await needed("The simulator could not be made", simctl(["create", `TopBuilder ${name}`, type, runtime]))).trim();
+  await needed("The simulator did not start", start());
+  await needed("The app could not be installed", simctl(["install", udid, app]));
+  await needed("The app did not start", open());
+  return {
+    udid,
+    textSize: (size) => simctl(["ui", udid, "content_size", size]),
+    restart: async () => {
+      await shutDown();
+      await start().catch((error) => {
+        throw new Error(`the simulator did not start again: ${error.message}`);
+      });
+    },
+    close,
+  };
+}
+
+// --------------------------------------------------------------- the flows
+
+// The names of the flows, in the order in which they run.
+function flowsIn(folder) {
+  const names = fs.readdirSync(folder).filter((file) => file.endsWith(".yaml")).map((file) => file.slice(0, -5));
+  return names.sort((a, b) => (b === "first") - (a === "first") || (a < b ? -1 : 1));
+}
+
+const isLarge = (flow) => flow.endsWith("-large");
+const isPrivate = (flow) => flow.startsWith("private-");
+
+// The step a flow failed on: its name, Maestro's reason, and the picture it
+// took of the screen by itself. From its list of the steps it has run, the last
+// that failed: the use of a part stands there too, before the part's own steps.
+// Nothing without such a list, as when Maestro broke off.
+function failedStep(folder) {
+  try {
+    const steps = JSON.parse(fs.readFileSync(path.join(folder, "commands.json"), "utf8"));
+    const { command, metadata } = steps.findLast((step) => step.metadata.status === "FAILED");
+    const [kind = "unknown"] = Object.keys(command); // such as "tapOnElement" or "assertConditionCommand"
+    return {
+      name: `step ${metadata.sequenceNumber}, ${kind.replace(/Command$/, "")}`,
+      reason: metadata.error?.message,
+      picture: metadata.artifacts?.find((file) => file.path.endsWith(".png"))?.path,
+    };
+  } catch {
+    return {};
+  }
+}
+
+// Why a flow has not passed, in one line. `ended` is what Maestro told of it, if
+// anything, and `last` how Maestro ended. What a private flow looked for can be
+// a contractor's name, so of that flow only the step is told.
+function whyNot(flow, ended, step, last) {
+  if (!ended) return `Maestro did not tell how it ended${last}`;
+  if (isPrivate(flow)) return `${step.name || "unknown step"} (why is not told, as this log is public)`;
+  const reason = (ended.reason || step.reason || "Maestro gave no reason").split("\n")[0];
+  return step.name ? `${step.name}: ${reason}` : reason;
+}
+
+// How Maestro tells that a flow has ended: "[Failed] open (1m 5s) (reason)".
+// The reason can go on in further lines.
+const ENDED = /^\[(Passed|Failed)\] (\S+) \(([^)]*)\)(?: \((.*?)\)?)?$/;
+
+// Gives flows to Maestro in one call, as starting its driver takes about two
+// minutes. `passed(flow, time)` hears of each that passes as soon as Maestro
+// says so. Resolves to the others, by name, with `time` and `why`: a flow that
+// Maestro did not tell of has not passed. Their pictures go to `pictures`.
+async function callMaestro(flows, { folder, udid, pictures, limits, passed }) {
+  // A folder inside one of ours, because Maestro tidies the one above its own.
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), "walk-"));
+  const saved = path.join(work, "maestro");
+  const ended = {};
+  const heard = (line) => {
+    const [, result, flow, time, reason] = line.match(ENDED) || [];
+    if (!flows.includes(flow) || ended[flow]) return;
+    ended[flow] = { good: result === "Passed", time, reason };
+    if (ended[flow].good) passed(flow, time);
+  };
+  const args = [
+    ...["test", "--no-ansi", "--udid", udid, "--debug-output", saved, "--flatten-debug-output"],
+    // Asked for a report, Maestro tells of a single flow as it does of several.
+    // The report itself is of no use: it comes last, and never if Maestro breaks off.
+    ...["--format", "JUNIT", "--output", path.join(work, "report.xml")],
+    ...["-e", `PEOPLE=${JSON.stringify(people)}`, "-e", `PASSWORD=${PASSWORD}`],
+    ...flows.map((flow) => path.join(folder, `${flow}.yaml`)),
+  ];
+  const env = { ...process.env, MAESTRO_CLI_NO_ANALYTICS: "1", MAESTRO_DRIVER_STARTUP_TIMEOUT: String(4 * MINUTE) };
+  // The flows run in the order given: it came as far as the first it has not told of.
+  const cameToPrivate = () => flows.slice(0, Object.keys(ended).length + 1).some(isPrivate);
+  try {
+    const last = await run("maestro", args, { limit: limits.quiet, heard, env }).then(
+      ({ all }) => (cameToPrivate() ? " (its last words are not told, as this log is public)" : `: ${lastOf(all)}`),
+      (error) => `: ${error.message}`,
+    );
+    const failed = {};
+    for (const flow of flows) {
+      const own = path.join(saved, flow);
+      const { good, time, reason } = ended[flow] || {};
+      const step = good ? {} : failedStep(own);
+      if (!good) failed[flow] = { time, why: whyNot(flow, ended[flow], step, last) };
+      if (isPrivate(flow)) fs.rmSync(own, { recursive: true, force: true });
+      const taken = path.join(own, "takeScreenshot");
+      if (fs.existsSync(taken)) for (const file of fs.readdirSync(taken)) fs.copyFileSync(path.join(taken, file), path.join(pictures, file));
+      if (step.picture && fs.existsSync(own)) fs.copyFileSync(path.join(own, step.picture), path.join(pictures, `${flow}-failed.png`));
+    }
+    return failed;
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+}
+
+// ------------------------------------------------------------ the pictures
+
+// Prints the pictures small and as text, in case their folder cannot be had
+// from GitHub: pictures.mjs makes files of them again.
+async function printPictures(folder, { limits, print }) {
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), "walk-"));
+  const small = path.join(work, "small.jpg");
+  for (const file of fs.readdirSync(folder).sort()) {
+    const { code, all } = await run("sips", ["-Z", "900", "-s", "format", "jpeg", "-s", "formatOptions", "60", path.join(folder, file), "--out", small], { limit: limits.call });
+    if (code !== 0) {
+      print(`(${file} could not be made small: ${lastOf(all)})`);
+      continue;
+    }
+    print(`-----BEGIN PICTURE ${path.parse(file).name}-----`);
+    print(fs.readFileSync(small, "base64").match(/.{1,1000}/g).join("\n"));
+    print("-----END PICTURE-----");
+  }
+  fs.rmSync(work, { recursive: true, force: true });
+}
+
+// ----------------------------------------------------------------- the run
+
+// Runs the flows of a folder on a new simulator and tells how each ended.
+// Resolves to whether there were any and all of them passed.
+async function walk({ name, os: system, device, app = APP, flows: folder = FLOWS, pictures = path.join(SHOTS, name), limits = LIMITS, print = console.log }) {
+  const flows = flowsIn(folder);
+  fs.rmSync(pictures, { recursive: true, force: true });
+  fs.mkdirSync(pictures, { recursive: true });
+  let count = 0;
+  const tell = (result, flow, { time, second, why }) => {
+    const notes = [time, second && "second try"].filter(Boolean).join(", ");
+    print(`${result}  ${name} > ${flow}${notes && ` (${notes})`}${why ? `: ${why}` : ""}`);
+  };
+
+  print(`Starting ${device} with iOS ${system}`);
+  const phone = await openPhone({ name, system, device, app, limits });
+  // Resolves to the flows that did not pass, with why, and never fails itself.
+  const attempt = async (left, size, second) => {
+    const passed = (flow, time) => {
+      count += 1;
+      tell("PASS", flow, { time, second });
+    };
+    try {
+      if (second) await phone.restart();
+      await phone.textSize(size);
+      return await callMaestro(left, { folder, udid: phone.udid, pictures, limits, passed });
+    } catch (error) {
+      return Object.fromEntries(left.map((flow) => [flow, { why: error.message }]));
+    }
+  };
+  try {
+    // "large" is the size an iPhone comes with.
+    for (const [size, part] of [["large", flows.filter((flow) => !isLarge(flow))], ["accessibility-large", flows.filter(isLarge)]]) {
+      let left = part;
+      for (const second of [false, true]) {
+        if (!left.length) break;
+        print(`Maestro: ${left.join(", ")} at the text size ${size}`);
+        const failed = await attempt(left, size, second);
+        left = Object.keys(failed);
+        for (const flow of left) {
+          if (second) tell("FAIL", flow, { ...failed[flow], second });
+          else print(`      ${flow} did not pass and is tried once more: ${failed[flow].why}`);
+        }
+      }
+    }
+  } finally {
+    await phone.close();
+  }
+  await printPictures(pictures, { limits, print });
+  print(`\n${count}/${flows.length} flows passed`);
+  return flows.length > 0 && count === flows.length;
+}
+
+// Puts everyone and everything of data.cjs into the emulators.
+async function store() {
+  await clearEmulators();
+  const uids = {};
+  for (const [who, person] of Object.entries(people)) uids[who] = await createPerson(person);
+  await seed(uids, jobPlan);
+  for (const [who, requests] of Object.entries(requestPlan)) await seedRequests({ uid: uids[who], ...people[who] }, requests);
+}
+
+async function main(values) {
+  const missing = ["name", "os", "device"].filter((option) => !values[option]);
+  if (missing.length) throw new NotStarted(`It is not said which simulator: --${missing.join(", --")}.`);
+  if (process.env.FIRESTORE_EMULATOR_HOST !== FIRESTORE || process.env.FIREBASE_AUTH_EMULATOR_HOST !== AUTH) {
+    throw new NotStarted(`The emulators do not run (${FIRESTORE} and ${AUTH}): start this with "firebase emulators:exec", as the workflow does.`);
+  }
+  if (!fs.existsSync(APP)) throw new NotStarted(`There is no app in ${APP}: the workflow builds it and puts it there.`);
+  for (const host of REAL) {
+    const found = await dns.lookup(host, { all: true }).catch(() => []);
+    if (found.some(({ address }) => address !== "127.0.0.1" && address !== "::1")) throw new NotStarted(`${host} leads out of this machine: lead it to 127.0.0.1 in /etc/hosts first, as the workflow does.`);
+  }
+  const needed = (what, work) =>
+    work.catch((error) => {
+      throw new NotStarted(`${what}: ${error.message}.`);
+    });
+  await needed("The emulators did not take the data", store());
+  const assistant = await needed("The stand-in for the assistant service did not start", startStandIn({ port: ASSISTANT_PORT }));
+  // An error that nobody waits for, such as one in the stand-in, stops no flow,
+  // but the run is no good one.
+  let stray = false;
+  process.on("uncaughtException", (error) => {
+    stray = true;
+    console.log(`FAIL  ${values.name} > an error that no flow waited for: ${error.stack}`);
+  });
+  const good = await walk(values);
+  await assistant.close();
+  return good && !stray;
+}
+
+module.exports = { FLOWS, flowsIn, walk };
+
+if (require.main === module) {
+  const { values } = parseArgs({ options: { name: { type: "string" }, os: { type: "string" }, device: { type: "string" } } });
+  const end = (good) => process.stdout.write("", () => process.exit(good ? 0 : 1)); // once all has been printed
+  main(values).then(end, (error) => {
+    // A trace is of use only for a mistake in here.
+    console.log(`FAIL  ${values.name}: ${error instanceof NotStarted ? error.message : error.stack}`);
+    end(false);
+  });
+}

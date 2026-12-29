@@ -1,0 +1,27 @@
+# Logs in as WHO, one of the people in test/app-check/data.cjs, from any page
+# with the tabs, and ends on Account. Nobody may be logged in.
+appId: com.topbuilderhome.app
+---
+- tapOn: "Account"
+- tapOn: "Log in"
+- extendedWaitUntil:
+    visible: "Log in to TopBuilder"
+    timeout: 15000
+# Maestro cannot type into a field that hides what is typed.
+- tapOn: "Show password"
+# A field's name stands above it as well: the second is the field. Return closes
+# the keyboard, which may be over what comes next.
+- tapOn:
+    text: "Email"
+    index: 1
+- inputText: ${JSON.parse(PEOPLE)[WHO].email}
+- pressKey: Enter
+- tapOn:
+    text: "Password"
+    index: 1
+- inputText: ${PASSWORD}
+- pressKey: Enter
+- tapOn: "Log in"
+- extendedWaitUntil:
+    visible: ${JSON.parse(PEOPLE)[WHO].name}
+    timeout: 30000

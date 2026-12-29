@@ -2,7 +2,7 @@
   "expo": {
     "name": "TopBuilder Home",
     "slug": "topbuilder-mobile",
-    "version": "1.2.0",
+    "version": "1.3.0",
     "description": "TopBuilder helps homeowners in the Greater Toronto Area plan a renovation: practical guides, a checklist for each project type, and a request to be introduced to a local contractor.",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -14,7 +14,7 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.topbuilderhome.app",
-      "buildNumber": "10",
+      "buildNumber": "12",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       }

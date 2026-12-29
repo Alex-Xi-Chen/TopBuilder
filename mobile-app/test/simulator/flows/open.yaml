@@ -1,0 +1,40 @@
+# The app starts on a phone that never had it, is the test build, and reaches
+# all three services on this machine: Auth, Firestore and the assistant.
+appId: com.topbuilderhome.app
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: "Renovate with a plan and the right contractor."
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: home
+
+# Read before anything is typed: another build would not say "(test)".
+- tapOn: "Account"
+- scrollUntilVisible:
+    element: "TopBuilder .* \\(test\\)"
+    speed: 80
+- scrollUntilVisible:
+    element: "Log in"
+    direction: UP
+    speed: 80
+
+# Auth: the homeowner without jobs, by name. Firestore: their two requests.
+- runFlow:
+    file: parts/log-in.yaml
+    env:
+      WHO: planning
+- extendedWaitUntil:
+    visible: "Replied"
+    timeout: 30000
+- assertVisible: "Sent"
+
+# The assistant: the stand-in gives this answer to every question.
+- tapOn: "Ask the assistant"
+- tapOn: "Ask about your renovation"
+- inputText: "How long does a kitchen take?"
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: "This is a test answer.*"
+    timeout: 30000
