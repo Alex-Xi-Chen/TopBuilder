@@ -15,6 +15,10 @@
 //   ---
 //   - runFlow: parts/start.yaml     # nothing stored, nobody signed in
 //
+// Maestro finds a thing by its whole name, the one VoiceOver has. What has an icon
+// in it and no accessibilityLabel has the icon's character in its name as well:
+// "How it works.*" finds the row on Account, "How it works" does not.
+//
 // To log in as one of `people` in ../app-check/data.cjs (their jobs and
 // requests are there too):
 //
