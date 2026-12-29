@@ -85,23 +85,20 @@ jobs:
             image: macos-15
             os: "18.6"
             device: iPhone SE (3rd generation)
-            no_stream: true
           - name: iphone-26
             image: macos-26
             os: "26.5"
             device: iPhone 17
-            also_off: diagnosticd
           - name: iphone-27
             image: xcode-27
             os: "27.0"
             device: iPhone 17
-            no_stream: true
           - name: ipad-26
             image: macos-26
             os: "26.5"
             device: iPad Air 11-inch (M4)
     runs-on: ${{ matrix.image }}
-    timeout-minutes: 60
+    timeout-minutes: 75 # more than run.cjs gives the flows
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -147,49 +144,12 @@ jobs:
             assistant.topbuilderhome.com topbuilderhome.com; do
             printf '127.0.0.1 %s\n::1 %s\n' "$host" "$host"
           done | sudo tee -a /etc/hosts > /dev/null
-      # They have three cores, and the simulator needs them all.
-      - name: Give the Mac less to do
+      # The Mac searches through all that is new on it, and needs its three cores for the simulator.
+      - name: Switch Spotlight off
         run: sudo mdutil -a -i off > /dev/null
-      # Maestro copies the simulator's whole log while a flow runs, and nobody reads it.
-      - name: Spare the Mac the simulator's log
-        if: matrix.no_stream
-        run: |
-          mkdir "$RUNNER_TEMP/bin"
-          cat > "$RUNNER_TEMP/bin/xcrun" <<'END'
-          #!/bin/sh
-          case " $* " in *" log stream "*) exit ;; esac
-          exec /usr/bin/xcrun "$@"
-          END
-          chmod +x "$RUNNER_TEMP/bin/xcrun"
-          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
-      # For now, to see what still weighs on these Macs.
-      - name: Watch what weighs on the Mac
-        run: |
-          cat > "$RUNNER_TEMP/weigh.sh" <<'END'
-          for (( sample = 0; ; sample++ )); do
-            if [ $sample = 4 ]; then
-              (xcrun simctl spawn booted launchctl list | awk '$1 != "-" { print $3 }' > "$1.jobs"
-              xcrun simctl spawn booted launchctl print-disabled system | grep -c -E 'disabled|true' > "$1.off"
-              ps -Ao pid,ppid,comm | grep -E 'diagnosticd|launchd_sim|logd' > "$1.logs") &
-            fi
-            date +%T
-            sysctl -n vm.loadavg vm.swapusage
-            memory_pressure -Q | tail -n 1
-            ps -Ao rss=,pcpu=,time=,comm= > "$1.now"
-            awk '{ where = /CoreSimulator/ ? "simulator" : "mac"; mb[where] += $1 / 1024; cpu[where] += $2; count[where]++ }
-              END { for (w in mb) printf "%s: %d processes, %d MB, %d%% CPU\n", w, count[w], mb[w], cpu[w] }' "$1.now"
-            for by in 2 1; do
-              echo "  most $([ $by = 1 ] && echo memory || echo CPU):"
-              sort -n -r -k $by "$1.now" 2> /dev/null | head -n 8 | awk '{ n = split($0, part, "/"); printf "  %5d MB %6s%% %10s  %s%s\n", $1 / 1024, $2, $3, part[n], /CoreSimulator/ ? " (simulator)" : "" }'
-            done
-            sleep 30
-          done
-          END
-          nohup bash "$RUNNER_TEMP/weigh.sh" "$RUNNER_TEMP/weight" > "$RUNNER_TEMP/weight.txt" 2>&1 &
       - name: Walk through the app
         working-directory: test/rules
         env:
-          ALSO_OFF: ${{ matrix.also_off }}
           NAME: ${{ matrix.name }}
           OS: ${{ matrix.os }}
           DEVICE: ${{ matrix.device }}
@@ -200,12 +160,6 @@ jobs:
             [ -e "$started" ] || echo "::error::$NAME: The emulators did not start, see above."
             exit 1
           fi
-      - name: Tell what weighed on the Mac
-        if: ${{ !cancelled() }}
-        run: |
-          cat "$RUNNER_TEMP/weight.txt"
-          echo "$(cat "$RUNNER_TEMP/weight.off") switched off; running in the simulator: $(tr '\n' ' ' < "$RUNNER_TEMP/weight.jobs")"
-          cat "$RUNNER_TEMP/weight.logs"
       - name: Keep the pictures
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

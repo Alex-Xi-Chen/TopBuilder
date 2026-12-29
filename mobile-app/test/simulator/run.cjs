@@ -21,6 +21,14 @@
 //       env:
 //         WHO: planning
 //
+// To type into a field, which must be empty, without a letter getting lost:
+//
+//   - tapOn: "Search guides"
+//   - runFlow:
+//       file: parts/type.yaml
+//       env:
+//         TEXT: permit
+//
 // To take a picture, under a name that no other flow uses:
 //
 //   - takeScreenshot: home
@@ -36,7 +44,9 @@
 //
 // flows/parts/ is for what several flows share; nothing there runs by itself.
 // first.yaml runs before all others. A mistake in how one flow is written stops
-// all of them: `maestro check-syntax <file>` finds it on any computer.
+// all of them: `maestro check-syntax <file>` finds it on any computer. The
+// simulator runs without much of what iOS does for itself (OFF, below), and all
+// flows together have a limit of time (LIMITS).
 //
 // Each flow gets a line, PASS or FAIL. One that fails is tried once more, after
 // the simulator has been restarted, and its line says so. At the end the run
@@ -74,23 +84,19 @@ const REAL = ["firestore.googleapis.com", "identitytoolkit.googleapis.com", "sec
 
 // What iOS does for itself, as launchd calls it, after "com.apple.": widgets and
 // wallpapers, Siri, search, iCloud and the stores, mail and contacts, Safari's
-// lists, Screen Time, Health and Home, photos, news and maps, calls, AirDrop and
-// the Watch, statistics, Wallet and downloads. A new simulator does all of it at
-// once, with 280 processes. On GitHub's Macs (3 cores, 7 GB) letters that were
-// typed got lost over it, the app gave up on Firestore and one Mac died. So it
-// starts without. These ran in a new simulator with iOS 26.5; a name that a
-// system does not know does no harm.
-//
-// The simulator's launchd reads a list of them as it starts, from a folder here,
-// by the simulator's id. Apple describes that nowhere, and simctl's own option
-// for it, --disabledJob, does nothing.
+// lists, Screen Time, Health and Home, photos, news and maps, calls, AirDrop, the
+// Watch, statistics, Wallet and downloads. A new simulator does all of it at
+// once, with up to 290 processes. On GitHub's Macs (3 cores, 7 GB) letters that
+// were typed got lost over it, the app gave up on Firestore and one Mac died.
+// Without it there are about 100, and the flows take a third of the time. These
+// ran on iOS 26.5 and 27.0; a name that a system does not know does no harm.
 //
 // A flow that needs one of them gets it back when its name is taken out here.
-// These stay, though it does not show: sharingd for the share sheet, gamed for
-// the start of Maestro's driver, assistantd for the keyboard's dictation.
+// These stay, though it does not show why: sharingd for the share sheet, gamed
+// for the start of Maestro's driver, assistantd for the keyboard's dictation.
 const OFF = `
   PosterBoard chronod liveactivitiesd linkd
-  assistant_cdmd siriactionsd siriinferenced siriknowledged sirittsd siri.context.service corespeechd voicebankingd
+  assistant_cdmd siriactionsd siriinferenced siriknowledged sirittsd corespeechd voicebankingd
   intelligenceplatformd intelligencetasksd generativeexperiencesd textunderstandingd modelcatalogd modelmanagerd mlhostd
   suggestd parsecd parsec-fbf searchd spotlightknowledged.updater
   appleaccountd akd amsaccountsd amsengagementd amsondevicestoraged cloudd bird syncdefaultsd cdpd communicationtrustd
@@ -102,21 +108,27 @@ const OFF = `
   photoanalysisd mediaanalysisd medialibraryd assetsd
   newsd weatherd navd Maps.mapssyncd MapKit.SnapshotService jetpackassetd GameController.gamecontrollerd
   identityservicesd ids_simd telephonyutilities.callservicesd
-  rapportd carkitd wcd tvremoted avatarsd sociallayerd findmy.findmylocated deviceaccessd replicatord StatusKitAgent
+  rapportd carkitd tvremoted avatarsd sociallayerd findmy.findmylocated deviceaccessd replicatord StatusKitAgent
+  wcd companionappd nanotimekitcompaniond nanoprefsyncd.2 nanoregistryd nanoregistrylaunchd nanoappregistryd nanomapscd
+  nanosystemsettingsd NPKCompanionAgent addressbooksyncd eventkitsyncd bulletindistributord appconduitd brook.brookcompaniond
   ap.adprivacyd ap.promotedcontentd diagnosticextensionsd geoanalyticsd triald followupd purplebuddy.budd
   passd financed coreidvd businessservicesd ind countryd mobileassetd accessibility.axassetsd ClipServices.clipserviced
 `.trim().split(/\s+/);
+// A simulator's launchd reads which of its jobs are switched off as it starts,
+// from a folder in here that bears the simulator's id. Apple describes that
+// nowhere, so the run says how many are off. (simctl's own option for it,
+// --disabledJob, does nothing.)
 const SWITCHES = "/var/tmp";
 
 // How long things may take, in ms: many times what they need. `quiet` is for
 // Maestro, which prints a line when its driver runs, after about two minutes,
 // and one when a flow has ended: without any for this long, it hangs. `open` is
 // how long the app must stay open to have started. `all` is for all flows
-// together, and less than the workflow gives the job: this way the run tells
-// how each flow ended, and shuts the simulator down, which is what keeps a slow
-// Mac from handing over the log.
+// together, which take about a minute each. It is less than the workflow gives
+// the job, so that the run still tells how each flow ended and shuts the
+// simulator down: with one running, a Mac may never hand over the job's log.
 const MINUTE = 60000;
-const LIMITS = { call: 5 * MINUTE, boot: 8 * MINUTE, open: 10000, quiet: 8 * MINUTE, all: 30 * MINUTE };
+const LIMITS = { call: 5 * MINUTE, boot: 8 * MINUTE, open: 10000, quiet: 8 * MINUTE, all: 50 * MINUTE };
 const NO_TIME = "the time for all flows is up";
 
 // Something the flows need is not there: the run ends, and says so in one line.
@@ -186,6 +198,7 @@ function idsOf(runtimes, system, device) {
 // Makes a simulator, starts it, and installs and opens the app. Resolves to
 //
 //   udid            its id
+//   off()           how many of iOS's own jobs it runs without
 //   textSize(size)  sets the size of the text, in simctl's words
 //   restart()       shuts it down and starts it again, with all that is on it
 //   log(since)      the errors of the app and of its connections, by line
@@ -198,9 +211,8 @@ async function openPhone({ name, system, device, app, switches, limits }) {
     if (code !== 0) throw new Error(lastOf(all));
     return output.join("\n");
   };
+  // Every time, as not every system keeps the list when it is shut down.
   const switchOff = () => {
-    // ALSO_OFF for now, to see what else can go.
-    const jobs = [...OFF, ...(process.env.ALSO_OFF || "").split(" ").filter(Boolean)];
     fs.mkdirSync(own, { recursive: true, mode: 0o700 });
     fs.writeFileSync(
       path.join(own, "disabled.plist"),
@@ -208,12 +220,13 @@ async function openPhone({ name, system, device, app, switches, limits }) {
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-${jobs.map((job) => `\t<key>com.apple.${job}</key><true/>\n`).join("")}</dict>
+${OFF.map((job) => `\t<key>com.apple.${job}</key><true/>\n`).join("")}</dict>
 </plist>
 `,
     );
   };
   const start = async () => {
+    switchOff();
     await simctl(["boot", udid]);
     await simctl(["bootstatus", udid], limits.boot); // ends when it can be used
   };
@@ -248,12 +261,13 @@ ${jobs.map((job) => `\t<key>com.apple.${job}</key><true/>\n`).join("")}</dict>
   const { runtime, type } = idsOf(runtimes, system, device);
   udid = (await needed("The simulator could not be made", simctl(["create", `TopBuilder ${name}`, type, runtime]))).trim();
   own = path.join(switches, `com.apple.CoreSimulator.SimDevice.${udid}`);
-  switchOff();
   await needed("The simulator did not start", start());
   await needed("The app could not be installed", simctl(["install", udid, app]));
   await needed("The app did not start", open());
   return {
     udid,
+    // Each in a line of its own: "com.apple.chronod" => disabled, or => true.
+    off: async () => (await simctl(["spawn", udid, "launchctl", "print-disabled", "system"])).match(/=> *(disabled|true)/g)?.length || 0,
     textSize: (size) => simctl(["ui", udid, "content_size", size]),
     restart: async () => {
       await shutDown();
@@ -412,6 +426,8 @@ async function walk({ name, os: system, device, app = APP, flows: folder = FLOWS
   print(`Starting ${device} with iOS ${system}`);
   const end = Date.now() + limits.all;
   const phone = await openPhone({ name, system, device, app, switches, limits });
+  const off = await phone.off().catch(() => 0);
+  print(`It runs, with ${off} of iOS's own jobs switched off${off ? "" : ": expect it to be slow (see OFF in run.cjs)"}`);
   // Resolves to the flows that did not pass, with why, and never fails itself.
   const attempt = async (left, size, second) => {
     const passed = (flow, time) => {

@@ -32,6 +32,7 @@ const switches = path.join(base, "switches"); // the folder with what simulators
 //
 //   boots    how often the simulator starts before it no longer does
 //   crashes  the app's last words, if it closes as soon as it is opened
+//   ignores  the simulator does not read what is to be switched off
 //   fails    for each call of maestro in turn, the flows that fail and why
 //   silent   the calls of maestro that break off without a word about any flow
 //   breaks   the calls that break off after the first flow
@@ -47,9 +48,11 @@ const args = process.argv.slice(2);
 const calls = path.join(tools, "calls");
 const before = fs.readFileSync(calls, "utf8").split("\\n").filter((line) => line.startsWith(JSON.stringify([name, ...args.slice(0, 2)]).slice(0, -1))).length;
 fs.appendFileSync(calls, JSON.stringify([name, ...args]) + "\\n");
-const { boots = 99, crashes, fails = [], silent = [], breaks = [], stops = [], talks = [], twice = [] } = JSON.parse(fs.readFileSync(path.join(tools, "plan"), "utf8"));
+const { boots = 99, crashes, ignores, fails = [], silent = [], breaks = [], stops = [], talks = [], twice = [] } = JSON.parse(fs.readFileSync(path.join(tools, "plan"), "utf8"));
 const save = (file, text) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); };
 const forever = () => setInterval(() => {}, 1000);
+// What the simulator's launchd is to leave out. It reads that as it starts.
+const list = path.join(tools, "..", "switches", "com.apple.CoreSimulator.SimDevice.UDID-1", "disabled.plist");
 const types = [{ name: "iPhone SE (3rd generation)", identifier: "type.se3" }, { name: "iPad (A16)", identifier: "type.ipad" }];
 
 const programs = {
@@ -61,19 +64,20 @@ const programs = {
       { name: "tvOS 18.6", version: "18.6", isAvailable: true, identifier: "runtime.tv", supportedDeviceTypes: [] },
     ] })),
     create: () => console.log("UDID-1"),
-    boot: () => {
-      // launchd reads what is switched off.
-      const file = path.join(tools, "..", "switches", "com.apple.CoreSimulator.SimDevice." + args[2], "disabled.plist");
-      save(path.join(tools, "switches"), fs.readFileSync(file, "utf8"));
-    },
+    boot: () => save(path.join(tools, "off"), ignores ? "" : fs.readFileSync(list, "utf8")),
     bootstatus: () => {
       if (before >= boots) return forever();
       console.log("Device already booted, nothing to do.");
     },
-    // Reads the phone's log, or runs one of its own programs.
+    // Runs a program inside the simulator: here one that reads its log, or tells what is switched off.
     spawn: () => {
       if (args[3] === "log") console.log("Timestamp                       Ty Process[PID:TID]\\n2026-12-24 12:36:01.234 E  TopBuilderHome[7:8] [com.facebook.react.log:javascript] the app's own error");
+      if (args[3] !== "launchctl") return;
+      const off = [...fs.readFileSync(path.join(tools, "off"), "utf8").matchAll(/<key>(.+)<\\/key>/g)];
+      console.log(["disabled services = {", ...off.map(([, job]) => '\\t"' + job + '" => disabled'), '\\t"com.apple.kept" => enabled', "}"].join("\\n"));
     },
+    // Some systems forget the list over it.
+    shutdown: () => fs.rmSync(list, { force: true }),
     // The app is a process of the same Mac: this one's parent goes on, itself does not.
     launch: () => {
       if (crashes) save(args.find((arg) => arg.startsWith("--stderr=")).slice(9), crashes);
@@ -215,18 +219,24 @@ test("a flow that fails is tried once more after a restart, alone, and its line 
   assert.deepEqual(simctl.slice(6, 11), ["ui UDID-1 content_size large", "shutdown UDID-1", "boot UDID-1", "bootstatus UDID-1", "ui UDID-1 content_size large"]);
 });
 
-test("what iOS does for itself is switched off before the simulator starts, and what the flows need is not", async () => {
-  // What launchd finds as it starts, by simulator: a list of its jobs, each with "true" for "off".
-  const { good } = await run();
+test("what iOS does for itself is switched off whenever the simulator starts, and what the flows need is not", async () => {
+  const { good, printed } = await run({ fails: [{ home: "Element not found: Log in" }] });
   assert.equal(good, true);
-  const kept = fs.readFileSync(path.join(tools, "switches"), "utf8");
-  assert.match(kept, /^<\?xml version="1\.0" encoding="UTF-8"\?>\n<!DOCTYPE plist [^\n]+>\n<plist version="1\.0">\n<dict>\n(\t<key>[\w.-]+<\/key><true\/>\n)+<\/dict>\n<\/plist>\n$/);
-  const off = [...kept.matchAll(/<key>(.+)<\/key>/g)].map(([, job]) => job);
+  const read = fs.readFileSync(path.join(tools, "off"), "utf8"); // at the second start
+  assert.match(read, /^<\?xml version="1\.0" encoding="UTF-8"\?>\n<!DOCTYPE plist [^\n]+>\n<plist version="1\.0">\n<dict>\n(\t<key>[\w.-]+<\/key><true\/>\n)+<\/dict>\n<\/plist>\n$/);
+  const off = [...read.matchAll(/<key>(.+)<\/key>/g)].map(([, job]) => job);
   assert.equal(new Set(off).size, off.length);
   for (const job of ["PosterBoard", "chronod", "healthd", "intelligenceplatformd"]) assert.ok(off.includes(`com.apple.${job}`), job);
   // The Home Screen, the screen, apps, the share sheet, the driver.
   for (const job of ["SpringBoard", "backboardd", "runningboardd", "sharingd", "testmanagerd", "gamed"]) assert.ok(!off.includes(`com.apple.${job}`), job);
+  assert.ok(printed.includes(`It runs, with ${off.length} of iOS's own jobs switched off`));
   assert.deepEqual(fs.readdirSync(switches), [], "and nothing of it is left behind");
+});
+
+test("a simulator that starts with all of iOS is told, and its flows run all the same", async () => {
+  const { good, printed } = await run({ ignores: true });
+  assert.equal(good, true);
+  assert.ok(printed.includes("It runs, with 0 of iOS's own jobs switched off: expect it to be slow (see OFF in run.cjs)"));
 });
 
 test("a flow that fails twice fails the run, with the reason in its line and a picture of the screen", async () => {
