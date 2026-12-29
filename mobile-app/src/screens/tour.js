@@ -133,7 +133,7 @@ const styles = StyleSheet.create({
   poster: { position: "absolute", top: 0, left: 0, width: "100%", height: "100%" },
   stage: { width: "100%", overflow: "hidden", borderWidth: 1.5, borderColor: colors.ink, borderRadius: radius.lg, backgroundColor: colors.sheet },
   posterButton: { position: "absolute", left: 0, right: 0, bottom: 18, alignItems: "center" },
-  cover: { ...StyleSheet.absoluteFillObject, alignItems: "center", justifyContent: "center", padding: 24, backgroundColor: colors.sheet },
+  cover: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center", padding: 24, backgroundColor: colors.sheet },
   status: { fontFamily: fonts.semibold, fontSize: 15, color: colors.ink2, textAlign: "center" },
   error: { position: "absolute", top: 0, left: 0, right: 0, gap: 10, alignItems: "center", padding: 16, backgroundColor: "rgba(255,255,255,0.94)", borderBottomWidth: 1.5, borderColor: colors.ink },
   notes: { gap: 12 },

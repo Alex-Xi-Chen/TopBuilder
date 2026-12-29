@@ -494,7 +494,7 @@ const styles = StyleSheet.create({
   buttonTextSmall: { fontSize: 15 },
   primaryWrap: { alignSelf: "flex-start", marginRight: 3, marginBottom: 3 },
   primaryFace: { backgroundColor: colors.brand },
-  primaryShadow: { ...StyleSheet.absoluteFillObject, top: 3, left: 3, right: -3, bottom: -3, borderRadius: radius.md, backgroundColor: colors.ink },
+  primaryShadow: { ...StyleSheet.absoluteFill, top: 3, left: 3, right: -3, bottom: -3, borderRadius: radius.md, backgroundColor: colors.ink },
   primaryShadowOnInk: { backgroundColor: colors.paper },
   primaryPressed: { transform: [{ translateX: 3 }, { translateY: 3 }] },
   secondary: { alignSelf: "flex-start" },
@@ -538,7 +538,7 @@ const styles = StyleSheet.create({
   // made narrower.
   tabLabel: { flexShrink: 1, maxWidth: "100%" },
   tabRoom: { opacity: 0 },
-  tabLabelShown: { ...StyleSheet.absoluteFillObject, alignItems: "center", justifyContent: "center" },
+  tabLabelShown: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center" },
   tabText: { fontFamily: fonts.semibold, fontSize: 16, color: colors.ink2 },
   tabTextSelected: { fontFamily: fonts.bold, color: colors.ink },
   // The count never gives up any of its width: it moves to the next line instead.
@@ -629,7 +629,7 @@ const styles = StyleSheet.create({
   photo: { width: "100%", aspectRatio: 16 / 9, borderRadius: radius.lg, overflow: "hidden", backgroundColor: colors.sheet },
   photoImage: { position: "absolute", top: 0, left: 0, width: "100%", height: "100%" },
   divider: { height: 1, backgroundColor: colors.line },
-  questionShade: { ...StyleSheet.absoluteFillObject, alignItems: "center", justifyContent: "center", padding: 24, backgroundColor: "rgba(22, 32, 46, 0.45)" },
+  questionShade: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center", padding: 24, backgroundColor: "rgba(22, 32, 46, 0.45)" },
   question: { width: "100%", maxWidth: 400, gap: 10, padding: 20, borderWidth: 1.5, borderColor: colors.ink, borderRadius: radius.lg, backgroundColor: colors.paper },
   questionButtons: { gap: 10, marginTop: 6 },
 });
