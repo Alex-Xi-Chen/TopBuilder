@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { useIsFocused } from "@react-navigation/native";
 import { copy } from "../web/content";
 import { MATCH_ID, parsePostal, serviceKeys } from "../web/data";
 import { useApp } from "../app-context";
@@ -67,9 +68,12 @@ export function MatchScreen() {
   const user = app.user;
 
   // Signed in from step 3 (see below): the account fills in the name and email
-  // left empty, as it does on the way to step 3 when signed in already.
+  // left empty, as it does on the way to step 3 when signed in already. Only
+  // once this page is in view again: it lies under the log-in page meanwhile,
+  // and an account just made gets its name a moment after it is signed in.
+  const inView = useIsFocused();
   useEffect(() => {
-    if (!match.signingIn || !user) return;
+    if (!inView || !match.signingIn || !user) return;
     setMatch((current) => ({
       ...current,
       signingIn: false,
@@ -77,12 +81,12 @@ export function MatchScreen() {
       email: current.email || user.email || "",
       errors: { ...current.errors, name: undefined, email: undefined },
     }));
-  }, [match.signingIn, user]);
+  }, [inView, match.signingIn, user]);
 
   if (match.done) return <MatchDone />;
 
   const update = (patch) => setMatch((current) => ({ ...current, ...patch, errors: { ...current.errors, ...Object.fromEntries(Object.keys(patch).map((key) => [key, undefined])) } }));
-  const toTop = () => scrollRef.current?.scrollTo({ y: 0, animated: true });
+  const toTop = () => scrollRef.current?.scrollToTop();
   const postal = parsePostal(match.postal);
 
   async function next() {

@@ -4,9 +4,10 @@
 // the questions of a request and the answers to them never leave the phone;
 // and whenever the service cannot answer, the reply is put together here from
 // the guides by the website's own engine.
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useRef, useState } from "react";
 import { AccessibilityInfo, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { useFocusEffect, useScrollToTop } from "@react-navigation/native";
 import { copy as webCopy } from "../web/content";
 import { guides } from "../web/guides";
 import { cityFsas, parsePostal, serviceKeys } from "../web/data";
@@ -15,6 +16,7 @@ import { ASSISTANT_SERVICE } from "../web/assistant-config";
 import { useApp } from "../app-context";
 import { callService, Problem, restFor } from "../assistant-service";
 import { helpItems } from "../help-answers";
+import { open } from "../nav/open";
 import { colors, fonts, radius } from "../theme";
 import { Button, Chip, LinkText } from "../ui";
 
@@ -30,7 +32,8 @@ const copy = {
 };
 const text = copy.assistant;
 
-// What a reply links to, as app routes: "guide/<id>", "checklist/<type>", and so on.
+// What a reply links to, by the website's names (see fromWebsite in
+// nav/routes.js): "guide/<id>", "checklist/<type>", and so on.
 const links = {
   how: (section = "") => `how/${section}`,
   search: (type = "") => `match/${type}`,
@@ -46,7 +49,8 @@ const links = {
 const engine = createEngine({ copy, guides, serviceKeys, parsePostal, links, places: Object.keys(cityFsas) });
 const label = (list, value) => list.find(([key]) => key === value)?.[1] || "";
 
-// The conversation lasts while the app is open, wherever the person goes in it.
+// The conversation lasts while the app is open, wherever the person goes in it:
+// the Ask tab and the assistant opened from a form, in the sheet, show the same.
 const session = {
   messages: [{ from: "bot", text: text.intro, choices: text.starters.map((name) => [name, ""]) }],
   flow: null,
@@ -152,17 +156,25 @@ export function AssistantScreen() {
   const scrollRef = useRef(null);
   const cancel = useRef(null);
   const live = useRef(true);
-  const timer = useRef(0);
+  const due = useRef(null);
 
-  useEffect(
-    () => () => {
-      // Leaving the screen ends a call under way; the conversation is kept.
-      live.current = false;
-      cancel.current?.();
-      clearTimeout(timer.current);
-    },
-    [],
+  // Two of these screens can be there at once, in the tab and in the sheet over
+  // it. The one that comes into view reads the conversation again. The one that
+  // is left ends a call under way, and what the phone would have replied stands
+  // in, as does a reply that was about to be shown.
+  useFocusEffect(
+    useCallback(() => {
+      live.current = true;
+      setMessages(session.messages);
+      return () => {
+        live.current = false;
+        cancel.current?.();
+        due.current?.();
+      };
+    }, []),
   );
+  // Pressing the tab one is in shows the newest message here, not the top.
+  useScrollToTop(useRef({ scrollToTop: () => scrollRef.current?.scrollToEnd({ animated: true }) }));
 
   function add(message) {
     session.messages = [...session.messages, message];
@@ -174,12 +186,10 @@ export function AssistantScreen() {
     // A step of the request, or the request itself: not part of what a model is told later.
     const local = reply.topic !== "model" && Boolean(flow?.ask || reply.draft);
     add({ from: "bot", ...reply, local });
-    if (live.current) {
-      setBusy(false);
-      setWriting("");
-      const said = spokenStart(reply.text);
-      if (said) AccessibilityInfo.announceForAccessibility(said);
-    }
+    setBusy(false);
+    setWriting("");
+    const said = live.current && spokenStart(reply.text);
+    if (said) AccessibilityInfo.announceForAccessibility(said);
   }
 
   const conversation = () => conversationFor(session.messages, text.starters);
@@ -306,7 +316,13 @@ export function AssistantScreen() {
       return;
     }
     // A short pause so the reply does not appear before the question has been read.
-    timer.current = setTimeout(() => finish(step.flow, step.reply), 550);
+    const show = () => {
+      clearTimeout(timer);
+      due.current = null;
+      finish(step.flow, step.reply);
+    };
+    const timer = setTimeout(show, 550);
+    due.current = show;
   }
 
   function choose(name, value) {
@@ -314,14 +330,6 @@ export function AssistantScreen() {
     if (value === "start") {
       if (!underWay) say(text.starters[0]);
     } else say(name, value);
-  }
-
-  function follow(target) {
-    const [route, param = ""] = target.split("/");
-    if (route === "guide") nav.push("guide", { id: param });
-    else if (route === "checklist") nav.openTab("checklists", param ? { service: param } : undefined);
-    else if (route === "match") nav.openTab("match", param ? { service: param } : undefined);
-    else nav.push(route, param ? { section: param } : undefined);
   }
 
   function useDraft(draft) {
@@ -337,7 +345,7 @@ export function AssistantScreen() {
 
   const last = messages.length - 1;
   return (
-    <View style={styles.screen}>
+    <View style={styles.screen} testID="screen-Ask">
       <View style={styles.top}>
         <Text style={styles.title} accessibilityRole="header">{text.title}</Text>
         <Text style={styles.note}>{text.note}</Text>
@@ -363,7 +371,7 @@ export function AssistantScreen() {
               {message.links?.length ? (
                 <View style={{ paddingHorizontal: 4 }}>
                   {message.links.map(([name, target]) => (
-                    <LinkText key={name} onPress={() => follow(target)}>{name}</LinkText>
+                    <LinkText key={name} onPress={() => open.website(target)}>{name}</LinkText>
                   ))}
                 </View>
               ) : null}

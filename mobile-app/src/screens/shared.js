@@ -39,7 +39,7 @@ export function showFieldErrors(errors, order, { scrollRef, placeOf, focus }) {
   if (!invalid.length) return;
   focus(invalid[0]);
   const y = placeOf(invalid[0]);
-  if (y !== undefined) scrollRef.current?.scrollTo({ y: Math.max(0, y - 12), animated: true });
+  if (y !== undefined) scrollRef.current?.scrollToPlace(y - 12);
   // Said a moment after the field gets the focus and, with VoiceOver, queued
   // behind what it is saying then, so that the field's name, read as it gets
   // the focus, does not cut it off.

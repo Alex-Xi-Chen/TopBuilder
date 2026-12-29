@@ -3,8 +3,9 @@
 // src/main.js), with its text, and the screen that writes a review
 // (LiveReviewForm). The store (reviews-store.js) loads the jobs and keeps what
 // is being written; a contractor who is also a homeowner sees both kinds of job.
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { useFocusEffect, useIsFocused } from "@react-navigation/native";
 import { copy } from "../web/content";
 import { onPublicProfile, otherSide, reviewDeadline, reviewId, toMillis } from "../web/reviews";
 import { useApp } from "../app-context";
@@ -31,12 +32,17 @@ export function ReviewsPanel({ showJob, scrollTo, onShown }) {
   // and the card in its group: the card's place is their sum.
   const places = useRef({});
 
-  // Each time the tab is shown (not each time `reviews` changes): loaded again
-  // if the last load failed, or quietly once what it shows is old.
-  useEffect(() => {
-    if (reviews.status === "error") reloadReviews();
-    else if (reviews.status === "ready" && Date.now() - reviews.loadedAt > STALE_AFTER) reloadReviews({ quiet: true });
-  }, []);
+  // Each time the tab comes into view (not each time `reviews` changes): loaded
+  // again if the last load failed, or quietly once what it shows is old.
+  const latest = useRef(null);
+  latest.current = { reviews, reloadReviews };
+  useFocusEffect(
+    useCallback(() => {
+      const { reviews: shown, reloadReviews: reload } = latest.current;
+      if (shown.status === "error") reload();
+      else if (shown.status === "ready" && Date.now() - shown.loadedAt > STALE_AFTER) reload({ quiet: true });
+    }, []),
+  );
 
   const listed = reviews.status === "ready" && reviews.items.some((item) => item.job.id === showJob);
   useEffect(() => {
@@ -221,51 +227,35 @@ function Party({ label, name, uid }) {
 // { jobId }): the website's form (LiveReviewForm), with its text, and a check
 // box for the Terms, which the app asks for with each review. Each change goes
 // to the job's draft at once (see reviews-store.js), so nothing written is
-// lost on the way to the Terms and back, or when the app is closed; the form
-// also comes back scrolled to where it was (`params.scrollY`). A job that is
-// not there, or not to be reviewed now, shows that the reviews could not be
-// loaded, with Back. Once the review is stored (sent after this screen
-// stopped waiting, or from another device, and shown by a load), the screen
-// gives way to Account → Reviews, where the job's card says where it stands.
-export function WriteReviewScreen({ params }) {
+// lost when the form or the app is closed. A job that is not there, or not to
+// be reviewed now, shows that the reviews could not be loaded, with Back.
+// Once the review is stored (sent from here, or from another device and shown
+// by a load), the screen gives way to Account → Reviews, where the job's card
+// says where it stands: at once, or when it is in view again after the Terms.
+export function WriteReviewScreen({ route }) {
   const app = useApp();
   const { nav, reviews } = app;
   const live = copy.liveReviews;
   const scrollRef = useRef(null);
   // Where each field is in the scroll view, to show the first with an error.
   const places = useRef({});
-  // How far the form is scrolled. Only the top screen of a stack is drawn, so
-  // after the Terms (the link by the check box), Ask or another tab, this
-  // screen is drawn again from the top: the offset is kept in its params, a
-  // moment after it stops moving and as the Terms open, and gone back to.
-  const offset = useRef(params?.scrollY || 0);
-  const restoring = useRef(offset.current > 0);
-  const keeping = useRef(null);
-  const mounted = useRef(true);
   const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState(false);
 
-  const jobId = params?.jobId;
+  const jobId = route.params?.jobId;
   const item = reviews.items.find((entry) => entry.job.id === jobId);
   const stored = reviewStored(reviews, jobId);
   const stage = item ? liveStage(item, Date.now()) : null;
   // Only a card that offers to write the review opens this screen, so a job
   // "closed" here passed its deadline, by this device's clock, after that:
-  // while the form was open, under the Terms, or behind another tab. The form
-  // stays, as on the website (shownStage): the server decides whether the
-  // review is accepted, and lateNote says so.
+  // while the form was open. The form stays, as on the website (shownStage):
+  // the server decides whether the review is accepted, and lateNote says so.
   const writing = !stored && (stage === "write" || stage === "closed");
 
+  const inView = useIsFocused();
   useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-      clearTimeout(keeping.current);
-    };
-  }, []);
-  useEffect(() => {
-    if (stored) nav.openTab("account", { tab: "reviews", jobId });
-  }, [stored, nav, jobId]);
+    if (stored && inView) nav.openTab("account", { tab: "reviews", jobId });
+  }, [stored, inView, nav, jobId]);
 
   if (!writing) {
     if (stored) return null; // giving way to Account → Reviews (above)
@@ -300,51 +290,34 @@ export function WriteReviewScreen({ params }) {
   }
   const rateArea = (index) => (score) => change({ scores: draft.scores.map((value, at) => (at === index ? score : value)) });
   const toggleAgreed = () => change({ agreed: !draft.agreed });
-  const openTerms = () => {
-    clearTimeout(keeping.current);
-    nav.setParams({ scrollY: offset.current });
-    nav.push("terms");
-  };
+  const openTerms = () => nav.push("terms");
   const place = (key) => (event) => {
     places.current[key] = event.nativeEvent.layout.y;
   };
-  function scrolled(event) {
-    offset.current = event.nativeEvent.contentOffset.y;
-    clearTimeout(keeping.current);
-    keeping.current = setTimeout(() => nav.setParams({ scrollY: offset.current }), 300);
-  }
-  // Drawn again: back to where it was, once the form has its height.
-  function sized() {
-    if (!restoring.current) return;
-    restoring.current = false;
-    scrollRef.current?.scrollTo({ y: offset.current, animated: false });
-  }
 
   // As the website's submitLiveReview: each error under its field, the first
   // scrolled to and announced; or, without any, the review sent (see
   // sendReviewDraft in reviews-store.js), then Account → Reviews once it is
-  // stored. Otherwise the screen stays, with the draft.
+  // stored (above). Otherwise the screen stays, with the draft.
   async function send() {
     const found = draftErrors(draft, role);
     setErrors(found);
     const first = Object.keys(found)[0];
     if (first) {
-      scrollRef.current?.scrollTo({ y: Math.max(0, (places.current[first] ?? 0) - 12), animated: true });
+      scrollRef.current?.scrollToPlace((places.current[first] ?? 0) - 12);
       AccessibilityInfo.announceForAccessibility(found[first]);
       return;
     }
     setBusy(true);
-    let sent = false;
     try {
-      sent = await app.sendReviewDraft(item, { rating: draft.rating, scores: draft.scores, text: draft.text });
+      await app.sendReviewDraft(item, { rating: draft.rating, scores: draft.scores, text: draft.text });
     } finally {
-      if (mounted.current) setBusy(false);
+      setBusy(false);
     }
-    if (sent && mounted.current) nav.openTab("account", { tab: "reviews", jobId: job.id });
   }
 
   return (
-    <Screen scrollRef={scrollRef} onScroll={scrolled} onScrollEndDrag={scrolled} onMomentumScrollEnd={scrolled} scrollEventThrottle={100} onContentSizeChange={sized}>
+    <Screen scrollRef={scrollRef}>
       <View style={styles.writeHead}>
         <Text style={type.h1} accessibilityRole="header">{copy.reviews.write}</Text>
         {title ? <Text style={styles.title}>{title}</Text> : null}

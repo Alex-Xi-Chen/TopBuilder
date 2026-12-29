@@ -11,6 +11,7 @@
 // accessibility text sizes, in the profile itself (see RequestBar).
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, Pressable, RefreshControl, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import { copy } from "../web/content";
 import { summarize, toMillis } from "../web/reviews";
 import { useApp } from "../app-context";
@@ -24,15 +25,14 @@ import { formatMonth, serviceLabel } from "./shared";
 // The app's own words: the website shows its page for an address it does not know.
 const missingText = "This profile is not available.";
 
-// Only the top screen of a stack is drawn, so a profile left for How it works,
-// Ask or another tab is drawn from scratch when it is back on top. The
-// profiles loaded since the app started are kept here, by contractor id: one
-// opened again is shown at once, where it was (see params.scrollY), and loaded
-// again, quietly: it stays on screen until the new one comes. The website
-// loads one again only once it is a minute old, as it listens meanwhile for
-// the reviews published; the app does not listen, so it loads a profile
-// each time it is shown and when the app is back in the foreground, as the
-// design has it (on focus, on return to the foreground, on pull-to-refresh).
+// The profiles loaded since the app started are kept here, by contractor id:
+// one opened again is shown at once, and loaded again, quietly: it stays on
+// screen until the new one comes. The website loads one again only once it is
+// a minute old, as it listens meanwhile for the reviews published; the app
+// does not listen, so it loads a profile each time it comes into view (after
+// How it works, say, which lies over it meanwhile) and when the app is back in
+// the foreground, as the design has it (on focus, on return to the foreground,
+// on pull-to-refresh).
 // A profile that could not be loaded, or whose reviews could not, is not
 // kept, and neither is one no longer available: opened again, it shows that
 // it is loading. They are public, the same for everyone, so they stay when
@@ -79,25 +79,18 @@ const initials = (name) =>
 const tones = ["#dfe9f5", "#ffe2a8", "#dcecdb", "#f6dccf", "#e6e0f3", "#d6ecec"];
 const toneOf = (uid) => tones[[...uid].reduce((sum, char) => sum + char.charCodeAt(0), 0) % tones.length];
 
-export function ContractorScreen({ params }) {
+export function ContractorScreen({ route }) {
   const { nav, reviewsData, toast } = useApp();
+  const navigation = useNavigation();
   const { fontScale } = useWindowDimensions();
   const live = copy.liveReviews;
-  const uid = params?.uid;
-  const scrollRef = useRef(null);
+  const uid = route.params?.uid;
   const [shown, setShown] = useState(() => shownFirst(uid));
   // The latest of `shown`, for what happens between redraws.
   const shownNow = useRef(shown);
   const [pulling, setPulling] = useState(false);
   // This screen's newest load: what any other brings is not shown.
   const newest = useRef(0);
-  const mounted = useRef(true);
-  // How far the profile is scrolled. As on WriteReviewScreen, the offset is
-  // kept in the params, a moment after it stops moving and as How it works or
-  // Get matched opens, and gone back to when the profile is drawn again.
-  const offset = useRef(params?.scrollY || 0);
-  const restoring = useRef(offset.current > 0);
-  const keeping = useRef(null);
 
   const show = useCallback((next) => {
     shownNow.current = next;
@@ -110,9 +103,9 @@ export function ContractorScreen({ params }) {
   // profile when the new one could not be loaded, or its reviews could not
   // (and a profile that could not be loaded when it still cannot); a
   // contractor no longer available comes down at once. A load the person
-  // asked for (`asked`: pull-to-refresh, Try again) then says so, as nothing
-  // else on screen changes. A load with nothing on screen yet shows that it
-  // is loading.
+  // asked for (`asked`: pull-to-refresh, Try again) then says so while the
+  // profile is in view, as nothing else on screen changes. A load with nothing
+  // on screen yet shows that it is loading.
   const load = useCallback(
     async ({ quiet = false, asked = false } = {}) => {
       const id = (loads += 1);
@@ -128,68 +121,43 @@ export function ContractorScreen({ params }) {
         profile = { status: "error" };
       }
       keepProfile(uid, profile, id);
-      if (!mounted.current || newest.current !== id) return;
+      if (newest.current !== id) return;
       if (keep && (profile.status === "error" || (profile.reviewsError && before.profile.status === "ready"))) {
         show({ ...shownNow.current, reloading: false });
-        if (asked) toast(profile.status === "error" ? live.failed : live.reviewsFailed);
+        if (asked && navigation.isFocused()) toast(profile.status === "error" ? live.failed : live.reviewsFailed);
         return;
       }
       show({ profile, reloading: false });
     },
-    [uid, reviewsData, show, toast],
+    [uid, reviewsData, navigation, show, toast],
   );
 
-  // Opened, and back in the foreground (see foreground.js): loaded, quietly,
-  // as reviews may have been published meanwhile; the profile kept from
-  // before (see profiles) is on screen until the new one comes.
-  useEffect(() => {
-    mounted.current = true;
-    load({ quiet: true });
-    return () => {
-      mounted.current = false;
-      clearTimeout(keeping.current);
-    };
-  }, [load]);
-  useEffect(() => onReturnToForeground(AppState, () => load({ quiet: true })), [load]);
+  // In view, and back in the foreground while it is (see foreground.js):
+  // loaded, quietly, as reviews may have been published meanwhile; the profile
+  // kept from before (see profiles) is on screen until the new one comes.
+  useFocusEffect(
+    useCallback(() => {
+      load({ quiet: true });
+      return onReturnToForeground(AppState, () => load({ quiet: true }));
+    }, [load]),
+  );
 
   function pull() {
     setPulling(true);
-    load({ quiet: true, asked: true }).finally(() => {
-      if (mounted.current) setPulling(false);
-    });
+    load({ quiet: true, asked: true }).finally(() => setPulling(false));
   }
-
-  function scrolled(event) {
-    offset.current = event.nativeEvent.contentOffset.y;
-    clearTimeout(keeping.current);
-    keeping.current = setTimeout(() => nav.setParams({ scrollY: offset.current }), 300);
-  }
-  function keepPlace() {
-    clearTimeout(keeping.current);
-    nav.setParams({ scrollY: offset.current });
-  }
-  // Drawn again: back to where it was, once the profile is drawn. Not when it
-  // could not be loaded, or is no longer available.
-  function sized() {
-    const status = shownNow.current.profile?.status;
-    if (!restoring.current || !status) return;
-    restoring.current = false;
-    if (status === "ready") scrollRef.current?.scrollTo({ y: offset.current, animated: false });
-  }
-  function openHow() {
-    keepPlace();
-    nav.push("how", { section: "reviews" });
-  }
-  function openMatch() {
-    keepPlace();
-    nav.openTab("match");
-  }
+  const openHow = () => nav.push("how", { section: "reviews" });
+  const openMatch = () => nav.openTab("match");
   // Try again, on the profile or on its reviews: the screen stays as it is,
   // with the button busy, until the new one comes, and says so if that fails
   // too (see load).
   const retry = () => load({ quiet: true, asked: true });
 
   const { profile } = shown;
+  const title = profile?.contractor?.name;
+  useEffect(() => {
+    if (title) navigation.setOptions({ title });
+  }, [navigation, title]);
   // See RequestBar: at the foot of the screen, or in the profile.
   const barFixed = fontScale <= LARGE_TEXT_SCALE;
   let body;
@@ -215,18 +183,11 @@ export function ContractorScreen({ params }) {
   }
 
   // The scroll view has the pull-to-refresh control whatever it shows, so
-  // that the screen keeps one shape (see AccountScreen).
+  // that the screen keeps one shape (see AccountScreen). The name the checks
+  // find a page by is that of the whole page here, with the bar at its foot.
   return (
-    <View style={styles.page}>
-      <Screen
-        scrollRef={scrollRef}
-        refreshControl={<RefreshControl refreshing={pulling} onRefresh={pull} tintColor={colors.ink3} colors={[colors.ink]} />}
-        onScroll={scrolled}
-        onScrollEndDrag={scrolled}
-        onMomentumScrollEnd={scrolled}
-        scrollEventThrottle={100}
-        onContentSizeChange={sized}
-      >
+    <View style={styles.page} testID="screen-Contractor">
+      <Screen testID={undefined} refreshControl={<RefreshControl refreshing={pulling} onRefresh={pull} tintColor={colors.ink3} colors={[colors.ink]} />}>
         {body}
       </Screen>
       {profile?.status === "ready" && barFixed ? <RequestBar name={profile.contractor.name} onRequest={openMatch} /> : null}

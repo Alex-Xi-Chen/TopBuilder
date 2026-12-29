@@ -1,5 +1,6 @@
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { Image, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { useIsFocused } from "@react-navigation/native";
 import { copy } from "../web/content";
 import { useApp } from "../app-context";
 import { colors, fonts, radius } from "../theme";
@@ -25,11 +26,9 @@ export const rooms = [
 const poster = require("../../assets/tour-poster.webp");
 
 // The picture and start button, as on the website, where a page offers the
-// tour. `onStart`, if given, opens the tour in its place (How it works keeps
-// its place first).
-export function TourCard({ onStart }) {
+// tour.
+export function TourCard() {
   const { nav } = useApp();
-  const start = onStart || (() => nav.push("tour"));
   return (
     <View style={{ gap: 12 }}>
       <H2 style={{ fontSize: 20 }}>{copy.how.tourTitle}</H2>
@@ -39,7 +38,7 @@ export function TourCard({ onStart }) {
         <View style={styles.posterButton}>
           {/* The button sizes itself to its text and sits at the start; this wrapper centres it. */}
           <View>
-            <Button icon="cube-outline" onPress={start}>{copy.tour.start}</Button>
+            <Button icon="cube-outline" onPress={() => nav.push("tour")}>{copy.tour.start}</Button>
           </View>
         </View>
       </View>
@@ -47,15 +46,22 @@ export function TourCard({ onStart }) {
   );
 }
 
-export function TourScreen({ params }) {
+export function TourScreen({ route }) {
   const { nav } = useApp();
   const { width, height } = useWindowDimensions();
-  const room = rooms.find((item) => item.scene === params?.scene) || rooms[0];
+  const room = rooms.find((item) => item.scene === route.params?.scene) || rooms[0];
   const [status, setStatus] = useState("loading"); // loading, ready, unsupported, failed
   const [notes, setNotes] = useState([]);
   const [attempt, setAttempt] = useState(0);
   // While a finger is on the model, the page does not scroll, so the drag turns the model.
   const [holding, setHolding] = useState(false);
+  // The model runs only while the page is in view, and starts again after that.
+  const inView = useIsFocused();
+  useEffect(() => {
+    if (inView) return;
+    setNotes([]);
+    setStatus("loading");
+  }, [inView]);
 
   const choose = (scene) => {
     if (scene === room.scene) return;
@@ -92,9 +98,9 @@ export function TourScreen({ params }) {
       >
         {broken ? (
           room.scene !== "kitchen" ? null : <Image source={poster} style={styles.poster} resizeMode="cover" accessibilityLabel={copy.tour.poster} accessibilityIgnoresInvertColors />
-        ) : (
+        ) : inView ? (
           <TourView key={`${room.scene}-${attempt}`} spec={room.spec} onMessage={onMessage} style={StyleSheet.absoluteFill} />
-        )}
+        ) : null}
         {status === "loading" ? (
           <View style={styles.cover} pointerEvents="none">
             <Text style={styles.status} accessibilityRole="text" accessibilityLiveRegion="polite">{copy.tour.loading}</Text>

@@ -1,4 +1,4 @@
-import React, { useMemo, useRef } from "react";
+import React, { useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { copy } from "../web/content";
@@ -19,11 +19,11 @@ function matchingGuides(queryText, category) {
   });
 }
 
-export function GuidesScreen({ params }) {
-  const app = useApp();
-  const { nav } = app;
-  const category = params?.service || "";
-  const queryText = app.guideQuery;
+export function GuidesScreen({ route }) {
+  const { nav } = useApp();
+  const category = route.params?.service || "";
+  // The page's own: a link that opens the guides anew shows them without an old search.
+  const [queryText, setQuery] = useState("");
   const list = useMemo(() => matchingGuides(queryText, category), [queryText, category]);
   const searching = queryText.trim().length > 0;
   const groups = serviceKeys.filter((key) => list.some((guide) => guide.category === key));
@@ -35,7 +35,7 @@ export function GuidesScreen({ params }) {
         <Ionicons name="search" size={20} color={colors.ink3} />
         <TextInput
           value={queryText}
-          onChangeText={app.setGuideQuery}
+          onChangeText={setQuery}
           placeholder={copy.guides.search}
           placeholderTextColor={colors.ink3}
           style={styles.searchInput}
@@ -55,7 +55,7 @@ export function GuidesScreen({ params }) {
       {!list.length ? (
         <View style={styles.empty}>
           <P>{copy.guides.empty}</P>
-          <Button variant="secondary" onPress={() => app.setGuideQuery("")}>{copy.guides.clear}</Button>
+          <Button variant="secondary" onPress={() => setQuery("")}>{copy.guides.clear}</Button>
         </View>
       ) : searching ? (
         <View>
@@ -91,10 +91,9 @@ export function GuidesScreen({ params }) {
   );
 }
 
-export function GuideScreen({ params }) {
+export function GuideScreen({ route }) {
   const { nav } = useApp();
-  const scrollRef = useRef(null);
-  const guide = guides.find((item) => item.id === params?.id);
+  const guide = guides.find((item) => item.id === route.params?.id);
   if (!guide) {
     return (
       <Screen>
@@ -108,7 +107,7 @@ export function GuideScreen({ params }) {
   const more = sameType.filter((item) => item.id !== guide.id);
 
   return (
-    <Screen scrollRef={scrollRef}>
+    <Screen>
       <Pressable onPress={() => nav.openTab("guides", { service: guide.category })} accessibilityRole="link" style={styles.crumbs}>
         <Text style={styles.crumbText}>{copy.guides.breadcrumb}</Text>
         <Ionicons name="chevron-forward" size={14} color={colors.ink3} />

@@ -1,0 +1,242 @@
+// The app's navigation: five tabs, each with its own stack of pages, and one
+// sheet that slides up over them, with a stack of its own. Which page opens
+// where is in routes.js, what opens it in open.js, the bars in header.js.
+import React, { createContext, useContext, useState } from "react";
+import { KeyboardAvoidingView, Platform, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
+import { useHeaderHeight } from "@react-navigation/elements";
+import { NavigationContainer, useIsFocused } from "@react-navigation/native";
+import { createNativeStackNavigator } from "@react-navigation/native-stack";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { AppContext } from "../app-context";
+import { toWrite } from "../review-parts";
+import { colors, fonts } from "../theme";
+import { copy } from "../web/content";
+import { guides } from "../web/guides";
+import { AccountScreen, AuthScreen } from "../screens/account";
+import { AssistantScreen } from "../screens/assistant";
+import { ChecklistsScreen } from "../screens/checklists";
+import { ContractorScreen } from "../screens/contractor";
+import { GuideScreen, GuidesScreen } from "../screens/guides";
+import { HomeScreen } from "../screens/home";
+import { MatchScreen } from "../screens/match";
+import { AboutScreen, ContactScreen, HelpScreen, HowScreen, LegalScreen, ProsScreen, ReviewScreen } from "../screens/pages";
+import { WriteReviewScreen } from "../screens/reviews";
+import { TourScreen } from "../screens/tour";
+import { bar, close, largeTitle, theme } from "./header";
+import { navigationRef } from "./open";
+import { pages, sheetPages, tabs, titles } from "./routes";
+
+// How far down the screen the sheet begins; 0 in the tabs.
+const SheetTop = createContext(0);
+
+// Until each of them is rebuilt, today's screens stand above the keyboard as
+// they did: in a KeyboardAvoidingView, which has to be told how far down the
+// screen it begins. Under a large title's bar a page begins at the very top.
+function AboveKeyboard({ under, children }) {
+  const top = useContext(SheetTop);
+  const barHeight = useHeaderHeight();
+  return (
+    <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={top + (under ? 0 : barHeight)}>
+      {children}
+    </KeyboardAvoidingView>
+  );
+}
+
+// One of today's screens as a page. When another person takes over the app
+// (`person`, see App.js) each page is drawn anew, also those that lie under
+// others or in another tab: nothing typed or shown for the one is there for
+// the next.
+const today = (Screen, { under = false } = {}) =>
+  function Page({ route }) {
+    const { person } = useContext(AppContext);
+    return (
+      <AboveKeyboard under={under}>
+        <Screen key={person} route={route} />
+      </AboveKeyboard>
+    );
+  };
+
+const Ask = today(AssistantScreen);
+const Account = today(AccountScreen);
+const Auth = today(AuthScreen);
+const Legal = today(LegalScreen);
+const screens = {
+  Home: today(HomeScreen, { under: true }),
+  Guides: today(GuidesScreen, { under: true }),
+  Checklists: today(ChecklistsScreen, { under: true }),
+  Ask,
+  Account: today(AccountScreen, { under: true }),
+  GuideType: today(GuidesScreen),
+  Guide: today(GuideScreen),
+  Checklist: today(ChecklistsScreen),
+  Contractor: today(ContractorScreen),
+  Tour: today(TourScreen),
+  Requests: Account,
+  Reviews: Account,
+  Profile: Account,
+  Help: today(HelpScreen),
+  How: today(HowScreen),
+  ForContractors: today(ProsScreen),
+  HowWeReview: today(ReviewScreen),
+  About: today(AboutScreen),
+  Privacy: Legal,
+  Terms: Legal,
+};
+
+// The pages of the sheet that Tasks 14 and 15 build are not here yet: today's
+// forms hold all their pages in one.
+const sheetScreens = {
+  RequestProject: today(MatchScreen),
+  LogIn: Auth,
+  CreateAccount: Auth,
+  WriteReview: today(WriteReviewScreen),
+  Contact: today(ContactScreen),
+  // The bar with the text field ends above the phone's home bar; in a tab the
+  // tab bar lies between them.
+  Ask: function AskInSheet(props) {
+    return (
+      <SafeAreaView edges={["bottom"]} style={styles.fill}>
+        <Ask {...props} />
+      </SafeAreaView>
+    );
+  },
+  Privacy: Legal,
+  Terms: Legal,
+};
+
+// What a page has beside its title: the pages that carry names of their own,
+// the large titles, and the 3D tour, where a swipe across the page turns the
+// model, so that only one from the edge goes back.
+const ofType = (words, all) => ({ route }) => ({ title: words(copy.serviceShort[route.params?.service]) || all });
+const accountPart = ({ route }) => ({ title: titles[{ requests: "Requests", reviews: "Reviews", profile: "Profile" }[route.params?.tab] || route.name] });
+const options = {
+  Home: largeTitle,
+  Guides: largeTitle,
+  Checklists: largeTitle,
+  Account: largeTitle,
+  GuideType: ofType((type) => type && `${type} guides`, titles.Guides),
+  Guide: ({ route }) => ({ title: guides.find(({ id }) => id === route.params?.id)?.title || titles.Guides }),
+  Checklist: ofType((type) => type && `${type} checklist`, titles.Checklists),
+  Contractor: { title: "" }, // its name, once it is loaded
+  Requests: accountPart,
+  Reviews: accountPart,
+  Profile: accountPart,
+  Tour: { fullScreenGestureEnabled: false },
+};
+
+const pagesOf = (Stack, names, components) =>
+  names
+    .filter((name) => components[name])
+    .map((name) => (
+      <Stack.Screen
+        key={name}
+        name={name}
+        component={components[name]}
+        options={(props) => ({ title: titles[name], ...(typeof options[name] === "function" ? options[name](props) : options[name]) })}
+      />
+    ));
+
+// Each tab has its own stack, with its first screen and the pages that open in
+// any tab.
+const stacks = Object.fromEntries(
+  tabs.map(({ tab, first }) => {
+    const Stack = createNativeStackNavigator();
+    const screensOfTab = pagesOf(Stack, [first, ...pages], screens);
+    return [tab, () => <Stack.Navigator screenOptions={bar}>{screensOfTab}</Stack.Navigator>];
+  }),
+);
+
+// The short message (App.js says it). A native sheet covers everything that is
+// drawn beneath it, so the message is drawn over the tabs and again in the
+// sheet; only the one in front shows. It is not a live region as well: toast()
+// has it said, and TalkBack would say it twice.
+function Message() {
+  const { toastText } = useContext(AppContext);
+  const inFront = useIsFocused();
+  return toastText && inFront ? (
+    <View style={styles.message} accessibilityRole="alert" pointerEvents="none">
+      <Text style={styles.messageText}>{toastText}</Text>
+    </View>
+  ) : null;
+}
+
+const Tabs = createBottomTabNavigator();
+function TabsScreen() {
+  const { reviewsWaiting } = useContext(AppContext);
+  return (
+    <View style={styles.fill}>
+      <Tabs.Navigator screenOptions={{ headerShown: false, tabBarInactiveTintColor: colors.ink3 }}>
+        {tabs.map(({ tab, first, label, icon, iconOn }) => {
+          // The reviews the person can write now.
+          const waiting = first === "Account" ? reviewsWaiting : 0;
+          return (
+            <Tabs.Screen
+              key={tab}
+              name={tab}
+              component={stacks[tab]}
+              options={{
+                title: label,
+                tabBarIcon: ({ focused, color, size }) => <Ionicons name={focused ? iconOn : icon} size={size} color={color} />,
+                tabBarBadge: waiting > 99 ? "99+" : waiting || undefined,
+                tabBarAccessibilityLabel: waiting ? `${label}, ${toWrite(waiting)}` : label,
+                tabBarButtonTestID: `tab-${first}`,
+              }}
+            />
+          );
+        })}
+      </Tabs.Navigator>
+      <Message />
+    </View>
+  );
+}
+
+const Sheet = createNativeStackNavigator();
+const screensOfSheet = pagesOf(Sheet, sheetPages, sheetScreens);
+function SheetScreen() {
+  // On an iPhone the sheet ends where the screen ends, on an iPad it stands in
+  // the middle.
+  const { height } = useWindowDimensions();
+  const [own, setOwn] = useState(height);
+  return (
+    <SheetTop.Provider value={(height - own) / (Platform.isPad ? 2 : 1)}>
+      <View style={styles.fill} onLayout={(event) => setOwn(event.nativeEvent.layout.height)}>
+        <Sheet.Navigator screenOptions={(props) => ({ ...bar(props), ...close })}>{screensOfSheet}</Sheet.Navigator>
+        <Message />
+      </View>
+    </SheetTop.Provider>
+  );
+}
+
+// The clock at the top of the screen: dark, but light over an iPhone's open
+// sheet, where the page beneath is drawn back on black. iOS asks the page under
+// the sheet for it, not the sheet, so it is the tabs that say so.
+const clock = ({ navigation }) => (Platform.OS === "ios" && !Platform.isPad ? { statusBarStyle: navigation.getState().index ? "light" : "dark" } : null);
+
+const Root = createNativeStackNavigator();
+export function Navigator({ onReady }) {
+  return (
+    <NavigationContainer ref={navigationRef} theme={theme} onReady={onReady}>
+      <Root.Navigator screenOptions={{ headerShown: false }}>
+        <Root.Screen name="Tabs" component={TabsScreen} options={clock} />
+        <Root.Screen name="Sheet" component={SheetScreen} options={{ presentation: "modal" }} />
+      </Root.Navigator>
+    </NavigationContainer>
+  );
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1, backgroundColor: colors.paper },
+  message: {
+    position: "absolute",
+    left: 16,
+    right: 16,
+    bottom: 96,
+    borderRadius: 6,
+    backgroundColor: colors.ink,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  messageText: { fontFamily: fonts.medium, fontSize: 15, lineHeight: 21, color: colors.paper },
+});

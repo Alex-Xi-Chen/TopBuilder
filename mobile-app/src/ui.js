@@ -2,9 +2,10 @@
 // outlined secondary buttons, square-cornered chips, underlined tabs, bordered
 // cards and fields, ink checkboxes that fill with brand orange, and the line
 // drawings.
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AccessibilityInfo, Alert, Image, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { useRoute, useScrollToTop } from "@react-navigation/native";
 import { SvgXml } from "react-native-svg";
 import { featureArt, messageArt, vignette } from "./web/drawing";
 import { nativeSvg } from "./svg";
@@ -19,9 +20,67 @@ export const photos = {
   auth: require("../assets/auth-illustration.webp"),
 };
 
-export function Screen({ children, scrollRef, contentStyle, ...rest }) {
+// A page: one ScrollView, the first view of its screen, or a large title would
+// not shrink as the page is scrolled. `scrollRef` gets the scroll view with two
+// functions of its own, the only ones that screens scroll with:
+// scrollToTop({ animated }), which pressing the open tab again calls too, and
+// scrollToPlace(y, { animated }), to a place in the page's content.
+//
+// Both start from where the page rests at its top. That is 0 under a solid bar,
+// but above it where the page begins beneath the bar, as it does under a large
+// title: at 0 the title would be a small one, with the page's first lines under
+// it. Nothing tells that offset but the scroll events, as iOS moves the page
+// there by itself: it is the last one seen before anybody scrolled.
+export function Screen({ children, scrollRef, contentStyle, onLayout, onContentSizeChange, ...rest }) {
+  const { name } = useRoute();
+  const view = useRef(null);
+  const seen = useRef({ rest: 0, scrolled: false, height: 0, content: 0 }).current;
+  const hold = useCallback(
+    (element) => {
+      if (element) {
+        const go = (y, animated) => {
+          seen.scrolled = true;
+          element.scrollTo({ y, animated });
+        };
+        element.scrollToTop = ({ animated = true } = {}) => go(seen.rest, animated);
+        // With `scrollToOverflowEnabled`, which the way above 0 needs, iOS no
+        // longer stops at the end of the page by itself.
+        element.scrollToPlace = (y, { animated = true } = {}) => {
+          const end = seen.height && seen.content ? Math.max(seen.rest, seen.content - seen.height) : Infinity;
+          go(Math.min(seen.rest + Math.max(0, y), end), animated);
+        };
+      }
+      view.current = element;
+      if (scrollRef) scrollRef.current = element;
+    },
+    [seen, scrollRef],
+  );
+  useScrollToTop(view);
   return (
-    <ScrollView ref={scrollRef} contentContainerStyle={[styles.screen, contentStyle]} keyboardShouldPersistTaps="handled" {...rest}>
+    <ScrollView
+      ref={hold}
+      testID={`screen-${name}`}
+      contentContainerStyle={[styles.screen, contentStyle]}
+      contentInsetAdjustmentBehavior="automatic"
+      keyboardShouldPersistTaps="handled"
+      scrollToOverflowEnabled
+      scrollEventThrottle={16}
+      onScroll={({ nativeEvent }) => {
+        if (!seen.scrolled && nativeEvent.contentOffset.y <= 0) seen.rest = nativeEvent.contentOffset.y;
+      }}
+      onScrollBeginDrag={() => {
+        seen.scrolled = true;
+      }}
+      onLayout={(event) => {
+        seen.height = event.nativeEvent.layout.height;
+        onLayout?.(event);
+      }}
+      onContentSizeChange={(width, height) => {
+        seen.content = height;
+        onContentSizeChange?.(width, height);
+      }}
+      {...rest}
+    >
       {children}
     </ScrollView>
   );

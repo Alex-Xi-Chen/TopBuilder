@@ -9,10 +9,10 @@ import { colors, fonts, radius, type } from "../theme";
 import { Actions, Button, Check, Chip, ChipRow, H2, H3, ListLink, PageHead, Progress, Screen, SidePanel, Vignette } from "../ui";
 import { checkId } from "./shared";
 
-export function ChecklistsScreen({ params }) {
+export function ChecklistsScreen({ route }) {
   const app = useApp();
   const { nav } = app;
-  const service = serviceKeys.includes(params?.service) ? params.service : app.currentList || "home";
+  const service = serviceKeys.includes(route.params?.service) ? route.params.service : app.currentList || "home";
   const list = checklists[service];
   const { done, total } = app.progress(service);
   const related = guides.filter((guide) => guide.category === service).slice(0, 4);

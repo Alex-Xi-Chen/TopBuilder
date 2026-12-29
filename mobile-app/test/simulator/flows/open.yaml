@@ -8,7 +8,8 @@ appId: com.topbuilderhome.app
 - takeScreenshot: home
 
 # Read before anything is typed: another build would not say "(test)".
-- tapOn: "Account"
+- tapOn:
+    id: tab-Account
 - scrollUntilVisible:
     element: "TopBuilder .* \\(test\\)"
     speed: 80
@@ -28,7 +29,8 @@ appId: com.topbuilderhome.app
 - assertVisible: "Sent"
 
 # The assistant: the stand-in gives this answer to every question.
-- tapOn: "Ask the assistant"
+- tapOn:
+    id: tab-Ask
 - runFlow:
     file: parts/type.yaml
     env:

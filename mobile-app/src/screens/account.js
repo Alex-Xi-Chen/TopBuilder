@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { AccessibilityInfo, Alert, Image, Platform, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { useFocusEffect } from "@react-navigation/native";
 import appConfig from "../../app.json";
 import {
   createUserWithEmailAndPassword,
@@ -22,6 +23,7 @@ import { colors, fonts, radius, type } from "../theme";
 import { ask, Button, Card, Check, Field, H2, H3, LinkText, moveFocusTo, Notice, P, Photo, Screen, Small, Tabs } from "../ui";
 import { toWrite } from "../review-parts";
 import { draftsKey } from "../review-writing";
+import { STALE_AFTER } from "../reviews-store";
 import { removeKey } from "../storage";
 import { versionLine } from "../test-build";
 import { LegalLinks } from "./match";
@@ -56,38 +58,20 @@ function MoreLinks() {
   );
 }
 
-// The signed-in Account's tabs, as on the website: `params.tab` picks one.
+// The signed-in Account's tabs, as on the website: `params.tab` is the one
+// picked on the page. Until one is, a page of its own for each opens at that
+// one, and the first screen of the tab at the requests.
 const accountTabs = ["requests", "reviews", "profile"];
+const tabOf = { Reviews: "reviews", Profile: "profile" };
 const tabTitles = { requests: copy.account.messagesTitle, reviews: copy.account.reviewsTitle, profile: copy.account.profileTitle };
 
-// Where the signed-in Account was scrolled: { uid, params, y }. Account is the
-// first screen of its tab, and only the top screen of a stack is drawn, so
-// after a contractor's profile, the review form, a page from More, Ask or
-// another tab, it is drawn again from the top. It goes back to where it was,
-// as the website does for a page gone back to, when it is drawn again for the
-// same account with the same params (Back, the tab bar), once what it shows
-// reaches that far: the requests come a moment after it is drawn. Not when it
-// is opened anew, with params of its own: Account → Requests after a request
-// is sent, say, or the review just sent, which it shows. Kept at each scroll
-// and each change of tab, so nothing has to be saved on the way out.
-let place = null;
-
-export function AccountScreen({ params }) {
+export function AccountScreen({ route }) {
   const app = useApp();
   const { nav, user } = app;
+  const { params } = route;
   const requests = useRef(null);
   const scrollRef = useRef(null);
   const [refreshing, setRefreshing] = useState(false);
-  // How far this Account is scrolled; the place to go back to (see place),
-  // until it is reached, or the person scrolls or picks a tab first; and the
-  // scroll view's height and its content's, which say when it can be reached.
-  const offset = useRef(0);
-  const restoring = useRef(null);
-  if (restoring.current === null) restoring.current = user && place?.uid === user.uid && place.params === params ? Math.max(0, place.y) : 0;
-  const sizes = useRef({ view: 0, content: 0 });
-  useEffect(() => {
-    if (user && !restoring.current) place = { uid: user.uid, params, y: offset.current };
-  });
 
   if (!app.authReady) {
     return (
@@ -115,7 +99,7 @@ export function AccountScreen({ params }) {
     );
   }
 
-  const tab = accountTabs.includes(params?.tab) ? params.tab : "requests";
+  const tab = accountTabs.includes(params?.tab) ? params.tab : tabOf[route.name] || "requests";
   const name = displayName(user, app.profile);
   const tabs = [
     { key: "requests", label: copy.account.messages },
@@ -135,42 +119,10 @@ export function AccountScreen({ params }) {
     setRefreshing(true);
     Promise.all([app.reloadReviews({ quiet: true, asked: tab === "reviews" }), tab === "requests" ? requests.current?.reload() : null]).finally(() => setRefreshing(false));
   }
-  // See place.
-  function scrolled(event) {
-    offset.current = event.nativeEvent.contentOffset.y;
-    place = { uid: user.uid, params, y: offset.current };
-  }
-  function reach() {
-    const { view, content } = sizes.current;
-    const y = restoring.current;
-    if (!y || !view || content - view < y - 1) return;
-    restoring.current = 0;
-    offset.current = y;
-    scrollRef.current?.scrollTo({ y, animated: false });
-  }
-  function pickTab(key) {
-    restoring.current = 0;
-    nav.setParams({ tab: key, jobId: undefined });
-  }
   return (
     <Screen
       scrollRef={scrollRef}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.ink3} colors={[colors.ink]} />}
-      onScroll={scrolled}
-      onScrollEndDrag={scrolled}
-      onMomentumScrollEnd={scrolled}
-      scrollEventThrottle={100}
-      onScrollBeginDrag={() => {
-        restoring.current = 0;
-      }}
-      onLayout={(event) => {
-        sizes.current.view = event.nativeEvent.layout.height;
-        reach();
-      }}
-      onContentSizeChange={(width, height) => {
-        sizes.current.content = height;
-        reach();
-      }}
     >
       <View style={styles.who}>
         {user.photoURL ? (
@@ -184,14 +136,14 @@ export function AccountScreen({ params }) {
         </View>
       </View>
       {!user.emailVerified && providerLabel(user) !== "Google" ? <VerifyBanner /> : null}
-      <Tabs items={tabs} value={tab} onChange={pickTab} />
+      <Tabs items={tabs} value={tab} onChange={(key) => nav.setParams({ tab: key, jobId: undefined })} />
       <H2>{tabTitles[tab]}</H2>
       {tab === "requests" ? <Requests ref={requests} /> : null}
       {/* After a review is sent, `params.jobId` is its job: the panel shows its card once, then forgets it. */}
       {tab === "reviews" ? (
         <ReviewsPanel
           showJob={params?.jobId}
-          scrollTo={(y) => scrollRef.current?.scrollTo({ y, animated: true })}
+          scrollTo={(y) => scrollRef.current?.scrollToPlace(y)}
           onShown={() => nav.setParams({ jobId: undefined })}
         />
       ) : null}
@@ -300,6 +252,8 @@ function VerifyBanner() {
 // loads them again for pull-to-refresh, keeping the list on screen until the
 // new one comes, and when they cannot be loaded, which a toast then says (as
 // on the Reviews tab, see reloadReviews); it resolves once the load is over.
+// The page stays alive while another is in front: when it is in view again,
+// a list that failed is loaded again, and quietly one that is old by then.
 function Requests({ ref }) {
   const app = useApp();
   const { toast } = app;
@@ -315,30 +269,37 @@ function Requests({ ref }) {
   }, []);
 
   const load = useCallback(
-    async (quiet) => {
+    async ({ quiet = false, asked = false } = {}) => {
       const id = (newest.current += 1);
       const keep = quiet && shown.current.status === "ready";
       if (!keep) show({ ...shown.current, status: "loading" });
       try {
         const items = await loadInquiries(uid);
-        if (newest.current === id) show({ status: "ready", items });
+        if (newest.current === id) show({ status: "ready", items, loadedAt: Date.now() });
       } catch {
         if (newest.current !== id) return;
-        if (keep) toast(copy.account.messagesFailed);
-        else show({ status: "error", items: [] });
+        if (!keep) show({ status: "error", items: [] });
+        else if (asked) toast(copy.account.messagesFailed);
       }
     },
     [uid, show, toast],
   );
 
   useEffect(() => {
-    load(false);
+    load();
     return () => {
       newest.current += 1; // gone, or loading again: what was on its way is dropped
     };
   }, [load, app.requestsVersion]);
+  useFocusEffect(
+    useCallback(() => {
+      const { status, loadedAt } = shown.current;
+      if (status === "error") load();
+      else if (status === "ready" && Date.now() - loadedAt > STALE_AFTER) load({ quiet: true });
+    }, [load]),
+  );
 
-  useImperativeHandle(ref, () => ({ reload: () => load(true) }), [load]);
+  useImperativeHandle(ref, () => ({ reload: () => load({ quiet: true, asked: true }) }), [load]);
 
   if (state.status === "loading") return <P>{copy.account.messagesLoading}</P>;
   if (state.status === "error") {
@@ -499,31 +460,23 @@ const loginChecked = ["email", "password"];
 const registerChecked = ["name", "email", "password", "confirm", "agree"];
 
 // Log in and Create account. The name, email and Terms tick are kept at app
-// level (`authDraft`, see App.js), shared by the two, so that Back, the Terms
-// or another tab does not lose them and the email typed in one is there in
-// the other. The passwords are kept only with the screen they were typed in,
-// in its params: only the top screen of a stack is drawn, so they last while
-// it is under the Terms, Ask or another tab, and go when it closes (Back, its
-// tab pressed to go back to the first screen, the switch between Log in and
-// Create account, a sign-in) or an account signs out (see App.js). A password
-// left in a screen given up on is not filled in the next one, where whoever
-// opens it could show it, and the two screens never pass one to the other.
+// level (`authDraft`, see App.js), shared by the two, so that Back or Close
+// does not lose them and the email typed in one is there in the other. The
+// passwords are kept only here, with the page they were typed in: they last
+// while it lies under the Terms, and go with it (Back, Close, the switch
+// between Log in and Create account, a sign-in). A password left in a page
+// given up on is not filled in the next one, where whoever opens it could show
+// it, and the two pages never pass one to the other.
 // Sent with a field to fix, the form scrolls to the first and focuses it, and
 // VoiceOver and TalkBack say how many fields need attention; a sign-in that
-// fails says why, at the top. Signed in, it goes back to the screen that
-// opened it: Account, or the request form's step 3 (see MatchScreen).
-export function AuthScreen({ route, params }) {
+// fails says why, at the top. Signed in, it goes back to where it was opened:
+// Account, or the request form's step 3 (see MatchScreen).
+export function AuthScreen({ route }) {
   const app = useApp();
   const { nav, authDraft, setAuthDraft } = app;
-  const isLogin = route === "login";
-  // Opened while signed in: a log-in screen left open on one tab while the
-  // person signed in on another (from the request form, say). It has nothing
-  // to do, so it closes.
-  const stale = useRef(Boolean(app.user)).current;
-  useEffect(() => {
-    if (stale) nav.back();
-  }, []);
-  const values = { name: "", email: "", agree: false, ...authDraft, password: params?.password || "", confirm: params?.confirm || "" };
+  const isLogin = route.name === "LogIn";
+  const [passwords, setPasswords] = useState({ password: "", confirm: "" });
+  const values = { name: "", email: "", agree: false, ...authDraft, ...passwords };
   const [visible, setVisible] = useState(false);
   const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState(false);
@@ -540,7 +493,7 @@ export function AuthScreen({ route, params }) {
   };
 
   const set = (key) => (value) => {
-    if (key === "password" || key === "confirm") nav.setParams({ [key]: value });
+    if (key in passwords) setPasswords((current) => ({ ...current, [key]: value }));
     else setAuthDraft((draft) => ({ ...draft, [key]: value }));
     setErrors((current) => ({ ...current, [key]: undefined, form: undefined }));
   };
@@ -580,13 +533,13 @@ export function AuthScreen({ route, params }) {
         app.refreshUser();
         app.toast(copy.auth.registerSuccess);
       }
-      // The passwords, used, close with the screen.
+      // The passwords, used, go with the page.
       nav.back();
     } catch (error) {
       const message = authErrorMessage(error);
       setErrors({ form: message });
       // The reason is shown at the top of the form, which may be out of sight.
-      scrollRef.current?.scrollTo({ y: 0, animated: true });
+      scrollRef.current?.scrollToTop();
       AccessibilityInfo.announceForAccessibility(message);
     }
     setBusy(false);
@@ -607,7 +560,6 @@ export function AuthScreen({ route, params }) {
     }
   }
 
-  if (stale) return null;
   return (
     <Screen scrollRef={scrollRef}>
       <Image source={require("../../assets/logo.png")} style={styles.logo} accessibilityLabel="TopBuilder" />

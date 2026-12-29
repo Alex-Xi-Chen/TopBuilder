@@ -1,0 +1,104 @@
+# What iOS itself draws and does since the app's navigation is native, and what
+# the browser check cannot see: the bars, the titles that shrink, the swipe back
+# and the sheet.
+appId: com.topbuilderhome.app
+---
+- runFlow: parts/start.yaml
+
+# A guide from far down on Home. The swipe from the left edge goes back to Home,
+# at the place where it was left.
+- scrollUntilVisible:
+    element: "How to set a realistic whole-home renovation budget.*"
+    centerElement: true
+    speed: 80
+    timeout: 60000
+- tapOn: "How to set a realistic whole-home renovation budget.*"
+- extendedWaitUntil:
+    visible: "In this guide"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: guide-from-home
+- swipe:
+    start: "1%, 50%"
+    end: "90%, 50%"
+- extendedWaitUntil:
+    notVisible: "In this guide"
+    timeout: 15000
+- waitForAnimationToEnd
+- assertVisible: "How to set a realistic whole-home renovation budget.*"
+- takeScreenshot: swipe-back
+
+# The tab one is in, pressed again: the top of its page.
+- tapOn:
+    id: tab-Home
+- extendedWaitUntil:
+    visible: "Renovate with a plan and the right contractor."
+    timeout: 15000
+- waitForAnimationToEnd
+
+# The request, in the sheet. With the keyboard open the field one types in can
+# be seen.
+- tapOn: "Get matched"
+- extendedWaitUntil:
+    visible: "Close"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: request-sheet
+- tapOn:
+    text: "Kitchen remodel.*"
+    below: "What are you working on\\?"
+- scrollUntilVisible:
+    element: "Continue"
+    speed: 80
+- tapOn: "Continue"
+- runFlow:
+    file: parts/type.yaml
+    env:
+      FIELD: Describe the project
+      TEXT: New cabinets and a longer counter
+- waitForAnimationToEnd
+- takeScreenshot: request-typing
+
+# Swiped down by its bar, the sheet is gone.
+- swipe:
+    from:
+      text: "Get matched"
+      leftOf: "Close"
+    direction: DOWN
+- extendedWaitUntil:
+    notVisible: "Close"
+    timeout: 15000
+- assertVisible: "Renovate with a plan and the right contractor."
+- waitForAnimationToEnd
+- takeScreenshot: sheet-closed
+
+# Guides from its top, where the title is large, to its end, where the last row
+# stands above the tab bar; and its top again.
+- tapOn:
+    id: tab-Guides
+- extendedWaitUntil:
+    visible: "Search guides"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: guides-top
+- scrollUntilVisible:
+    element: "Bathroom fans.*"
+    centerElement: true
+    speed: 80
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: guides-scrolled
+- scrollUntilVisible:
+    element: ".*Open the commercial checklist"
+    speed: 80
+    timeout: 60000
+- scroll
+- waitForAnimationToEnd
+- takeScreenshot: guides-end
+- tapOn:
+    id: tab-Guides
+- extendedWaitUntil:
+    visible: "Search guides"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: guides-again

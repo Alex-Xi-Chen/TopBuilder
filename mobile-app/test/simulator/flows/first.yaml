@@ -4,7 +4,8 @@
 appId: com.topbuilderhome.app
 ---
 - runFlow: parts/start.yaml
-- tapOn: "Guides"
+- tapOn:
+    id: tab-Guides
 - tapOn: "Search guides"
 - hideKeyboard
 - assertNotVisible: "Speed up your typing.*"

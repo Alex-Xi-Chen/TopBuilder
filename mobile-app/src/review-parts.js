@@ -9,7 +9,8 @@ import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-na
 import Svg, { Path } from "react-native-svg";
 import { copy } from "./web/content";
 import { useApp } from "./app-context";
-import { authorOf, blockedAuthor, blockNotice, moderationCopy, reportable, reportMessage, senderName } from "./moderation";
+import { authorOf, blockedAuthor, blockNotice, moderationCopy, reportable, senderName } from "./moderation";
+import { open } from "./nav/open";
 import { wellFormed } from "./reviews-data";
 import { sendDocument } from "./services";
 import { colors, fonts, LARGE_TEXT_SCALE, radius, type } from "./theme";
@@ -181,7 +182,7 @@ export function ReportButton({ name, onPress }) {
 //   only logged. Signed out, blocking only hides. A review that names no
 //   author can only be reported.
 export function useReportOrBlock() {
-  const { nav, user, profile, blocked, block, toast } = useApp();
+  const { user, profile, blocked, block, toast } = useApp();
   function confirmBlock(id, review, author) {
     const name = plain(review?.authorDisplay);
     ask(moderationCopy.blockTitle(name), moderationCopy.blockText, [
@@ -204,7 +205,7 @@ export function useReportOrBlock() {
   }
   function reportOrBlock(id, review) {
     const author = authorOf(review);
-    const report = { text: moderationCopy.reportReview, onPress: () => nav.push("contact", { message: reportMessage(id) }) };
+    const report = { text: moderationCopy.reportReview, onPress: () => open.report(id) };
     const blocking = { text: moderationCopy.blockPerson, onPress: () => confirmBlock(id, review, author) };
     ask(moderationCopy.title, undefined, [report, ...(author ? [blocking] : []), { text: moderationCopy.cancel, style: "cancel" }]);
   }

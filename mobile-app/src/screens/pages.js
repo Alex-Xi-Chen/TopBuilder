@@ -5,6 +5,7 @@ import { copy } from "../web/content";
 import { serviceKeys } from "../web/data";
 import { useApp, WEBSITE } from "../app-context";
 import { helpItems } from "../help-answers";
+import { open } from "../nav/open";
 import { TourCard } from "./tour";
 import { sendDocument, displayName } from "../services";
 import { colors, fonts, radius, type } from "../theme";
@@ -70,76 +71,35 @@ const statusText = copy.how.statusText;
 // so. A step gone to is scrolled to the top, once the layout says where it
 // is, and VoiceOver and TalkBack move to its heading, as the website moves
 // the focus to it.
-// The section is gone to once: then the params forget it. Only the top screen
-// of a stack is drawn, so after a step's page, the tour, Ask or another tab
-// this screen is drawn again, and it comes back where the person had scrolled
-// to (`params.scrollY`, kept a moment after the screen stops moving and as a
-// page or tab opens from here, see go), with the focus left alone, as Account
-// and a contractor's profile do.
-export function HowScreen({ params }) {
+// The section is gone to once: what comes after (another page over this one and
+// Back, the phone turned) leaves the person where they are.
+export function HowScreen({ route }) {
   const { nav } = useApp();
   const steps = copy.how.steps;
   const scrollRef = useRef(null);
   // Where each step is in the scroll view, and its heading, by the step's id;
-  // the scroll view's height and its content's; the step to open at, until
-  // it has been scrolled to; how far the screen is scrolled; and, drawn
-  // again, the offset to go back to, until it has been.
+  // the scroll view's height and its content's; and the step to open at, until
+  // it has been scrolled to.
   const places = useRef({});
   const heads = useRef({});
   const sizes = useRef({ view: 0, content: 0 });
-  const opening = useRef(null);
-  if (opening.current === null) opening.current = steps.some((step) => step.id === params?.section) ? params.section : "";
-  const offset = useRef(params?.scrollY || 0);
-  const restoring = useRef(!opening.current && offset.current > 0 ? offset.current : null);
-  const keeping = useRef(null);
-  useEffect(() => () => clearTimeout(keeping.current), []);
-  function scrolled(event) {
-    offset.current = event.nativeEvent.contentOffset.y;
-    clearTimeout(keeping.current);
-    keeping.current = setTimeout(() => nav.setParams({ scrollY: offset.current }), 300);
-  }
-  // Opens a step's page, a guide, the tour, Ask, or another tab, with the
-  // place kept.
-  const go = (target) => {
-    clearTimeout(keeping.current);
-    nav.setParams({ scrollY: offset.current });
-    const [route, id] = target.split("/");
-    if (route === "guide") nav.push("guide", { id });
-    else if (["guides", "checklists", "match"].includes(route)) nav.openTab(route);
-    else nav.push(route);
-  };
-  // The furthest the screen scrolls: the last steps cannot reach the top.
-  const reachable = (y) => Math.min(y, Math.max(0, sizes.current.content - sizes.current.view));
+  const opening = useRef(steps.some((step) => step.id === route.params?.section) ? route.params.section : "");
   // Scrolls to a step, if the layout says where it is yet.
   function show(id, animated) {
     const y = places.current[id];
     const { view, content } = sizes.current;
     if (y === undefined || !view || !content) return false;
-    offset.current = reachable(y);
-    scrollRef.current?.scrollTo({ y: offset.current, animated });
+    scrollRef.current?.scrollToPlace(y, { animated });
     moveFocusTo(heads.current[id]);
     return true;
   }
-  // Once the layout is known: the step to open at, after which the params
-  // forget it; or, drawn again, back to where the screen was.
+  // To the step to open at, once the layout is known.
   function reach() {
-    const { view, content } = sizes.current;
-    if (opening.current) {
-      if (!show(opening.current, false)) return;
-      opening.current = "";
-      nav.setParams({ section: undefined, scrollY: offset.current });
-    } else if (restoring.current !== null && view && content) {
-      scrollRef.current?.scrollTo({ y: reachable(restoring.current), animated: false });
-      restoring.current = null;
-    }
+    if (opening.current && show(opening.current, false)) opening.current = "";
   }
   return (
     <Screen
       scrollRef={scrollRef}
-      onScroll={scrolled}
-      onScrollEndDrag={scrolled}
-      onMomentumScrollEnd={scrolled}
-      scrollEventThrottle={100}
       onLayout={(event) => {
         sizes.current.view = event.nativeEvent.layout.height;
         reach();
@@ -196,16 +156,16 @@ export function HowScreen({ params }) {
               </View>
             ) : null}
             {step.id === "plan" ? (
-              <LinkText onPress={() => go("assistant")}>{copy.assistant.launcher}</LinkText>
+              <LinkText onPress={() => nav.push("assistant")}>{copy.assistant.launcher}</LinkText>
             ) : null}
-            {step.id === "compare" ? <TourCard onStart={() => go("tour")} /> : null}
+            {step.id === "compare" ? <TourCard /> : null}
             {step.actions.length ? (
               <Actions>
                 {step.actions.map(([label, target], actionIndex) => (
                   // As on the website, only "2. Get matched"'s own button is
                   // primary; the steps' other buttons are secondary, so that
                   // Get matched, there and at the end, is the action that leads.
-                  <Button key={label} size="sm" variant={step.id === "match" && actionIndex === 0 ? "primary" : "secondary"} onPress={() => go(target)}>{label}</Button>
+                  <Button key={label} size="sm" variant={step.id === "match" && actionIndex === 0 ? "primary" : "secondary"} onPress={() => open.website(target)}>{label}</Button>
                 ))}
               </Actions>
             ) : null}
@@ -215,8 +175,8 @@ export function HowScreen({ params }) {
       <Card style={{ backgroundColor: colors.sheet }}>
         <H2>{copy.how.closingTitle}</H2>
         <P>{copy.how.closingLead}</P>
-        <Button onPress={() => go("match")}>{copy.nav.match}</Button>
-        <LinkText onPress={() => go("pros")}>{copy.how.closingPros}</LinkText>
+        <Button onPress={() => nav.openTab("match")}>{copy.nav.match}</Button>
+        <LinkText onPress={() => nav.push("pros")}>{copy.how.closingPros}</LinkText>
       </Card>
     </Screen>
   );
@@ -227,10 +187,9 @@ const emptyApplication = { company: "", contactName: "", email: "", phone: "", c
 const applicationChecked = ["company", "contactName", "email", "phone", "city"];
 
 // The contractor application. What is typed is kept at app level
-// (`prosDraft`, see App.js), as the Contact form's is, so that Ask, Back or
-// another tab does not lose it. Sent with a field to fix, the form scrolls to
-// the first and puts the cursor in it, and VoiceOver and TalkBack say how
-// many fields need attention.
+// (`prosDraft`, see App.js), as the Contact form's is, so that Back does not
+// lose it. Sent with a field to fix, the form scrolls to the first and puts the
+// cursor in it, and VoiceOver and TalkBack say how many fields need attention.
 export function ProsScreen() {
   const app = useApp();
   const { prosDraft, setProsDraft } = app;
@@ -373,16 +332,15 @@ export function ReviewScreen() {
 }
 
 // The Contact form. What is typed is kept at app level (`contactDraft`, see
-// App.js), so Ask, Back or another tab does not lose it: each field as typed,
-// or, until it is, the name and email of the account signed in. Report on a
-// review opens it with `params.message` (see useReportOrBlock), which takes
-// the place of the message in the draft, once: the screen's params then
-// forget it, so the screen drawn again (after Ask, say) keeps what was typed.
-export function ContactScreen({ params }) {
+// App.js), so Back or Close does not lose it: each field as typed, or, until it
+// is, the name and email of the account signed in. Report on a review opens it
+// with `params.message` (see useReportOrBlock), which takes the place of the
+// message in the draft, once: the page's params then forget it.
+export function ContactScreen({ route }) {
   const app = useApp();
   const { nav, user, contactDraft, setContactDraft } = app;
   const scrollRef = useRef(null);
-  const opening = typeof params?.message === "string" ? params.message : null;
+  const opening = typeof route.params?.message === "string" ? route.params.message : null;
   useEffect(() => {
     if (opening === null) return;
     setContactDraft((draft) => ({ ...draft, message: opening }));
@@ -424,7 +382,7 @@ export function ContactScreen({ params }) {
     // person has left this screen and the draft holds another message by
     // then (a report opened from a review, say), or one changed meanwhile.
     setContactDraft((draft) => ((draft.message ?? "").trim() === clean.message ? { ...draft, message: "" } : draft));
-    scrollRef.current?.scrollTo({ y: 0, animated: true });
+    scrollRef.current?.scrollToTop();
   }
 
   if (doneEmail) {
@@ -479,14 +437,15 @@ const appNote = {
 
 export function LegalScreen({ route }) {
   const { nav, toast } = useApp();
-  const page = copy.legal[route];
+  const name = route.name === "Privacy" ? "privacy" : "terms";
+  const page = copy.legal[name];
   return (
     <Screen>
       <PageHead title={page.title} lead={page.lead}>
         <Small>{page.updated}</Small>
       </PageHead>
       <View style={styles.appNote}>
-        <P>{appNote[route]}</P>
+        <P>{appNote[name]}</P>
       </View>
       {page.sections.map(([heading, items]) => (
         <View key={heading} style={{ gap: 10 }}>
@@ -505,7 +464,7 @@ export function LegalScreen({ route }) {
       ))}
       <View>
         <LinkText onPress={() => nav.push("contact")}>{copy.contact.title}</LinkText>
-        <LinkText onPress={() => openOutside(`${WEBSITE}#${route}`, toast)}>The latest version is always at topbuilderhome.com.</LinkText>
+        <LinkText onPress={() => openOutside(`${WEBSITE}#${name}`, toast)}>The latest version is always at topbuilderhome.com.</LinkText>
       </View>
     </Screen>
   );
