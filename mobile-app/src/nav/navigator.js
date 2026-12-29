@@ -31,47 +31,34 @@ import { pages, sheetPages, tabs, titles } from "./routes";
 // How far down the screen the sheet begins; 0 in the tabs.
 const SheetTop = createContext(0);
 
-// Until each of them is rebuilt, today's screens stand above the keyboard as
-// they did: in a KeyboardAvoidingView, which has to be told how far down the
-// screen it begins. Under a large title's bar a page begins at the very top.
-function AboveKeyboard({ under, children }) {
-  const top = useContext(SheetTop);
-  const barHeight = useHeaderHeight();
-  return (
-    <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={top + (under ? 0 : barHeight)}>
-      {children}
-    </KeyboardAvoidingView>
-  );
-}
-
-// One of today's screens as a page. When another person takes over the app
-// (`person`, see App.js) each page is drawn anew, also those that lie under
-// others or in another tab: nothing typed or shown for the one is there for
-// the next.
-const today = (Screen, { under = false } = {}) =>
+// One of today's screens as a page. Until it is rebuilt it stands above the
+// keyboard as it did: in a KeyboardAvoidingView, which has to be told how far
+// down the screen it begins.
+const behavior = Platform.OS === "ios" ? "padding" : undefined;
+const today = (Screen) =>
   function Page({ route }) {
-    const { person } = useContext(AppContext);
+    const top = useContext(SheetTop);
+    const barHeight = useHeaderHeight();
     return (
-      <AboveKeyboard under={under}>
-        <Screen key={person} route={route} />
-      </AboveKeyboard>
+      <KeyboardAvoidingView style={styles.fill} behavior={behavior} keyboardVerticalOffset={top + barHeight}>
+        <Screen route={route} />
+      </KeyboardAvoidingView>
     );
   };
 
-// A trial for one run on the simulators, which goes again: what stands between
-// a page and its ScrollView, so that its large title shrinks.
-const alone = (Screen) =>
+// The same with a large title. iOS shrinks it only while the page's ScrollView
+// is the very first view of the screen: any view around it, and the title stays
+// large and lies over the text. So what keeps this page above the keyboard
+// stands under it, empty: as the keyboard opens it grows by as much as that
+// covers, and the page gets as much shorter. Such a page begins at the very top
+// of the screen, under the bar.
+const titled = (Screen) =>
   function Page({ route }) {
-    const { person } = useContext(AppContext);
-    return <Screen key={person} route={route} />;
-  };
-const inView = (Screen) =>
-  function Page({ route }) {
-    const { person } = useContext(AppContext);
     return (
-      <View style={styles.fill}>
-        <Screen key={person} route={route} />
-      </View>
+      <>
+        <Screen route={route} />
+        <KeyboardAvoidingView behavior={behavior} />
+      </>
     );
   };
 
@@ -80,11 +67,11 @@ const Account = today(AccountScreen);
 const Auth = today(AuthScreen);
 const Legal = today(LegalScreen);
 const screens = {
-  Home: alone(HomeScreen),
-  Guides: today(GuidesScreen, { under: true }),
-  Checklists: alone(ChecklistsScreen),
+  Home: titled(HomeScreen),
+  Guides: titled(GuidesScreen),
+  Checklists: titled(ChecklistsScreen),
   Ask,
-  Account: inView(AccountScreen),
+  Account: titled(AccountScreen),
   GuideType: today(GuidesScreen),
   Guide: today(GuideScreen),
   Checklist: today(ChecklistsScreen),
@@ -212,13 +199,14 @@ function TabsScreen() {
 const Sheet = createNativeStackNavigator();
 const screensOfSheet = pagesOf(Sheet, sheetPages, sheetScreens);
 function SheetScreen() {
-  // On an iPhone the sheet ends where the screen ends, on an iPad it stands in
-  // the middle.
-  const { height } = useWindowDimensions();
-  const [own, setOwn] = useState(height);
+  // As wide as the window, the sheet ends where the screen ends: on an iPhone,
+  // and on an iPad held upright. A narrower one stands in the middle.
+  const screen = useWindowDimensions();
+  const [own, setOwn] = useState(screen);
+  const free = screen.height - own.height;
   return (
-    <SheetTop.Provider value={(height - own) / (Platform.isPad ? 2 : 1)}>
-      <View style={styles.fill} onLayout={(event) => setOwn(event.nativeEvent.layout.height)}>
+    <SheetTop.Provider value={own.width < screen.width ? free / 2 : free}>
+      <View style={styles.fill} onLayout={(event) => setOwn(event.nativeEvent.layout)}>
         <Sheet.Navigator screenOptions={(props) => ({ ...bar(props), ...close })}>{screensOfSheet}</Sheet.Navigator>
         <Message />
       </View>

@@ -166,18 +166,57 @@ async function toTop(locator) {
 
 // ---------------------------------------------------- reading the screen
 
-// Whether `locator` is on the screen, between the header and the tab bar.
+// The screen of a page (its route's name, see src/nav/routes.js), for
+// page.locator(). Pages stay in the document while another lies over them, in
+// the tabs that are not shown, and under the sheet: hidden from VoiceOver, and
+// from getByRole, but not from getByText and getByLabel. Look for those in here.
+const shown = (name) => `[data-testid="screen-${name}"]:not([aria-hidden="true"] *)`;
+
+// Where the person is, as src/nav/decide.js sees it: { tab, stack, sheet }, the
+// page in front last.
+const view = (page) => page.evaluate(() => globalThis.__app.view());
+
+// The screen of the page in front.
+async function inFront(page) {
+  const { stack, sheet } = await view(page);
+  return page.locator(shown((sheet || stack).at(-1).name));
+}
+
+// What stands still around the page in front, from the page itself: `bar`,
+// where the bar at its top ends; `tabs`, where the tab bar begins (over the
+// sheet there is none, and the screen ends there); `button`, where the button
+// fixed at the page's foot begins, or null without one.
+const measure = (page) =>
+  page.evaluate(() => {
+    const inView = (selector) => [...document.querySelectorAll(selector)].filter((element) => !element.closest('[aria-hidden="true"]') && element.getClientRects().length);
+    // The bar is the largest box around its title that is not yet the page.
+    let bar = inView('[aria-level="1"]')[0];
+    while (bar.parentElement.getBoundingClientRect().height < 120) bar = bar.parentElement;
+    const topOf = (element) => element && element.getBoundingClientRect().top;
+    return {
+      bar: bar.getBoundingClientRect().bottom,
+      tabs: topOf(inView('[data-testid="tab-Home"]')[0]?.closest('[role="tablist"]')) ?? innerHeight,
+      button: topOf(inView('[data-testid="fixed-button"]')[0]) ?? null,
+    };
+  });
+
+// Whether `locator` is on the screen, between the bars and above a fixed button.
 async function onScreen(locator) {
   const box = await locator.boundingBox();
-  return !!box && box.y >= 60 && box.y + box.height <= locator.page().viewportSize().height - 60;
+  if (!box) return false;
+  const { bar, tabs, button } = await measure(locator.page());
+  return box.y >= bar && box.y + box.height <= Math.min(tabs, button ?? tabs);
 }
 
-const lines = (page) => page.evaluate(() => document.body.innerText.split("\n").map((line) => line.trim()).filter(Boolean));
+// The text of the page in front, by lines, without the bars.
+const lines = async (page) => (await (await inFront(page)).innerText()).split("\n").map((line) => line.trim()).filter(Boolean);
 
-// Whether the page shows `text` anywhere, on the screen or scrolled out of it.
-async function pageShows(page, text) {
-  return (await page.evaluate(() => document.body.innerText)).includes(text);
-}
+// Whether the page in front shows `text` anywhere, on the screen or scrolled out of it.
+const pageShows = async (page, text) => (await (await inFront(page)).innerText()).includes(text);
+
+// Whether the app has `text` on any page, also on one that nobody sees now: it
+// may lie under another, or in a tab that is not shown.
+const appHolds = (page, text) => page.evaluate((wanted) => document.body.textContent.includes(wanted), text);
 
 // A date as the app shows it (formatDate in src/screens/shared.js), in the browser's time zone.
 const day = (page, ms) => page.evaluate((time) => new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "short", day: "numeric" }).format(new Date(time)), ms);
@@ -191,7 +230,10 @@ const appTab = (page, name) => page.getByRole("tab", { name: new RegExp(`^${lite
 // A tab's name with its badge, as toWrite in src/review-parts.js says it (that
 // file draws, so Node does not load it).
 const withBadge = (name, n) => `${name}, ${n === 1 ? "1 review to write" : `${n} reviews to write`}`;
-const back = (page) => page.getByRole("button", { name: "Back", exact: true });
+// The bar's way back, which is a link in the web build; its name says where to,
+// if that page has a title. And "Close", on every page of the sheet.
+const back = (page) => page.getByRole("link", { name: /^(.+, back|Go back)$/ });
+const close = (page) => page.getByRole("button", { name: "Close", exact: true }).and(page.getByTestId("close"));
 const dialog = (page, title) => page.getByRole("alertdialog", { name: title, exact: true });
 // A row that opens a screen (ListLink in src/ui.js): its name ends with its arrow's glyph.
 const listLink = (page, title) => page.getByRole("link", { name: new RegExp(`^${literally(title)}\\W*$`) });
@@ -203,9 +245,9 @@ const writeButton = (page, jobId) => page.getByRole("button", { name: `${copy.re
 const card = (page, jobId) => page.locator("div").filter({ has: page.getByRole("heading", { name: titleOf(jobId), exact: true }) }).last();
 
 async function toast(page, text) {
-  const shown = page.getByRole("alert").filter({ hasText: text });
-  await shown.first().waitFor({ timeout: 10000 });
-  assert.equal((await shown.first().innerText()).trim(), text);
+  const said = page.getByRole("alert").filter({ hasText: text });
+  await said.first().waitFor({ timeout: 10000 });
+  assert.equal((await said.first().innerText()).trim(), text);
 }
 
 const groupTitles = [copy.reviews.waitingTitle, live.sentTitle, copy.reviews.publishedTitle, live.closedTitle, live.upcomingTitle];
@@ -223,9 +265,9 @@ async function groupsShown(page) {
 
 // -------------------------------------------------------- moving around
 
-// The first screen of the Account tab. A tab not shown opens at the screen it
-// was left on; pressed while shown, it goes back to its first screen. (The web
-// build does not say which tab is shown, so it is pressed twice.)
+// The first screen of the Account tab, from any page with the tabs. A tab not
+// shown opens at the page it was left on; pressed while shown, it goes back to
+// its first screen. So it is pressed twice.
 async function openAccount(page) {
   const tab = appTab(page, copy.nav.account);
   await tab.click();
@@ -236,9 +278,10 @@ async function openAccount(page) {
 async function signIn(page, person) {
   await openAccount(page);
   await page.getByRole("button", { name: copy.auth.login, exact: true }).click();
-  await page.getByLabel(copy.auth.email, { exact: true }).fill(person.email);
-  await page.getByLabel(copy.auth.password, { exact: true }).fill(PASSWORD);
-  await page.getByRole("button", { name: copy.auth.login, exact: true }).click();
+  const form = page.locator(shown("LogIn"));
+  await form.getByLabel(copy.auth.email, { exact: true }).fill(person.email);
+  await form.getByLabel(copy.auth.password, { exact: true }).fill(PASSWORD);
+  await form.getByRole("button", { name: copy.auth.login, exact: true }).click();
   await appTab(page, copy.account.profile).waitFor();
   await page.getByRole("heading", { name: person.name, exact: true }).waitFor();
 }
@@ -255,8 +298,8 @@ async function openReviews(page) {
   await openAccount(page);
   await appTab(page, copy.account.reviews).click();
   await until(async () => {
-    const shown = await lines(page);
-    return !shown.includes(live.reviewsLoading) && (shown.includes(copy.reviews.empty) || shown.includes(live.loadFailed) || shown.some((line) => groupTitles.includes(line)));
+    const listed = await lines(page);
+    return !listed.includes(live.reviewsLoading) && (listed.includes(copy.reviews.empty) || listed.includes(live.loadFailed) || listed.some((line) => groupTitles.includes(line)));
   }, { what: "Account → Reviews to load" });
 }
 
@@ -274,7 +317,7 @@ async function fillReview(page, side, { rating, scores, text }) {
 const sendReview = (page) => page.getByRole("button", { name: live.send, exact: true }).click();
 
 module.exports = {
-  accountOf, appTab, back, bodyOf, camera, card, connect, day, dialog, fillReview, fromStorage, groupsShown, lines, listLink,
-  liteRead, onScreen, openAccount, openReviews, pageShows, readsSettled, reportButtons, sendReview, signIn, signOut, toast,
-  toAssistant, toAuth, toFirestore, toTop, until, withBadge, writeButton,
+  accountOf, appHolds, appTab, back, bodyOf, camera, card, close, connect, day, dialog, fillReview, fromStorage, groupsShown, inFront,
+  lines, listLink, liteRead, measure, onScreen, openAccount, openReviews, pageShows, readsSettled, reportButtons, sendReview, shown,
+  signIn, signOut, toast, toAssistant, toAuth, toFirestore, toTop, until, view, withBadge, writeButton,
 };

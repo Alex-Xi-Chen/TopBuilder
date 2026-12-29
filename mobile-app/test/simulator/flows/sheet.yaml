@@ -1,8 +1,11 @@
-# A trial for one run, which goes again: the message in the sheet, the assistant
-# in its tab and in the sheet, and the keyboard under each of them.
+# What only a phone shows of the sheet and the keyboard: the short message stands
+# over the sheet, and the field one types in, or the bar it stands in, is above
+# the keyboard, in the sheet as in a tab.
 appId: com.topbuilderhome.app
 ---
 - runFlow: parts/start.yaml
+
+# Log in, which has fields and a message of its own.
 - tapOn:
     id: tab-Account
 - tapOn: "Log in"
@@ -15,43 +18,35 @@ appId: com.topbuilderhome.app
       FIELD: Email
       TEXT: nobody@example.test
 - waitForAnimationToEnd
-- takeScreenshot: trial-log-in-typing
+- takeScreenshot: log-in-typing
 - pressKey: Enter
 - tapOn: "Forgot password\\?"
 - extendedWaitUntil:
     visible: "If an account exists.*"
     timeout: 15000
-    optional: true
-- takeScreenshot: trial-message
-- waitForAnimationToEnd
+- takeScreenshot: message-over-sheet
 - tapOn: "Close"
 - extendedWaitUntil:
     notVisible: "Close"
     timeout: 15000
+
+# The assistant in its tab.
 - tapOn:
     id: tab-Ask
-- waitForAnimationToEnd
 - tapOn: "Ask about your renovation"
 - waitForAnimationToEnd
-- takeScreenshot: trial-ask-tab-typing
-- pressKey: Enter
-- waitForAnimationToEnd
-- swipe:
-    start: "50%, 30%"
-    end: "50%, 60%"
-- waitForAnimationToEnd
-- takeScreenshot: trial-ask-tab-after
-- killApp
+- takeScreenshot: ask-typing
+
+# And in the sheet, over the request. The app starts again, as the way there
+# from Home is the shortest and the keyboard is gone.
 - launchApp
 - extendedWaitUntil:
     visible: "Guides"
     timeout: 60000
-- waitForAnimationToEnd
 - tapOn: "Get matched"
 - extendedWaitUntil:
     visible: "Close"
     timeout: 15000
-- waitForAnimationToEnd
 - tapOn:
     text: "Kitchen remodel.*"
     below: "What are you working on\\?"
@@ -64,8 +59,9 @@ appId: com.topbuilderhome.app
 - tapOn:
     text: ".*Ask the assistant"
     index: -1
-- waitForAnimationToEnd
-- takeScreenshot: trial-ask
+- extendedWaitUntil:
+    visible: "TopBuilder assistant"
+    timeout: 15000
 - tapOn: "Ask about your renovation"
 - waitForAnimationToEnd
-- takeScreenshot: trial-ask-typing
+- takeScreenshot: ask-in-sheet-typing

@@ -361,7 +361,7 @@ function Request({ name, onRequest }) {
 // the profile instead (see ContractorProfile), where it scrolls with the rest.
 function RequestBar({ name, onRequest }) {
   return (
-    <View style={styles.bar}>
+    <View style={styles.bar} testID="fixed-button">
       <View style={styles.barInner}>
         <Request name={name} onRequest={onRequest} />
       </View>

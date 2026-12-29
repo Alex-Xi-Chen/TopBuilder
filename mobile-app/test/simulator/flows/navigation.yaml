@@ -14,7 +14,7 @@ appId: com.topbuilderhome.app
     timeout: 90000
 - tapOn: "How to set a realistic whole-home renovation budget.*"
 - extendedWaitUntil:
-    visible: "In this guide"
+    visible: ".*min read.*"
     timeout: 15000
 - waitForAnimationToEnd
 - takeScreenshot: guide-from-home
@@ -22,7 +22,7 @@ appId: com.topbuilderhome.app
     start: "1%, 50%"
     end: "90%, 50%"
 - extendedWaitUntil:
-    notVisible: "In this guide"
+    notVisible: ".*min read.*"
     timeout: 15000
 - waitForAnimationToEnd
 - assertVisible: "How to set a realistic whole-home renovation budget.*"
@@ -73,9 +73,9 @@ appId: com.topbuilderhome.app
 - takeScreenshot: sheet-closed
 
 # Guides from its top, where the title is large, to its end, where the last row
-# stands above the tab bar; and its top again.
-- tapOn:
-    id: tab-Guides
+# stands above the tab bar; and its top again. A link leads there, not the tab:
+# a tab opened by a link gets a new page.
+- tapOn: "Read the guides"
 - extendedWaitUntil:
     visible: "Search guides"
     timeout: 15000

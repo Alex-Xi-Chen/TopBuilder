@@ -19,7 +19,7 @@ import { colors, fontFiles } from "./src/theme";
 import { Button, P, QuestionHost } from "./src/ui";
 import { useReviewsStore } from "./src/reviews-store";
 import { Navigator } from "./src/nav/navigator";
-import { onRequest } from "./src/nav/open";
+import { onRequest, open } from "./src/nav/open";
 import { checkId } from "./src/screens/shared";
 import { newMatch } from "./src/screens/match";
 
@@ -162,11 +162,10 @@ function TopBuilderApp() {
   // out (or is deleted), or another signs in after it: what one person typed
   // is not shown to the next. That takes in the request form, with the name
   // and email the account filled in and a request sent (its done screen shows
-  // the email). `person` counts those changes: every page that is open, in
-  // any tab or in the sheet, is drawn anew with it, so that nothing a page
-  // holds itself (a password, a search, a text not sent) stays either. Signing
-  // in from signed out keeps it all, as the same person usually does both.
-  const [person, setPerson] = useState(0);
+  // the email). The tabs start again at their first screens, so that nothing a
+  // page holds itself (a password, a search, a text not sent) stays either, in
+  // front or under another. Signing in from signed out keeps it all, as the
+  // same person usually does both.
   const draftsOf = useRef(null);
   useEffect(() => {
     const uid = user?.uid || null;
@@ -175,7 +174,7 @@ function TopBuilderApp() {
       setProsDraft({});
       setAuthDraft({});
       setMatch(newMatch());
-      setPerson((n) => n + 1);
+      open.startAgain();
     }
     draftsOf.current = uid;
   }, [user]);
@@ -216,7 +215,6 @@ function TopBuilderApp() {
     requestsChanged: () => setRequestsVersion((n) => n + 1),
     toast,
     toastText,
-    person,
     ...ticks,
     ...reviewsStore,
   };

@@ -13,8 +13,9 @@ const { copy } = require("../../src/web/content.js");
 const { reviewDocument } = require("../../src/web/reviews.js");
 const { accountExists, all, BUSINESS, completedOf, deadlineOf, drafts, jobPlan, MINUTE, signedInAgo, stored, texts, titleOf } = require("./data.cjs");
 const {
-  accountOf, appTab, back, bodyOf, card, day, dialog, fillReview, fromStorage, groupsShown, lines, listLink, liteRead, onScreen, openAccount,
-  openReviews, pageShows, readsSettled, reportButtons, sendReview, signIn, signOut, toast, toAuth, toFirestore, toTop, until, withBadge, writeButton,
+  accountOf, appHolds, appTab, bodyOf, card, close, day, dialog, fillReview, fromStorage, groupsShown, lines, listLink, liteRead, onScreen,
+  openAccount, openReviews, pageShows, readsSettled, reportButtons, sendReview, shown, signIn, signOut, toast, toAuth, toFirestore, toTop,
+  until, withBadge, writeButton,
 } = require("./page.cjs");
 
 const live = copy.liveReviews;
@@ -59,8 +60,8 @@ module.exports = {
         live.closed(await day(page, deadlineOf("job-closed"))),
         live.upcoming(await day(page, completedOf("job-upcoming"))),
       ];
-      const shown = await lines(page);
-      for (const line of expected) assert.ok(shown.includes(line), `shows "${line}"`);
+      const listed = await lines(page);
+      for (const line of expected) assert.ok(listed.includes(line), `shows "${line}"`);
       // The published pair: both reviews; the contractor's review of the homeowner can be reported, the homeowner's own cannot.
       const pair = card(page, "job-published");
       for (const text of [texts.pairHomeowner, texts.pairContractor]) await pair.getByText(text, { exact: true }).waitFor();
@@ -91,7 +92,7 @@ module.exports = {
 
     ["write: errors for empty form and for a phone number", async ({ page, uid, own, shot }) => {
       await writeButton(page, "job-write").click();
-      await page.getByRole("heading", { name: copy.reviews.write, exact: true }).waitFor();
+      await page.locator(shown("WriteReview")).getByRole("heading", { name: copy.reviews.write, exact: true }).waitFor();
       await sendReview(page);
       for (const message of [errors.rating, errors.scores, errors.text, writeCopy.agreeError]) await page.getByText(message, { exact: true }).waitFor();
       // Each under its field, and the form scrolled to the first.
@@ -168,14 +169,14 @@ module.exports = {
 
     ["profile lists the published review", async ({ page, people, shot }) => {
       await listLink(page, live.yourProfile).click();
-      await page.getByRole("heading", { name: BUSINESS, exact: true }).waitFor();
+      await page.locator(shown("Contractor")).getByRole("heading", { name: BUSINESS, exact: true }).waitFor();
       await page.getByText(live.reviewCount(3), { exact: true }).waitFor({ timeout: 25000 });
       // Newest first: the review just published, the published pair's, and the one public since its period ended; not the one still hidden.
-      const shown = await lines(page);
-      const order = [texts.homeowner, texts.pairHomeowner, texts.secondOld].map((text) => shown.indexOf(text));
+      const listed = await lines(page);
+      const order = [texts.homeowner, texts.pairHomeowner, texts.secondOld].map((text) => listed.indexOf(text));
       assert.ok(order.every((index, n) => index >= 0 && (n === 0 || index > order[n - 1])), `listed newest first: ${order}`);
-      for (const text of [texts.sent, texts.contractor, texts.pairContractor]) assert.ok(!shown.includes(text), `not listed: ${text}`);
-      assert.ok(shown.some((line) => line.startsWith(people.homeowner.display) && line.includes(copy.services.kitchen)), "the author's display name and the service");
+      for (const text of [texts.sent, texts.contractor, texts.pairContractor]) assert.ok(!listed.includes(text), `not listed: ${text}`);
+      assert.ok(listed.some((line) => line.startsWith(people.homeowner.display) && line.includes(copy.services.kitchen)), "the author's display name and the service");
       await shot("profile-top");
       await toTop(page.getByRole("heading", { name: live.reviewsTitle, exact: true }));
       await shot("profile-reviews");
@@ -196,7 +197,7 @@ module.exports = {
       await dialog(page, moderationCopy.title).getByRole("button", { name: moderationCopy.reportReview, exact: true }).click();
       await message.waitFor();
       assert.equal(await message.inputValue(), reportMessage(own("job-published_contractor")));
-      await back(page).click();
+      await close(page).click();
       // On the contractor's profile, Report only on the review the homeowner did not write.
       await card(page, "job-write").getByRole("link", { name: BUSINESS, exact: true }).click();
       await page.getByText(live.reviewCount(3), { exact: true }).waitFor({ timeout: 25000 });
@@ -217,7 +218,7 @@ module.exports = {
     }],
 
     ["block hides and unblock restores", async ({ page, people, uid, own, shot }) => {
-      await back(page).click();
+      await close(page).click();
       const count = page.getByText(live.reviewCount(3), { exact: true });
       await count.waitFor();
       const average = await page.getByRole("img", { name: / out of 5$/ }).first().getAttribute("aria-label");
@@ -235,7 +236,7 @@ module.exports = {
       assert.equal(await page.getByRole("img", { name: / out of 5$/ }).first().getAttribute("aria-label"), average);
       await toTop(page.getByRole("heading", { name: live.reviewsTitle, exact: true }));
       await shot("blocked-on-profile");
-      await toTop(page.getByRole("heading", { name: BUSINESS, exact: true }));
+      await toTop(page.locator(shown("Contractor")).getByRole("heading", { name: BUSINESS, exact: true }));
       await shot("blocked-profile-figures");
       assert.deepEqual(await fromStorage(page, BLOCKED_KEY), [uid.second]);
       // Staff are told who blocked whom.
@@ -362,7 +363,7 @@ module.exports = {
         assert.deepEqual(await groupsShown(page), theirs);
         await card(page, "job-second-old").getByText(live.didNotReview(BUSINESS), { exact: true }).waitFor();
         const homeowners = [...homeownerJobs.map(titleOf), people.homeowner.name, people.homeowner.display, texts.homeowner, texts.contractor, texts.sent, texts.pairHomeowner, texts.pairContractor];
-        for (const text of homeowners) assert.equal(await pageShows(page, text), false, `not shown: ${text}`);
+        for (const text of homeowners) assert.equal(await appHolds(page, text), false, `not in the app any more: ${text}`);
         await page.getByRole("heading", { name: people.second.name, exact: true }).waitFor();
         await page.getByRole("tab", { name: withBadge(copy.account.reviews, 1), exact: true }).waitFor();
         await page.getByRole("tab", { name: withBadge(copy.nav.account, 1), exact: true }).waitFor();
@@ -443,7 +444,7 @@ module.exports = {
       // A review being written, kept on the phone under the account.
       await writeButton(page, "job-leaving").click();
       await page.getByRole("textbox", { name: copy.reviews.text, exact: true }).fill(texts.draft);
-      await back(page).click();
+      await close(page).click();
       const key = draftsKey(uid.leaving);
       await until(async () => (await fromStorage(page, key))?.[own("job-leaving")]?.text === texts.draft, { what: "the draft on the phone" });
       // Someone blocked on this phone: the list is the phone's, and stays.
@@ -563,11 +564,11 @@ module.exports = {
       await link.click({ timeout: 25000 });
       const steps = copy.how.steps;
       const index = steps.findIndex((step) => step.id === "reviews");
-      const heading = page.getByRole("heading", { name: `${index + 1}. ${steps[index].title}`, exact: true });
-      await heading.waitFor();
-      // On the screen, and the page scrolled to it.
-      await until(() => onScreen(heading), { what: "the reviews step on the screen" });
-      assert.equal(await onScreen(page.getByRole("heading", { name: copy.how.title, exact: true })), false, "scrolled past the page's title");
+      const heading = (n) => page.getByRole("heading", { name: `${n + 1}. ${steps[n].title}`, exact: true });
+      await heading(index).waitFor();
+      // On the screen, and the page scrolled to it: the step before is above.
+      await until(() => onScreen(heading(index)), { what: "the reviews step on the screen" });
+      assert.equal(await onScreen(heading(index - 1)), false, "scrolled past the step before");
       await page.waitForTimeout(300);
       await shot("how-at-reviews");
     }],
