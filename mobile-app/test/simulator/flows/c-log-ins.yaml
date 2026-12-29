@@ -1,0 +1,12 @@
+# For one run only: seven log-ins on end, to see whether one still goes wrong.
+appId: com.topbuilderhome.app
+---
+- runFlow: parts/start.yaml
+- repeat:
+    times: 7
+    commands:
+      - runFlow: parts/start.yaml
+      - runFlow:
+          file: parts/log-in.yaml
+          env:
+            WHO: planning
