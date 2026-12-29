@@ -142,7 +142,8 @@ const programs = {
       const steps = JSON.stringify([
         { command: { launchAppCommand: { appId: "com.topbuilderhome.app" } }, metadata: { status: "COMPLETED", timestamp: began(index), duration: 8120, sequenceNumber: 1 } },
         { command: { runFlowCommand: { sourceDescription: "parts/log-in.yaml", commands: [{ tapOnElement: { selector: { textRegex: text } } }] } }, metadata: { ...last, timestamp: began(index) + 9000, duration: 17400, sequenceNumber: 2 } },
-        { command: { tapOnElement: { selector: { textRegex: text, optional: false } } }, metadata: { ...last, timestamp: began(index) + 9000, duration: 17380, sequenceNumber: 3 } },
+        // Beside a step's own words stands what its variables were at the time.
+        { command: { tapOnElement: { selector: { textRegex: "\${FIELD}", optional: false } } }, metadata: { ...last, timestamp: began(index) + 9000, duration: 17380, sequenceNumber: 3, evaluatedCommand: { tapOnElement: { selector: { textRegex: text, optional: false } } } } },
       ]);
       save(path.join(out, "commands.json"), [cuts[call], dies[call]].includes(flow) ? steps.slice(0, steps.length / 2) : steps);
       if (dies[call] === flow) process.exit(137);
@@ -209,7 +210,9 @@ async function run(plan = {}, options = {}) {
       .filter(Boolean)
       .map((line) => JSON.parse(line));
   const limits = { call: 5000, boot: 1500, open: 100, quiet: 1500, all: 60000, ...options.limits };
-  fs.rmSync(switches, { recursive: true, force: true });
+  // What another test's run left behind is that test's fault.
+  for (const folder of [switches, spare]) fs.rmSync(folder, { recursive: true, force: true });
+  fs.mkdirSync(spare);
   let good;
   let error;
   try {
@@ -504,7 +507,7 @@ test("nothing of a private flow is told as the last words of a Maestro that brok
 
 // ------------------------------------------------------------- the command
 
-const SIMULATOR = ["--name", "pretend", "--os", "18.6", "--device", "iPhone"];
+const SIMULATOR = ["--name", "pretend", "--os", "18.6", "--device", "iPhone SE (3rd generation)"];
 const EMULATORS = { FIRESTORE_EMULATOR_HOST: FIRESTORE, FIREBASE_AUTH_EMULATOR_HOST: AUTH };
 const REAL = ["firestore.googleapis.com", "identitytoolkit.googleapis.com", "securetoken.googleapis.com", "assistant.topbuilderhome.com", "topbuilderhome.com"];
 
@@ -515,22 +518,28 @@ function finish(args, env) {
   return { code: status, said: `${stdout}${stderr}`.trim().split("\n") };
 }
 
-// The command with other parts in it, which only say that they were called.
-// `out` is a host that leads out of this machine, `ends` how the walk ends, as code.
-function start({ app = base, out, ends = "return true;" } = {}) {
+// The command as the workflow starts it, with other parts in place of those that
+// need the emulators, which only say that they were called. The rest is what
+// main() takes by itself: it asks for names where it always does, only that the
+// answers are ours. `out` is a host that leads out of this machine. `ends` is how
+// a walk ends that takes the place of the real one, as code. Without it the real
+// one walks, and does not wait to see whether the app stays open.
+function start({ app = base, out, ends } = {}) {
+  const pretend = `async ({ name, os, device, app }) => {
+    console.log(["walked:", name, os, device, app].join(" "));
+    ${ends}
+  }`;
   const program = `
+    require("node:dns/promises").lookup = async (host) => {
+      console.log("looked up " + host);
+      return [{ address: "127.0.0.1" }, { address: host === ${JSON.stringify(out || "")} ? "203.0.113.7" : "::1" }];
+    };
+    require("node:timers/promises").setTimeout = async () => {};
     require(${JSON.stringify(RUN)}).start(${JSON.stringify(SIMULATOR)}, {
       app: ${JSON.stringify(app)},
-      lookup: async (host) => {
-        console.log("looked up " + host);
-        return [{ address: "127.0.0.1" }, { address: host === ${JSON.stringify(out || "")} ? "203.0.113.7" : "::1" }];
-      },
       fill: async () => console.log("filled the emulators"),
       standIn: async () => ({ close: async () => console.log("closed the stand-in") }),
-      walkThrough: async ({ name, os, device, app }) => {
-        console.log(["walked:", name, os, device, app].join(" "));
-        ${ends}
-      },
+      walkThrough: ${ends ? pretend : undefined},
     });
   `;
   return finish(["--eval", program], EMULATORS);
@@ -560,8 +569,8 @@ test("the command stores and starts nothing while one of the real services can b
 });
 
 test("the command ends with 0 if all flows passed, and with 1 if one failed or an error came that no flow waited for", () => {
-  const steps = [...REAL.map((host) => `looked up ${host}`), "filled the emulators", `walked: pretend 18.6 iPhone ${base}`];
-  assert.deepEqual(start(), { code: 0, said: [...steps, "closed the stand-in"] });
+  const steps = [...REAL.map((host) => `looked up ${host}`), "filled the emulators", `walked: pretend 18.6 iPhone SE (3rd generation) ${base}`];
+  assert.deepEqual(start({ ends: "return true;" }), { code: 0, said: [...steps, "closed the stand-in"] });
   assert.deepEqual(start({ ends: "return false;" }), { code: 1, said: [...steps, "closed the stand-in"] });
   const broken = start({ ends: `throw new Error("a mistake in walk()");` });
   assert.equal(broken.code, 1);
@@ -571,6 +580,24 @@ test("the command ends with 0 if all flows passed, and with 1 if one failed or a
     assert.equal(code, 1);
     assert.equal(said[steps.length], "FAIL  pretend > an error that no flow waited for: Error: in the stand-in");
     assert.equal(said.at(-1), "closed the stand-in", "and the run went on to its end");
+  }
+});
+
+test("the command walks through the flows of this app, unless a test puts something else in the walk's place", () => {
+  fs.writeFileSync(path.join(tools, "calls"), "");
+  // The pretend launchd reads its list elsewhere than the real one.
+  fs.writeFileSync(path.join(tools, "plan"), JSON.stringify({ ignores: true }));
+  const taken = path.join(path.dirname(PICTURES), "..", "shots", "pretend");
+  try {
+    const { code, said } = start();
+    const large = (flow) => flow.endsWith("-large");
+    const names = flowsIn(FLOWS).sort((a, b) => large(a) - large(b));
+    assert.deepEqual(said.filter((line) => /^(PASS|FAIL) /.test(line)), names.map((flow) => `PASS  pretend > ${flow} (12s)`));
+    assert.deepEqual(said.slice(-2), [`${names.length}/${names.length} flows passed`, "closed the stand-in"]);
+    assert.equal(code, 0);
+    assert.ok(fs.readdirSync(taken).length > 0, "with the pictures where the workflow looks for them");
+  } finally {
+    fs.rmSync(taken, { recursive: true, force: true });
   }
 });
 

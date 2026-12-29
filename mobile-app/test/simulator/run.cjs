@@ -337,10 +337,13 @@ const isLarge = (flow) => flow.endsWith("-large");
 const isPrivate = (flow) => flow.startsWith("private-");
 
 // The steps a flow has run, from Maestro's own list of them. None if there is no
-// such list, or half of one, as when Maestro broke off.
+// such list, or half of one, as when Maestro broke off. A step of a part is
+// written with variables ("${FIELD}"); what they were stands beside it, unless
+// the step was never run.
 function stepsOf(folder) {
   try {
-    return JSON.parse(fs.readFileSync(path.join(folder, "commands.json"), "utf8")).map(({ command, metadata }) => {
+    return JSON.parse(fs.readFileSync(path.join(folder, "commands.json"), "utf8")).map(({ command: written, metadata }) => {
+      const command = metadata.evaluatedCommand || written;
       const [[kind, { commands, sourceDescription } = {}] = ["unknown"]] = Object.entries(command); // such as "tapOnElement" or "assertConditionCommand"
       const [, text] = JSON.stringify(command).match(/"textRegex":("(?:[^"\\]|\\.)*")/) || [];
       const seconds = (metadata.duration || 0) / 1000; // a step that did not end has none
