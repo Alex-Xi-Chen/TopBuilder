@@ -725,6 +725,7 @@ select.input {
 }
 
 .check {
+  position: relative;
   display: grid;
   grid-template-columns: 22px minmax(0, 1fr);
   gap: 12px;
@@ -732,10 +733,21 @@ select.input {
   cursor: pointer;
 }
 
+/* Unseen, over its whole label, so that a tap does not scroll: see .choice input. */
 .check input {
   position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  appearance: none;
   opacity: 0;
-  pointer-events: none;
+  cursor: inherit;
+}
+
+/* A link in the label stays above the checkbox. */
+.check a {
+  position: relative;
 }
 
 .box {
@@ -747,6 +759,8 @@ select.input {
   border: 1.5px solid var(--ink);
   border-radius: 4px;
   background: #fff;
+  /* The tick of an unticked box, at opacity 0, lies above the checkbox. */
+  pointer-events: none;
 }
 
 .box .icon {
@@ -1907,9 +1921,22 @@ select.input {
   cursor: pointer;
 }
 
+/* The unseen radio button covers its whole tile, so a tap lands on it directly.
+   A tap beside it would focus it through the label, and the browser would scroll
+   the page to a button that is under the header or near the lower edge. A native
+   radio button stays round and would miss the tile's corners. The scroll margin
+   keeps the question and its error, above the tiles, on screen when the keyboard
+   or "Continue" moves the focus here. */
 .choice input {
   position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  appearance: none;
   opacity: 0;
+  cursor: inherit;
+  scroll-margin-top: 200px;
 }
 
 .choice-body {
@@ -3619,6 +3646,7 @@ html:has(dialog[open]) {
 }
 
 .star {
+  position: relative;
   display: grid;
   place-items: center;
   width: 40px;
@@ -3627,10 +3655,16 @@ html:has(dialog[open]) {
   cursor: pointer;
 }
 
+/* Unseen, over its whole star, so that a tap does not scroll: see .choice input. */
 .star input {
   position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  appearance: none;
   opacity: 0;
-  pointer-events: none;
+  cursor: inherit;
 }
 
 .star .icon {
