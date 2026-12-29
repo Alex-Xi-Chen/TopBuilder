@@ -10,3 +10,7 @@
 // The host in a test build, "" in any other. No other file of the app reads the
 // variable.
 export const emulatorHost = process.env.EXPO_PUBLIC_FIREBASE_EMULATOR || "";
+
+// The version as Account shows it. In a test build "(test)" stands behind it: the
+// simulators' flows read that before they type anything (test/simulator/).
+export const versionLine = (version) => `TopBuilder ${version}${emulatorHost ? " (test)" : ""}`;

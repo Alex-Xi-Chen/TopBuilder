@@ -33,14 +33,16 @@ test("a test build asks the stand-in, any other build the real service", () => {
 
 // Firebase and the assistant service are both chosen by this one value. With a
 // host in it, a released app would look for them on the phone itself.
-test("only a build made with the switch is a test build", async (t) => {
+test("only a build made with the switch is a test build, and says so behind its version", async (t) => {
   const { EXPO_PUBLIC_FIREBASE_EMULATOR: before } = process.env;
   t.after(() => (process.env.EXPO_PUBLIC_FIREBASE_EMULATOR = before));
   // By another address the module is loaded anew, as each build has it.
   delete process.env.EXPO_PUBLIC_FIREBASE_EMULATOR;
-  assert.equal((await import("../src/test-build.js?without")).emulatorHost, "");
+  const release = await import("../src/test-build.js?without");
+  assert.deepEqual([release.emulatorHost, release.versionLine("1.3.0")], ["", "TopBuilder 1.3.0"]);
   process.env.EXPO_PUBLIC_FIREBASE_EMULATOR = "127.0.0.1";
-  assert.equal((await import("../src/test-build.js?with")).emulatorHost, "127.0.0.1");
+  const trial = await import("../src/test-build.js?with");
+  assert.deepEqual([trial.emulatorHost, trial.versionLine("1.3.0")], ["127.0.0.1", "TopBuilder 1.3.0 (test)"]);
 });
 
 // The module decides where to ask when it is loaded, so this loads it once more,

@@ -23,7 +23,7 @@ import { ask, Button, Card, Check, Field, H2, H3, LinkText, moveFocusTo, Notice,
 import { toWrite } from "../review-parts";
 import { draftsKey } from "../review-writing";
 import { removeKey } from "../storage";
-import { emulatorHost } from "../test-build";
+import { versionLine } from "../test-build";
 import { LegalLinks } from "./match";
 import { ReviewsPanel } from "./reviews";
 import { formatDate, isEmail, showFieldErrors } from "./shared";
@@ -51,8 +51,7 @@ function MoreLinks() {
           ))}
         </View>
       ))}
-      {/* The simulator's flows read "(test)" here before they type anything (test/simulator/). */}
-      <Small style={{ textAlign: "center" }}>{`TopBuilder ${appConfig.expo.version}${emulatorHost ? " (test)" : ""}`}</Small>
+      <Small style={{ textAlign: "center" }}>{versionLine(appConfig.expo.version)}</Small>
     </View>
   );
 }
