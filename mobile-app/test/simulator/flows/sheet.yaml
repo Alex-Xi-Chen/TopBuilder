@@ -1,6 +1,6 @@
 # What only a phone shows of the sheet and the keyboard: the short message stands
-# over the sheet, and the field one types in, the bar it stands in or the end of
-# the page is above the keyboard, in the sheet as in a tab.
+# over the sheet, and what one types, the bar it stands in or the end of the page
+# is above the keyboard, in the sheet as in a tab.
 appId: com.topbuilderhome.app
 ---
 - runFlow: parts/start.yaml
@@ -25,6 +25,34 @@ appId: com.topbuilderhome.app
     visible: "If an account exists.*"
     timeout: 15000
 - takeScreenshot: message-over-sheet
+- tapOn: "Close"
+- extendedWaitUntil:
+    notVisible: "Close"
+    timeout: 15000
+
+# A large field that the keyboard comes up over: iOS scrolls the page, and goes
+# on with every new line.
+- scrollUntilVisible:
+    element: ".*Contact us.*"
+    centerElement: true
+- tapOn: ".*Contact us.*"
+- extendedWaitUntil:
+    visible: "Close"
+    timeout: 15000
+- scrollUntilVisible:
+    element: "Send message"
+- runFlow:
+    file: parts/type.yaml
+    env:
+      FIELD: Message
+      TEXT: A wall is coming down.
+- repeat:
+    times: 5
+    commands:
+      - pressKey: Enter
+- inputText: This is the last line.
+- waitForAnimationToEnd
+- takeScreenshot: message-typing
 - tapOn: "Close"
 - extendedWaitUntil:
     notVisible: "Close"

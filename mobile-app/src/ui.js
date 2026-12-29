@@ -312,6 +312,9 @@ export function Notice({ children, tone = "warn", icon = "information-circle-out
 
 // A labelled text field. `inputRef` is its TextInput's ref (to focus it), and
 // `onLayout` is its whole block's (to scroll to it).
+// A large field (`multiline`) grows with its text and does not scroll by itself:
+// only then does iOS scroll the page, when the keyboard would cover the line one
+// types in.
 export function Field({ label, hint, error, multiline, style, inputRef, onLayout, ...input }) {
   return (
     <View style={[styles.field, style]} onLayout={onLayout}>
@@ -321,6 +324,7 @@ export function Field({ label, hint, error, multiline, style, inputRef, onLayout
         placeholderTextColor={colors.ink3}
         style={[styles.input, multiline && styles.textarea, error && styles.inputError, input.editable === false && styles.inputDisabled]}
         multiline={multiline}
+        scrollEnabled={!multiline}
         textAlignVertical={multiline ? "top" : "center"}
         accessibilityLabel={label}
         accessibilityHint={error || hint}
