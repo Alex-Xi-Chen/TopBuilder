@@ -1,0 +1,12 @@
+# Starts the app as on a phone that never had it: nothing is stored, and nobody
+# is still logged in from the flow before. Every flow begins with this, or with a
+# launchApp of its own that clears the state too. Then it waits for the tabs, and
+# long: on a Mac that was busy they took 33 seconds, and Maestro by itself looks
+# for a text for 17.
+appId: com.topbuilderhome.app
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: "Guides"
+    timeout: 60000

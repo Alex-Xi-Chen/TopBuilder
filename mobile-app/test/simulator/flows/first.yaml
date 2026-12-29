@@ -3,15 +3,8 @@
 # nobody's way when the other flows type.
 appId: com.topbuilderhome.app
 ---
-- launchApp:
-    clearState: true
-- extendedWaitUntil:
-    visible: "Guides"
-    timeout: 60000
+- runFlow: parts/start.yaml
 - tapOn: "Guides"
 - tapOn: "Search guides"
-- hideKeyboard:
-    # The introduction goes, but today's pages keep the keyboard when they are
-    # dragged, which is how Maestro closes it.
-    optional: true
+- hideKeyboard
 - assertNotVisible: "Speed up your typing.*"

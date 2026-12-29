@@ -11,7 +11,8 @@
 
 const { initializeApp } = require("firebase/app");
 const { addDoc, collection, connectFirestoreEmulator, doc, getDoc, getDocs, getFirestore, query, setDoc, setLogLevel, Timestamp, where } = require("firebase/firestore/lite");
-// The app's own names and rules: ES modules, which Node loads with require.
+// The app's own names, texts and rules: ES modules, which Node loads with require.
+const { copy } = require("../../src/web/content.js");
 const { MATCH_ID } = require("../../src/web/data.js");
 const { REVIEW_DAYS, reviewDocument, reviewId } = require("../../src/web/reviews.js");
 
@@ -241,10 +242,10 @@ async function seed(uids, plan = {}) {
 }
 
 // Stores a person's requests (see requestPlan) as if the app had sent them for
-// that account. No contractor is named, not even the team that makes the match.
+// that account.
 async function seedRequests({ uid, name, email }, requests) {
   const write = ({ daysAgo, ...request }) =>
-    addDoc(collection(owner, "inquiries"), { contractorId: MATCH_ID, contractorName: "", name, email, phone: "", ...request, source: "app", createdAt: at(NOW - daysAgo * DAY), uid });
+    addDoc(collection(owner, "inquiries"), { contractorId: MATCH_ID, contractorName: copy.match.contractorName, name, email, phone: "", ...request, source: "app", createdAt: at(NOW - daysAgo * DAY), uid });
   await Promise.all(requests.map(write));
 }
 

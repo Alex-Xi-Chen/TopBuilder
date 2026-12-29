@@ -1,8 +1,10 @@
 # Types TEXT into the field that was tapped before, which must be empty, and
 # sees to it that all of it is there: a simulator that is busy loses letters,
-# and Maestro does not notice. A field that hides what is typed has to show it
-# first. iOS changes some of what is typed, such as straight quotes, so TEXT has
-# none of that.
+# and Maestro does not notice. It looks for TEXT on the whole page, so TEXT may
+# not stand there before, neither as a text nor as a field's hint or a name for
+# VoiceOver: that would be taken for what was typed. A field that hides what is
+# typed has to show it first. iOS changes some of what is typed, such as straight
+# quotes, so TEXT has none of that.
 appId: com.topbuilderhome.app
 ---
 - evalScript: ${output.typed = false}

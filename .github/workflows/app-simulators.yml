@@ -138,7 +138,8 @@ jobs:
         run: |
           mkdir -p mobile-app/build
           tar -xzf "$RUNNER_TEMP/app.tar.gz" -C mobile-app/build
-      # A test build does not ask them. If one ever did, it must not reach them.
+      # A test build asks them for nothing but the website's clock (src/reviews-store.js),
+      # and can do without it. Whatever it asks, it must not reach them.
       - name: Put the real services out of reach
         run: |
           for host in firestore.googleapis.com identitytoolkit.googleapis.com securetoken.googleapis.com \

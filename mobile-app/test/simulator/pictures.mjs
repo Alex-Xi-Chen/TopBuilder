@@ -3,7 +3,8 @@
 //   node pictures.mjs <log> <folder>
 //
 // It writes <folder>/<name>.jpg for each and prints the paths. A picture that
-// the log does not hold whole is told and left out, and the exit code is then 1.
+// the log does not hold whole, or under a name that is none for a file, is told
+// and left out, and the exit code is then 1.
 import fs from "node:fs";
 import path from "node:path";
 
@@ -19,17 +20,19 @@ const TIME = /^\uFEFF?\d{4}-\d\d-\d\dT[\d:.]+Z /;
 // A name that is a file's name and nothing else, so that a log cannot write
 // outside the folder.
 const BEGIN = /^-----BEGIN PICTURE ([\w-]+)-----$/;
+const SIZE = /^\d+(?= bytes$)/;
 const END = "-----END PICTURE-----";
 
 fs.mkdirSync(folder, { recursive: true });
 let name = "";
+let size = 0;
 let text = "";
 let cut = 0;
 
 function close(whole) {
   const picture = Buffer.from(text, "base64");
   // A JPEG begins with FF D8 and ends with FF D9.
-  if (whole && picture.readUInt16BE(0) === 0xffd8 && picture.readUInt16BE(picture.length - 2) === 0xffd9) {
+  if (whole && size > 3 && picture.length === size && picture.readUInt16BE(0) === 0xffd8 && picture.readUInt16BE(size - 2) === 0xffd9) {
     const file = path.join(folder, `${name}.jpg`);
     fs.writeFileSync(file, picture);
     console.log(file);
@@ -38,16 +41,20 @@ function close(whole) {
     console.error(`${name}: the log does not hold the whole picture.`);
   }
   name = "";
+  size = 0;
   text = "";
 }
 
 for (const line of fs.readFileSync(log, "utf8").split(/\r?\n/)) {
   const said = line.replace(TIME, "");
-  const [, next] = said.match(BEGIN) || [];
-  if (next) {
+  if (said.startsWith("-----BEGIN PICTURE ")) {
     if (name) close(false);
-    name = next;
+    name = said.match(BEGIN)?.[1] || "";
+    if (name) continue;
+    cut += 1;
+    console.error(`${said} This is no name for a file.`);
   } else if (name && said === END) close(true);
+  else if (name && !size && SIZE.test(said)) size = Number(said.match(SIZE)[0]);
   // Another program's line may stand in between.
   else if (name && /^[A-Za-z0-9+/]+=*$/.test(said)) text += said;
 }

@@ -5,13 +5,15 @@
 //
 //   run.cjs --name small-18 --os 18.6 --device "iPhone SE (3rd generation)"
 //
-// The flows are the files in flows/. To add one, add a file: it runs by itself.
-// All run on one phone, by name, so each begins with starting the app anew:
+// The flows are the files directly in flows/. To add one, add a file there,
+// named with letters, digits, _ and - and ending in .yaml: it runs by itself.
+// Anything else there ends the run at once, as it would never run. All run on
+// one phone, by name, so each begins with starting the app anew, and waits for
+// its first page:
 //
 //   appId: com.topbuilderhome.app
 //   ---
-//   - launchApp:
-//       clearState: true     # nothing stored, nobody signed in
+//   - runFlow: parts/start.yaml     # nothing stored, nobody signed in
 //
 // To log in as one of `people` in ../app-check/data.cjs (their jobs and
 // requests are there too):
@@ -21,7 +23,9 @@
 //       env:
 //         WHO: planning
 //
-// To type into a field, which must be empty, without a letter getting lost:
+// To type into a field, which must be empty, without a letter getting lost. The
+// page may not hold the text yet, neither as a text nor as a field's hint or a
+// name for VoiceOver: the part would take it for typed.
 //
 //   - tapOn: "Search guides"
 //   - runFlow:
@@ -29,7 +33,8 @@
 //       env:
 //         TEXT: permit
 //
-// To take a picture, under a name that no other flow uses:
+// To take a picture, under a name that no other flow uses. It is a file's name
+// too, and stands in the log: letters, digits, _ and -.
 //
 //   - takeScreenshot: home
 //
@@ -40,23 +45,24 @@
 // review, or logs in as anyone but `planning`, gets a name that starts with
 // private-: it takes no picture, what Maestro saves of it is deleted, and the
 // log names the step it failed on but not why. test/simulator.test.mjs holds
-// the flows to that.
+// the flows to that, and to how they begin.
 //
 // flows/parts/ is for what several flows share; nothing there runs by itself.
 // first.yaml runs before all others. A mistake in how one flow is written stops
-// all of them: `maestro check-syntax <file>` finds it on any computer. The
+// all of them: `maestro check-syntax <file>` finds it on any computer with Java
+// (the workflow says where it gets Maestro from, and which version). The
 // simulator runs without much of what iOS does for itself (OFF, below), and all
 // flows together have a limit of time (LIMITS).
 //
-// Each flow gets a line, PASS or FAIL. One that fails is tried once more, after
-// the simulator has been restarted, and its line says so. At the end the run
-// prints "N/N flows passed", and exits with 1 if one failed or if something the
-// flows need did not start. A second try finds what the first has stored: a
-// flow must bear that. Folded away in the log are each flow's steps with their
-// seconds, and after a failure what the app wrote into the phone's log. The
-// pictures go to test/shots/<name>/, with one of the screen each flow failed on,
-// even if its second try passed, and into the log, where pictures.mjs finds
-// them.
+// Each flow gets one line, PASS or FAIL, once Maestro has ended. One that fails
+// is tried once more, after the simulator has been restarted, and its line says
+// so. At the end the run prints "N/N flows passed", and exits with 1 if one
+// failed or if something the flows need did not start. A second try finds what
+// the first has stored: a flow must bear that. Folded away in the log are each
+// flow's steps with their seconds, and after a failure what the app wrote into
+// the phone's log. The pictures go to test/shots/<name>/, with one of the screen
+// each flow failed on, even if its second try passed, and into the log, where
+// pictures.mjs finds them.
 "use strict";
 
 const { spawn } = require("node:child_process");
@@ -77,9 +83,10 @@ const APP = path.join(__dirname, "..", "..", "build", "TopBuilderHome.app");
 const APP_ID = "com.topbuilderhome.app";
 // Where a test build asks for the assistant (src/assistant-service.js).
 const ASSISTANT_PORT = 8790;
-// The real services. A test build never asks them. In case one is ever built
-// without the switch, the workflow leads these names to this machine, and the
-// run does not start before they do.
+// The real services. A test build asks them for nothing but the website's clock
+// (siteTime in src/reviews-store.js), and can do without it. In case one is ever
+// built without the switch, the workflow leads these names to this machine, and
+// the run does not start before they do.
 const REAL = ["firestore.googleapis.com", "identitytoolkit.googleapis.com", "securetoken.googleapis.com", "assistant.topbuilderhome.com", "topbuilderhome.com"];
 
 // What iOS does for itself, as launchd calls it, after "com.apple.": widgets and
@@ -148,7 +155,11 @@ function run(program, args, { limit, end = Infinity, heard, env = process.env })
     const output = [];
     const all = [];
     const stop = () => {
-      process.kill(-child.pid, "SIGKILL");
+      try {
+        process.kill(-child.pid, "SIGKILL");
+      } catch {
+        // It has ended, and all that is in its group. One that is not holds its output open.
+      }
       if (Date.now() >= end) reject(new Error(NO_TIME));
       else reject(new Error(heard ? `it said nothing more for ${limit / 1000} s` : `it took longer than ${limit / 1000} s: ${lastOf(all)}`));
     };
@@ -198,12 +209,13 @@ function idsOf(runtimes, system, device) {
 
 // Makes a simulator, starts it, and installs and opens the app. Resolves to
 //
-//   udid            its id
-//   off()           how many of iOS's own jobs it runs without
-//   textSize(size)  sets the size of the text, in simctl's words
-//   restart()       shuts it down and starts it again, with all that is on it
-//   log(since)      the errors of the app and of its connections, by line
-//   close()         shuts it down and deletes it
+//   udid               its id
+//   is()               its device and its system, as simctl names them
+//   off()              how many of iOS's own jobs it runs without
+//   textSize(size)     sets the size of the text, in simctl's words
+//   restart()          shuts it down and starts it again, with all that is on it
+//   log(since, until)  the errors of the app and of its connections, by line
+//   close()            shuts it down and deletes it
 async function openPhone({ name, system, device, app, switches, limits }) {
   let udid = "";
   let own; // the folder in which launchd finds what is switched off
@@ -240,16 +252,21 @@ ${OFF.map((job) => `\t<key>com.apple.${job}</key><true/>\n`).join("")}</dict>
   };
   // One that crashes as it opens would cost every flow the time it waits.
   const open = async () => {
-    const errors = path.join(os.tmpdir(), `${udid}.txt`);
-    const pid = Number((await simctl(["launch", `--stderr=${errors}`, udid, APP_ID])).split(": ")[1]); // a process of this Mac
-    await wait(limits.open);
+    const work = fs.mkdtempSync(path.join(os.tmpdir(), "walk-"));
+    const errors = path.join(work, "errors.txt");
     try {
-      process.kill(pid, 0); // sends nothing, and fails if there is no such process
-    } catch {
-      const said = fs.existsSync(errors) ? fs.readFileSync(errors, "utf8").split("\n") : [];
-      throw new Error(`it closed within ${limits.open / 1000} s: ${said.find((line) => line.includes("Terminating app")) || lastOf(said)}`);
+      const told = await simctl(["launch", `--stderr=${errors}`, udid, APP_ID]);
+      const pid = Number(told.split(": ")[1]); // a process of this Mac
+      if (!(pid > 0)) throw new Error(`simctl told no process of it, but "${told.trim()}"`);
+      await wait(limits.open);
+      try {
+        process.kill(pid, 0); // sends nothing, and fails if there is no such process
+      } catch {
+        const said = fs.existsSync(errors) ? fs.readFileSync(errors, "utf8").split("\n") : [];
+        throw new Error(`it closed within ${limits.open / 1000} s: ${said.find((line) => line.includes("Terminating app")) || lastOf(said)}`);
+      }
     } finally {
-      fs.rmSync(errors, { force: true });
+      fs.rmSync(work, { recursive: true, force: true });
     }
   };
   const needed = (what, work) =>
@@ -267,6 +284,15 @@ ${OFF.map((job) => `\t<key>com.apple.${job}</key><true/>\n`).join("")}</dict>
   await needed("The app did not start", open());
   return {
     udid,
+    // The ends of their ids, such as "iPhone-17, iOS-26-5".
+    is: async () => {
+      const { devices } = JSON.parse(await simctl(["list", "devices", "--json"]));
+      for (const [system, all] of Object.entries(devices)) {
+        const itself = all.find((device) => device.udid === udid);
+        if (itself) return [itself.deviceTypeIdentifier, system].map((id) => id.split(".").at(-1)).join(", ");
+      }
+      throw new Error("it is not in its list");
+    },
     // Each in a line of its own: "com.apple.chronod" => disabled, or => true.
     off: async () => (await simctl(["spawn", udid, "launchctl", "print-disabled", "system"])).match(/=> *(disabled|true)/g)?.length || 0,
     textSize: (size) => simctl(["ui", udid, "content_size", size]),
@@ -276,10 +302,13 @@ ${OFF.map((job) => `\t<key>com.apple.${job}</key><true/>\n`).join("")}</dict>
         throw new Error(`the simulator did not start again: ${error.message}`);
       });
     },
-    // A release build of React Native writes nothing else into it.
-    log: async (since) => {
+    // A release build of React Native writes nothing else into it. In whole
+    // seconds, as `log` wants them, but none in which the flow before may still
+    // have run: that can have been a private one, as can the one after it, whose
+    // first second shows nothing yet.
+    log: async (since, until) => {
       const errors = 'process == "TopBuilderHome" AND (subsystem == "com.facebook.react.log" OR (subsystem == "com.apple.CFNetwork" AND messageType == error))';
-      const lines = await simctl(["spawn", udid, "log", "show", "--style", "compact", "--start", `@${Math.floor(since / 1000)}`, "--predicate", errors], MINUTE);
+      const lines = await simctl(["spawn", udid, "log", "show", "--style", "compact", "--start", `@${Math.ceil(since / 1000)}`, "--end", `@${Math.ceil(until / 1000)}`, "--predicate", errors], MINUTE);
       return lines.split("\n").slice(1, 41); // the first names the columns
     },
     close,
@@ -288,33 +317,52 @@ ${OFF.map((job) => `\t<key>com.apple.${job}</key><true/>\n`).join("")}</dict>
 
 // --------------------------------------------------------------- the flows
 
-// The names of the flows, in the order in which they run.
+// The names of the flows, in the order in which they run. What would never run,
+// or has a name with which its result could not be read (ENDED), must not go
+// unnoticed. (A Mac leaves a .DS_Store in every folder it has shown.)
 function flowsIn(folder) {
-  const names = fs.readdirSync(folder).filter((file) => file.endsWith(".yaml")).map((file) => file.slice(0, -5));
+  const files = fs.readdirSync(folder, { withFileTypes: true }).filter(({ name }) => name !== "parts" && name !== ".DS_Store");
+  const other = files.filter((file) => !file.isFile() || !/^[\w-]+\.yaml$/.test(file.name)).map(({ name }) => name);
+  if (other.length) throw new NotStarted(`No flows, but in flows/: ${other.sort().join(", ")}. A flow is a file <name>.yaml, its name of letters, digits, _ and -.`);
+  const names = files.map(({ name }) => name.slice(0, -5));
   return names.sort((a, b) => (b === "first") - (a === "first") || (a < b ? -1 : 1));
 }
 
 const isLarge = (flow) => flow.endsWith("-large");
 const isPrivate = (flow) => flow.startsWith("private-");
 
-// The steps a flow has run, from Maestro's own list of them. None without that
-// list, as when Maestro broke off.
+// The steps a flow has run, from Maestro's own list of them. None if there is no
+// such list, or half of one, as when Maestro broke off.
 function stepsOf(folder) {
-  const file = path.join(folder, "commands.json");
-  if (!fs.existsSync(file)) return [];
-  return JSON.parse(fs.readFileSync(file, "utf8")).map(({ command, metadata }) => {
-    const [[kind, { commands, sourceDescription } = {}] = ["unknown"]] = Object.entries(command); // such as "tapOnElement" or "assertConditionCommand"
-    const [, text] = JSON.stringify(command).match(/"textRegex":("(?:[^"\\]|\\.)*")/) || [];
-    return {
-      name: `${metadata.sequenceNumber} ${kind.replace(/Command$/, "")}`,
-      on: commands ? sourceDescription : text, // the file of a part, or the text a step is about, in quotes
-      status: metadata.status,
-      reason: metadata.error?.message,
-      began: metadata.timestamp,
-      seconds: metadata.duration / 1000,
-      picture: metadata.artifacts?.find((file) => file.path.endsWith(".png"))?.path,
-    };
-  });
+  try {
+    return JSON.parse(fs.readFileSync(path.join(folder, "commands.json"), "utf8")).map(({ command, metadata }) => {
+      const [[kind, { commands, sourceDescription } = {}] = ["unknown"]] = Object.entries(command); // such as "tapOnElement" or "assertConditionCommand"
+      const [, text] = JSON.stringify(command).match(/"textRegex":("(?:[^"\\]|\\.)*")/) || [];
+      const seconds = (metadata.duration || 0) / 1000; // a step that did not end has none
+      return {
+        name: `${metadata.sequenceNumber} ${kind.replace(/Command$/, "")}`,
+        on: commands ? sourceDescription : text, // the file of a part, or the text a step is about, in quotes
+        status: metadata.status,
+        reason: metadata.error?.message,
+        began: metadata.timestamp,
+        seconds,
+        ended: metadata.timestamp + seconds * 1000,
+        picture: metadata.artifacts?.find((file) => file.path.endsWith(".png"))?.path,
+      };
+    });
+  } catch {
+    return [];
+  }
+}
+
+// Copies the pictures a flow has taken. A slash in a name makes a folder of it.
+// That is an error here, whatever a system does when it is told to copy one.
+function keepPictures(from, to) {
+  if (!fs.existsSync(from)) return;
+  for (const file of fs.readdirSync(from, { withFileTypes: true })) {
+    if (!file.isFile()) throw new Error(`${file.name} is a folder, and a picture's name has no slash`);
+    fs.copyFileSync(path.join(from, file.name), path.join(to, file.name));
+  }
 }
 
 // Why a flow has not passed, in one line. `ended` is what Maestro told of it, if
@@ -333,20 +381,18 @@ function whyNot(flow, ended, step, last) {
 const ENDED = /^\[(Passed|Failed)\] (\S+) \(([^)]*)\)(?: \((.*?)\)?)?$/;
 
 // Gives flows to Maestro in one call, as starting its driver takes about two
-// minutes. `passed(flow, time)` hears of each that passes as soon as Maestro
-// says so. Resolves to the others, by name, with `time` and `why`: a flow that
-// Maestro did not tell of has not passed. Their pictures go to `pictures`, and
-// `tell(what, lines)` hears more than fits a line.
-async function callMaestro(flows, { folder, phone, pictures, limits, end, passed, tell }) {
+// minutes. Resolves to how each has ended, by name: `good`, which only a flow is
+// that Maestro told of as passed and whose pictures are there, `time`, and `why`
+// it is not good. The pictures go to `pictures`, and `tell(what, lines)` hears
+// more than fits a line.
+async function callMaestro(flows, { folder, phone, pictures, limits, end, tell }) {
   // A folder inside one of ours, because Maestro tidies the one above its own.
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "walk-"));
   const saved = path.join(work, "maestro");
   const ended = {};
   const heard = (line) => {
     const [, result, flow, time, reason] = line.match(ENDED) || [];
-    if (!flows.includes(flow) || ended[flow]) return;
-    ended[flow] = { good: result === "Passed", time, reason };
-    if (ended[flow].good) passed(flow, time);
+    if (flows.includes(flow)) ended[flow] ??= { good: result === "Passed", time, reason };
   };
   const args = [
     ...["test", "--no-ansi", "--udid", phone.udid, "--debug-output", saved, "--flatten-debug-output"],
@@ -364,27 +410,34 @@ async function callMaestro(flows, { folder, phone, pictures, limits, end, passed
       ({ all }) => (cameToPrivate() ? " (its last words are not told, as this log is public)" : `: ${lastOf(all)}`),
       (error) => `: ${error.message}`,
     );
-    const failed = {};
+    const results = {};
     for (const flow of flows) {
       const own = path.join(saved, flow);
       const steps = stepsOf(own);
       const good = Boolean(ended[flow]?.good);
       // The use of a part stands in the list too, before the part's own steps.
       const step = good ? undefined : steps.findLast(({ status }) => status === "FAILED");
-      if (!good) failed[flow] = { time: ended[flow]?.time, why: whyNot(flow, ended[flow], step, last) };
+      const result = { good, time: ended[flow]?.time, why: good ? undefined : whyNot(flow, ended[flow], step, last) };
+      results[flow] = result;
       if (isPrivate(flow)) continue;
-      const taken = path.join(own, "takeScreenshot");
-      if (fs.existsSync(taken)) for (const file of fs.readdirSync(taken)) fs.copyFileSync(path.join(taken, file), path.join(pictures, file));
-      if (step?.picture) fs.copyFileSync(path.join(own, step.picture), path.join(pictures, `${flow}-failed.png`));
+      // Trouble with its files fails this flow, and leaves the others' results alone.
+      try {
+        keepPictures(path.join(own, "takeScreenshot"), pictures);
+        if (step?.picture) fs.copyFileSync(path.join(own, step.picture), path.join(pictures, `${flow}-failed.png`));
+      } catch (error) {
+        result.good = false;
+        result.why ??= `its pictures could not be kept: ${error.message}`;
+      }
       const list = steps.map(({ name, on, status, seconds }) => [`${seconds.toFixed(1).padStart(7)} s `, name, on, status !== "COMPLETED" && status].filter(Boolean).join(" "));
-      tell(flow, [...list, ...(step ? await phone.log(steps[0].began).catch((error) => [`(The phone's log could not be read: ${error.message})`]) : [])]);
+      if (!list.length) list.push("(Maestro left no list of its steps that can be read)");
+      tell(flow, [...list, ...(step ? await phone.log(steps[0].began, steps.at(-1).ended).catch((error) => [`(The phone's log could not be read: ${error.message})`]) : [])]);
     }
     // Not even the first flow was told of: perhaps its driver did not start.
     if (!Object.keys(ended).length && !cameToPrivate()) {
       const [log] = fs.existsSync(saved) ? fs.readdirSync(saved).filter((file) => file.startsWith("xctest_runner")) : [];
       if (log) tell("Maestro's driver", fs.readFileSync(path.join(saved, log), "utf8").trim().split("\n").slice(-40));
     }
-    return failed;
+    return results;
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
   }
@@ -403,8 +456,10 @@ async function printPictures(folder, { limits, print }) {
       print(`(${file} could not be made small: ${lastOf(all)})`);
       continue;
     }
+    const picture = fs.readFileSync(small);
     print(`-----BEGIN PICTURE ${path.parse(file).name}-----`);
-    print(fs.readFileSync(small, "base64").match(/.{1,1000}/g).join("\n"));
+    print(`${picture.length} bytes`); // or a line that got lost would not be noticed
+    print(picture.toString("base64").match(/.{1,1000}/g).join("\n"));
     print("-----END PICTURE-----");
   }
   fs.rmSync(work, { recursive: true, force: true });
@@ -418,32 +473,26 @@ async function walk({ name, os: system, device, app = APP, flows: folder = FLOWS
   const flows = flowsIn(folder);
   fs.rmSync(pictures, { recursive: true, force: true });
   fs.mkdirSync(pictures, { recursive: true });
-  let count = 0;
-  const tellResult = (result, flow, { time, second, why }) => {
-    const notes = [time, second && "second try"].filter(Boolean).join(", ");
-    print(`${result}  ${name} > ${flow}${notes && ` (${notes})`}${why ? `: ${why}` : ""}`);
-  };
+  // The number at the end and the result are read off this and nothing else.
+  const passed = new Set();
 
   print(`Starting ${device} with iOS ${system}`);
   const end = Date.now() + limits.all;
   const phone = await openPhone({ name, system, device, app, switches, limits });
+  const is = await phone.is().catch((error) => `simctl does not tell what: ${error.message}`);
   const off = await phone.off().catch(() => 0);
-  print(`It runs, with ${off} of iOS's own jobs switched off${off ? "" : ": expect it to be slow (see OFF in run.cjs)"}`);
-  // Resolves to the flows that did not pass, with why, and never fails itself.
+  print(`It runs (${is}), with ${off} of iOS's own jobs switched off${off ? "" : ": expect it to be slow (see OFF in run.cjs)"}`);
+  // Resolves to how each flow ended, as callMaestro does, and never fails itself.
   const attempt = async (left, size, second) => {
-    const passed = (flow, time) => {
-      count += 1;
-      tellResult("PASS", flow, { time, second });
-    };
     // GitHub folds away what stands between these marks.
     const tell = (what, lines) => print([`::group::${what}, ${second ? "second" : "first"} try`, ...lines.map((line) => line.slice(0, 400)), "::endgroup::"].join("\n"));
     try {
       if (Date.now() >= end) throw new Error(NO_TIME);
       if (second) await phone.restart();
       await phone.textSize(size);
-      return await callMaestro(left, { folder, phone, pictures, limits, end, passed, tell });
+      return await callMaestro(left, { folder, phone, pictures, limits, end, tell });
     } catch (error) {
-      return Object.fromEntries(left.map((flow) => [flow, { why: error.message }]));
+      return Object.fromEntries(left.map((flow) => [flow, { good: false, why: error.message }]));
     }
   };
   try {
@@ -453,13 +502,19 @@ async function walk({ name, os: system, device, app = APP, flows: folder = FLOWS
       for (const second of [false, true]) {
         if (!left.length) break;
         print(`Maestro: ${left.join(", ")} at the text size ${size} (the Mac's load is ${os.loadavg()[0].toFixed(0)})`);
-        const failed = await attempt(left, size, second);
-        left = Object.keys(failed);
+        const results = await attempt(left, size, second);
         const last = second || Date.now() >= end;
         for (const flow of left) {
-          if (last) tellResult("FAIL", flow, { ...failed[flow], second });
-          else print(`      ${flow} did not pass and is tried once more: ${failed[flow].why}`);
+          const { good, time, why } = results[flow];
+          const notes = [time, second && "second try"].filter(Boolean).join(", ");
+          const line = `${name} > ${flow}${notes && ` (${notes})`}`;
+          if (good) {
+            passed.add(flow);
+            print(`PASS  ${line}`);
+          } else if (last) print(`FAIL  ${line}: ${why}`);
+          else print(`      ${flow} did not pass and is tried once more: ${why}`);
         }
+        left = left.filter((flow) => !passed.has(flow));
         if (last) break;
       }
     }
@@ -467,8 +522,8 @@ async function walk({ name, os: system, device, app = APP, flows: folder = FLOWS
     await phone.close();
   }
   await printPictures(pictures, { limits, print });
-  print(`\n${count}/${flows.length} flows passed`);
-  return flows.length > 0 && count === flows.length;
+  print(`\n${passed.size}/${flows.length} flows passed`);
+  return flows.length > 0 && passed.size === flows.length;
 }
 
 // Puts everyone and everything of data.cjs into the emulators.
@@ -480,23 +535,25 @@ async function store() {
   for (const [who, requests] of Object.entries(requestPlan)) await seedRequests({ uid: uids[who], ...people[who] }, requests);
 }
 
-async function main(values) {
+// What the command does. The second argument is for test/simulator.test.mjs,
+// which puts other parts in place of these.
+async function main(values, { app = APP, lookup = dns.lookup, fill = store, standIn = startStandIn, walkThrough = walk } = {}) {
   const missing = ["name", "os", "device"].filter((option) => !values[option]);
   if (missing.length) throw new NotStarted(`It is not said which simulator: --${missing.join(", --")}.`);
   if (process.env.FIRESTORE_EMULATOR_HOST !== FIRESTORE || process.env.FIREBASE_AUTH_EMULATOR_HOST !== AUTH) {
     throw new NotStarted(`The emulators do not run (${FIRESTORE} and ${AUTH}): start this with "firebase emulators:exec", as the workflow does.`);
   }
-  if (!fs.existsSync(APP)) throw new NotStarted(`There is no app in ${APP}: the workflow builds it and puts it there.`);
+  if (!fs.existsSync(app)) throw new NotStarted(`There is no app in ${app}: the workflow builds it and puts it there.`);
   for (const host of REAL) {
-    const found = await dns.lookup(host, { all: true }).catch(() => []);
+    const found = await lookup(host, { all: true }).catch(() => []);
     if (found.some(({ address }) => address !== "127.0.0.1" && address !== "::1")) throw new NotStarted(`${host} leads out of this machine: lead it to 127.0.0.1 in /etc/hosts first, as the workflow does.`);
   }
   const needed = (what, work) =>
     work.catch((error) => {
       throw new NotStarted(`${what}: ${error.message}.`);
     });
-  await needed("The emulators did not take the data", store());
-  const assistant = await needed("The stand-in for the assistant service did not start", startStandIn({ port: ASSISTANT_PORT }));
+  await needed("The emulators did not take the data", fill());
+  const assistant = await needed("The stand-in for the assistant service did not start", standIn({ port: ASSISTANT_PORT }));
   // An error that nobody waits for, such as one in the stand-in, stops no flow,
   // but the run is no good one.
   let stray = false;
@@ -504,19 +561,22 @@ async function main(values) {
     stray = true;
     console.log(`FAIL  ${values.name} > an error that no flow waited for: ${error.stack}`);
   });
-  const good = await walk(values);
+  const good = await walkThrough({ ...values, app });
   await assistant.close();
   return good && !stray;
 }
 
-module.exports = { FLOWS, flowsIn, walk };
-
-if (require.main === module) {
-  const { values } = parseArgs({ options: { name: { type: "string" }, os: { type: "string" }, device: { type: "string" } } });
+// Runs the command and ends the process: with 0 only if all is well.
+function start(args, parts) {
+  const { values } = parseArgs({ args, options: { name: { type: "string" }, os: { type: "string" }, device: { type: "string" } } });
   const end = (good) => process.stdout.write("", () => process.exit(good ? 0 : 1)); // once all has been printed
-  main(values).then(end, (error) => {
+  main(values, parts).then(end, (error) => {
     // A trace is of use only for a mistake in here.
-    console.log(`FAIL  ${values.name}: ${error instanceof NotStarted ? error.message : error.stack}`);
+    console.log(`FAIL  ${values.name || "run.cjs"}: ${error instanceof NotStarted ? error.message : error.stack}`);
     end(false);
   });
 }
+
+module.exports = { FLOWS, flowsIn, start, walk };
+
+if (require.main === module) start(process.argv.slice(2));
