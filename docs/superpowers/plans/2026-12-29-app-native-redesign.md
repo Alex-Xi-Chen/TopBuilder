@@ -31,7 +31,7 @@ Paths are relative to `mobile-app/` unless they start with `docs/`, `test/rules/
 - No made-up contractor, review or rating where people can see it. Simulator logs and pictures are public: no picture of a screen with a contractor or a review.
 - Never open an earlier version of `mobile-app/app-store-metadata.md`, never commit a `.p8` file, never print the key ids in `eas.json`.
 - No AI model names or identifiers in code, comments, documents or commits (the session's trailer lines excepted).
-- Texts: website texts come from `src/web/content.js` unchanged; the app's own are in `src/app-copy.js` and nowhere else. "Get matched" stays the button's name.
+- Texts: website texts come from `src/web/content.js` unchanged; the app's own are in `src/app-copy.js`, the titles in `src/nav/routes.js`. What `moderation.js`, `review-writing.js` and `help-answers.js` say stays there, with its tests. "Get matched" stays the button's name.
 - A module marked **(Node)** imports nothing from React or React Native and uses `.js` in its import paths, so that `node --test` can load it.
 - Touch targets are at least 44 points; text contrast at least 4.5 to 1, meaningful marks 3 to 1.
 - Style: plain JS, double quotes, two spaces, `StyleSheet.create` at the end, comments that say why.
@@ -67,7 +67,7 @@ In the sheet    RequestProject  RequestDetails  RequestContact  RequestSent  Log
 | --- | --- |
 | `request(service = "")`, `requestAt(name)` | The request form at its draft's page; a page of it by name ("Use this request") |
 | `logIn()`, `createAccount()`, `contact()`, `report(reviewId)`, `writeReview(jobId)`, `apply()` | That form, in the sheet. The first two do nothing while someone is signed in |
-| `guide(id)`, `guideType(service)`, `checklist(service)`, `contractor(uid)`, `tour(scene)`, `requests(requestId)`, `reviews(jobId)`, `profile()`, `help()`, `how(section)`, `forContractors()`, `howWeReview()`, `about()` | That page in the tab the person is in; from the sheet, in the tab beneath |
+| `guide(id)`, `guideType(service)`, `checklist(service)`, `contractor(uid)`, `tour(scene)`, `requests(requestId)`, `reviews()`, `profile()`, `help()`, `how(section)`, `forContractors()`, `howWeReview()`, `about()` | That page in the tab the person is in; from the sheet, in the tab beneath |
 | `privacy()`, `terms()` | The same, but inside the sheet when it is open |
 | `ask()` | The Ask tab; inside the sheet when it is open |
 | `tab(tab, page)` | A tab's first screen from the top, with `page` on it if given |
@@ -79,13 +79,15 @@ In the sheet    RequestProject  RequestDetails  RequestContact  RequestSent  Log
 
 **For the checks:** every screen's outermost view has `testID="screen-<route name>"`. A test build has `window.__app`: from Task 3 with `view()` (what `viewOf` returns), from Task 11 `renewToken()` (asks Firebase for a new sign-in token, which ends the sign-in of a disabled account), from Task 14 `sendLimit` and `buttonInPage(yes)`.
 
+**Shared parts:** a screen scrolls only with `scrollToTop()` and `scrollToPlace(y)` of `Screen`'s `scrollRef` (Task 3), because a page under a large title or a see-through bar does not rest at 0. A screen that shows requests calls `requests.seen()` whenever it comes into view (Task 5). For the bars there are `searchOptions` and `useTitleOnceGone` in `header.js` (Task 8). Dates, type names and small checks come from `src/format.js` (Task 5) and not from `shared.js`, which goes at the end.
+
 ## Files
 
 | Files | What they are for |
 | --- | --- |
 | `src/nav/routes.js` (Node), `decide.js` (Node), `open.js`, `navigator.js`, `header.js` | The table of routes, the opening rules, the functions above, the navigators, the bars' options |
 | `src/stores/*.js` | State by subject. All but `use-store.js` and `index.js` are (Node) |
-| `src/app-copy.js`, `home-view.js`, `opening.js`, `guide-search.js`, `form-checks.js`, `ask.js`, `documents.js` (all Node) | The app's texts; what Home shows; when the logo screen goes; the search; checks and documents of the forms; the assistant's conversation; writing one document once |
+| `src/app-copy.js`, `format.js`, `home-view.js`, `opening.js`, `guide-search.js`, `form-checks.js`, `ask.js`, `documents.js` (all Node) | The app's texts; dates and names; what Home shows; when the logo screen goes; the search; checks and documents of the forms; the assistant's conversation; writing one document once |
 | `src/assistant-service.js` (Node), `src/test-build.js` (Node), `src/haptics.js`, `src/keyboard.js` | Calls to the assistant service; whether this is a test build; vibration; the keyboard's height |
 | `src/colors.js` (Node), `src/theme.js`, `src/ui.js`, `src/fields.js`, `src/form.js`, `src/message-bar.js` | Look: colours, type, parts, fields, the sheet's form with its fixed button, the short message |
 | `src/screens/` | `home`, `guides`, `checklists`, `ask`, `account`, `profile`, `requests`, `reviews`, `contractor`, `pages`, `tour`, `request`, `auth`, `contact`, `apply`, `write-review` |
@@ -111,6 +113,8 @@ Run from the repository's root. `test:app` and `check:app` use the same emulator
 
 "All checks" below means these four. A task's new tests are written first and seen to fail for the reason they are about. From Task 2 on, after each push that touches the app, the simulator run must pass too; its pictures are looked at, not only its result.
 
+Where a task moves what a step of an earlier group or flow looks at, it changes that step too, whether or not the file is in its list. The step goes on proving the same thing.
+
 ---
 
 ### Task 1: The browser check in groups, and a stand-in for the assistant
@@ -121,7 +125,7 @@ Every later task changes what the check looks at. So the check is taken apart fi
 
 **Files:**
 - Create: `src/test-build.js`, `src/assistant-service.js`, `test/assistant-service.test.mjs`; `test/app-check/run.cjs`, `page.cjs`, `data.cjs`, `assistant-stand-in.cjs`, `reviews.cjs`
-- Modify: `src/firebase.js`, `src/screens/assistant.js`, `src/reviews-data.js` (a comment names the old file), `test/rules/package.json`
+- Modify: `src/firebase.js`, `src/screens/assistant.js`, `src/reviews-data.js`, `metro.config.js` and `test/metro-config.test.mjs` (comments that name the old file, and `firebase.js` as the reader of the switch), `test/rules/package.json`
 - Delete: `test/app-reviews.check.cjs`
 
 **Interfaces, produces:**
@@ -188,7 +192,7 @@ Proves the only way to see the app on a real iPhone system before anything depen
 **Interfaces, produces:**
 - `routes.js`: `tabs` (`[{ tab, first, label, icon, iconOn, symbol }]` in the order Home, Guides, Checklists, Ask, Account), `pages`, `sheetPages`, `inBoth` (`["Ask", "Privacy", "Terms"]`), `requestPages`, `lastPages` (`{ RequestSent: "RequestProject", ContactSent: "Contact", ApplySent: "Apply" }`), `titles` (the fixed titles of the design's "Words"), `fromWebsite(target)` → `[name of an open function, ...arguments]` or `null`.
 - `decide.js`: `viewOf(rootState)` → `{ tab, stack: [{ name, params }], sheet: null | [{ name, params }] }`; `decide(view, target)` → an action. Targets: `{ page }`, `{ sheet: [page, …] }` (the last one is shown), `{ ask: true }`, `{ tab, page? }`. Actions: `{ do: "nothing" }`, `{ do: "push", page }`, `{ do: "openSheet", pages }`, `{ do: "pushInSheet", page }`, `{ do: "backInSheet", name }`, `{ do: "replaceInSheet", page }`, `{ do: "closeSheet" }`, `{ do: "leaveSheet", page }`, `{ do: "showTab", tab, page? }`.
-- `open.js`: `navigationRef`, `open` (table above; `request`, `requestAt`, `last` and `report` open what exists today until Tasks 14 and 15).
+- `open.js`: `navigationRef`, `open` (table above; `request`, `requestAt`, `last` and `report` open what exists today until Tasks 14 and 15). Until Task 14 `open.request(service)` also does to today's draft what `openTab("match")` does now (`App.js:258-264`, which hands it the function): a request that was sent makes room for a new one, and on page 1 the type is chosen. It has to be here and not in the façade, because Home and Guides call it before Task 14.
 - `navigator.js`: `<Navigator onReady />`.
 - `Screen` in `ui.js` sets the `testID` and `contentInsetAdjustmentBehavior="automatic"`, and gives its `scrollRef` the scroll view's methods and two of its own, the only ones screens use: `scrollToTop({ animated = true } = {})`, which goes to the offset seen at rest and not to 0 (large titles rest above 0), and `scrollToPlace(y, { animated = true } = {})`, which counts `y` from that offset. Pressing the open tab again uses `scrollToTop`; the library calls it without an argument.
 
@@ -241,6 +245,7 @@ openSheet       StackActions.push("Sheet", { state: { routes: pages } })
 pushInSheet     inSheet(StackActions.push(name, params))
 backInSheet     inSheet(StackActions.popTo(name, undefined, { merge: true }))   // a page that is not in the sheet takes the place of the one on top
 replaceInSheet  inSheet(StackActions.replace(name, params))
+back            on the sheet's first page closeSheet, else inSheet(StackActions.pop())
 closeSheet      { ...StackActions.popTo("Tabs"), target: root().key }
 leaveSheet      closeSheet, then { ...StackActions.push(name, params), target: openTab().state.key }
 showTab         closeSheet if it is open, then { ...CommonActions.reset({ index, routes }), target: tabsRoute().state.key }
@@ -257,11 +262,11 @@ startAgain      closeSheet if it is open, then { ...CommonActions.reset({ index:
   - The clock: `app.json` gets `UIViewControllerBasedStatusBarAppearance` true, and the `StatusBar` component stays on Android only. `Tabs` has `statusBarStyle` `"light"` while the sheet is open on an iPhone, else `"dark"`. It has to be on `Tabs`: under an open sheet the library asks no other screen.
   - The 3D tour gets `fullScreenGestureEnabled: false`. Android's Back button keeps the library's own order, which is today's.
 - [ ] **Step 6: The façade.** `old-names.js` gives `useApp().nav` today's functions: `push`, `replace`, `back`, `backTo`, `setParams`, `openTab`.
-  - `setParams`, `back` and `replace` act on the page that calls them (its `route.key`), not on the one in front, because pages now stay alive under others.
+  - `setParams`, `back` and `replace` act on the page that calls them, not on the one in front, because pages now stay alive under others: `source` is its `route.key` and `target` the key of its stack. With `source` alone the library takes the page in front.
   - The names: guide, contractor, how, help, tour, about, privacy, terms as they are; `pros` ForContractors, `review` HowWeReview, `assistant` `open.ask()`; `login`, `register`, `writeReview`, `contact` in the sheet. `back` on the sheet's first page closes it.
   - `openTab("match", { service })`: the sheet with RequestProject, which holds the whole of today's MatchScreen. `openTab("guides" | "checklists", { service })`: that tab with GuideType or Checklist on it. `openTab("account", { tab, jobId })`: that tab with Requests, Reviews or Profile on it. Without parameters: the tab's first screen.
   - Until their own tasks GuideType shows today's GuidesScreen and Checklist today's ChecklistsScreen with that type, and Requests, Reviews and Profile show today's AccountScreen with that section.
-  - The assistant's old screen reads its conversation again when it comes into view, because it now lives in the tab and in the sheet. Old screens, in the tabs and in the sheet, stand in a `KeyboardAvoidingView` until each is rebuilt. The hand-written header, stacks and tab bar leave `App.js`.
+  - The assistant's old screen reads its conversation again when it comes into view, because it now lives in the tab and in the sheet. For the same reason the old request form fills in the account's name and email when it comes back into view and not while it is covered; otherwise it takes them before a new account's name has been set. Old screens, in the tabs and in the sheet, stand in a `KeyboardAvoidingView` until each is rebuilt, with `keyboardVerticalOffset` as large as the page's distance from the top of the screen. The hand-written header, stacks and tab bar leave `App.js`.
 - [ ] **Step 7: Fit the check's helpers to the new shell.** `page.cjs` gets `shown(name)`: `[data-testid="screen-<name>"]:not([aria-hidden="true"] *)`, because screens beneath stay in the page and plain text searches find them; and `measure()`, which reads the bar's bottom, the tab bar's top and the fixed button's top from the page instead of assuming 60 points. The 13 steps prove the same things as before; where they left a form by "Back" they now use "Close".
 - [ ] **Step 8: Write the group `navigation`:**
   - "each tab opens its first screen"
@@ -285,10 +290,10 @@ startAgain      closeSheet if it is open, then { ...CommonActions.reset({ index:
 
 **Interfaces, produces:** the final tab bar and bar options in `navigator.js` and `header.js`. Later tasks use them without asking.
 
-- [ ] **Step 1: One build, all variants.** `trial.js` reads iOS launch arguments with React Native's `Settings`, in a test build on iOS only (the web build has no `Settings`): `TryTabs` `native` (`@react-navigation/bottom-tabs/unstable`) or `plain`; `TryBars` `solid` (page colour) or `clear` (as iOS draws them). Maestro passes them with `launchApp.arguments`.
+- [ ] **Step 1: One build, all variants.** `trial.js` reads iOS launch arguments with React Native's `Settings`, in a test build on iOS only (the web build has no `Settings`): `TryTabs` `native` (`@react-navigation/bottom-tabs/unstable`) or `plain`; `TryBars` `solid` (page colour) or `clear` (as iOS draws them). Maestro passes them with `launchApp.arguments`. `trial.js` also gives the Account tab a badge of 2, because the only person signed in where pictures are kept has no review to write.
 - [ ] **Step 2: Build with both Xcodes** (`macos-26` with 26.6, `xcode-27` with 27.1) and walk every variant on iOS 18.6, 26.5 and 27.0 and on the iPad, with a picture at each point below.
 - [ ] **Step 3: Look at the pictures and fill in the table** in the design's new section, one line per point and system:
-  - Tabs, native only if all hold without workarounds: the badge shows, and the tab's name or value in the accessibility tree holds the number on 18.6, 26.5 and 27.0 alike (iOS puts it in the value; on iOS 26 it is reported missing); the open tab pressed again goes to its first screen, then to its top; each tab keeps its place; the last row of Account and the assistant's input are not covered; a sheet opened and closed leaves it as it was.
+  - Tabs, native only if all hold without workarounds: the badge shows, and the tab's name or value in the accessibility tree holds the number on 18.6, 26.5 and 27.0 alike (iOS puts it in the value; on iOS 26 it is reported missing); the open tab pressed again goes to its first screen, then to its top; each tab keeps its place; the last row of Account and the assistant's input are not covered (this bar lies over the page and the library does not tell its height: write down which inset keeps them clear, Task 10 needs it); a sheet opened and closed leaves it as it was; a link shows a tab from the top, also the one that is open. (If the bar does not take a new route for the open tab, `showTab` resets the stack inside that tab instead; tried in the web build.)
   - Bars: the title can be read at the top, half way and at the end; nothing shows through it; no page starts beneath it.
   - iOS 27: does text show behind the small title of a screen with a large one; with which Xcode.
   - The clock can be read above an open sheet, and after it has been closed.
@@ -343,7 +348,7 @@ test("an answer for another account is dropped", …)
 
 - [ ] **Step 2: Run** `npm run test:app`. Expected: both files fail, "Cannot find module".
 - [ ] **Step 3: Implement** the stores. Run again. Expected: `# fail 0`.
-- [ ] **Step 4: Put the app on them.** `index.js` makes the instances (`readJson`/`writeJson`, `loadInquiries`, `onAuthStateChanged`, `loadUserProfile`). `useApp()` becomes the second façade: today's value, put together from the stores, the reviews' contexts and the forms' state that `App.js` still holds. `seen()` runs on the screens' focus and on return to the foreground (`foreground.js`).
+- [ ] **Step 4: Put the app on them.** `index.js` makes the instances (`readJson`/`writeJson`, `loadInquiries`, `onAuthStateChanged`, `loadUserProfile`). `useApp()` becomes the second façade: today's value, put together from the stores, the reviews' contexts and the forms' state that `App.js` still holds. Its `setCurrentList` goes on choosing and saving the list for the old Home and Checklists, and its `requestsChanged` calls `requests.arrived()`. `seen()` runs on the screens' focus and on return to the foreground (`foreground.js`).
 - [ ] **Step 5: All checks.** Expected: 21 steps pass unchanged.
 - [ ] **Step 6: Commit** "App: State split into small stores".
 
@@ -353,12 +358,12 @@ test("an answer for another account is dropped", …)
 
 **Files:**
 - Create: `src/colors.js`, `src/fields.js`, `src/message-bar.js`, `src/haptics.js`, `src/app-copy.js`, `test/look.test.mjs`, `test/app-copy.test.mjs`
-- Modify: `src/theme.js`, `src/ui.js`, `src/review-parts.js`, `src/help-answers.js`, `test/help-answers.test.mjs`, `src/nav/navigator.js`, `src/nav/header.js`, `App.js`, `src/screens/checklists.js` and `src/screens/account.js` (their questions), `test/app-check/page.cjs`, `reviews.cjs`, `navigation.cjs`
+- Modify: `src/theme.js`, `src/ui.js`, `src/review-parts.js`, `src/help-answers.js`, `test/help-answers.test.mjs`, `src/nav/navigator.js`, `src/nav/header.js`, `App.js`, `src/screens/checklists.js` and `src/screens/account.js` (their questions), `test/app-check/page.cjs`, `reviews.cjs`, `navigation.cjs`, `test/simulator/flows/navigation.yaml`
 
 **Interfaces, produces:**
 - `colors.js`: today's colours and `link: "#8a5200"`. `theme.js` passes them on; `type` gets the design's sizes: `pageTitle` (Archivo Bold 28), `heading` (system 20 semibold), `row` and `body` 17, `second` 15, `small` 13. The system font is the absence of `fontFamily`. In the bars: large title Archivo Display 34, small title system 17 semibold.
-- `ui.js`: `Group({ title, action: [label, onPress], note, children })`; `Row({ title, detail, value, left, badge, onPress, opens = true, danger, label })` (`opens: false` has no chevron: Contact us, Log out); `Tiles`, `Tile({ service, detail, onPress })`; `Heading`, `PageTitle`, `SmallPrint`; `Screen` keeps its 760 points at most unless it is `wide` (Home, Guides, Checklists, Account); `Button`, `LinkText`, `Progress`, `Notice` keep their props and get the new look; `ask()` stays.
-- `fields.js`: `Field` (its props as today), `ChoiceRows({ label, options, value, onChange, error })` (a radio group), `CheckRow({ checked, onToggle, children })` (a checkbox).
+- `ui.js`: `Group({ title, action: [label, onPress], note, children })`; `Row({ title, detail, value, left, badge, onPress, opens = true, danger, label, children })` (`opens: false` has no chevron: Contact us, Log out; `children` stand below the detail: a checklist's bar); `Tiles`, `Tile({ service, detail, onPress })`; `Heading`, `PageTitle`, `SmallPrint`; `Screen` keeps its 760 points at most unless it is `wide` (Home, Guides, Checklists, Account); `Button`, `LinkText`, `Progress`, `Notice` keep their props and get the new look; `ask()` stays.
+- `fields.js`: `Field` (its props as today), `ChoiceRows({ label, options: [{ value, title, detail, left }], value, onChange, error, ...rest })` (a radio group), `CheckRow({ checked, onToggle, error, children, ...rest })` (a checkbox). `rest` goes to the outer view: `ref`, `onLayout`, the accessibility actions for the links in the Terms tick.
 - `message-bar.js`: `MessageBar({ place })`, `"tabs"` or `"sheet"`; only the one in front draws. `haptics.js`: `tick()`, `success()`, which never reject.
 - `app-copy.js`: `texts`, by screen. Every text of the app's own that the design fixes goes in here as it stands there.
 
@@ -399,9 +404,9 @@ test("until the sign-in is known", …)                 // account "loading": no
 test("what staff left out is replaced", …)            // "Review the contractor", "Review the client", no title: "Until Jan 10, 2027"; unknown type: "Match request"; no date: ""; unknown status: "Sent"
 ```
 
-  `opening.test.mjs`: `the app opens when everything is known, or a second after the fonts` (fonts missing: false at any time; signed in and reviews `loading`: false at 999, true at 1000; reviews `error`: true).
+  `opening.test.mjs`: `the app opens when everything is known, or a second after the fonts` (fonts missing: false at any time; signed in and reviews `idle` or `loading`: false at 999, true at 1000; reviews `error`: true). `idle` is what the store says until its load has begun, just after the sign-in is known.
 - [ ] **Step 2: Run.** Expected: both files fail, "Cannot find module".
-- [ ] **Step 3: Implement both modules, then the screen.** On focus Home calls `requests.seen()` and, after a failed load only, `reloadReviews({ quiet: true })`. A pull reloads both without their own messages; if one or both fail it says "Not refreshed. Check your connection and try again." once. The drawing loses its labels and is hidden from VoiceOver.
+- [ ] **Step 3: Implement both modules, then the screen.** On focus Home calls `requests.seen()` and, after a failed load only, `reloadReviews({ quiet: true })`. A pull reloads both without their own messages; if one or both fail it says "Not refreshed. Check your connection and try again." once. Signed out there is nothing to load: the control goes back up and nothing is said. The drawing loses its labels and is hidden from VoiceOver.
 - [ ] **Step 4: Write the group `home`:**
   - "someone new: sentence, drawing, block, three guides, tour card, at most two screens long"
   - "the list in use, its next item and the way to it"
@@ -409,9 +414,9 @@ test("what staff left out is replaced", …)            // "Review the contracto
   - "a slow start says so" (the sign-in's request is held: "Loading your account…", no sentence)
   - "what could not be loaded stays named while Home tries again by itself, and Try again brings it" (the requests, then the reviews)
   - "a request row opens Your requests, See all opens the list"
-- [ ] **Step 5: All checks and a simulator run** with `home.yaml`: pictures `home-new`, `home-list`, `home-signed-in` (the homeowner without jobs); pull down once signed out and once signed in. Expected: green; "Your renovation" fits the small iPhone; the title shrinks; after the pull the page is back at its top with its list.
+- [ ] **Step 5: All checks and a simulator run** with `home.yaml`: pictures `home-new`, `home-list`, `home-signed-in` (the homeowner without jobs); pull down once signed out and once signed in. Expected: green; "Your renovation" fits the small iPhone; the title shrinks; after the pull the page is back at its top with its list, and signed out no message has appeared.
 - [ ] **Step 6: Commit** "App: Home shows the person's own renovation".
-- [ ] **Step 7: Send the pictures to the owner** with two sentences (what they show, that the work goes on). Go on without waiting; a wish that comes back is worked into the next task.
+- [ ] **Step 7: Send the pictures to the owner** with two sentences (what they show, that the work goes on), and a third if the plain tab bar stays (Task 4). Go on without waiting; a wish that comes back is worked into the next task.
 
 ### Task 8: Guides
 
@@ -480,7 +485,7 @@ test("what was said before fills in the request's first answers", …)        //
 
 - [ ] **Step 2: Run**, see them fail, implement `ask.js`, run again. Expected: `# fail 0`.
 - [ ] **Step 3: The screen**, in the tab and in the sheet: the fixed line, the conversation, the input at the bottom.
-  - With the keyboard open the input stands right above it: lifted by `useKeyboardHeight()`, in the tab less the height of the tab bar the page ends at (`useContext(TabBarLayoutContext)?.height ?? 0`; `useTabBarHeight` throws in the sheet), and without the padding for the home indicator. In a sheet that is narrower than the window (iPad) the input is the last thing in the page, which then ends with room for the keyboard.
+  - With the keyboard open the input stands right above it: lifted by `useKeyboardHeight()`, in the tab less the height of the tab bar the page ends at (`useContext(TabBarLayoutContext)?.height ?? 0`; `useTabBarHeight` throws in the sheet), and without the padding for the home indicator. If Task 4 chose iOS's own bar, the page goes on beneath it: that context is then empty, the whole height is right, and with the keyboard closed the input stands above the bar by the inset written down there. In a sheet that is narrower than the window (iPad) the input is the last thing in the page, which then ends with room for the keyboard.
   - It follows a growing answer only from the end; sending goes to the end; coming back from the end returns to it. Opened by a link, or its tab pressed again, it shows the newest message. Only the instance on the screen announces an answer.
 - [ ] **Step 4: Write the group `ask`** with the stand-in; each step compares with what had been received when it began:
   - "an answer arrives as it is written, with its guides, and Back returns to it"
@@ -498,7 +503,7 @@ test("what was said before fills in the request's first answers", …)        //
 
 **Files:**
 - Create: `src/screens/profile.js`, `src/screens/requests.js`, `test/app-check/account.cjs`, `test/simulator/flows/account.yaml`, `private-reviews.yaml`
-- Modify: `src/screens/account.js` (rewritten), `src/screens/reviews.js` (the list; the form stays until Task 15), `src/review-parts.js`, `src/stores/index.js`, `src/nav/navigator.js`, `App.js`, `src/app-copy.js`, `test/app-check/reviews.cjs`
+- Modify: `src/screens/account.js` (rewritten), `src/screens/reviews.js` (the list; the form stays until Task 15), `src/review-parts.js`, `src/stores/index.js`, `src/nav/navigator.js`, `App.js`, `src/app-copy.js`, `test/app-check/page.cjs`, `reviews.cjs`
 
 **Interfaces, consumes:** `account.onChange`, `account.leave`, `conversation.clear`, `open.startAgain`, `requests`, `useReviews()`. **Produces:** `clearForms()` in `src/stores/index.js`. Until Task 15 it empties the forms' state in `App.js`; Task 14 adds `forms.clear()` and `sends.dropAll()`, and after Task 15 only these two are left.
 
@@ -517,7 +522,7 @@ What each change does: `left`, `switched`: `conversation.clear()`, `clearForms()
   - "a request's row on Home opens Your requests at that card" (five requests; the second row, in a low window)
   - "long names fit a phone 320 points wide" (a name, a job title, a type and a contractor of 60 characters and one of 40 without a space, on Home, Your requests and Reviews: nothing wider than the screen, nothing cut off)
   - "the name in Profile follows the account until something is typed"
-- [ ] **Step 2: Implement** the screens and the changes. Reviews scrolls to the job of `jobId` and Your requests to the request of `requestId`, every time. When Reviews comes into view it loads again after a failure, and quietly when its list is older than `STALE_AFTER`. The 13 review steps change only where the count, log out and blocked people have moved.
+- [ ] **Step 2: Implement** the screens and the changes. Reviews scrolls to the job of `jobId` (from the old review form, through the façade) and Your requests to the request of `requestId`, every time. When Reviews comes into view it loads again after a failure, and quietly when its list is older than `STALE_AFTER`. The 13 review steps change only where the count, log out and blocked people have moved.
 - [ ] **Step 3: All checks and a simulator run** with `account.yaml` (pictures signed out, and signed in as the homeowner without jobs; pull down on Account and on Your requests) and `private-reviews.yaml` (Reviews, pulled down once, and a profile, walked without pictures). Expected: green.
 - [ ] **Step 4: Commit** "App: Account as a grouped list with screens of its own".
 
@@ -527,13 +532,13 @@ What each change does: `left`, `switched`: `conversation.clear()`, `clearForms()
 
 **Files:**
 - Create: `test/app-check/pages.cjs`, `test/simulator/flows/pages.yaml`, `pages-large.yaml`
-- Modify: `src/screens/contractor.js`, `src/screens/pages.js`, `src/screens/tour.js`, `src/tour-view.js`, `src/tour-view.web.js`, `src/ui.js`, `src/app-copy.js`
+- Modify: `src/screens/contractor.js`, `src/screens/pages.js`, `src/screens/tour.js`, `src/tour-view.js`, `src/tour-view.web.js`, `src/ui.js`, `src/app-copy.js`, `test/app-check/reviews.cjs`, `test/simulator/flows/private-reviews.yaml`
 
 **Interfaces, produces:** `BottomBar({ line, children })` in `ui.js`: a button fixed at the bottom with the line that belongs to it, at the end of the page above 1.4 times the text size. The sheet's form (Task 14) builds on it.
 
 - [ ] **Step 1: Write the group `pages`** and see it fail: "Help: search in the bar, nothing found, answers stay open until pressed again"; "How it works opened at reviews goes there, also the second time"; "each button of How it works leads where it says"; "For contractors does not speak of a form below"; "the legal pages keep their first sentence, date, text and note, and Contact us opens the sheet"; "a contractor's name moves into the bar, Send a request opens the form, and a profile that is gone says so"; "the 3D tour runs only while it is on the screen" (the model's frame is there, gone while another tab is open, and there again).
 - [ ] **Step 2: Implement.** The profile keeps its cache and its quiet refresh, now on focus, and on return to the foreground only if it is the visible screen; its `scrollY` parameters go. The application form stays at the end of For contractors until Task 15, which also brings its fixed button. The tour's `holding` ends with every gesture that ends or is given up.
-- [ ] **Step 3: All checks and a simulator run** with `pages.yaml` (Help's search, How it works at a step, the tour turned and left by a given-up edge swipe) and `pages-large.yaml` (a legal page and For contractors). Expected: green; the tour's page still scrolls.
+- [ ] **Step 3: All checks and a simulator run** with `pages.yaml` (Help's search, How it works at a step, the tour turned and left by a given-up edge swipe), `pages-large.yaml` (a legal page and For contractors), and `private-reviews.yaml`, which now also pulls the profile down once. Expected: green; the tour's page still scrolls.
 - [ ] **Step 4: Commit** "App: Reading pages, profiles and the tour in the new layout".
 
 ### Task 13: Drafts, checks and sending of the forms
@@ -548,8 +553,10 @@ No screens: this is where a request can get lost or arrive twice, so it gets its
 
 **Interfaces, produces:**
 - `documents.js`: `createDocuments({ db, user })` → `{ newId(collection), write(collection, id, fields) }`, made as `createReviewsData({ db })` is, so that the test runs the code the app runs. `user()` returns the account signed in, or null. `write` is one `setDoc` of Firestore lite with `source`, `createdAt` and `uid` as `sendNow` adds them; it rejects with the error. `services.js` binds it to `liteDb` and `auth`.
-- `createSends({ write, newId, user, ended, limit = 20000 })` → `{ store, send(kind, collection, fields), state(kind), forget(kind), dropAll() }`. Kinds: `"request"`, `"contact"`, `"apply"`, `report:<reviewId>`. The store holds `{ state, fields, uid }` for each kind; states `""`, `"sending"`, `"failed"`, `"unconfirmed"`, `"sent"`. `send` resolves to the state it ends in, or `"busy"` or `"dropped"`. `ended(kind, state)` is called once for each end, the late ones too. `forget(kind)` drops the state but not the number: that stays with its text until the text is `"sent"` or `dropAll()`.
-- `createForms()` → `{ store: { request, contact: { name, email, message }, reports: { [reviewId]: message }, apply, auth: { name, email, agreed } }, change(kind, patch), empty(kind), clear() }`, with the same kinds and `"auth"`; `newRequest()`, `requestStarted(request)`: something typed, or `reached` above 1. `request`: `{ step, reached, service, timeline, postal, description, budget, name, email, phone, errors, filledIn }`. `contact.name` and `email` are `null` until typed; a report shares them, so `change("report:<id>", { name })` sets Contact's. `empty(kind)` empties a draft; Contact keeps name and email.
+- `createSends({ write, newId, user, ended, limit = () => 20000 })` → `{ store, send(kind, collection, fields), state(kind), forget(kind), dropAll() }`. Kinds: `"request"`, `"contact"`, `"apply"`, `report:<reviewId>`. The store holds `{ state, fields, uid }` for each kind; states `""`, `"sending"`, `"failed"`, `"unconfirmed"`, `"sent"`. `send` resolves to the state it ends in, or `"busy"` or `"dropped"`; `limit()` is asked at each send. `ended(kind, state)` is called once for each end, a late arrival included. `forget(kind)` drops the state but not the number: that stays with its text until the state of this text becomes `"sent"`, or `dropAll()`.
+  - After the time limit only an arrival counts. An error that comes then, or from a try before the last one, changes nothing and is told to nobody; Firebase can take a minute or more to give up.
+  - An arrival after `forget()` is told to nobody and leaves the number with its text.
+- `createForms()` → `{ store: { request, contact: { name, email, message }, reports: { [reviewId]: message }, apply, auth: { name, email, agreed } }, change(kind, patch), empty(kind), clear() }`, with the same kinds and `"auth"`; `newRequest()`, `requestStarted(request)`: something typed, or `reached` above 1. `request`: `{ step, reached, service, timeline, postal, description, budget, name, email, phone, filledIn }`; errors belong to the page that shows them. `contact.name` and `email` are `null` until typed; a report shares them, so `change("report:<id>", { name })` sets Contact's. `empty(kind)` empties a draft; Contact keeps name and email.
 - `form-checks.js`: `checkRequest(step, request)`, `checkMessage(form)`, `checkApplication(form)` → `{ errors, values }`; `requestDocument(request)` → the fields of `inquiries`.
 
 - [ ] **Step 1: Write the failing tests.** `sends.test.mjs`, against the emulator with the repository's rules, with `createDocuments` on connections made as in `reviews-data.test.mjs`; `write` is wrapped where an answer has to be lost:
@@ -561,9 +568,10 @@ test("without a connection: failed, and the same text keeps its number", …)   
 test("a refusal after a try without an answer means it had arrived", …)       // the first write is stored but its answer lost: "failed"; the second is refused by the rules: "sent"; one document
 test("a refusal at the first try is a failure", …)                  // and stays one at the second
 test("another text gets another number", …)
-test("changed and changed back, the text still has its first number", …)      // stored without an answer, forget(), another text not sent, the first text sent again: "sent", one document
-test("no answer in time: unconfirmed; an answer that comes later counts", …)  // limit 50 ms; the state goes from "unconfirmed" to "sent"
+test("changed and changed back, the text still has its first number", …)      // stored without an answer, forget(), the first text sent again: "sent", one document; the same when its answer came after forget()
+test("no answer in time: unconfirmed; an answer that comes later counts", …)  // limit () => 50; the state goes from "unconfirmed" to "sent"
 test("sent again while the first is still on its way: once", …)     // both answers come: one document, "sent"
+test("a failure after the time limit, or of an earlier try, changes nothing", …)   // stays "unconfirmed"; stays "sending" while the second try is on its way
 test("after a change of the text the earlier answer says nothing", …)         // forget(), then the late answer: state stays ""
 test("each end is told once, a late one too", …)                    // ended gets ["request", "unconfirmed"], ["request", "sent"]; nothing after forget() or dropAll()
 test("what was sent, and by whom, is known until it is forgotten", …)         // { state: "sent", fields, uid }
@@ -572,7 +580,7 @@ test("a change of account drops what is on its way", …)             // dropAll
 
   `forms.test.mjs`: `a request has started when something is typed or page 2 was reached` (a chosen type alone: no); `the request as staff read it` (`message` for the description "New cabinets and a sink.": "New cabinets and a sink.\n\nTimeline: Not given" without choices, "New cabinets and a sink.\n\nTimeline: As soon as possible\nBudget: $25,000 to $75,000" with `asap` and `25-75`; the other fields as in 1.2.0, `contractorId` `MATCH_ID`); `what each page asks for` (each error of today's forms with today's text); `Contact and reports share name and email, not the message`; `emptied after sending, Contact keeps name and email`; `clear empties all of it`.
 - [ ] **Step 2: Run**, see them fail, implement, run again. Expected: `# fail 0`.
-- [ ] **Step 3: Commit** "App: Forms are sent once, and say when they were not".
+- [ ] **Step 3: All checks** (no screen has changed), then commit "App: Forms are sent once, and say when they were not".
 
 ### Task 14: The sheet's form and the request
 
@@ -584,16 +592,16 @@ test("a change of account drops what is on its way", …)             // dropAll
 - Delete: `src/screens/match.js` (its `LegalLinks`, which the old forms in `account.js` and `pages.js` still use, first moves to `ui.js`)
 
 **Interfaces, produces:**
-- `form.js`: `SheetForm({ line, button, onPress, busy, problem, last, children })` and `useFormErrors(order)` → `{ errors, show(errors), forget(name), field(name), group(name) }`. `show` focuses the first wrong field in `order`, brings it above the button and says how many need attention; `field` and `group` give a field or a group of choices what it needs for that.
+- `form.js`: `SheetForm({ line, button, onPress, busy, problem, children })`; `LastPage({ title, children })`: the envelope, the title as a heading that gets VoiceOver's focus, no fixed button; `navigator.js` gives the pages in `lastPages` "Done" where the others have "Close". `useFormErrors(order)` → `{ errors, show(errors), forget(name), field(name), group(name) }`. `show` focuses the first wrong field in `order`, brings it above the button and says how many need attention; `field` and `group` give a field or a group of choices what it needs for that.
 - Where `SheetForm` puts line and button:
   - Fixed (`BottomBar`), lifted by `useKeyboardHeight()` and by nothing else, without the padding for the home indicator while the keyboard is open.
   - At the end of the page above 1.4 times the text size, on an iPad (`Platform.isPad`), and wherever else the sheet is narrower than the window (an iPhone that unfolds; measured with `onLayout`). The page then ends with room as high as the keyboard while it is open, and the field with the cursor is scrolled to its upper part.
   - Changing between the two never rebuilds the fields. In a test build `window.__app.buttonInPage(yes)` decides instead, because the web build has neither iPad nor text sizes.
-- `open.request(service)`, the first that holds: a request is on its way → its locked form, whatever type is asked for; one arrived and was not seen → RequestSent, once; one was started for another type → asks (Continue it, Start a new one); else the pages up to the draft's step, with the type chosen. `open.requestAt(name)`. While one is on its way, "Use this request" only opens the locked form, and "Start over" is not there.
+- `open.request(service)`, the first that holds: a request is on its way → its locked form, whatever type is asked for; one arrived and was not seen → RequestSent, once (in an open sheet through `open.last`, so that nothing stays beneath it); one was started for another type → asks (Continue it, Start a new one); else the pages up to the draft's step, with the type chosen. `open.requestAt(name)`. While one is on its way, "Use this request" only opens the locked form, and "Start over" is not there.
 - `decide.js`: `showsForm(view, kind)`: whether the page on top of the sheet is that form's (`request`: its three pages; `report:<id>`: Report with that review).
-- `src/stores/index.js`, for every kind: `forms.change` calls `sends.forget(kind)`, so the words above the button go; `forms.empty` does not. "Start over" and "Start a new one" call both `forms.empty` and `sends.forget`, or Home would go on saying that a request was not sent. At an end: `"sent"` → `success()`, `forms.empty(kind)`, for a request `requests.arrived()`; and any end while `showsForm` is false → the message of the design's table.
+- `src/stores/index.js`, for every kind: `forms.change` calls `sends.forget(kind)` when a field that is sent gets another value, so the words above the button go. `step`, `reached` and `filledIn` are not sent: going back a page keeps what is on its way and what the form says about it. `forms.empty` does not call `forget`; "Start over" and "Start a new one" call both, or Home would go on saying that a request was not sent. `clearForms()` (Task 11) now also calls `forms.clear()` and `sends.dropAll()`, so nobody is told about something another person sent. At an end: `"sent"` → `success()`, `forms.empty(kind)`, for a request `requests.arrived()`; and any end while `showsForm` is false → the message of the design's table.
 - A form's page that is in front when its state becomes `"sent"`, or comes into view with it, gives way to its last page: `open.last(name, …)` with what that page shows (`service`, `email` and `uid` of the request), then `sends.forget(kind)`.
-- `window.__app.sendLimit`, read by `sends` in a test build only.
+- `src/stores/index.js` gives `sends` a `limit` that returns `window.__app.sendLimit` in a test build when it is set, else 20000.
 
 - [ ] **Step 1: Write the group `request`** and see it fail:
   - "a type from a guide is chosen, and pages 2 and 3 show it"
@@ -602,10 +610,11 @@ test("a change of account drops what is on its way", …)             // dropAll
   - "a request arrives with 1.2.0's fields, vibrates once, and Home and Your requests show it"
   - "the last page: checklist, guides and See your requests open in their own tabs; another request starts empty, without a way back"
   - "Send pressed twice stores one request"
-  - "without a connection it says so above the button; the second try arrives once"
+  - "without a connection it says so above the button and on Home, also after Back and after closing the form; the second try arrives once"
   - "no answer in time says so, and the answer that comes later counts" (`sendLimit` 1500)
   - "closed while it is on its way: Home says so, then the last page once, then an empty form"
-  - "opened again while it is on its way, for another type or from Ask: locked and unchanged"
+  - "opened again while it is on its way, for another type or from Ask, or turned back a page: locked and unchanged"
+  - "logged out while a request is on its way: nobody is told about it afterwards, and the form is empty"
   - "another type under way: Continue it, or Start a new one"
   - "Use this request fills in the form and opens Details; over a typed description it asks first; Keep mine changes nothing"
   - "a place outside the area says so; no start time reads Not given"
@@ -625,7 +634,7 @@ test("a change of account drops what is on its way", …)             // dropAll
 
 **Interfaces:**
 - Consumes: `SheetForm`, `useFormErrors`, `forms`, `sends` with what Task 14 does at an end, `open.last`, `open.back`, `open.close`.
-- Produces: `open.contact()`, `open.report(reviewId)` and `open.apply()` follow `open.request`: on its way → the locked form; arrived and not seen → the last page once; then an empty form.
+- Produces: `open.contact()`, `open.report(reviewId)` and `open.apply()` follow `open.request`: on its way → the locked form; arrived and not seen → the last page once, in an open sheet through `open.last`; then an empty form.
 
 - [ ] **Step 1: Write the group `forms`** and see it fail:
   - "an account made inside the request returns to it, with name and email filled in, and is stored with the typed name" (`users/{uid}.name`; the name is set before the sign-in counts as complete, the record is written once)
@@ -639,13 +648,13 @@ test("a change of account drops what is on its way", …)             // dropAll
   - "the first wrong field in Contact, in the application and in the review form is focused and stands above the button"
   - "a failed message is told above the button, and as a message once the form is closed"
   - "a message and an application that arrive after their form was closed are told once, also after the time limit, and their last page shows once"
-  - "a review sent from Home returns to Home, one sent from Reviews to its card"
+  - "a review sent from Home returns to Home, one sent from Reviews to its card, and Back from there is Account"
   - "a review on a slow connection: the form is locked, also when it is opened again, and the notice stands above the button until the result comes"
   - "a review stored elsewhere closes its form; under the Terms only once the form is back"
   - "the sign-in ends while a review is written: You are logged out, Log in, and then the form with its text"
-  - "a form that is not on the screen never moves the person" (closed while signing in is still on its way: the account counts, the person stays where they are)
+  - "a form that is not on the screen never moves the person" (closed while signing in is still on its way: the account counts, the person stays where they are; under the Terms: the Terms stay, and Back from them returns to the request)
   - "a star ticks, and a message, an application and a review vibrate once when they are stored"
-- [ ] **Step 2: Implement.** Passwords are state of their page only. Every field keeps its hint, limit, autofill and check from today unless the design says otherwise. `tick()` on a star, `success()` when a review is stored. The note to staff about a blocked person keeps `sendDocument`, which waits for a connection: nobody waits for that note, and `sendNow` would lose it.
+- [ ] **Step 2: Implement.** Passwords are state of their page only. Every field keeps its hint, limit, autofill and check from today unless the design says otherwise. `tick()` on a star, `success()` when a review is stored. A stored review closes the sheet with `open.close()` and does nothing else. Reviews remembers the job whose form it opened and scrolls to its card once the review is stored and the sheet is gone; the route's `jobId` goes. (`open.reviews()` would lay a second Reviews page on the first.) The note to staff about a blocked person keeps `sendDocument`, which waits for a connection: nobody waits for that note, and `sendNow` would lose it.
 - [ ] **Step 3: All checks and a simulator run** with `forms.yaml` (Return from field to field in Create account, Contact and its last page), `forms-large.yaml` (the eye button) and the review form in `private-reviews.yaml`. Expected: green.
 - [ ] **Step 4: Commit** "App: The other forms as pages of the sheet".
 
@@ -655,14 +664,14 @@ test("a change of account drops what is on its way", …)             // dropAll
 
 **Files:**
 - Create: `test/app-check/update.cjs`, `test/simulator/flows/store.yaml`, `app-store-screenshots/iphone-63-1.png` to `-3.png`, `iphone-69-1.png` to `-3.png`, `ipad-13-1.png` to `-3.png`
-- Modify: `README.md`, `app-store-checklist.md`, `app-store-metadata.md` (the current file only), `docs/reviews-admin.zh-CN.md`, the repository's `README.md`, `App.js`, `src/ui.js`, `src/theme.js`, `src/services.js`, `src/app-copy.js`, `src/reviews-store.js`, `src/screens/pages.js`
+- Modify: `README.md`, `app-store-checklist.md`, `app-store-metadata.md` (the current file only), `docs/reviews-admin.zh-CN.md`, the repository's `README.md`, `App.js`, `src/ui.js`, `src/theme.js`, `src/services.js`, `src/app-copy.js`, `src/reviews-store.js`, `src/screens/pages.js`, `.github/workflows/app-simulators.yml`, `test/simulator/run.cjs`, `test/simulator/pictures.mjs`
 - Delete: `src/nav/old-names.js`, `src/app-context.js` (its `WEBSITE`, which `reviews-store.js` and `pages.js` use, first moves to `app-copy.js`), `src/screens/shared.js`, the parts, fonts and pictures nothing uses any more (`Archivo-SemiBold.ttf` stays: `scripts/sync-web.mjs` puts it into the tour's page), `scripts/app-store-screenshots.mjs`, the six old store pictures
 
 - [ ] **Step 1: Remove the façades and what only the old screens used.** Expected: `grep -rnE "useApp|old-names|PageHead|ChipRow" mobile-app/src mobile-app/App.js` finds nothing, `sendDocument` is used by the note about a blocked person only, and all checks pass.
 - [ ] **Step 2: The group `update`:** "opens with what 1.2.0 left on the phone": sign in through the page, then fill the storage with 1.2.0's values (ticks, list, blocked people, a review draft with `sentAt`) and load the app again; the ticks, the list on Home, the draft's text and the blocked people are there, and the values are unchanged after opening each tab.
 - [ ] **Step 3: Walk through "Where everything goes"** line by line in the test build, with 1.2.0's own web build beside it (made in a scratch folder from `git archive 945c64d mobile-app/App.js mobile-app/index.js mobile-app/app.json mobile-app/src mobile-app/assets` and the config files it needs, and nothing else of that commit). Write down for each line the check step or picture that shows it. A line that cannot be shown is a fault to fix now. Do the same for "Faults fixed on the way" and for the design's "Messages, questions and vibration" and "Accessibility".
 - [ ] **Step 4: Documents.** `README.md`, the staff guide and the root `README.md` where they describe screens or tests; the staff guide gives both ways while 1.2.0 is in use. `app-store-metadata.md`: What's New, and the review notes the design lists; no sign-in details. `app-store-checklist.md`: a section 1.3.0 with the accounts and jobs App Review needs again, the Xcode version from Task 4, the steps for a build with EAS and on the Mac (`npx expo prebuild --clean --platform ios`, check 1.3.0 and 12, archive), and the owner's list for TestFlight (Testing, level 4; the update over 1.2.0 stays signed in).
-- [ ] **Step 5: Store pictures** from three more simulators in the workflow: iPhone 17 Pro (1206×2622, the size Apple's page names as required), iPhone 17 Pro Max (1320×2868) and the 13-inch iPad (2064×2752). Home of the homeowner without jobs, a guide, a checklist. No contractor, review or rating. Taken with Maestro's `takeScreenshot`, kept and printed as PNG, the clock at 9:41 (`simctl status_bar`). Expected: `sips -g hasAlpha` says no for each; Apple refuses pictures with transparency.
+- [ ] **Step 5: Store pictures** from three more simulators in the workflow: iPhone 17 Pro (1206×2622, the size Apple's page names as required), iPhone 17 Pro Max (1320×2868) and the 13-inch iPad (2064×2752). Home of the homeowner without jobs, a guide, a checklist. No contractor, review or rating. `run.cjs` runs `store.yaml` on these three only, and nothing else there. Taken with Maestro's `takeScreenshot`, kept and printed as PNG in full size, the clock at 9:41 (`simctl status_bar`). Expected: `sips -g hasAlpha` says no for each; Apple refuses pictures with transparency.
 - [ ] **Step 6: Everything once more:** all checks, `npm test`, `npm run test:rules`, `(cd mobile-app && npx expo-doctor)` (no failure that main does not have), `(cd mobile-app && npm run sync-web)` changes no file, a simulator run on all systems. `git diff main -- src assistant-worker firestore.rules mobile-app/src/web` is empty.
 - [ ] **Step 7: Commit** "App: Documents, store texts and pictures for 1.3.0", push.
 - [ ] **Step 8: A review of the whole branch** by a fresh reviewer against the design, the constraints and the five points of Review Focus. Fix what it confirms, with a check for each. Then report to the owner: what was built, what each level of testing showed, what only a phone can show, and the question whether to merge.
