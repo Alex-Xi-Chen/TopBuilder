@@ -1,0 +1,157 @@
+# A trial for one run, which goes again: the swipes, on the 3D tour too, the list
+# of guides above the keyboard, and the large titles after somebody logged out.
+appId: com.topbuilderhome.app
+---
+- runFlow: parts/start.yaml
+- scrollUntilVisible:
+    element: "Try a 3D tour"
+    centerElement: true
+    timeout: 60000
+- tapOn: "Try a 3D tour"
+- extendedWaitUntil:
+    notVisible: "Loading the 3D tour."
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: trial-tour
+- swipe:
+    start: "40%, 40%"
+    end: "95%, 40%"
+- waitForAnimationToEnd
+- takeScreenshot: trial-tour-middle
+- swipe:
+    start: "1%, 40%"
+    end: "90%, 40%"
+- waitForAnimationToEnd
+- takeScreenshot: trial-tour-edge
+- tapOn:
+    id: tab-Guides
+- waitForAnimationToEnd
+- tapOn: "Search guides"
+- inputText: "kitchen"
+- waitForAnimationToEnd
+- swipe:
+    start: "50%, 70%"
+    end: "50%, 30%"
+    duration: 600
+- waitForAnimationToEnd
+- swipe:
+    start: "50%, 70%"
+    end: "50%, 30%"
+    duration: 600
+- waitForAnimationToEnd
+- swipe:
+    start: "50%, 70%"
+    end: "50%, 30%"
+    duration: 600
+- waitForAnimationToEnd
+- takeScreenshot: trial-guides-typing
+- pressKey: Enter
+- waitForAnimationToEnd
+- takeScreenshot: trial-guides-typed
+- tapOn: "How to set a realistic whole-home renovation budget.*|Kitchen.*what.*|.*kitchen.*"
+- waitForAnimationToEnd
+- takeScreenshot: trial-guide
+- swipe:
+    start: "40%, 50%"
+    end: "95%, 50%"
+- waitForAnimationToEnd
+- takeScreenshot: trial-guide-middle
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: "Guides"
+    timeout: 60000
+- swipe:
+    start: "50%, 70%"
+    end: "50%, 30%"
+    duration: 600
+- waitForAnimationToEnd
+- tapOn:
+    id: tab-Guides
+- waitForAnimationToEnd
+- swipe:
+    start: "50%, 70%"
+    end: "50%, 30%"
+    duration: 600
+- waitForAnimationToEnd
+- tapOn:
+    id: tab-Checklists
+- waitForAnimationToEnd
+- swipe:
+    start: "50%, 70%"
+    end: "50%, 30%"
+    duration: 600
+- waitForAnimationToEnd
+- runFlow:
+    file: parts/log-in.yaml
+    env:
+      WHO: planning
+- extendedWaitUntil:
+    visible: "Replied"
+    timeout: 30000
+- waitForAnimationToEnd
+- swipe:
+    start: "50%, 70%"
+    end: "50%, 30%"
+    duration: 600
+- waitForAnimationToEnd
+- takeScreenshot: trial-account-in
+- tapOn:
+    id: tab-Account
+- waitForAnimationToEnd
+- takeScreenshot: trial-account-in-top
+- tapOn: "Profile"
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element: "Log out"
+    centerElement: true
+- waitForAnimationToEnd
+- tapOn: "Log out"
+- extendedWaitUntil:
+    visible: "Log out\\?"
+    timeout: 15000
+- takeScreenshot: trial-question
+- tapOn:
+    text: "Log out"
+    rightOf: "Cancel"
+- extendedWaitUntil:
+    visible: "Create an account"
+    timeout: 30000
+- takeScreenshot: trial-logged-out
+- waitForAnimationToEnd
+- swipe:
+    start: "50%, 70%"
+    end: "50%, 30%"
+    duration: 600
+- waitForAnimationToEnd
+- takeScreenshot: trial-account-out
+- tapOn:
+    id: tab-Home
+- waitForAnimationToEnd
+- takeScreenshot: trial-home-out-top
+- swipe:
+    start: "50%, 70%"
+    end: "50%, 30%"
+    duration: 600
+- waitForAnimationToEnd
+- takeScreenshot: trial-home-out
+- tapOn:
+    id: tab-Guides
+- waitForAnimationToEnd
+- takeScreenshot: trial-guides-out-top
+- swipe:
+    start: "50%, 70%"
+    end: "50%, 30%"
+    duration: 600
+- waitForAnimationToEnd
+- takeScreenshot: trial-guides-out
+- tapOn:
+    id: tab-Checklists
+- waitForAnimationToEnd
+- takeScreenshot: trial-checklists-out-top
+- swipe:
+    start: "50%, 70%"
+    end: "50%, 30%"
+    duration: 600
+- waitForAnimationToEnd
+- takeScreenshot: trial-checklists-out
