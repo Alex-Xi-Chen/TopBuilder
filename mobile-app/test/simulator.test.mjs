@@ -26,6 +26,7 @@ const tools = path.join(base, "tools");
 const flows = path.join(base, "flows");
 const pictures = path.join(base, "pictures");
 const app = path.join(base, "Made up.app");
+const switches = path.join(base, "switches"); // the folder with what simulators have switched off
 
 // One program under three names. `plan` says what goes wrong:
 //
@@ -60,12 +61,19 @@ const programs = {
       { name: "tvOS 18.6", version: "18.6", isAvailable: true, identifier: "runtime.tv", supportedDeviceTypes: [] },
     ] })),
     create: () => console.log("UDID-1"),
+    boot: () => {
+      // launchd reads what is switched off.
+      const file = path.join(tools, "..", "switches", "com.apple.CoreSimulator.SimDevice." + args[2], "disabled.plist");
+      save(path.join(tools, "switches"), fs.readFileSync(file, "utf8"));
+    },
     bootstatus: () => {
       if (before >= boots) return forever();
       console.log("Device already booted, nothing to do.");
     },
-    // Reads the phone's log.
-    spawn: () => console.log("Timestamp                       Ty Process[PID:TID]\\n2026-12-24 12:36:01.234 E  TopBuilderHome[7:8] [com.facebook.react.log:javascript] the app's own error"),
+    // Reads the phone's log, or runs one of its own programs.
+    spawn: () => {
+      if (args[3] === "log") console.log("Timestamp                       Ty Process[PID:TID]\\n2026-12-24 12:36:01.234 E  TopBuilderHome[7:8] [com.facebook.react.log:javascript] the app's own error");
+    },
     // The app is a process of the same Mac: this one's parent goes on, itself does not.
     launch: () => {
       if (crashes) save(args.find((arg) => arg.startsWith("--stderr=")).slice(9), crashes);
@@ -97,7 +105,7 @@ const programs = {
       }
       save(path.join(out, "commands.json"), JSON.stringify([
         { command: { launchAppCommand: { appId: "com.topbuilderhome.app" } }, metadata: { status: "COMPLETED", timestamp: 1798115761000, duration: 8120, sequenceNumber: 1 } },
-        { command: { runFlowCommand: {} }, metadata: { ...last, timestamp: 1798115770000, duration: 17400, sequenceNumber: 2 } },
+        { command: { runFlowCommand: { sourceDescription: "parts/log-in.yaml", commands: [{ tapOnElement: { selector: { textRegex: "Log in" } } }] } }, metadata: { ...last, timestamp: 1798115770000, duration: 17400, sequenceNumber: 2 } },
         { command: { tapOnElement: { selector: { textRegex: "Log in", optional: false } } }, metadata: { ...last, timestamp: 1798115770000, duration: 17380, sequenceNumber: 3 } },
       ]));
       const result = why === undefined ? "[Passed] " + flow + " (12s)" : "[Failed] " + flow + " (1m 5s)" + (why && " (" + why + ")");
@@ -152,10 +160,11 @@ async function run(plan = {}, options = {}) {
       .split("\n")
       .map((line) => JSON.parse(line));
   const limits = { call: 5000, boot: 1500, open: 100, quiet: 1500, all: 60000, ...options.limits };
+  fs.rmSync(switches, { recursive: true, force: true });
   let good;
   let error;
   try {
-    good = await walk({ name: "pretend", os: "18.6", device: "iPhone SE (3rd generation)", app, flows, pictures, print: (text) => printed.push(...text.split("\n")), ...options, limits });
+    good = await walk({ name: "pretend", os: "18.6", device: "iPhone SE (3rd generation)", app, flows, pictures, switches, print: (text) => printed.push(...text.split("\n")), ...options, limits });
   } catch (reason) {
     error = reason;
   }
@@ -164,14 +173,13 @@ async function run(plan = {}, options = {}) {
   const given = calls()
     .filter(([program]) => program === "maestro")
     .map((call) => call.filter((arg) => arg.endsWith(".yaml")).map((file) => path.relative(flows, file)));
-  // The phone's log is read apart from that, and what is switched off at a start is told apart.
+  // What runs inside the simulator is apart from that.
   const all = calls()
     .filter(([program]) => program === "xcrun")
-    .map(([, , ...rest]) => rest);
-  const simctl = all.filter(([call]) => call !== "spawn").map((call) => call.filter((arg) => !/^--(stderr|disabledJob)=/.test(arg)).join(" "));
-  const logs = all.filter(([call]) => call === "spawn").map((call) => call.join(" "));
-  const off = all.filter(([call]) => call === "boot").map((call) => call.filter((arg) => arg.startsWith("--disabledJob=")).map((arg) => arg.slice(14)));
-  return { good, error, printed, results, given, simctl, logs, off, calls: calls() };
+    .map(([, , ...rest]) => rest.filter((arg) => !arg.startsWith("--stderr=")).join(" "));
+  const simctl = all.filter((call) => !call.startsWith("spawn"));
+  const inside = all.filter((call) => call.startsWith("spawn"));
+  return { good, error, printed, results, given, simctl, inside, calls: calls() };
 }
 
 // ----------------------------------------------------------------- the run
@@ -207,14 +215,18 @@ test("a flow that fails is tried once more after a restart, alone, and its line 
   assert.deepEqual(simctl.slice(6, 11), ["ui UDID-1 content_size large", "shutdown UDID-1", "boot UDID-1", "bootstatus UDID-1", "ui UDID-1 content_size large"]);
 });
 
-test("the simulator starts without what iOS does for itself, each time, and with what the flows need", async () => {
-  const { off } = await run({ fails: [{ home: "Element not found: Log in" }] });
-  assert.equal(off.length, 2);
-  assert.deepEqual(off[1], off[0]);
-  for (const job of ["PosterBoard", "chronod", "healthd", "intelligenceplatformd"]) assert.ok(off[0].includes(`com.apple.${job}`), job);
-  assert.equal(new Set(off[0]).size, off[0].length);
+test("what iOS does for itself is switched off before the simulator starts, and what the flows need is not", async () => {
+  // What launchd finds as it starts, by simulator: a list of its jobs, each with "true" for "off".
+  const { good } = await run();
+  assert.equal(good, true);
+  const kept = fs.readFileSync(path.join(tools, "switches"), "utf8");
+  assert.match(kept, /^<\?xml version="1\.0" encoding="UTF-8"\?>\n<!DOCTYPE plist [^\n]+>\n<plist version="1\.0">\n<dict>\n(\t<key>[\w.-]+<\/key><true\/>\n)+<\/dict>\n<\/plist>\n$/);
+  const off = [...kept.matchAll(/<key>(.+)<\/key>/g)].map(([, job]) => job);
+  assert.equal(new Set(off).size, off.length);
+  for (const job of ["PosterBoard", "chronod", "healthd", "intelligenceplatformd"]) assert.ok(off.includes(`com.apple.${job}`), job);
   // The Home Screen, the screen, apps, the share sheet, the driver.
-  for (const job of ["SpringBoard", "backboardd", "runningboardd", "sharingd", "testmanagerd", "gamed"]) assert.ok(!off[0].includes(`com.apple.${job}`), job);
+  for (const job of ["SpringBoard", "backboardd", "runningboardd", "sharingd", "testmanagerd", "gamed"]) assert.ok(!off.includes(`com.apple.${job}`), job);
+  assert.deepEqual(fs.readdirSync(switches), [], "and nothing of it is left behind");
 });
 
 test("a flow that fails twice fails the run, with the reason in its line and a picture of the screen", async () => {
@@ -237,13 +249,13 @@ test("a flow that fails without a reason names its step at least", async () => {
 });
 
 test("a flow that fails tells its steps with their seconds, and what the app wrote into the phone's log", async () => {
-  const { printed, logs } = await run({ fails: [{ home: "Element not found: Log in" }] });
-  assert.match(logs[0], /^spawn UDID-1 log show .*--start @1798115761 /, "since the flow began");
+  const { printed, inside } = await run({ fails: [{ home: "Element not found: Log in" }] });
+  assert.match(inside.find((call) => call.includes(" log show ")), /^spawn UDID-1 log show .*--start @1798115761 /, "since the flow began");
   const from = printed.indexOf("::group::home, first try");
   assert.deepEqual(printed.slice(from, printed.indexOf("::endgroup::", from)), [
     "::group::home, first try",
     "    8.1 s  1 launchApp",
-    "   17.4 s  2 runFlow FAILED",
+    "   17.4 s  2 runFlow parts/log-in.yaml FAILED",
     "   17.4 s  3 tapOnElement \"Log in\" FAILED",
     "2026-12-24 12:36:01.234 E  TopBuilderHome[7:8] [com.facebook.react.log:javascript] the app's own error",
   ]);

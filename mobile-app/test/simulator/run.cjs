@@ -81,6 +81,10 @@ const REAL = ["firestore.googleapis.com", "identitytoolkit.googleapis.com", "sec
 // starts without. These ran in a new simulator with iOS 26.5; a name that a
 // system does not know does no harm.
 //
+// The simulator's launchd reads a list of them as it starts, from a folder here,
+// by the simulator's id. Apple describes that nowhere, and simctl's own option
+// for it, --disabledJob, does nothing.
+//
 // A flow that needs one of them gets it back when its name is taken out here.
 // These stay, though it does not show: sharingd for the share sheet, gamed for
 // the start of Maestro's driver, assistantd for the keyboard's dictation.
@@ -102,6 +106,7 @@ const OFF = `
   ap.adprivacyd ap.promotedcontentd diagnosticextensionsd geoanalyticsd triald followupd purplebuddy.budd
   passd financed coreidvd businessservicesd ind countryd mobileassetd accessibility.axassetsd ClipServices.clipserviced
 `.trim().split(/\s+/);
+const SWITCHES = "/var/tmp";
 
 // How long things may take, in ms: many times what they need. `quiet` is for
 // Maestro, which prints a line when its driver runs, after about two minutes,
@@ -185,17 +190,31 @@ function idsOf(runtimes, system, device) {
 //   restart()       shuts it down and starts it again, with all that is on it
 //   log(since)      the errors of the app and of its connections, by line
 //   close()         shuts it down and deletes it
-async function openPhone({ name, system, device, app, limits }) {
+async function openPhone({ name, system, device, app, switches, limits }) {
   let udid = "";
+  let own; // the folder in which launchd finds what is switched off
   const simctl = async (args, limit = limits.call) => {
     const { code, output, all } = await run("xcrun", ["simctl", ...args], { limit });
     if (code !== 0) throw new Error(lastOf(all));
     return output.join("\n");
   };
-  const start = async () => {
+  const switchOff = () => {
     // ALSO_OFF for now, to see what else can go.
-    const off = [...OFF, ...(process.env.ALSO_OFF || "").split(" ").filter(Boolean)];
-    await simctl(["boot", udid, ...off.map((job) => `--disabledJob=com.apple.${job}`)]);
+    const jobs = [...OFF, ...(process.env.ALSO_OFF || "").split(" ").filter(Boolean)];
+    fs.mkdirSync(own, { recursive: true, mode: 0o700 });
+    fs.writeFileSync(
+      path.join(own, "disabled.plist"),
+      `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+${jobs.map((job) => `\t<key>com.apple.${job}</key><true/>\n`).join("")}</dict>
+</plist>
+`,
+    );
+  };
+  const start = async () => {
+    await simctl(["boot", udid]);
     await simctl(["bootstatus", udid], limits.boot); // ends when it can be used
   };
   const shutDown = () => simctl(["shutdown", udid]).catch(() => {}); // it may be down already
@@ -203,6 +222,7 @@ async function openPhone({ name, system, device, app, limits }) {
     if (!udid) return;
     await shutDown();
     await simctl(["delete", udid]).catch(() => {});
+    fs.rmSync(own, { recursive: true, force: true });
   };
   // One that crashes as it opens would cost every flow the time it waits.
   const open = async () => {
@@ -227,6 +247,8 @@ async function openPhone({ name, system, device, app, limits }) {
   const { runtimes } = JSON.parse(await needed("The Mac did not tell its simulators", simctl(["list", "runtimes", "--json"])));
   const { runtime, type } = idsOf(runtimes, system, device);
   udid = (await needed("The simulator could not be made", simctl(["create", `TopBuilder ${name}`, type, runtime]))).trim();
+  own = path.join(switches, `com.apple.CoreSimulator.SimDevice.${udid}`);
+  switchOff();
   await needed("The simulator did not start", start());
   await needed("The app could not be installed", simctl(["install", udid, app]));
   await needed("The app did not start", open());
@@ -266,11 +288,11 @@ function stepsOf(folder) {
   const file = path.join(folder, "commands.json");
   if (!fs.existsSync(file)) return [];
   return JSON.parse(fs.readFileSync(file, "utf8")).map(({ command, metadata }) => {
-    const [kind = "unknown"] = Object.keys(command); // such as "tapOnElement" or "assertConditionCommand"
-    const [, on] = JSON.stringify(command).match(/"textRegex":("(?:[^"\\]|\\.)*")/) || [];
+    const [[kind, { commands, sourceDescription } = {}] = ["unknown"]] = Object.entries(command); // such as "tapOnElement" or "assertConditionCommand"
+    const [, text] = JSON.stringify(command).match(/"textRegex":("(?:[^"\\]|\\.)*")/) || [];
     return {
       name: `${metadata.sequenceNumber} ${kind.replace(/Command$/, "")}`,
-      on, // the text it is about, in quotes
+      on: commands ? sourceDescription : text, // the file of a part, or the text a step is about, in quotes
       status: metadata.status,
       reason: metadata.error?.message,
       began: metadata.timestamp,
@@ -377,7 +399,7 @@ async function printPictures(folder, { limits, print }) {
 
 // Runs the flows of a folder on a new simulator and tells how each ended.
 // Resolves to whether there were any and all of them passed.
-async function walk({ name, os: system, device, app = APP, flows: folder = FLOWS, pictures = path.join(SHOTS, name), limits = LIMITS, print = console.log }) {
+async function walk({ name, os: system, device, app = APP, flows: folder = FLOWS, pictures = path.join(SHOTS, name), switches = SWITCHES, limits = LIMITS, print = console.log }) {
   const flows = flowsIn(folder);
   fs.rmSync(pictures, { recursive: true, force: true });
   fs.mkdirSync(pictures, { recursive: true });
@@ -389,7 +411,7 @@ async function walk({ name, os: system, device, app = APP, flows: folder = FLOWS
 
   print(`Starting ${device} with iOS ${system}`);
   const end = Date.now() + limits.all;
-  const phone = await openPhone({ name, system, device, app, limits });
+  const phone = await openPhone({ name, system, device, app, switches, limits });
   // Resolves to the flows that did not pass, with why, and never fails itself.
   const attempt = async (left, size, second) => {
     const passed = (flow, time) => {
