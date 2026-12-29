@@ -84,16 +84,18 @@ const REAL = ["firestore.googleapis.com", "identitytoolkit.googleapis.com", "sec
 
 // What iOS does for itself, as launchd calls it, after "com.apple.": widgets and
 // wallpapers, Siri, search, iCloud and the stores, mail and contacts, Safari's
-// lists, Screen Time, Health and Home, photos, news and maps, calls, AirDrop, the
-// Watch, statistics, Wallet and downloads. A new simulator does all of it at
+// lists, Screen Time, Health and Home, photos, news and maps, calls and other
+// devices, statistics, Wallet and downloads. A new simulator does all of it at
 // once, with up to 290 processes. On GitHub's Macs (3 cores, 7 GB) letters that
 // were typed got lost over it, the app gave up on Firestore and one Mac died.
 // Without it there are about 100, and the flows take a third of the time. These
-// ran on iOS 26.5 and 27.0; a name that a system does not know does no harm.
+// ran on iOS 26.5; a name that a system does not know does no harm.
 //
 // A flow that needs one of them gets it back when its name is taken out here.
-// These stay, though it does not show why: sharingd for the share sheet, gamed
-// for the start of Maestro's driver, assistantd for the keyboard's dictation.
+// Try a new name on all four simulators. These stay, though it does not show
+// why: sharingd for the share sheet, gamed for the start of Maestro's driver,
+// assistantd for the keyboard's dictation, and the helpers for a Watch, such as
+// nanoregistryd: without them an iPhone, but not an iPad, never finishes starting.
 const OFF = `
   PosterBoard chronod liveactivitiesd linkd
   assistant_cdmd siriactionsd siriinferenced siriknowledged sirittsd corespeechd voicebankingd
@@ -108,9 +110,7 @@ const OFF = `
   photoanalysisd mediaanalysisd medialibraryd assetsd
   newsd weatherd navd Maps.mapssyncd MapKit.SnapshotService jetpackassetd GameController.gamecontrollerd
   identityservicesd ids_simd telephonyutilities.callservicesd
-  rapportd carkitd tvremoted avatarsd sociallayerd findmy.findmylocated deviceaccessd replicatord StatusKitAgent
-  wcd companionappd nanotimekitcompaniond nanoprefsyncd.2 nanoregistryd nanoregistrylaunchd nanoappregistryd nanomapscd
-  nanosystemsettingsd NPKCompanionAgent addressbooksyncd eventkitsyncd bulletindistributord appconduitd brook.brookcompaniond
+  rapportd carkitd wcd tvremoted avatarsd sociallayerd findmy.findmylocated deviceaccessd replicatord StatusKitAgent
   ap.adprivacyd ap.promotedcontentd diagnosticextensionsd geoanalyticsd triald followupd purplebuddy.budd
   passd financed coreidvd businessservicesd ind countryd mobileassetd accessibility.axassetsd ClipServices.clipserviced
 `.trim().split(/\s+/);
@@ -139,7 +139,8 @@ class NotStarted extends Error {}
 // Runs a program. Resolves to its exit code and the lines it printed: `output`,
 // and `all` with its errors among them. It is stopped if it takes longer than
 // `limit` ms, or with `heard`, which gets each line of the output as it comes,
-// if it prints none for that long, and in any case at the time `end`.
+// if it prints none for that long, and in any case at the time `end`. What it
+// said last is then told, but not to somebody who has heard it.
 function run(program, args, { limit, end = Infinity, heard, env = process.env }) {
   return new Promise((resolve, reject) => {
     // At the head of a group, so that what it has started can be stopped with it.
@@ -149,7 +150,7 @@ function run(program, args, { limit, end = Infinity, heard, env = process.env })
     const stop = () => {
       process.kill(-child.pid, "SIGKILL");
       if (Date.now() >= end) reject(new Error(NO_TIME));
-      else reject(new Error(heard ? `it said nothing more for ${limit / 1000} s` : `it took longer than ${limit / 1000} s`));
+      else reject(new Error(heard ? `it said nothing more for ${limit / 1000} s` : `it took longer than ${limit / 1000} s: ${lastOf(all)}`));
     };
     const setAlarm = () => setTimeout(stop, Math.min(limit, end - Date.now()));
     let alarm = setAlarm();

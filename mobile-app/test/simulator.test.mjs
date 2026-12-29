@@ -66,8 +66,10 @@ const programs = {
     create: () => console.log("UDID-1"),
     boot: () => save(path.join(tools, "off"), ignores ? "" : fs.readFileSync(list, "utf8")),
     bootstatus: () => {
-      if (before >= boots) return forever();
-      console.log("Device already booted, nothing to do.");
+      console.log("Monitoring boot status for a made-up phone.");
+      if (before < boots) return console.log("Finished");
+      console.log("\\tWaiting on Data Migration");
+      forever();
     },
     // Runs a program inside the simulator: here one that reads its log, or tells what is switched off.
     spawn: () => {
@@ -227,8 +229,8 @@ test("what iOS does for itself is switched off whenever the simulator starts, an
   const off = [...read.matchAll(/<key>(.+)<\/key>/g)].map(([, job]) => job);
   assert.equal(new Set(off).size, off.length);
   for (const job of ["PosterBoard", "chronod", "healthd", "intelligenceplatformd"]) assert.ok(off.includes(`com.apple.${job}`), job);
-  // The Home Screen, the screen, apps, the share sheet, the driver.
-  for (const job of ["SpringBoard", "backboardd", "runningboardd", "sharingd", "testmanagerd", "gamed"]) assert.ok(!off.includes(`com.apple.${job}`), job);
+  // The Home Screen, the screen, apps, the share sheet, the driver, and what an iPhone cannot start without.
+  for (const job of ["SpringBoard", "backboardd", "runningboardd", "sharingd", "testmanagerd", "gamed", "nanoregistryd"]) assert.ok(!off.includes(`com.apple.${job}`), job);
   assert.ok(printed.includes(`It runs, with ${off.length} of iOS's own jobs switched off`));
   assert.deepEqual(fs.readdirSync(switches), [], "and nothing of it is left behind");
 });
@@ -319,7 +321,7 @@ test("a run that takes too long ends by itself, with a line for each flow, and l
 
 test("a simulator that does not start ends the run at once, with one line for a reason", async () => {
   const { error, results, given, simctl } = await run({ boots: 0 });
-  assert.equal(error?.message, "The simulator did not start: it took longer than 1.5 s.");
+  assert.equal(error?.message, "The simulator did not start: it took longer than 1.5 s: Monitoring boot status for a made-up phone. / Waiting on Data Migration.");
   assert.deepEqual([results, given], [[], []], "nothing was tried");
   assert.deepEqual(simctl.slice(-2), ["shutdown UDID-1", "delete UDID-1"]);
 });
@@ -343,7 +345,7 @@ test("a simulator that does not come back fails the flows that waited for it, an
   const { good, results, given } = await run({ boots: 1, fails: [{ home: "Element not found: Log in" }] });
   assert.equal(good, false);
   assert.deepEqual(given, [["first.yaml", "home.yaml"], ["request-large.yaml"]]);
-  assert.deepEqual(results.slice(0, 2), ["PASS  pretend > first (12s)", "FAIL  pretend > home (second try): the simulator did not start again: it took longer than 1.5 s"]);
+  assert.deepEqual(results.slice(0, 2), ["PASS  pretend > first (12s)", "FAIL  pretend > home (second try): the simulator did not start again: it took longer than 1.5 s: Monitoring boot status for a made-up phone. / Waiting on Data Migration"]);
 });
 
 test("a system or a device the Mac does not have is told with what it has", async () => {
