@@ -157,10 +157,10 @@ export const open = {
     if (sheetRoute()?.state?.index > 0) inSheet(StackActions.pop());
     else actions.closeSheet();
   },
-  // The last page of a form in the place of all its pages. Until Tasks 14 and
-  // 15 the forms of today show it themselves.
+  // The last page of a form in the place of all its pages. Nothing asks for one
+  // before Tasks 14 and 15 build them: today's forms show their end themselves.
   last(name, params) {
-    if (lastPages[name]) inSheet(CommonActions.reset({ index: 0, routes: [{ name: lastPages[name], params }] }));
+    if (lastPages[name]) inSheet(CommonActions.reset({ index: 0, routes: [{ name, params }] }));
     else unknown(name);
   },
   // Resolves when the sheet is gone.
