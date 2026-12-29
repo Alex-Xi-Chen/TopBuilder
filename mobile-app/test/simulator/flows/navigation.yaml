@@ -5,9 +5,11 @@ appId: com.topbuilderhome.app
 ---
 - runFlow: parts/start.yaml
 
-# A guide from far down on Home. The swipe from the left edge goes back to Home,
-# at the place where it was left. (Scrolled faster, a small phone would pass by
-# the row.)
+# A guide from far down on Home. A swipe to the right goes back to Home, at the
+# place where it was left. (Scrolled faster, a small phone would pass by the
+# row.) Before iOS 26 it has to come from the edge, and iOS does not take
+# Maestro's finger for one that does, in Apple's own Settings no more than here:
+# there the arrow goes back, and the swipe is for a person to try.
 - scrollUntilVisible:
     element: "How to set a realistic whole-home renovation budget.*"
     centerElement: true
@@ -18,9 +20,20 @@ appId: com.topbuilderhome.app
     timeout: 15000
 - waitForAnimationToEnd
 - takeScreenshot: guide-from-home
-- swipe:
-    start: "0%, 50%"
-    end: "90%, 50%"
+- runFlow:
+    when:
+      true: ${OS >= 26}
+    commands:
+      - swipe:
+          start: "0%, 50%"
+          end: "90%, 50%"
+- runFlow:
+    when:
+      true: ${OS < 26}
+    commands:
+      - tapOn:
+          text: "Back|Your renovation" # iOS names it, after the page before or not
+          above: ".*min read.*"
 - extendedWaitUntil:
     notVisible: ".*min read.*"
     timeout: 15000

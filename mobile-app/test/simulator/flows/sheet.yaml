@@ -1,6 +1,6 @@
 # What only a phone shows of the sheet and the keyboard: the short message stands
-# over the sheet, and the field one types in, or the bar it stands in, is above
-# the keyboard, in the sheet as in a tab.
+# over the sheet, and the field one types in, the bar it stands in or the end of
+# the page is above the keyboard, in the sheet as in a tab.
 appId: com.topbuilderhome.app
 ---
 - runFlow: parts/start.yaml
@@ -29,6 +29,29 @@ appId: com.topbuilderhome.app
 - extendedWaitUntil:
     notVisible: "Close"
     timeout: 15000
+
+# The guides found while one types: the last of them can be scrolled up to above
+# the keyboard. Under it, the press would type a letter and open no guide.
+- tapOn:
+    id: tab-Guides
+- runFlow:
+    file: parts/type.yaml
+    env:
+      FIELD: Search guides
+      TEXT: wall
+- repeat:
+    times: 6
+    commands:
+      - swipe:
+          start: "50%, 55%"
+          end: "50%, 18%"
+- waitForAnimationToEnd
+- takeScreenshot: guides-typing
+- tapOn: "Accessibility in small commercial spaces.*"
+- extendedWaitUntil:
+    visible: ".*min read.*"
+    timeout: 15000
+- waitForAnimationToEnd
 
 # The assistant in its tab.
 - tapOn:

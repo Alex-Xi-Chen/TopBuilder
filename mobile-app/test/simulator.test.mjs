@@ -265,6 +265,7 @@ test("all flows go to Maestro in one call, first.yaml before the others, and tho
   const maestro = calls.find(([program]) => program === "maestro");
   assert.equal(maestro[maestro.indexOf("--udid") + 1], "UDID-1");
   assert.ok(maestro.includes(`PEOPLE=${JSON.stringify(people)}`));
+  assert.ok(maestro.includes("OS=18.6"));
 });
 
 test("a flow that fails is tried once more after a restart, alone, and its line says so", async () => {
