@@ -41,9 +41,10 @@ jobs:
           ls -d /Applications/Xcode*.app
           sudo xcode-select --switch /Applications/Xcode_26.6.app
           xcodebuild -version
+      # Here and below without npm's notices: they are long, and some name people.
       - name: Install the packages
         working-directory: mobile-app
-        run: npm ci
+        run: npm ci --loglevel error --no-audit --no-fund
       - name: Make the iOS project
         working-directory: mobile-app
         run: npx expo prebuild --platform ios
@@ -117,8 +118,8 @@ jobs:
           java-version: 21
       - name: Install the packages
         run: |
-          npm --prefix mobile-app ci
-          npm --prefix test/rules ci
+          npm --prefix mobile-app ci --loglevel error --no-audit --no-fund
+          npm --prefix test/rules ci --loglevel error --no-audit --no-fund
       - name: Install Maestro 2.14.0
         env:
           URL: https://github.com/mobile-dev-inc/Maestro/releases/download/cli-2.14.0/maestro.zip
