@@ -62,8 +62,13 @@ appId: com.topbuilderhome.app
 - waitForAnimationToEnd
 - takeScreenshot: home-list-end
 
-# The homeowner without jobs, and their two requests. Pulled down, the page
-# loads them again, and they stay where they are meanwhile.
+# The homeowner without jobs, and their two requests. Home keeps its place for
+# whoever logs in, so it goes back to its top first: the tab, pressed again.
+# Pulled down there, the page loads them again, and they stay where they are
+# meanwhile.
+- tapOn:
+    id: tab-Home
+- waitForAnimationToEnd
 - runFlow:
     file: parts/log-in.yaml
     env:

@@ -227,7 +227,7 @@ export function Navigator({ onReady }) {
   return (
     <NavigationContainer ref={navigationRef} theme={theme} onReady={onReady}>
       <Root.Navigator screenOptions={{ headerShown: false }}>
-        <Root.Screen name="Tabs" component={TabsScreen} />
+        <Root.Screen name="Tabs" component={TabsScreen} options={clock} />
         <Root.Screen name="Sheet" component={SheetScreen} options={{ presentation: "modal" }} />
       </Root.Navigator>
     </NavigationContainer>

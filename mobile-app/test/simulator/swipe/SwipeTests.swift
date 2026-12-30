@@ -4,7 +4,7 @@
 // across, as a person does it.
 //
 // Every page here is opened from Home. It is open as long as Home's bar, with the
-// title "Your renovation", is not there.
+// title "Your renovation", is not there. The last test measures Home itself.
 //
 // run.cjs starts this after the flows, on their simulator, with the app that is
 // on it: the project has no app of its own. Nothing is stored in the app at
@@ -52,6 +52,23 @@ final class SwipeTests: XCTestCase {
     XCTAssertEqual(title.frame, large, "the large title is not as it was")
     app.swipeUp()
     XCTAssertLessThan(title.frame.height, large.height, "the title does not shrink")
+  }
+
+  // The browser check measures the pages in the web build, and a phone lays some of
+  // them out by other rules. Twice that went wrong on Home, unseen until a person looked
+  // at the pictures: the drawing stood in the room of one as wide as the page, and the
+  // link beside a title ten points lower than the title.
+  @MainActor
+  func testHomeIsLaidOutAsInTheWebBuild() {
+    let app = start()
+    let words = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "TopBuilder helps you plan")).firstMatch
+    XCTAssertTrue(words.waitForExistence(timeout: 15), "Home does not say what the app is for")
+    let title = app.navigationBars[home].staticTexts[home].firstMatch
+    XCTAssertLessThan(words.frame.minY - title.frame.maxY, 300, "the drawing takes more room than it has")
+    let link = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "See all")).firstMatch.frame
+    let beside = app.staticTexts.matching(NSPredicate(format: "label == %@", "Guides")).allElementsBoundByIndex.map(\.frame).filter { $0.maxY > link.minY && $0.minY < link.maxY }
+    XCTAssertEqual(beside.count, 1, "beside \"See all\" there is not one title: \(beside), \(link)")
+    XCTAssertEqual(beside.first?.midY ?? 0, link.midY, accuracy: 1, "\"See all\" does not stand level with its title")
   }
 
   @MainActor

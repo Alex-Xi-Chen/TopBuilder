@@ -22,6 +22,9 @@ appId: com.topbuilderhome.app
 
 - tapOn:
     id: tab-Checklists
+- scrollUntilVisible: # beneath the tabs at first on the smallest phone
+    element: "Kitchen"
+    centerElement: true
 - tapOn: "Kitchen"
 - scrollUntilVisible:
     element: "Measure the room.*"
