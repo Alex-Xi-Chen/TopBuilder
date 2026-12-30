@@ -1,0 +1,1090 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TopBuilder design review</title>
+<meta name="description" content="Design review of the TopBuilder renovation website: an audit of 20 usability problems against Nielsen's ten heuristics, the workflow of a homeowner's request with a service blueprint, three rough drafts for what happens after Send request, and the script for testing the clickable prototype of draft B with five homeowners. December 29, 2026.">
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <p>TopBuilder design review</p>
+  <nav aria-label="Parts of this review">
+    <a href="#audit"><b>Audit</b><span>Where the site goes quiet</span></a>
+    <a href="#blueprint"><b>Workflow</b><span>Why that happens</span></a>
+    <a href="#drafts"><b>Drafts</b><span>Three ways to fix it</span></a>
+    <a href="#test"><b>Test</b><span>Try it with five people</span></a>
+  </nav>
+</header>
+
+<main>
+<!-- ============================== Audit ============================== -->
+<div class="view" id="audit">
+  <section class="band hero">
+    <h1>The site goes quiet after “Send request”</h1>
+    <p class="lead">TopBuilder introduces homeowners in the Greater Toronto Area to renovation contractors, and staff make each introduction by hand. A homeowner sends a request in three short steps. After that there is no receipt, no date and no progress to look at. The audit found 20 problems, 7 of them major. Four of those 7 come after a homeowner presses “Send request”. The three drafts redesign that part and fix four problems in the form. The site owner picked draft B, and it can now be clicked through.</p>
+    <figure class="path">
+      <p class="swipe s-path">Scroll sideways to see all six steps.</p>
+      <ol class="steps">
+        <li><h2>Home</h2><a class="zoom" href="img/path-home.webp"><img src="img/path-home.webp" width="520" height="827" alt="TopBuilder home page on a phone: headline, Get matched button and the drawing of a house"></a>
+          <ul>
+            <li><a href="#p13"><span class="n">13</span>Two names</a></li>
+            <li><a href="#p14"><span class="n">14</span>14 links, one form</a></li>
+            <li><a href="#p15"><span class="n">15</span>No button in the header</a></li>
+            <li><a href="#p16"><span class="n">16</span>7 px labels</a></li>
+            <li><a href="#p20"><span class="n">20</span>Pale logo</a></li>
+          </ul></li>
+        <li><h2>Step 1, Project</h2><a class="zoom" href="img/path-step1.webp"><img src="img/path-step1.webp" width="520" height="827" alt="Step 1 of the request form on a phone: project type"></a>
+          <ul>
+            <li><a href="#p8"><span class="n">8</span>No area notice here</a></li>
+            <li><a href="#p9"><span class="n">9</span>Start chosen already</a></li>
+          </ul></li>
+        <li><h2>Step 2, Details</h2><a class="zoom" href="img/path-step2.webp"><img src="img/path-step2.webp" width="520" height="827" alt="Step 2 of the request form on a phone: project description"></a>
+          <ul>
+            <li><a href="#p6"><span class="n maj">6</span>Reload empties it</a></li>
+            <li><a href="#p12"><span class="n">12</span>Unclear refusal</a></li>
+          </ul></li>
+        <li><h2>Step 3, Contact</h2><a class="zoom" href="img/path-step3.webp"><img src="img/path-step3.webp" width="520" height="827" alt="Step 3 of the request form on a phone: name, email and phone"></a>
+          <ul>
+            <li><a href="#p7"><span class="n">7</span>No summary</a></li>
+            <li><a href="#p11"><span class="n">11</span>Slow send</a></li>
+            <li><a href="#p19"><span class="n">19</span>Browser pop-ups</a></li>
+          </ul></li>
+        <li><h2>Request sent</h2><a class="zoom" href="img/path-sent.webp"><img src="img/path-sent.webp" width="520" height="827" alt="Confirmation page on a phone: Request sent"></a>
+          <ul>
+            <li><a href="#p2"><span class="n maj">2</span>No receipt</a></li>
+            <li><a href="#p3"><span class="n maj">3</span>No date</a></li>
+          </ul></li>
+        <li><h2>After that</h2>
+          <div class="void"><p><b>Silence</b>Without an account there is nothing to open. With one, there is a card that says “Sent”.</p></div>
+          <ul>
+            <li><a href="#p1"><span class="n maj">1</span>Stuck at “Sent”</a></li>
+            <li><a href="#p4"><span class="n maj">4</span>Nothing to find</a></li>
+            <li><a href="#p5"><span class="n">5</span>No button to change it</a></li>
+          </ul></li>
+      </ol>
+      <figcaption>One request on a phone, with the problems found at each step. Filled red marks a major problem. Not on this path: <a href="#p10">problem 10</a> (the demo), <a href="#p17">problem 17</a> (the checklists) and <a href="#p18">problem 18</a> (the contractor form). The first picture is the public site. The others are <a href="https://topbuilderhome.com/demo/">the demo</a>, a practice copy with invented contractors and the same request form. Every picture opens larger.</figcaption>
+    </figure>
+  </section>
+
+  <section class="band">
+    <h2>Against the ten heuristics</h2>
+    <p class="sub">Jakob Nielsen’s <a href="https://www.nngroup.com/articles/ten-usability-heuristics/">ten heuristics</a> are general rules for usable interfaces. Seven of the 20 problems break the first one, and two rules have no problem of their own.</p>
+    <table class="stack">
+      <thead><tr><th scope="col">Rule</th><th scope="col">How the site does</th><th scope="col">Problems</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Visibility of system status</th><td data-l="The site">Weakest. It stops reporting once a request is sent.</td><td data-l="Problems"><span class="marks"><a class="n maj" href="#p1">1</a><a class="n maj" href="#p2">2</a><a class="n maj" href="#p3">3</a><a class="n" href="#p8">8</a><a class="n maj" href="#p10">10</a><a class="n" href="#p11">11</a><a class="n maj" href="#p18">18</a></span></td></tr>
+        <tr><th scope="row">Match between the system and the real world</th><td data-l="The site">Strong. A drawing of a house asks the first question, in everyday words.</td><td data-l="Problems">None</td></tr>
+        <tr><th scope="row">User control and freedom</th><td data-l="The site">Weak. A reload or a wrong click loses work, and a sent request can only be changed by writing to the team.</td><td data-l="Problems"><span class="marks"><a class="n" href="#p5">5</a><a class="n maj" href="#p6">6</a><a class="n" href="#p17">17</a></span></td></tr>
+        <tr><th scope="row">Consistency and standards</th><td data-l="The site">Mostly good. One name and one kind of error message differ.</td><td data-l="Problems"><span class="marks"><a class="n" href="#p13">13</a><a class="n" href="#p19">19</a></span></td></tr>
+        <tr><th scope="row">Error prevention</th><td data-l="The site">Mostly good. One answer is chosen in advance.</td><td data-l="Problems"><span class="marks"><a class="n" href="#p9">9</a></span></td></tr>
+        <tr><th scope="row">Recognition rather than recall</th><td data-l="The site">Weak around sending. The homeowner has to remember what they wrote.</td><td data-l="Problems"><span class="marks"><a class="n maj" href="#p4">4</a><a class="n" href="#p7">7</a></span></td></tr>
+        <tr><th scope="row">Flexibility and efficiency of use</th><td data-l="The site">Good on a computer. On a phone, most of the home page shows no link to the form.</td><td data-l="Problems"><span class="marks"><a class="n" href="#p15">15</a></span></td></tr>
+        <tr><th scope="row">Aesthetic and minimalist design</th><td data-l="The site">Good. The first screen repeats itself, the labels in the drawing are too small on a phone, and the logo is pale.</td><td data-l="Problems"><span class="marks"><a class="n" href="#p14">14</a><a class="n" href="#p16">16</a><a class="n" href="#p20">20</a></span></td></tr>
+        <tr><th scope="row">Help users recognize, diagnose and recover from errors</th><td data-l="The site">Good. One message does not say what is missing.</td><td data-l="Problems"><span class="marks"><a class="n" href="#p12">12</a></span></td></tr>
+        <tr><th scope="row">Help and documentation</th><td data-l="The site">Strong on renovating, thin on a sent request. The public help page does not say how to change one, or when an answer comes.</td><td data-l="Problems"><span class="marks">See <a class="n maj" href="#p3">3</a><a class="n" href="#p5">5</a></span></td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="band">
+    <h2>What the new design has to fix</h2>
+    <p class="sub">Nine problems: five after sending, four in the form. Severity follows <a href="https://www.nngroup.com/articles/how-to-rate-the-severity-of-usability-problems/">Nielsen’s scale</a>, where 1 is cosmetic and 4 is a catastrophe. The ratings are a first estimate (see <a href="#how">how they were made</a>).</p>
+
+    <h3 class="group">After sending</h3>
+    <article class="prob" id="p1"><span class="n maj">1</span>
+      <div><h3>The status never moves past “Sent”</h3>
+        <p class="meta"><span class="sev"><i style="--s:75%"></i>Major, 3 of 4</span><span>Visibility of system status</span></p>
+        <p>A homeowner with an account gets a card for each request, and the card says “Sent”. The site has two more labels, “Replied” and “Quote received”, but no code ever sets them on a real request, and the staff guide does not mention them. Only the demo shows them, on two example requests.</p>
+        <p class="see">To see it: in <a href="https://topbuilderhome.com/demo/">the demo</a>, log in with any email address and any password of six characters or more, send a request, then open Account and Requests.</p>
+        <a class="zoom" href="img/card.webp"><img src="img/card.webp" width="1200" height="263" loading="lazy" alt="Request card in the account: Match request, Kitchen remodel, Dec 29, 2026, status Sent"></a>
+      </div>
+      <p class="fix"><b>In the drafts</b>Five statuses, each set by a person or an event. Drafts B and C show them on a page. In A the card keeps saying “Sent”.</p></article>
+    <article class="prob" id="p2"><span class="n maj">2</span>
+      <div><h3>No copy reaches the homeowner’s inbox</h3>
+        <p class="meta"><span class="sev"><i style="--s:75%"></i>Major, 3 of 4</span><span>Visibility of system status</span></p>
+        <p>A message sent through the contact page gets a receipt by email. A request for a renovation gets nothing, because the script that sends receipts reads only contact messages.</p>
+        <p class="see">To see it: only in the code. The mail script, contact-notifications/Code.gs in the site’s repository, reads contact messages and nothing else.</p>
+      </div>
+      <p class="fix"><b>In the drafts</b>A copy by email within a few minutes, with the date of the next message.</p></article>
+    <article class="prob" id="p3"><span class="n maj">3</span>
+      <div><h3>Nobody says how long it takes</h3>
+        <p class="meta"><span class="sev"><i style="--s:75%"></i>Major, 3 of 4</span><span>Visibility of system status</span></p>
+        <p>The form lists what happens next, but not when. The confirmation page gives no time either, and no longer says what happens if nobody fits. On the public site, the help page has the question “How long until I hear back?” and answers that it takes longer in some areas. The UK government’s <a href="https://design-system.service.gov.uk/patterns/confirmation-pages/">guidance on confirmation pages</a> asks for both: what happens next, and when.</p>
+        <p class="see">To see it: send a request in <a href="https://topbuilderhome.com/demo/#match">the demo</a> and look for a date. The demo’s help page does name a time, but only for its invented contractors.</p>
+        <a class="zoom" href="img/sent.webp"><img src="img/sent.webp" width="1200" height="660" loading="lazy" alt="Confirmation page: Request sent. We will email person@example.com when we have a contractor who fits. No time is given."></a>
+      </div>
+      <p class="fix"><b>In the drafts</b>A number of days before sending, then one date on the confirmation and in the email. How many days is for the owner to decide.</p></article>
+    <article class="prob" id="p4"><span class="n maj">4</span>
+      <div><h3>Without an account, the request cannot be found again</h3>
+        <p class="meta"><span class="sev"><i style="--s:75%"></i>Major, 3 of 4</span><span>Recognition rather than recall</span></p>
+        <p>An account shows only the requests sent while logged in. A request sent without one has no page and no list, and an account created later does not bring it back. The help page hints at this. The form and the confirmation do not, and the confirmation itself is gone after a reload.</p>
+        <p class="see">To see it: in <a href="https://topbuilderhome.com/demo/#match">the demo</a>, send a request without logging in, then reload the page.</p>
+      </div>
+      <p class="fix"><b>In the drafts</b>Something to come back to. This is where the three drafts differ: an email, a page with its own link or an account.</p></article>
+    <article class="prob" id="p5"><span class="n">5</span>
+      <div><h3>A sent request cannot be opened or changed on the site</h3>
+        <p class="meta"><span class="sev"><i style="--s:50%"></i>Minor, 2 of 4</span><span>User control and freedom</span></p>
+        <p>The card in the account has no link and no button. The way to change or cancel a request is to write through the contact page. Only the assistant says so plainly, and only to people who ask.</p>
+        <p class="see">To see it: look for an action on the card shown under problem 1.</p>
+      </div>
+      <p class="fix"><b>In the drafts</b>A way to change or close it in all three: by email, on its page or in the account.</p></article>
+
+    <h3 class="group">In the form</h3>
+    <article class="prob" id="p6"><span class="n maj">6</span>
+      <div><h3>A reload empties the form, and the browser’s Back closes it</h3>
+        <p class="meta"><span class="sev"><i style="--s:75%"></i>Major, 3 of 4</span><span>User control and freedom</span></p>
+        <p>On step 3, the browser’s Back button went to the page visited before the form instead of step 2. The answers were still there when the form was opened again, but nothing says so. A reload returned to step 1, with the postal code and the description gone. Only the project type stayed.</p>
+        <p class="see">To see it: in <a href="https://topbuilderhome.com/demo/#match">the demo</a>, go to step 3 and reload.</p>
+      </div>
+      <p class="fix"><b>In the drafts</b>The answers stay on the device until the request is sent, and Back goes to the step before.</p></article>
+    <article class="prob" id="p7"><span class="n">7</span>
+      <div><h3>The last step does not show what will be sent</h3>
+        <p class="meta"><span class="sev"><i style="--s:50%"></i>Minor, 2 of 4</span><span>Recognition rather than recall</span></p>
+        <p>Step 3 asks for name, email and phone. The project, start, budget and description are no longer on screen, and the step markers at the top are not links. The area shows only in the notice for places outside the Greater Toronto Area, as in the picture. A <a href="https://design-system.service.gov.uk/patterns/check-answers/">page to check the answers</a> just before sending is a common pattern for forms like this.</p>
+        <p class="see">To see it: in <a href="https://topbuilderhome.com/demo/#match">the demo</a>, go to step 3 and look for the project.</p>
+        <a class="zoom" href="img/step3.webp"><img src="img/step3.webp" width="1200" height="843" loading="lazy" alt="Step 3 of the form: name, email and phone, with a notice that there may be no contractor near K1A 0B1 yet. The project itself is not shown."></a>
+      </div>
+      <p class="fix"><b>In the drafts</b>“Check your request” above the send button, with an edit link on each line.</p></article>
+    <article class="prob" id="p8"><span class="n">8</span>
+      <div><h3>The out-of-area notice comes two steps late</h3>
+        <p class="meta"><span class="sev"><i style="--s:50%"></i>Minor, 2 of 4</span><span>Visibility of system status</span></p>
+        <p>With an Ottawa postal code, steps 1 and 2 say nothing. The notice that there may be no contractor nearby appears on step 3, after the project has been described. It is the box in the picture above.</p>
+        <p class="see">To see it: in <a href="https://topbuilderhome.com/demo/#match">the demo</a>, enter K1A 0B1 on step 1 and go on to step 3.</p>
+      </div>
+      <p class="fix"><b>In the drafts</b>The notice appears on step 1, under the postal code.</p></article>
+    <article class="prob" id="p9"><span class="n">9</span>
+      <div><h3>The start time is chosen in advance</h3>
+        <p class="meta"><span class="sev"><i style="--s:50%"></i>Minor, 2 of 4</span><span>Error prevention</span></p>
+        <p>“As soon as possible” is already selected on step 1. A homeowner who skips the question is recorded as being in a hurry.</p>
+        <p class="see">To see it: open step 1 in <a href="https://topbuilderhome.com/demo/#match">the demo</a>.</p>
+      </div>
+      <p class="fix"><b>In the drafts</b>Nothing is chosen in advance.</p></article>
+  </section>
+
+  <section class="band sheet">
+    <h2>What can be fixed directly on the site</h2>
+    <p class="sub">Eleven problems with a clear answer. They need no new design and can be fixed before draft B is built. Two of them, 10 and 18, are major.</p>
+    <table class="stack fixes">
+      <thead><tr><th scope="col" class="num">No.</th><th scope="col">Problem</th><th scope="col">Severity</th><th scope="col">Rule</th><th scope="col">Fix</th></tr></thead>
+      <tbody>
+        <tr id="p10"><td class="num"><span class="n maj">10</span></td><th scope="row">The demo does not say its contractors are invented<p>It lists 20 invented companies with ratings and reviews. On its home page, directory and profiles nothing visible says so; only the browser tab and the address say “demo”.</p></th><td data-l="Severity">Major, 3</td><td data-l="Rule">Visibility of system status</td><td data-l="Fix">A line under the header of every demo page: “Example site. The contractors are invented.”</td></tr>
+        <tr id="p11"><td class="num"><span class="n">11</span></td><th scope="row">A slow send that works is never confirmed<p>After 15 seconds the page says that sending is taking longer than usual. In a test in the demo with an artificial delay of 19 seconds, the request was stored, but no confirmation followed and the button still read “Send request”.</p></th><td data-l="Severity">Minor, 2</td><td data-l="Rule">Visibility of system status</td><td data-l="Fix">Show the confirmation when the late answer arrives. The review form already handles this.</td></tr>
+        <tr id="p12"><td class="num"><span class="n">12</span></td><th scope="row">“Tell us a little about the project” does not say what is missing<p>“New sink” is refused with that sentence. The rule is at least 10 characters, and the message does not mention it.</p></th><td data-l="Severity">Minor, 2</td><td data-l="Rule">Help users recognize, diagnose and recover from errors</td><td data-l="Fix">Say what to add: “Add a few more words, such as the room and what should change.”</td></tr>
+        <tr id="p13"><td class="num"><span class="n">13</span></td><th scope="row">One project type has two names<p>On the checklists page the button says “Whole home”, the heading below it “Home renovation”. In the house drawing the visible label and the name given to screen readers differ in the same way, which breaks a rule of the web accessibility standard (WCAG 2.5.3).</p></th><td data-l="Severity">Minor, 2</td><td data-l="Rule">Consistency and standards</td><td data-l="Fix">One name everywhere.</td></tr>
+        <tr id="p14"><td class="num"><span class="n">14</span></td><th scope="row">14 of the 21 links on the first screen open the same form<p>On the public site at 1280 by 800 px, all six project types appear twice, in the drawing and in the row below it, and so does “Get matched”. In the demo, the drawing and the row open the contractor directory instead.</p></th><td data-l="Severity">Cosmetic, 1</td><td data-l="Rule">Aesthetic and minimalist design</td><td data-l="Fix">On a wide screen, keep the drawing and drop the row below it. On a phone, keep the row.</td></tr>
+        <tr id="p15"><td class="num"><span class="n">15</span></td><th scope="row">On a phone, 6.5 screens of the home page show no link to the form<p>On the public site at 390 by 844 px, the home page is 8.5 screens long. The links to the form sit near the top and near the bottom. In between, “Get matched” is only inside the menu.</p></th><td data-l="Severity">Minor, 2</td><td data-l="Rule">Flexibility and efficiency of use</td><td data-l="Fix">Put “Get matched” in the phone header.</td></tr>
+        <tr id="p16"><td class="num"><span class="n">16</span></td><th scope="row">Labels in the house drawing shrink to 7 px on a phone<p>At 390 px wide the room names are 7.1 px and the dimensions 6.1 px. At 1280 px they are 11.1 and 9.6.</p></th><td data-l="Severity">Minor, 2</td><td data-l="Rule">Aesthetic and minimalist design</td><td data-l="Fix">Larger labels on small screens.</td></tr>
+        <tr id="p17"><td class="num"><span class="n">17</span></td><th scope="row">“Clear ticks” cannot be undone<p>One click cleared 10 ticks, with no question before it and no undo after it. Its click area starts 4 px from the Print button.</p></th><td data-l="Severity">Minor, 2</td><td data-l="Rule">User control and freedom</td><td data-l="Fix">Add “Undo” to the message that says the checklist was cleared.</td></tr>
+        <tr id="p18"><td class="num"><span class="n maj">18</span></td><th scope="row">A contractor’s application is confirmed for only five seconds<p>A short message appears and the form empties. After that nothing on the page says the application was sent, and no automatic email follows. Someone who looks away may apply again or give up.</p></th><td data-l="Severity">Major, 3</td><td data-l="Rule">Visibility of system status</td><td data-l="Fix">A confirmation page that stays, like the one contact messages already get.</td></tr>
+        <tr id="p19"><td class="num"><span class="n">19</span></td><th scope="row">Step 3 shows errors differently from steps 1 and 2<p>Steps 1 and 2 write the error next to the field. Step 3 uses the browser’s own pop-up, “Please fill out this field.”</p></th><td data-l="Severity">Cosmetic, 1</td><td data-l="Rule">Consistency and standards</td><td data-l="Fix">The same messages as steps 1 and 2.</td></tr>
+        <tr id="p20"><td class="num"><span class="n">20</span></td><th scope="row">The logo is pale and blurred<p>Orange letters on white have a contrast of 1.83 to 1, and the file is a 165 by 40 px picture shown at 150 by 36, too small to look sharp on newer screens. WCAG exempts logos, so this counts as cosmetic.</p></th><td data-l="Severity">Cosmetic, 1</td><td data-l="Rule">Aesthetic and minimalist design</td><td data-l="Fix">A logo file that stays sharp at any size, with dark letters.</td></tr>
+      </tbody>
+    </table>
+    <div class="figs">
+      <div>
+        <figure><a class="zoom" href="img/first-screen.webp"><img src="img/first-screen.webp" width="1600" height="1000" loading="lazy" alt="First screen of the home page at 1280 by 800 with 14 links outlined in red: two Get matched buttons, six areas of the house drawing and six tiles below it"></a><figcaption>Problem 14. Every red outline opens the same form.</figcaption></figure>
+        <figure><a class="zoom" href="img/names.webp"><img src="img/names.webp" width="1200" height="182" loading="lazy" alt="Checklists page: the button Whole home is pressed and the heading below it says Home renovation"></a><figcaption>Problem 13. “Whole home” is pressed, “Home renovation” opens.</figcaption></figure>
+        <figure><div class="len" role="img" aria-label="The phone home page drawn as a bar, 8.5 screens long. Links to the form sit in the first 1.4 screens and again near the end. The gap between them is 6.5 screens.">
+          <div class="bar"></div>
+          <i style="left:5.4%"></i><i style="left:7.8%"></i><i style="left:12.2%"></i><i style="left:13.5%"></i><i style="left:14.8%"></i><i style="left:93.5%"></i>
+          <small style="left:0">Top of the page</small><small style="right:0">End</small>
+          <span class="dim" style="left:16.4%;right:6.5%"><b>6.5 screens without a link to the form</b></span></div>
+          <figcaption>Problem 15. The public home page at 390 by 844 px, one box per screen. Red lines mark where links to the form start. The six in the drawing share one line.</figcaption></figure>
+      </div>
+      <div>
+        <figure><a class="zoom" href="img/labels.webp"><img src="img/labels.webp" width="780" height="569" loading="lazy" alt="The house drawing as it appears on a phone 390 px wide"></a><figcaption>Problem 16. The drawing from a phone 390 px wide. There the room names are 7.1 px.</figcaption></figure>
+        <figure><a class="zoom" href="img/demo.webp"><img src="img/demo.webp" width="1200" height="645" loading="lazy" alt="Demo directory listing invented contractors with ratings and review counts and no visible note that they are invented"></a><figcaption>Problem 10. The demo directory. The companies, ratings and review counts are invented, and the page does not say so.</figcaption></figure>
+      </div>
+    </div>
+  </section>
+
+  <section class="band">
+    <h2>What works and should stay</h2>
+    <ul class="needs">
+      <li><b>The first question is a drawing</b><p>On the public site, choosing a room in the house opens the form with that project type selected.</p></li>
+      <li><b>Personal details come last</b><p>Three short steps. Name, email and phone are asked only after the project is described.</p></li>
+      <li><b>The form’s own Back button keeps everything</b><p>Description, postal code, name and email were all still there.</p></li>
+      <li><b>A failed send says so</b><p>Without a connection the page said “Not sent” and kept the answers.</p></li>
+      <li><b>No duplicates</b><p>Pressing Send twice during a slow send stored one request.</p></li>
+      <li><b>Honest labels</b><p>On the public site, the How it works page marks contractor profiles as “Not open yet. Opens as contractors join”.</p></li>
+      <li><b>Reviews that cannot answer each other</b><p>Neither side sees the other’s review until both are in, or 14 days after the job is finished.</p></li>
+      <li><b>A readable main button</b><p>Dark text on orange has a contrast of 8.79 to 1. The usual minimum is 4.5.</p></li>
+    </ul>
+  </section>
+
+  <section class="band">
+    <h2 id="how">How this was checked</h2>
+    <p class="sub">Claude, an AI model, walked through the site on December 29, 2026 and compared it with the ten heuristics. The problems were reproduced in a browser at phone and desktop widths, except 1, 2 and parts of 4 and 18, which rest on the code and the database rules. Problems 13 to 16, 20 and the help page were checked on the public site. Everything that sends something was tried only in the demo, so nothing reached the real database.</p>
+    <p class="sub">Each problem was rated three times by Claude, each time without seeing the other ratings, and the page shows the average, rounded to a whole number. Three runs of one AI model agree more easily than three people would.</p>
+    <p class="sub">Nobody was watched using the site, and no real phone or screen reader was used, so some problems will be missing here.</p>
+    <dl class="title-block">
+      <div><dt>Project</dt><dd>TopBuilder website, topbuilderhome.com</dd></div>
+      <div><dt>Sheet</dt><dd>Audit, 1 of 4</dd></div>
+      <div><dt>Checked</dt><dd>December 29, 2026, version 920864d</dd></div>
+      <div><dt>Made with</dt><dd>Claude, from the running site and its code</dd></div>
+      <div class="wide"><dt>Not confirmed</dt><dd>The owner has not confirmed the severity ratings.</dd></div>
+      <div class="wide"><dt>Next</dt><dd><a href="#blueprint">Why the site goes quiet</a></dd></div>
+    </dl>
+  </section>
+</div>
+
+<!-- ============================ Blueprint ============================ -->
+<div class="view" id="blueprint">
+  <section class="band hero">
+    <h1>After “Send”, the answer depends on someone remembering</h1>
+    <p class="lead">Up to “Send request” the path runs by itself. From there on it is done by hand, and only part of that work is written down.</p>
+    <figure>
+      <p class="swipe s-flow">Scroll sideways to follow the whole path.</p>
+      <div class="scroll" tabindex="0" role="group" aria-label="Workflow diagram, scrolls sideways on small screens">
+        <svg class="flow" text-anchor="middle" viewBox="-14 -2 1268 496" role="group" aria-label="Today's workflow. A homeowner starts from the home page, a guide or the assistant, answers three steps and sends the request. If it is saved within 15 seconds a confirmation page appears. After that the homeowner waits for an email while staff look for a contractor who fits, and then hires, builds and reviews. Six points where the homeowner gets stuck branch off: a reload empties the form and the browser's Back closes it; a late save, which works only while the page stays open, is never confirmed; an account only ever shows Sent; without an account there is nothing to open; the answer nobody yet depends on someone remembering; and without a registered job no review opens.">
+          <defs>
+            <marker id="aw" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="aw" d="M0 0L8 4L0 8Z"/></marker>
+            <marker id="ar" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="ar" d="M0 0L8 4L0 8Z"/></marker>
+          </defs>
+          <g>
+            <rect x="0" y="28" width="150" height="64" rx="32"/>
+            <text x="75" y="55.5">Home, a guide</text>
+            <text x="75" y="74.5">or the assistant</text>
+          </g>
+          <g>
+            <rect x="196" y="28" width="150" height="64" rx="6"/>
+            <text x="271" y="55.5" class="b">1 Project</text>
+            <text x="271" y="74.5">type, area, start</text>
+          </g>
+          <g>
+            <rect x="392" y="28" width="150" height="64" rx="6"/>
+            <text x="467" y="55.5" class="b">2 Details</text>
+            <text x="467" y="74.5">description, budget</text>
+          </g>
+          <g>
+            <rect x="588" y="28" width="150" height="64" rx="6"/>
+            <text x="663" y="55.5" class="b">3 Contact</text>
+            <text x="663" y="74.5">name, email, phone</text>
+          </g>
+          <g class="ask">
+            <path d="M786 60L884 8L982 60L884 112Z"/>
+            <text x="884" y="55.5">Saved within</text>
+            <text x="884" y="74.5">15 seconds?</text>
+          </g>
+          <g>
+            <rect x="1062" y="28" width="178" height="64" rx="6"/>
+            <text x="1151" y="55.5" class="b">Request sent</text>
+            <text x="1151" y="74.5">confirmation page</text>
+          </g>
+          <path class="go" d="M150 60H192" marker-end="url(#aw)"/>
+          <path class="go" d="M346 60H388" marker-end="url(#aw)"/>
+          <path class="go" d="M542 60H584" marker-end="url(#aw)"/>
+          <path class="go" d="M738 60H782" marker-end="url(#aw)"/>
+          <path class="go" d="M982 60H1058" marker-end="url(#aw)"/>
+          <text class="lb" x="762" y="50" text-anchor="middle">Send</text>
+          <text class="lb" x="1020" y="50" text-anchor="middle">Yes</text>
+          <path class="go bad" d="M467 92V154" marker-end="url(#ar)"/>
+          <path class="go bad" d="M663 92V154" marker-end="url(#ar)"/>
+          <g class="dead">
+            <rect x="392" y="158" width="346" height="52" rx="6"/>
+            <text x="565" y="179.5">A reload empties the form;</text>
+            <text x="565" y="198.5">the browser’s Back closes it</text>
+          </g>
+          <a href="#p6"><circle class="mk" cx="392" cy="158" r="12"/><text class="mt" x="392" y="163">6</text></a>
+          <path class="go bad" d="M884 112V154" marker-end="url(#ar)"/>
+          <text class="lb" x="896" y="134" text-anchor="start">No</text>
+          <g class="dead">
+            <rect x="774" y="158" width="220" height="52" rx="6"/>
+            <text x="884" y="179.5">Saved if the page stays open,</text>
+            <text x="884" y="198.5">but it never says so</text>
+          </g>
+          <a href="#p11"><circle class="mk min" cx="774" cy="158" r="12"/><text class="mt" x="774" y="163">11</text></a>
+          <path class="go" d="M1151 92V246H75V274" marker-end="url(#aw)"/>
+          <g class="ask">
+            <path d="M0 330L75 278L150 330L75 382Z"/>
+            <text x="75" y="325.5">Logged</text>
+            <text x="75" y="344.5">in?</text>
+          </g>
+          <g>
+            <rect x="232" y="298" width="140" height="64" rx="6"/>
+            <text x="302" y="325.5" class="b">Waits</text>
+            <text x="302" y="344.5">for an email</text>
+          </g>
+          <g class="ask">
+            <path d="M414 330L512 278L610 330L512 382Z"/>
+            <text x="512" y="325.5">Staff: does a</text>
+            <text x="512" y="344.5">contractor fit?</text>
+          </g>
+          <g>
+            <rect x="654" y="298" width="140" height="64" rx="6"/>
+            <text x="724" y="325.5" class="b">Introduction</text>
+            <text x="724" y="344.5">by email</text>
+          </g>
+          <g>
+            <rect x="834" y="298" width="140" height="64" rx="6"/>
+            <text x="904" y="325.5" class="b">Hire and build</text>
+            <text x="904" y="344.5">off the site</text>
+          </g>
+          <g class="ask">
+            <path d="M994 330L1053 278L1112 330L1053 382Z"/>
+            <text x="1053" y="325.5">Job</text>
+            <text x="1053" y="344.5">registered?</text>
+          </g>
+          <g>
+            <rect x="1142" y="298" width="98" height="64" rx="6"/>
+            <text x="1191" y="325.5" class="b">Review</text>
+            <text x="1191" y="344.5">each other</text>
+          </g>
+          <path class="go" d="M150 330H228" marker-end="url(#aw)"/>
+          <path class="go" d="M372 330H410" marker-end="url(#aw)"/>
+          <path class="go" d="M610 330H650" marker-end="url(#aw)"/>
+          <path class="go" d="M794 330H830" marker-end="url(#aw)"/>
+          <path class="go" d="M974 330H990" marker-end="url(#aw)"/>
+          <path class="go" d="M1112 330H1138" marker-end="url(#aw)"/>
+          <text class="lb" x="189" y="320" text-anchor="middle">Either way</text>
+          <text class="lb" x="630" y="320" text-anchor="middle">Yes</text>
+          <text class="lb" x="1125" y="320" text-anchor="middle">Yes</text>
+          <path class="go bad" d="M75 382V428" marker-end="url(#ar)"/>
+          <text class="lb" x="87" y="408" text-anchor="start">Yes</text>
+          <g class="dead">
+            <rect x="0" y="432" width="132" height="52" rx="6"/>
+            <text x="66" y="453.5">A card that only</text>
+            <text x="66" y="472.5">ever says “Sent”</text>
+          </g>
+          <a href="#p1"><circle class="mk" cx="0" cy="432" r="12"/><text class="mt" x="0" y="437">1</text></a>
+          <path class="go bad" d="M112 356H206V428" marker-end="url(#ar)"/>
+          <text class="lb" x="216" y="408" text-anchor="start">No</text>
+          <g class="dead">
+            <rect x="152" y="432" width="108" height="52" rx="6"/>
+            <text x="206" y="453.5">Nothing</text>
+            <text x="206" y="472.5">to open</text>
+          </g>
+          <a href="#p4"><circle class="mk" cx="152" cy="432" r="12"/><text class="mt" x="152" y="437">4</text></a>
+          <path class="go bad" d="M512 382V428" marker-end="url(#ar)"/>
+          <text class="lb" x="524" y="408" text-anchor="start">No</text>
+          <g class="dead">
+            <rect x="402" y="432" width="220" height="52" rx="6"/>
+            <text x="512" y="453.5">“Nobody yet”, if someone</text>
+            <text x="512" y="472.5">remembers to write</text>
+          </g>
+          <path class="go bad" d="M1053 382V428" marker-end="url(#ar)"/>
+          <text class="lb" x="1065" y="408" text-anchor="start">No</text>
+          <g class="dead">
+            <rect x="963" y="432" width="180" height="52" rx="6"/>
+            <text x="1053" y="463">No review opens</text>
+          </g>
+        </svg>
+      </div>
+      <figcaption>The path of one request today. Dashed red boxes are where a homeowner gets stuck or hears nothing. The numbers link to the problems on the Audit tab, and filled red marks a major one. Not drawn: the assistant fills in steps 1 and 2 and opens the form at step 2, and a send that fails at once says “Not sent” and keeps the answers.</figcaption>
+    </figure>
+  </section>
+
+  <section class="band">
+    <h2>What happens behind the page</h2>
+    <p class="sub">This is a <a href="https://www.nngroup.com/articles/service-blueprints-definition/">service blueprint</a>. It follows one request through seven moments and shows who or what is at work in each. Homeowners do not see the rows for staff and systems. A dashed border marks work that is done by hand without written instructions.</p>
+    <p class="swipe s-bp">Scroll sideways to see all seven moments.</p>
+    <div class="bp-wrap scroll" tabindex="0" role="group" aria-label="Service blueprint, scrolls sideways on small screens">
+      <div class="bp">
+        <div class="lane" style="--r:1" aria-hidden="true"></div>
+        <div class="lane r-home" aria-hidden="true">Homeowner</div>
+        <div class="rule" style="--r:3" aria-hidden="true"><span>Contact with the site</span></div>
+        <div class="lane r-site" aria-hidden="true">Website and email</div>
+        <div class="rule vis" style="--r:5" aria-hidden="true"><span>Homeowners do not see staff or systems at work</span></div>
+        <div class="lane r-staff" aria-hidden="true">Staff, by hand</div>
+        <div class="rule" style="--r:7" aria-hidden="true"><span>Systems and partners</span></div>
+        <div class="lane r-data" aria-hidden="true">Systems</div>
+        <div class="lane r-pro" aria-hidden="true">Contractor</div>
+        <div class="lane r-gap" aria-hidden="true">Gaps</div>
+
+        <section class="ph" style="--c:2"><h3>Plan</h3>
+          <div class="cell r-home"><b class="who">Homeowner</b>Looks at the house drawing, reads a guide, ticks a checklist or asks the assistant.</div>
+          <div class="cell r-site"><b class="who">Website and email</b>Home page, 36 guides, 6 checklists, assistant.</div>
+          <div class="cell none r-staff">Nothing by hand</div>
+          <div class="cell r-data"><b class="who">Systems</b>The assistant runs on Cloudflare. Ticks stay on the device.</div>
+          <div class="cell r-pro" style="grid-column:2 / span 4"><b class="who">Contractor</b>Before any match: applies on the site, is checked by staff over the phone and by email, creates an account, agrees to the fee and gets a public profile page. Staff do their part by hand, following a written guide.</div>
+          <div class="cell gap r-gap"><b class="who">Gaps</b>On a phone, 6.5 screens of the home page show no link to the form, and the names in the drawing are tiny.<span class="marks"><a class="n" href="#p15">15</a><a class="n" href="#p16">16</a></span></div>
+        </section>
+        <section class="ph" style="--c:3"><h3>Describe</h3>
+          <div class="cell r-home"><b class="who">Homeowner</b>Answers three steps: project, details, contact.</div>
+          <div class="cell r-site"><b class="who">Website and email</b>The form checks each step. No account is needed.</div>
+          <div class="cell none r-staff">Nothing by hand</div>
+          <div class="cell r-data"><b class="who">Systems</b>Nothing is stored until “Send request”. A reload loses the answers.</div>
+          <div class="cell gap r-gap"><b class="who">Gaps</b>Answers get lost, and the area notice comes late.<span class="marks"><a class="n maj" href="#p6">6</a><a class="n" href="#p7">7</a><a class="n" href="#p8">8</a><a class="n" href="#p9">9</a></span></div>
+        </section>
+        <section class="ph" style="--c:4"><h3>Send</h3>
+          <div class="cell r-home"><b class="who">Homeowner</b>Presses “Send request”.</div>
+          <div class="cell r-site"><b class="who">Website and email</b>A “Request sent” page. No email.</div>
+          <div class="cell open r-staff"><b class="who">Staff, by hand</b>Has to notice that a request came in. Nothing on the site tells them.<small>Not written down: who looks, and how often</small></div>
+          <div class="cell r-data"><b class="who">Systems</b>The database stores the request as “new”. The mail script does not read it.</div>
+          <div class="cell gap r-gap"><b class="who">Gaps</b>No receipt, no date, no alert.<span class="marks"><a class="n maj" href="#p2">2</a><a class="n maj" href="#p3">3</a><a class="n" href="#p11">11</a></span></div>
+        </section>
+        <section class="ph" style="--c:5"><h3>Wait</h3>
+          <div class="cell r-home"><b class="who">Homeowner</b>Waits for an email.</div>
+          <div class="cell r-site"><b class="who">Website and email</b>With an account, a card that says “Sent”. Without one, nothing.</div>
+          <div class="cell open r-staff"><b class="who">Staff, by hand</b>Reads the request in the database and looks for a contractor who fits.<small>Not written down: how to choose</small></div>
+          <div class="cell r-data"><b class="who">Systems</b>The request stays as it was sent.</div>
+          <div class="cell gap r-gap"><b class="who">Gaps</b>Work is going on, and the homeowner cannot tell.<span class="marks"><a class="n maj" href="#p1">1</a><a class="n maj" href="#p4">4</a><a class="n" href="#p5">5</a></span></div>
+        </section>
+        <section class="ph" style="--c:6"><h3>Get an answer</h3>
+          <div class="cell r-home"><b class="who">Homeowner</b>Reads an email: an introduction, or “nobody yet”.</div>
+          <div class="cell r-site"><b class="who">Website and email</b>The email. The site itself shows no change.</div>
+          <div class="cell open r-staff"><b class="who">Staff, by hand</b>Writes the introduction, or says there is nobody yet.<small>Not written down: the wording and the deadline</small></div>
+          <div class="cell r-data"><b class="who">Systems</b>No record that an answer went out.</div>
+          <div class="cell r-pro"><b class="who">Contractor</b>Is introduced by email.</div>
+          <div class="cell gap r-gap"><b class="who">Gaps</b>“Nobody yet” leads nowhere.<span class="marks"><a class="n maj" href="#p1">1</a><a class="n maj" href="#p3">3</a></span></div>
+        </section>
+        <section class="ph" style="--c:7"><h3>Hire and build</h3>
+          <div class="cell r-home"><b class="who">Homeowner</b>Compares quotes, hires someone, follows the checklist.</div>
+          <div class="cell r-site"><b class="who">Website and email</b>Guides and checklists. Quote, contract and payment stay off the site.</div>
+          <div class="cell open r-staff"><b class="who">Staff, by hand</b>Has to find out that the job is finished.<small>Not written down: how</small></div>
+          <div class="cell r-data"><b class="who">Systems</b>Nothing connects a request to a finished job.</div>
+          <div class="cell r-pro"><b class="who">Contractor</b>Quotes and does the work.</div>
+          <div class="cell gap r-gap"><b class="who">Gaps</b>The site does not learn on its own that a job is finished.</div>
+        </section>
+        <section class="ph" style="--c:8"><h3>Review</h3>
+          <div class="cell r-home"><b class="who">Homeowner</b>Reviews the contractor, from an account.</div>
+          <div class="cell r-site"><b class="who">Website and email</b>Hides both reviews until both are in, or 14 days after the job.</div>
+          <div class="cell r-staff"><b class="who">Staff, by hand</b>Registers the job and emails both sides from a template.</div>
+          <div class="cell r-data"><b class="who">Systems</b>Database rules hold each review back.</div>
+          <div class="cell r-pro"><b class="who">Contractor</b>Reviews the homeowner. Only the two of them can read it.</div>
+          <div class="cell gap r-gap"><b class="who">Gaps</b>An account is needed here. The request never asked for one.<span class="marks"><a class="n maj" href="#p4">4</a></span></div>
+        </section>
+      </div>
+    </div>
+  </section>
+
+  <section class="band">
+    <h2 id="memory">Four things that rest on memory</h2>
+    <ul class="needs">
+      <li><b>Noticing a new request</b><p>Nothing on the site alerts staff. Someone has to open the database and look.</p></li>
+      <li><b>Writing the answer</b><p>Both answers are written by hand. The staff guide has a template for the review email, but none for an introduction or for “nobody yet”.</p></li>
+      <li><b>Looking again</b><p>When a new contractor joins, nothing reminds staff of older requests that found nobody.</p></li>
+      <li><b>Learning that a job is finished</b><p>Reviews open only after staff register the job, and close 14 days after the work is done. If staff hear about it later than that, nobody can write a review.</p></li>
+    </ul>
+  </section>
+
+  <section class="band sheet">
+    <h2>Contact messages already get what requests do not</h2>
+    <p class="sub">Three forms on the site collect something for staff, and each is treated differently. A short question gets the most care, a renovation gets less. A receipt for requests would extend something that already runs.</p>
+    <table class="stack">
+      <thead><tr><th scope="col">Form</th><th scope="col">On the page</th><th scope="col">By email</th><th scope="col">Staff are told</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Contact message</th><td data-l="On the page">A page that confirms it and says where to write if no reply comes</td><td data-l="By email">A receipt, sent by a script that runs every minute</td><td data-l="Staff are told">Yes, by the same script</td></tr>
+        <tr><th scope="row">Request for a contractor</th><td data-l="On the page">A page that says an email will follow</td><td data-l="By email">Nothing</td><td data-l="Staff are told">No</td></tr>
+        <tr><th scope="row">Contractor application</th><td data-l="On the page">A message for five seconds</td><td data-l="By email">Nothing automatic. The staff guide asks for a confirmation by hand</td><td data-l="Staff are told">No</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="band">
+    <h2 id="ask">What only the owner can answer</h2>
+    <p class="sub">The first four are needed before draft B is built. The last one is about reviews: the prototype asks the homeowner to say when the job is finished, and nothing else in draft B depends on it.</p>
+    <ul class="asks">
+      <li>How many requests arrive in a month?</li>
+      <li>Who looks for new requests, and how often?</li>
+      <li>How many business days can the site promise for a first answer?</li>
+      <li>When nobody fits, after how many weeks do staff look again, and when is the request closed?</li>
+      <li>How do staff learn that a job is finished?</li>
+    </ul>
+    <dl class="title-block">
+      <div><dt>Project</dt><dd>TopBuilder website, topbuilderhome.com</dd></div>
+      <div><dt>Sheet</dt><dd>Workflow, 2 of 4</dd></div>
+      <div><dt>Checked</dt><dd>December 29, 2026, version 920864d</dd></div>
+      <div><dt>Made with</dt><dd>Claude, from the code, the database rules and the staff guide</dd></div>
+      <div class="wide"><dt>Not confirmed</dt><dd>The staff rows come from documents, not from watching the work. Habits that nobody wrote down are missing here. If new requests already trigger an alert that is set up outside the site’s code, it is missing too.</dd></div>
+      <div class="wide"><dt>Next</dt><dd><a href="#drafts">Three ways to fix it</a></dd></div>
+    </dl>
+  </section>
+</div>
+
+<!-- ============================== Drafts ============================== -->
+<div class="view" id="drafts">
+  <section class="band hero">
+    <div class="split">
+    <div>
+    <h1>Three ways to keep a homeowner informed</h1>
+    <p class="lead">All three answer one question: what is happening with my request? They differ in where the answer lives: in the inbox, on a page that opens with a link or in an account. The screens are rough on purpose, so the choice is about the idea and not the look. B was recommended, because it is the only one that shows progress without an account. The site owner picked it on December 29, 2026.</p>
+    <p class="open"><a class="go" href="../prototype/index.html">Open the prototype of B</a> Or read <a href="#adds">what it changes and adds</a>.</p>
+    </div>
+    <ul class="picks">
+      <li><a href="#draft-a"><svg viewBox="0 0 150 108" aria-hidden="true"><rect x="16" y="18" width="118" height="78" rx="6"/><path d="M18 24L75 64L132 24"/></svg>A. Email only</a></li>
+      <li class="rec"><a href="#draft-b"><svg viewBox="0 0 150 108" aria-hidden="true"><rect x="16" y="8" width="118" height="92" rx="6"/><path d="M16 27H134M26 17.500H92"/><path d="M38 46V80"/><circle class="full" cx="38" cy="44" r="6"/><circle class="full" cx="38" cy="63" r="6"/><circle cx="38" cy="82" r="6"/><path d="M54 44H112M54 63H100M54 82H106"/></svg>B. A page with its own link<b>Picked</b></a></li>
+      <li><a href="#draft-c"><svg viewBox="0 0 150 108" aria-hidden="true"><rect x="16" y="8" width="118" height="92" rx="6"/><path d="M16 27H134M26 17.500H50M60 17.500H84M94 17.500H118"/><circle cx="46" cy="52" r="9"/><path d="M29 84C29 60 63 60 63 84Z"/><path d="M78 48H120M78 63H110M78 78H116"/></svg>C. Follow it in an account</a></li>
+    </ul>
+    </div>
+  </section>
+
+  <section class="band sheet">
+    <h2>What all three share</h2>
+    <p class="sub">The request, the dates and the email address are made up. “Within five business days” is a placeholder until the owner sets a number.</p>
+    <div class="common">
+      <div class="shots">
+      <figure><div class="win"><header>topbuilderhome.com</header><div>
+        <p class="t">Project</p>
+        <div class="fld">Postal code of the property (optional)<span>K1A 0B1</span></div>
+        <p class="panel">We are starting in the Greater Toronto Area and may not have a contractor near K1A 0B1 yet. You can still send the request and we will tell you either way.</p>
+        <div class="fld">When would you like to start?<span class="sel">Choose one</span></div>
+      </div></div><figcaption>The end of step 1, with a postal code in Ottawa. The notice is today’s text from step 3.</figcaption></figure>
+      <figure><div class="win"><header>topbuilderhome.com</header><div>
+        <p class="t">Check your request</p>
+        <dl class="sum">
+          <div><dt>Project</dt><dd>Kitchen remodel</dd><dd>Edit</dd></div>
+          <div><dt>Area</dt><dd>M4M</dd><dd>Edit</dd></div>
+          <div><dt>Start</dt><dd>In 1 to 3 months</dd><dd>Edit</dd></div>
+          <div><dt>Budget</dt><dd>$25,000 to $75,000</dd><dd>Edit</dd></div>
+          <div><dt>Details</dt><dd>Remove the wall between kitchen and dining room, new island.</dd><dd>Edit</dd></div>
+        </dl>
+        <div class="fld">Your name<span></span></div>
+        <div class="fld">Email<span></span></div>
+        <div class="fld">Phone (optional)<span></span></div>
+        <p class="panel">You will hear from us within five business days, even if we have nobody yet.</p>
+        <p><span class="b1">Send request</span></p>
+      </div></div><figcaption>The last step, before sending. It replaces today’s step 3. The Back button and the line about the Terms and the Privacy Policy stay, and are not drawn here.</figcaption></figure>
+      </div>
+      <div>
+        <h3>Five statuses, and who sets each one</h3>
+        <p class="note">B and C show these on a page, each in its own words. In A the same news comes by email, and “Looking” is not sent.</p>
+        <table class="stack">
+          <thead><tr><th scope="col">Status</th><th scope="col">Set by</th><th scope="col">The homeowner reads</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Received</th><td data-l="Set by">The site, when the request is stored</td><td data-l="Homeowner reads">“We have your request. You will hear from us by Monday, January&nbsp;11, even if nobody fits yet.”</td></tr>
+            <tr><th scope="row">Looking</th><td data-l="Set by">Staff, after reading it</td><td data-l="Homeowner reads">“We have read it and are looking for a contractor near M4M.”</td></tr>
+            <tr><th scope="row">Introduced</th><td data-l="Set by">Staff, with the introduction email</td><td data-l="Homeowner reads">“We introduced you to a contractor by email on Friday, January&nbsp;8.”</td></tr>
+            <tr><th scope="row">No match yet</th><td data-l="Set by">Staff, when nobody fits</td><td data-l="Homeowner reads">“We do not have a contractor who fits yet. We will look again and write to you by Monday, February&nbsp;8.”</td></tr>
+            <tr><th scope="row">Closed</th><td data-l="Set by">Staff, when the homeowner asks. In C, the homeowner directly</td><td data-l="Homeowner reads">“This request is closed. You can send a new one at any time.”</td></tr>
+          </tbody>
+        </table>
+        <h3 class="more">Also in all three drafts</h3>
+        <p class="note">The numbers are the problems on the Audit tab.</p>
+        <ul class="notes">
+          <li><a class="n maj" href="#p2">2</a><span>A copy of the request comes by email within a few minutes.</span></li>
+          <li><a class="n maj" href="#p3">3</a><span>A number of days stands above the send button, and a date on the page after it.</span></li>
+          <li><a class="n maj" href="#p6">6</a><span>The answers stay after a reload, and the browser’s Back button goes to the step before.</span></li>
+          <li><a class="n" href="#p7">7</a><span>The last step shows the whole request, with an edit link on each line.</span></li>
+          <li><a class="n" href="#p8">8</a><span>The out-of-area notice moves to step 1, under the postal code.</span></li>
+          <li><a class="n" href="#p9">9</a><span>The start time is asked and not chosen in advance.</span></li>
+          <li><i class="n dash"></i><span>Staff get an email for every new request, from the script that already does this for contact messages. That takes care of <a href="#memory">“Noticing a new request”</a> on the Workflow tab.</span></li>
+        </ul>
+        <p class="differ">The drafts differ in the other three: seeing the status <a class="n maj" href="#p1">1</a>, finding the request again <a class="n maj" href="#p4">4</a> and changing it <a class="n" href="#p5">5</a>.</p>
+        <h3 class="more">Not counted in any draft</h3>
+        <ul class="notes">
+          <li><i class="n dash"></i><span>A reminder to staff before a promised date. As drawn, keeping the promise still rests on someone remembering.</span></li>
+          <li><i class="n dash"></i><span>The iPhone app. It sends the same request and shows the same card.</span></li>
+          <li><i class="n dash"></i><span>The words about requests on the help page, in the assistant and in the Privacy Policy.</span></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="band">
+    <p class="swipe s-frames">Scroll each row of screens sideways to see all four.</p>
+    <div class="drafts">
+      <article class="d" id="draft-a">
+        <header><h2>A. Email only</h2><p>Everything happens by email. The site sends a receipt, and staff write the rest.</p><p class="solves">Finding the request and changing it: by email. Seeing the status: not possible, so problem 1 stays open.</p></header>
+        <div class="frames" tabindex="0" role="group" aria-label="Draft A, four screens">
+          <figure><div class="win"><header>topbuilderhome.com</header><div>
+            <p class="t">Request sent</p>
+            <p>We are emailing a copy to person@example.com.</p>
+            <p class="panel"><b>Next email by Monday, January&nbsp;11</b><br>An introduction, or a note that we have nobody yet.</p>
+            <p>No copy after a few minutes? Check your spam folder or <span class="und">write to us</span>.</p>
+          </div></div><figcaption>Right after sending</figcaption></figure>
+          <figure><div class="mail"><header><b>We have your kitchen remodel request</b>TopBuilder, Monday, January&nbsp;4</header><div>
+            <p>This is what you sent:</p>
+            <p class="panel">Kitchen remodel, M4M<br>In 1 to 3 months<br>$25,000 to $75,000<br>Remove the wall between kitchen and dining room, new island.</p>
+            <p>You will hear from us by <b>Monday, January&nbsp;11</b>.</p>
+            <p>To change or cancel it, reply to this email.</p>
+          </div></div><figcaption>While waiting</figcaption></figure>
+          <figure><div class="mail"><header><b>A contractor for your kitchen</b>TopBuilder, Friday, January&nbsp;8</header><div>
+            <p>This contractor does kitchens near M4M and can take yours on.</p>
+            <p class="panel"><b>Company name</b><br>Phone, email, past projects</p>
+            <p>You talk to them directly. You do not have to hire them.</p>
+            <p>Not the right fit? Reply, and we look for someone else.</p>
+          </div></div><figcaption>A contractor fits</figcaption></figure>
+          <figure><div class="mail"><header><b>No contractor for your kitchen yet</b>TopBuilder, Monday, January&nbsp;11</header><div>
+            <p>We do not have a contractor near M4M who can take this on yet. We will look again and write to you by <b>Monday, February&nbsp;8</b>.</p>
+            <p class="pick"><b>Keep it open</b>You do not need to do anything.</p>
+            <p class="pick"><b>Change it</b>Reply with what is different, such as a later start.</p>
+            <p class="pick"><b>Close it</b>Reply with the word “close”.</p>
+          </div></div><figcaption>Nobody fits yet</figcaption></figure>
+        </div>
+        <dl>
+          <div><dt>Checking progress without an account</dt><dd>Not possible. The homeowner waits for the next email. The card in the account still says “Sent”, unless staff start to change it by hand to “Replied”.</dd></div>
+          <div><dt>Changing or closing the request</dt><dd>By replying. Staff do it by hand, as today.</dd></div>
+          <div><dt>Staff work for each new status</dt><dd>Write an email.</dd></div>
+          <div><dt>What has to be built, besides the changes to the form</dt><dd>The receipt and the email to staff. The script that already answers contact messages can send both. The receipt repeats what was typed, so it needs a guard: anyone can type in someone else’s address.</dd></div>
+          <div><dt>What is likely to go wrong first</dt><dd>An email lands in spam, or staff forget to write and the homeowner sees the date pass.</dd></div>
+        </dl>
+      </article>
+
+      <article class="d" id="draft-b">
+        <header><h2>B. A page with its own link <span class="tag">Picked</span></h2><p>Each request gets its own page. The link comes by email, and no account is needed.</p><p class="solves">Seeing the status and asking for a change: with the link from the email. What was sent: only in that email, as in A.</p></header>
+        <div class="frames" tabindex="0" role="group" aria-label="Draft B, four screens">
+          <figure><div class="win"><header>topbuilderhome.com/#request/k7f2…</header><div>
+            <div class="row"><p class="t">Kitchen remodel</p><span class="st">Received</span></div>
+            <ol class="tl">
+              <li class="now"><b>Received</b>Monday, January&nbsp;4</li>
+              <li class="todo"><b>We look for a contractor</b></li>
+              <li class="todo"><b>You get an answer</b>By Monday, January&nbsp;11, even if nobody fits yet</li>
+            </ol>
+            <p class="panel">We are emailing this link to person@example.com. Nothing after a few minutes? Check your spam folder or <span class="und">write to us</span>.</p>
+            <p>Your email address is shown only this once. Other people who open the link see the progress, but not your name, email or phone.</p>
+          </div></div><figcaption>Right after sending</figcaption></figure>
+          <figure><div class="win"><header>topbuilderhome.com/#request/k7f2…</header><div>
+            <div class="row"><p class="t">Kitchen remodel</p><span class="st">Looking</span></div>
+            <ol class="tl">
+              <li><b>Received</b>Monday, January&nbsp;4</li>
+              <li class="now"><b>We are looking for a contractor</b>We read it on Tuesday, January&nbsp;5</li>
+              <li class="todo"><b>You get an answer</b>By Monday, January&nbsp;11, even if nobody fits yet</li>
+            </ol>
+            <p>What you sent is in the email.</p>
+            <p class="btns"><span class="b2">Change</span><span class="b2">Close request</span></p>
+          </div></div><figcaption>While waiting</figcaption></figure>
+          <figure><div class="win"><header>topbuilderhome.com/#request/k7f2…</header><div>
+            <div class="row"><p class="t">Kitchen remodel</p><span class="st">Introduced</span></div>
+            <ol class="tl">
+              <li><b>Received</b>Monday, January&nbsp;4</li>
+              <li><b>We looked for a contractor</b>We read it on Tuesday, January&nbsp;5</li>
+              <li class="now"><b>We introduced you by email</b>Friday, January&nbsp;8</li>
+            </ol>
+            <p class="panel">The contractor’s name and phone number are in that email. They are not shown here, because anyone with the link can open this page.</p>
+            <p class="btns"><span class="b2">Ask for someone else</span><span class="b2">Close request</span></p>
+            <p><span class="und">Create an account</span> to review the contractor after the job.</p>
+          </div></div><figcaption>A contractor fits</figcaption></figure>
+          <figure><div class="win"><header>topbuilderhome.com/#request/k7f2…</header><div>
+            <div class="row"><p class="t">Kitchen remodel</p><span class="st">No match yet</span></div>
+            <p>We do not have a contractor near M4M who can take this on yet. We will look again and write to you by <b>Monday, February&nbsp;8</b>.</p>
+            <p class="pick"><b>Keep it open</b>You do not need to do anything.</p>
+            <p class="pick"><b>Change it</b>Another start, budget or description.</p>
+            <p class="pick"><b>Close it</b>You can send a new one later.</p>
+          </div></div><figcaption>Nobody fits yet</figcaption></figure>
+        </div>
+        <dl>
+          <div><dt>Checking progress without an account</dt><dd>Yes, with the link from the email. Anyone else who gets the link can look too, so the page leaves out what was sent and who the contractor is.</dd></div>
+          <div><dt>Changing or closing the request</dt><dd>The homeowner asks on the page, then confirms by email, because anyone with the link could ask. Staff make the change by hand, as today.</dd></div>
+          <div><dt>Staff work for each new status</dt><dd>Set the new status in the database. The page and a short email then follow by themselves. The introduction is still written by hand.</dd></div>
+          <div><dt>What has to be built, besides the changes to the form</dt><dd>Everything A needs, plus a page, a place to store each status and its date without contact details, an email that asks the homeowner to confirm a change, new database rules, and a mail script that notices every change and tells the homeowner or staff. The card in the account has to show the same status.</dd></div>
+          <div><dt>What is likely to go wrong first</dt><dd>Staff answer by email but do not change the status, and the page keeps saying “Looking”. Or the email with the link gets lost.</dd></div>
+        </dl>
+      </article>
+
+      <article class="d" id="draft-c">
+        <header><h2>C. Follow it in an account</h2><p>After sending, the homeowner makes an account, with a password or with Google. The Requests tab shows the progress.</p><p class="solves">Seeing the status: only with an account. Finding the request and changing it: in the account, or by email as in A.</p></header>
+        <div class="frames" tabindex="0" role="group" aria-label="Draft C, four screens">
+          <figure><div class="win"><header>topbuilderhome.com</header><div>
+            <p class="t">Request sent</p>
+            <p>You will hear from us by <b>Monday, January&nbsp;11</b>, even if we have nobody yet. We are emailing a copy to person@example.com.</p>
+            <p>Create an account to follow it until then.</p>
+            <div class="fld">Email<span>person@example.com</span></div>
+            <div class="fld">Password<span></span></div>
+            <p class="btns"><span class="b1">Create account</span><span class="b2">Continue with Google</span><span class="b2">Not now</span></p>
+          </div></div><figcaption>Right after sending</figcaption></figure>
+          <figure><div class="win"><header>topbuilderhome.com/#account</header><div>
+            <div class="tabs"><span class="on">Requests</span><span>Reviews</span><span>Profile</span></div>
+            <div class="row"><p class="t">Kitchen remodel</p><span class="st">Looking</span></div>
+            <p>Sent Monday, January&nbsp;4<br>Read Tuesday, January&nbsp;5<br>Answer by <b>Monday, January&nbsp;11</b></p>
+            <p><span class="und">What you sent</span></p>
+            <p class="btns"><span class="b2">Change</span><span class="b2">Close request</span></p>
+          </div></div><figcaption>While waiting</figcaption></figure>
+          <figure><div class="win"><header>topbuilderhome.com/#account</header><div>
+            <div class="tabs"><span class="on">Requests</span><span>Reviews</span><span>Profile</span></div>
+            <div class="row"><p class="t">Kitchen remodel</p><span class="st">Introduced</span></div>
+            <p>Sent Monday, January&nbsp;4<br>Introduced <b>Friday, January&nbsp;8</b></p>
+            <p class="panel"><b>Company name</b><br>Phone, email, past projects</p>
+            <p>After the job you can review the contractor here, under Reviews.</p>
+            <p class="btns"><span class="b2">Ask for someone else</span><span class="b2">Close request</span></p>
+          </div></div><figcaption>A contractor fits</figcaption></figure>
+          <figure><div class="win"><header>topbuilderhome.com/#account</header><div>
+            <div class="tabs"><span class="on">Requests</span><span>Reviews</span><span>Profile</span></div>
+            <div class="row"><p class="t">Kitchen remodel</p><span class="st">No match yet</span></div>
+            <p>We do not have a contractor near M4M who can take this on yet. We will look again and write to you by <b>Monday, February&nbsp;8</b>.</p>
+            <p class="pick"><b>Keep it open</b>You do not need to do anything.</p>
+            <p class="pick"><b>Change it</b>Another start, budget or description.</p>
+            <p class="pick"><b>Close it</b>You can send a new one later.</p>
+          </div></div><figcaption>Nobody fits yet</figcaption></figure>
+        </div>
+        <dl>
+          <div><dt>Checking progress without an account</dt><dd>Not possible. People who choose “Not now” wait for an email. With an account, the homeowner also sees what was sent and who the contractor is.</dd></div>
+          <div><dt>Changing or closing the request</dt><dd>In the account, at once. That drops today’s rule that every change is confirmed by email. Without an account, by replying to the email, as in A.</dd></div>
+          <div><dt>Staff work for each new status</dt><dd>Set the new status in the database. The account and a short email then follow by themselves. For an introduction, staff also enter the contractor’s details and still write the email by hand.</dd></div>
+          <div><dt>What has to be built, besides the changes to the form</dt><dd>Everything A needs, plus a sign-up step, a way to tie the request to the new account, a place for each date and for the contractor’s contact details, new database rules, and the same mail script as in B.</dd></div>
+          <div><dt>What is likely to go wrong first</dt><dd>People skip the account and have no more than in A. For the others, staff can forget to set the status, as in B.</dd></div>
+        </dl>
+      </article>
+    </div>
+  </section>
+
+  <section class="band pickband">
+    <h2>Draft B was picked. Now you can click through it.</h2>
+    <p class="open"><a class="go" href="../prototype/index.html">Open the prototype</a> It plays the site and the homeowner’s inbox, from the form to the last email. Nothing typed there is sent.</p>
+    <div>
+      <p><b>Why it was recommended.</b> B is the only draft in which a homeowner can check on a request without an account, as long as they have the email with the link. Like C, it saves staff an email when nobody fits. The introduction is still written by hand, and setting the status is an extra step. An account can be offered later, with the introduction, because a review needs one.</p>
+      <p><b>What it costs.</b> B is more work than A, but it needs no new service: the same database, and the same mail script with more to do. The receipt and the email to staff can be built first, because all three drafts need them. If only a few requests arrive in a month, A would have been enough at first, but the card in the account would have kept saying “Sent”.</p>
+    </div>
+  </section>
+
+  <section class="band ink">
+    <h2>One request, from “Send” to an answer</h2>
+    <figure>
+      <p class="swipe s-flow">Scroll sideways to follow the whole path.</p>
+      <div class="scroll" tabindex="0" role="group" aria-label="Diagram of draft B, scrolls sideways on small screens">
+        <svg class="flow" text-anchor="middle" viewBox="-14 -2 1268 410" role="img" aria-label="The path of a request in draft B. The homeowner checks the request and sends it. Received: an answer is promised within five business days. Looking for a contractor: the date stays. From there a question can come back, Waiting for your answer, and the clock stops until the homeowner replies, which brings a new date. If a contractor fits, Contractor found, with name and phone by email; the homeowner can ask for another, with a new date. If nobody fits, No contractor yet, with the next look in four weeks; the homeowner can change the request, with a new date, or close it. A request is also closed when TopBuilder cannot help. A new one can be sent at any time. One dead end is left: a homeowner who loses the email has no way back to the page yet.">
+          <defs>
+            <marker id="bw" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="aw" d="M0 0L8 4L0 8Z"/></marker>
+            <marker id="br" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="ar" d="M0 0L8 4L0 8Z"/></marker>
+          </defs>
+          <g>
+            <rect x="0" y="168" width="150" height="64" rx="32"/>
+            <text x="75" y="195.5" class="b">Check, then send</text>
+            <text x="75" y="214.5">the last form step</text>
+          </g>
+          <g>
+            <rect x="243" y="168" width="184" height="64" rx="6"/>
+            <text x="335" y="195.5" class="b">Received</text>
+            <text x="335" y="214.5">answer in 5 business days</text>
+          </g>
+          <g>
+            <rect x="525" y="168" width="250" height="64" rx="6"/>
+            <text x="650" y="195.5" class="b">Looking for a contractor</text>
+            <text x="650" y="214.5">the date stays</text>
+          </g>
+          <g>
+            <rect x="1009" y="168" width="216" height="64" rx="6"/>
+            <text x="1117" y="195.5" class="b">Contractor found</text>
+            <text x="1117" y="214.5">name and phone by email</text>
+          </g>
+          <g>
+            <rect x="525" y="8" width="250" height="64" rx="6"/>
+            <text x="650" y="35.5" class="b">Waiting for your answer</text>
+            <text x="650" y="54.5">the clock stops</text>
+          </g>
+          <g>
+            <rect x="525" y="328" width="250" height="64" rx="6"/>
+            <text x="650" y="355.5" class="b">No contractor yet</text>
+            <text x="650" y="374.5">next look in 4 weeks</text>
+          </g>
+          <g>
+            <rect x="243" y="328" width="184" height="64" rx="6"/>
+            <text x="335" y="355.5" class="b">Closed</text>
+            <text x="335" y="374.5">you can send a new one</text>
+          </g>
+          <path class="go" d="M150 200H239" marker-end="url(#bw)"/>
+          <text class="lb" x="195" y="190" text-anchor="middle">You send it</text>
+          <path class="go" d="M427 200H521" marker-end="url(#bw)"/>
+          <text class="lb" x="474" y="190" text-anchor="middle">We read it</text>
+          <path class="go" d="M600 168V76" marker-end="url(#bw)"/>
+          <text class="lb" x="612" y="125" text-anchor="start">We ask</text>
+          <path class="go" d="M700 72V164" marker-end="url(#bw)"/>
+          <text class="lb" x="712" y="125" text-anchor="start">You reply: a new date</text>
+          <path class="go" d="M775 186H1005" marker-end="url(#bw)"/>
+          <text class="lb" x="890" y="176" text-anchor="middle">One fits</text>
+          <path class="go" d="M1009 214H779" marker-end="url(#bw)"/>
+          <text class="lb" x="892" y="234" text-anchor="middle">You ask for another: a new date</text>
+          <path class="go" d="M600 232V324" marker-end="url(#bw)"/>
+          <text class="lb" x="612" y="285" text-anchor="start">Nobody fits</text>
+          <path class="go" d="M700 328V236" marker-end="url(#bw)"/>
+          <text class="lb" x="712" y="285" text-anchor="start">You change it: a new date</text>
+          <path class="go" d="M775 360H1117V236" marker-end="url(#bw)"/>
+          <text class="lb" x="946" y="350" text-anchor="middle">Second look: one fits</text>
+          <path class="go" d="M525 360H431" marker-end="url(#bw)"/>
+          <text class="lb" x="478" y="350" text-anchor="middle">You close it</text>
+          <path class="go" d="M548 232V296H335V324" marker-end="url(#bw)"/>
+          <text class="lb" x="441" y="286" text-anchor="middle">We cannot help</text>
+          <path class="go bad" d="M270 232V296H75V324" marker-end="url(#br)"/>
+          <text class="lb" x="172" y="286" text-anchor="middle">You lose the email</text>
+          <g class="dead">
+            <rect x="0" y="328" width="150" height="64" rx="6"/>
+            <text x="75" y="355.5">No way back</text>
+            <text x="75" y="374.5">to the page yet</text>
+          </g>
+        </svg>
+      </div>
+      <figcaption>The square boxes are what the request page can say, and every arrow between two of them also sends an email. The homeowner can close the request in any status. A new date is five business days from then. When a date passes without an answer, the page and one email say so by themselves. The dashed red box is a dead end that this design does not solve yet. Compare it with <a href="#blueprint">today’s path</a>.</figcaption>
+    </figure>
+  </section>
+
+  <section class="band">
+    <h2 id="adds">What the prototype changes and adds</h2>
+    <p class="sub">Most of these changes come from several rounds of AI reviewers. They went through it as a homeowner, a designer, a researcher, the person who answers the requests, the person who runs the test, someone who uses only a keyboard, and someone who tries to break it.</p>
+    <ol class="needs">
+      <li><b>Confirming takes effect at once</b><p>In the draft, staff made every change by hand, which meant a second wait. Now a button on the page does it. The email only leads there, because some mail programs open links by themselves.</p></li>
+      <li><b>A date never moves in silence</b><p>A change starts the five business days again. The form and the email say so.</p></li>
+      <li><b>“Keep it open” is a sentence, not a choice</b><p>It looked like a button and did nothing.</p></li>
+      <li><b>Plainer status words</b><p>“Introduced” became “Contractor found”, “No match yet” became “No contractor yet”.</p></li>
+      <li><b>A mistyped email address can be corrected</b><p>In the draft, one wrong letter in the address meant that no email came. The only way out was to write to TopBuilder.</p></li>
+      <li><b>The form says who gets the contact details</b><p>It says so above “Send request”, so nobody is surprised when a contractor calls.</p></li>
+      <li><b>A late answer is admitted by email too</b><p>In the draft, nothing happened when a date passed. Now the page and one email say so, and staff do not have to do anything for that.</p></li>
+      <li><b>Staff get a list every business day</b><p>It shows what is due, what is late and who is waiting for an answer. It is part of the design, but the prototype does not show it.</p></li>
+    </ol>
+    <h3 class="more">Cases the draft did not draw</h3>
+    <ul class="added">
+      <li><a href="../prototype/index.html#see-question"><img src="img/proto-question.webp" width="716" height="1000" alt="Request page with the status Waiting for your answer. The question is in the email.">We have a question</a></li>
+      <li><a href="../prototype/index.html#see-late"><img src="img/proto-late.webp" width="716" height="1000" alt="Request page with the status Our answer is late, in red, and an apology.">The promised date has passed</a></li>
+      <li><a href="../prototype/index.html#see-again"><img src="img/proto-again.webp" width="716" height="1000" alt="Request page while TopBuilder looks for another contractor, with a new date.">Looking for another contractor</a></li>
+      <li><a href="../prototype/index.html#see-cannot"><img src="img/proto-cannot.webp" width="716" height="1000" alt="Request page closed by TopBuilder, because it has no contractor for the project.">TopBuilder cannot help</a></li>
+      <li><a href="../prototype/index.html#see-sure"><img src="img/proto-sure.webp" width="716" height="1000" alt="Page that asks: Change your request? With the change and the buttons Yes and No.">Confirming a change</a></li>
+    </ul>
+    <dl class="title-block">
+      <div><dt>Project</dt><dd>TopBuilder website, topbuilderhome.com</dd></div>
+      <div><dt>Sheet</dt><dd>Drafts, 3 of 4</dd></div>
+      <div><dt>Drawn</dt><dd>December 29, 2026</dd></div>
+      <div><dt>Made with</dt><dd>Claude, from the Audit and Workflow tabs</dd></div>
+      <div class="wide"><dt>Not confirmed</dt><dd>No draft has been shown to a homeowner or built into the site. The five-day promise and the four-week second look are placeholders. The reviewers were AI, so they do not replace the test.</dd></div>
+      <div class="wide"><dt>Next</dt><dd><a href="#test">Five homeowners try the prototype.</a> The site owner answers the <a href="#ask">five questions</a> on the Workflow tab. The receipt email can be built in the meantime.</dd></div>
+    </dl>
+  </section>
+</div>
+
+<!-- ============================== Test ============================== -->
+<div class="view" id="test">
+  <section class="band hero">
+    <h1>Try it with five homeowners before building it</h1>
+    <p class="lead">The test shows where people get stuck. Five people are enough to find <a href="https://www.nngroup.com/articles/how-many-test-users/">most of the problems</a> and too few for numbers, so there are no ratings here, only what people did and said. This page is the script: read the lines in quotation marks aloud, but a hint only when someone is stuck. Next to each step it says what to look for.</p>
+    <p class="open"><a class="go" href="#script">Go to the script</a> Go through all three stories yourself first.</p>
+  </section>
+
+  <section class="band">
+    <h2>What the test should answer</h2>
+    <ol class="needs">
+      <li><b>After sending, do people know what happens next, and when?</b></li>
+      <li><b>Do they notice that there is a contractor, find the phone number, and see why it is not on the page?</b></li>
+      <li><b>What do they do when TopBuilder asks a question, and when the answer is late?</b></li>
+      <li><b>Do they notice that nothing changes until they confirm?</b></li>
+      <li><b>When there is no contractor yet, do they know that they can wait, change the request or close it?</b></li>
+      <li><b>When no new email comes, how do they look up their request? And how without any email?</b><p>The design has no answer to the second question yet.</p></li>
+    </ol>
+  </section>
+
+  <section class="band sheet">
+    <h2>Before the first test</h2>
+    <ol class="needs">
+      <li><b>Invite five people</b><p>They have renovated in the last two years or plan to. Nobody who works as a contractor, works on TopBuilder or has seen these drafts. At least one person whose first language is not English, and one who rarely uses sites like this.</p></li>
+      <li><b>Put the prototype online</b><p>Testers open it on their own phone, so it needs a web address, not a file on your computer. The site owner has a private copy online that can be shared. Then open the three links once in a private window, to see that they work for someone who is not signed in.</p></li>
+      <li><b>Plan one hour for each person</b><p>5 minutes to welcome them, 20, 12 and 10 for the stories, 5 to close, and the rest for links and delays. Keep half an hour free before the next person, to finish your notes. Everyone gets the stories in the same order.</p></li>
+      <li><b>Put this on the table</b><p>Their own phone, because many people read their email on one. It is charged and set to Do Not Disturb, so that no private message gets into the recording. Your laptop with this page and the note sheet. A second phone that films their screen from above and records the voices. A card that says Robin Example, person@example.com, M4M. In a video call they share their screen, and you send the card as a message.</p></li>
+      <li><b>Send each link when its story starts</b><p>Not before. The three links are the address of the prototype with #test-1, #test-2 or #test-3 at the end.</p></li>
+      <li><b>Ask before you record</b><p>Record only if they say yes. Otherwise write down what they say, in their words.</p></li>
+      <li><b>Do one trial run that does not count</b><p>With a friend, on an iPhone and on an Android phone if you can, because nobody has tried the prototype on a real phone yet. Check the links, the time and your own lines.</p></li>
+    </ol>
+  </section>
+
+  <section class="band" id="script">
+    <h2>The script</h2>
+
+    <h3 class="part">Welcome <span>5 minutes</span></h3>
+    <div class="say">
+      <p>“Thank you for helping. This is a new design for TopBuilder, a website that finds a contractor for people who want to renovate. I am testing the design, not you, so nothing you do can be wrong. It is not finished, so what does not work is the most useful thing you can tell me. Nothing you type is sent to anyone.”</p>
+      <p>“The page plays two things: the TopBuilder website and your email. You switch between them at the top. You do not need your own email today.”</p>
+      <p>“Please think aloud: tell me what you see, what you expect and what surprises you. When you ask me something, I may not answer right away, because I want to see what you would do without me.”</p>
+      <p>“Later you will see a button called ‘Go to a later day’. It makes the days pass. Please press it only when I ask you to.”</p>
+      <p>“May I record the screen and our voices? Only I watch it, to check my notes, and then I delete it. You can stop at any time.”</p>
+      <p>“Before we start: have you ever looked for a contractor? How did you do it?”</p>
+    </div>
+
+    <h3 class="part">Story 1. A project they choose <span>20 minutes</span></h3>
+    <p class="links"><a href="../prototype/index.html#test-1">Open story 1</a> <button type="button" class="copy-it" data-copy="../prototype/index.html#test-1" hidden>Copy the link</button><span role="status"></span></p>
+    <table class="stack script">
+      <thead><tr><th>Date in the prototype</th><th>What you do and say</th><th>What to look for</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Monday, January&nbsp;4</th><td data-l="Do and say"><i>Give them the card.</i> “Think of something you would like to change in your kitchen, your bathroom or your basement. You want TopBuilder to find a contractor for it. This card has the name, the email address and the postal code for today. Go on until you feel that you are done.”</td><td data-l="Look for">They read the list in the last step before they send the request.</td></tr>
+        <tr><th scope="row">After sending</th><td data-l="Do and say">“What happens now? And when?” <i>After their answer:</i> “And then?”</td><td data-l="Look for">They name Monday, January&nbsp;11, five business days or about a week. It is also right that an email with the link comes first.<p class="tip"><b>Hint</b> “Read the first lines again. Do they name a day?”</p></td></tr>
+        <tr><th scope="row">Tuesday, January&nbsp;5</th><td data-l="Do and say"><i>Ask them to press the button.</i> “It is the next day. Do what you would do.”</td><td data-l="Look for">What they do first: the site, the email or nothing. All three are fine, because the page says that they do not need to do anything. The site does not show the request. If they start to fill in the form again, ask why. Then ask them to open their email.</td></tr>
+        <tr><th scope="row">Friday, January&nbsp;8</th><td data-l="Do and say"><i>Ask them to press it again.</i> “It is Friday. Do what you would do.”</td><td data-l="Look for">They notice that there is a contractor. Write down where they read it first.<p class="tip"><b>Hint</b> “Is there anything new from TopBuilder?”</p></td></tr>
+        <tr><th scope="row">The same day</th><td data-l="Do and say">“Your brother wants to help you. He asks for the contractor’s phone number, and he asks what you told TopBuilder about the work. Show me where you find both.”</td><td data-l="Look for">The number is in the email of January&nbsp;8. Their own words are in the first email.<p class="tip"><b>Hint</b> “Which emails have you had from TopBuilder?”</p></td></tr>
+        <tr><th scope="row">The same day</th><td data-l="Do and say">“You called the contractor. Their price is far above what you want to spend. What do you do now?” <i>If they would look for someone without TopBuilder:</i> “You want TopBuilder to do that for you. Show me what you do.”</td><td data-l="Look for">They ask for another contractor on the page. Then they go to the email and confirm.<p class="tip"><b>Hint</b> “What does your request page offer?”</p><p class="tip"><b>Hint</b> “What does the page ask you to do next?”</p></td></tr>
+        <tr><th scope="row">After confirming</th><td data-l="Do and say">“When do you hear from TopBuilder now?” <i>Then, with the request page open:</i> “The phone number and what you wrote are not on this page. What do you think is the reason?” <i>Go to story 2.</i></td><td data-l="Look for">They name Friday, January&nbsp;15, five business days or about a week. They say that it is for their privacy, or that other people could open the page.<p class="tip"><b>Hint</b> “Read the first lines again. Do they name a day?”</p></td></tr>
+      </tbody>
+    </table>
+
+    <h3 class="part">Story 2. A bathroom and a question <span>12 minutes</span></h3>
+    <p class="links"><a href="../prototype/index.html#test-2">Open story 2</a> <button type="button" class="copy-it" data-copy="../prototype/index.html#test-2" hidden>Copy the link</button><span role="status"></span></p>
+    <p class="scene">They read this first. Read it out again if they forget it: “Two days ago you asked TopBuilder to find a contractor for your bathroom: a walk-in shower where the tub is now, and new tile. You live in a house.”</p>
+    <table class="stack script">
+      <thead><tr><th>Date in the prototype</th><th>What you do and say</th><th>What to look for</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Wednesday, January&nbsp;6</th><td data-l="Do and say">“Please read this, and tell me in your own words what has happened so far.” <i>Then:</i> “Do what you would do on a normal Wednesday.”</td><td data-l="Look for">They open the email and answer it with a reply. The date button works only after that. It also works if they write the answer under “Change request” and confirm it. Write down which one they used.<p class="tip"><b>Hint</b> “Is there anything new from TopBuilder?”</p></td></tr>
+        <tr><th scope="row">After the reply</th><td data-l="Do and say">“When do you hear from TopBuilder?”</td><td data-l="Look for">They name Wednesday, January&nbsp;13, five business days or about a week. January&nbsp;11 is the old date and does not count.<p class="tip"><b>Hint</b> “Read the end of the question again. Does it name a day?”</p></td></tr>
+        <tr><th scope="row">Thursday, January&nbsp;7</th><td data-l="Do and say"><i>Ask them to press the button.</i> “It is the next day. Do what you would do.” <i>If they do nothing, or only look at the site:</i> “You look at your email, as on any other day.”</td><td data-l="Look for">They read that the answer comes by Wednesday, January&nbsp;13. Do not ask about the date. Go on when they have read this email, because the next step is about it.</td></tr>
+        <tr><th scope="row">Monday, January&nbsp;11</th><td data-l="Do and say"><i>Ask them to press it again.</i> “It is Monday, and you have heard nothing since Thursday. You want to know how it is going. Show me what you do.”</td><td data-l="Look for">They open an older email and press its button. Write down what they open first, the site or the email, and whether they look for an account.<p class="tip"><b>Hint</b> “Which emails have you had from TopBuilder?”</p></td></tr>
+        <tr><th scope="row">Thursday, January&nbsp;14</th><td data-l="Do and say"><i>Ask them to press it again.</i> “It is Thursday, January&nbsp;14. Do what you would do.” <i>After the email:</i> “What do you think of that? What do you do now, if anything?” <i>Go to story 3.</i></td><td data-l="Look for">They know that the request is still open and that they do not need to send it again. Write down whether they would still trust TopBuilder.<p class="tip"><b>Hint</b> “Is there anything new from TopBuilder?”</p><p class="tip"><b>Hint</b> “What does the email say about your request?”</p></td></tr>
+      </tbody>
+    </table>
+
+    <h3 class="part">Story 3. A basement, and nobody for it <span>10 minutes</span></h3>
+    <p class="links"><a href="../prototype/index.html#test-3">Open story 3</a> <button type="button" class="copy-it" data-copy="../prototype/index.html#test-3" hidden>Copy the link</button><span role="status"></span></p>
+    <p class="scene">They read this first. Read it out again if they forget it: “A week ago you asked TopBuilder to find a contractor for your basement: a bedroom, a bathroom with a shower, and a place for the laundry. You wanted to start as soon as possible and to spend less than $25,000.”</p>
+    <table class="stack script">
+      <thead><tr><th>Date in the prototype</th><th>What you do and say</th><th>What to look for</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Monday, January&nbsp;11</th><td data-l="Do and say">“Please read this, and tell me in your own words what has happened so far. Then do what you would do.” <i>After the first email:</i> “What happens now? And when?”</td><td data-l="Look for">They say that TopBuilder looks again and writes by Monday, February&nbsp;8, or in about four weeks.<p class="tip"><b>Hint</b> “Read the first lines again. Do they name a day?”</p></td></tr>
+        <tr><th scope="row">The same day</th><td data-l="Do and say">“Which choices do you have now?”</td><td data-l="Look for">They name waiting, changing the request and closing it. Write down which one they miss.<p class="tip"><b>Hint</b> “What does your request page offer?”</p></td></tr>
+        <tr><th scope="row">The same day</th><td data-l="Do and say">“You have talked about it at home. You can spend up to $75,000, and the work can wait until June. What do you do now, if anything?” <i>If they do nothing:</i> “You want TopBuilder to know this. Show me what you do.”</td><td data-l="Look for">They change the request. Then they go to the email and confirm.<p class="tip"><b>Hint</b> “What does the page ask you to do next?”</p></td></tr>
+        <tr><th scope="row">After confirming</th><td data-l="Do and say">“When do you hear from TopBuilder now?” <i>Then:</i> “How was that for you, from the first tap to the last?”</td><td data-l="Look for">They name Monday, January&nbsp;18, five business days or about a week. February&nbsp;8 is the old date and does not count. The second question has no right answer. It shows whether confirming by email is too much work.<p class="tip"><b>Hint</b> “Read the first lines again. Do they name a day?”</p></td></tr>
+      </tbody>
+    </table>
+
+    <h3 class="part">Closing <span>5 minutes</span></h3>
+    <div class="say">
+      <p>“You have deleted every email from TopBuilder, and you want to know how your request is going. What do you do?”</p>
+      <p>“What was the most confusing moment today?”</p>
+      <p>“Was there something you wanted to know and could not find?”</p>
+      <p>“Thank you. That was all. Now I can answer your questions.”</p>
+    </div>
+  </section>
+
+  <section class="band sheet">
+    <h2>While the test runs</h2>
+    <ol class="needs">
+      <li><b>Someone is stuck</b><p>Wait ten seconds. Then ask “What are you looking for?” If that does not help, read out the hint next to the step, and write down that you did. Everyone gets the same hint.</p></li>
+      <li><b>Someone replies to an email instead of using the page</b><p>That is a result, not a mistake, because staff act on a reply. Write it down and say: “That works too. Now suppose you do not want to write an email. How else could you do it?”</p></li>
+      <li><b>The new email is not there</b><p>An email that answers something they just did arrives after 15 seconds. On the real site it would not be there at once either.</p></li>
+      <li><b>Someone asks for something and stops before the email</b><p>In story 1 ask “Is TopBuilder looking for someone else now? How do you know?” In story 3 ask “Is it changed now? How do you know?”</p></li>
+      <li><b>The button was pressed too early</b><p>On the date screen, first press “Open your email”. Then open the prototype menu, the three dots at the top right, and choose “Go back one step”. It goes back one step only.</p></li>
+      <li><b>Someone closes the request or sends a new one</b><p>That is a result: ask why, and write it down. The dates may now differ from this script. To get back, open the prototype menu. “Go back one step” leads to the day before, so ask them to press “Go to a later day” again. On the first day of a story, and so in all of story 3, it is not there. Then choose “Start this test again”, which deletes what they typed.</p></li>
+      <li><b>Story 1 takes longer than 25 minutes</b><p>Leave out the price and the confirming, because they confirm something in story 3 too. Write a dash in lines 7 to 9. Then ask them to open their request page, and ask why the phone number is not on it.</p></li>
+      <li><b>Someone thinks the company is real</b><p>The company, its number and its email address are invented. Say so before they call.</p></li>
+    </ol>
+  </section>
+
+  <section class="band">
+    <div class="sheetnote">
+      <div>
+        <h2>One note sheet for each person</h2>
+        <p class="sub">Paste it into any document. Lines without a star get one letter, and then what they did and said. Lines with a star get only words. Line 8 says more than line 20, because in story 3 they confirm for the second time.</p>
+        <h3 class="more">After the five tests</h3>
+        <p>Put the five sheets side by side. Where two or more people needed a hint or gave up, the design changes. Where two or more replied instead of using the page, a reply is their normal way, and the page should offer it for that step. Where only one person had trouble, look for the reason first. Do not use percentages: one of five is one person.</p>
+        <h3 class="more">What this test cannot show</h3>
+        <p>Whether people really wait five days, whether staff can keep the date, and whether people trust a real company. Here the companies are invented, and several days pass with one press.</p>
+      </div>
+      <div class="copy"><button type="button" class="copy-it" data-from="sheet" hidden>Copy the note sheet</button><span role="status"></span>
+<pre id="sheet" tabindex="0" aria-label="Note sheet">TopBuilder prototype test
+Person:          Date:          Phone or computer:
+Has renovated, or plans to:
+How they looked for a contractor before:
+May be recorded: yes / no
+
+A = alone, H = with a hint, N = gave up, - = not asked
+R = replied to an email instead of using the page
+Lines with * get words, not a letter.
+
+Story 1
+1. Reads the list before sending:
+2. Knows what happens next (January 11):
+3.* Does first the next day: site, email or nothing:
+4. Notices that there is a contractor (January 8):
+5. Finds the phone number:
+6. Finds their own words:
+7. Asks for another contractor:
+8. Goes to the email and confirms:
+9. Knows the new date (January 15):
+10.* Why the number is not on the page:
+
+Story 2
+11. Answers the question (a reply is right: A, H or N):
+12. Knows when they hear back (January 13):
+13.* Opens first, site or email. Looks for an account? (January 11):
+14. No new email: finds the request page (January 11):
+15. Late answer: knows the request is still open (January 14):
+16.* What they would do about it. Still trusts TopBuilder?
+
+Story 3
+17. Knows what happens next (February 8):
+18. Knows that they can wait, change or close:
+19. Asks for the change:
+20. Goes to the email and confirms:
+21. Knows the new date (January 18):
+22.* What they say about confirming:
+
+Closing
+23.* How they would find the request without the emails:
+24.* Most confusing moment:
+25.* Could not find:</pre></div>
+    </div>
+    <dl class="title-block">
+      <div><dt>Project</dt><dd>TopBuilder website, topbuilderhome.com</dd></div>
+      <div><dt>Sheet</dt><dd>Test, 4 of 4</dd></div>
+      <div><dt>Written</dt><dd>December 29, 2026</dd></div>
+      <div><dt>Made with</dt><dd>Claude, from the prototype</dd></div>
+      <div class="wide"><dt>Not confirmed</dt><dd>Nobody has taken this test yet. The prototype has only been tried in a browser, at phone and at computer size, not on a real phone. The times are estimates until the trial run.</dd></div>
+      <div class="wide"><dt>Next</dt><dd>The site owner invites five people and runs the test. Then the design changes once, where it has to.</dd></div>
+    </dl>
+  </section>
+</div>
+</main>
+<dialog id="big" aria-label="Larger picture"><div class="bar"><span hidden>Scroll sideways to see the rest.</span><button type="button">Close</button></div></dialog>
+
+<script>
+(function () {
+  var views = [].slice.call(document.querySelectorAll(".view"));
+  var tabs = [].slice.call(document.querySelectorAll(".top nav a"));
+  var left = {}, clicked = false;
+  function show() {
+    var id = location.hash.slice(1), target = (id && document.getElementById(id)) || views[0];
+    var view = target.closest(".view") || views[0];
+    views.forEach(function (v) { v.classList.toggle("on", v === view); });
+    tabs.forEach(function (t) {
+      if (t.getAttribute("href") === "#" + view.id) t.setAttribute("aria-current", "page"); else t.removeAttribute("aria-current");
+    });
+    return target;
+  }
+  function go(target) {
+    if (target.classList.contains("view")) return window.scrollTo(0, 0);
+    target.scrollIntoView();
+    target.tabIndex = -1;
+    target.focus({ preventScroll: true });
+  }
+  document.documentElement.classList.add("js");
+  [].forEach.call(document.querySelectorAll("a.n, .flow a"), function (a) { a.setAttribute("aria-label", "Problem " + a.textContent.trim()); });
+  var first = show();
+  if (location.hash.length > 1) go(first);
+  addEventListener("click", function (event) {
+    var link = event.target.closest && event.target.closest('a[href^="#"]');
+    if (link && link.getAttribute("href") !== location.hash) { left[location.hash] = window.scrollY; clicked = true; }
+  });
+  addEventListener("hashchange", function () {
+    var target = show();
+    if (clicked || !(location.hash in left)) go(target); else window.scrollTo(0, left[location.hash]);
+    clicked = false;
+  });
+
+  [].forEach.call(document.querySelectorAll(".copy-it"), function (button) {
+    var from = document.getElementById(button.dataset.from), note = button.nextElementSibling;
+    button.hidden = false;
+    button.addEventListener("click", function () {
+      function done() {
+        if (!from && /^(file:|https?:\/\/(localhost|127\.0\.0\.1)[:\/])/.test(text)) { note.textContent = "Copied, but this address only works on this computer."; return; }
+        note.textContent = "Copied.";
+        setTimeout(function () { note.textContent = ""; }, 4000);
+      }
+      // Without the clipboard the text is shown and selected, ready to copy by hand.
+      function byHand() {
+        if (!from) note.textContent = text;
+        getSelection().selectAllChildren(from || note);
+        var ok = false;
+        try { ok = document.execCommand("copy"); } catch (error) { ok = false; }
+        if (ok) done(); else if (from) note.textContent = "The text is selected. Copy it now.";
+      }
+      var text = from ? from.textContent : new URL(button.dataset.copy, location.href).href;
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, byHand); else byHand();
+    });
+  });
+
+  var big = document.getElementById("big"), picture = big.appendChild(new Image());
+  if (!big.showModal) return;
+  addEventListener("hashchange", function () { big.close(); });
+  addEventListener("click", function (event) {
+    var link = event.target.closest && event.target.closest("a.zoom");
+    if (!link || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    event.preventDefault();
+    var small = link.querySelector("img");
+    picture.src = link.href;
+    picture.alt = small.alt;
+    big.style.setProperty("--w", small.getAttribute("width") + "px");
+    big.showModal();
+    big.scrollTo(0, 0);
+    big.querySelector("span").hidden = big.scrollWidth <= big.clientWidth;
+  });
+  big.addEventListener("click", function (event) {
+    if (event.target === big || event.target.tagName === "BUTTON") big.close();
+  });
+})();
+</script>
+</body>
+</html>

@@ -4,7 +4,7 @@
 
 **Goal:** a web page on which a homeowner can send a request, follow it and answer its emails, ready for a test with about five people.
 
-**Architecture:** plain files without a build step. `flow.js` holds the state and the rules and knows nothing about the page. `words.js` holds the sentences of the form, the request page, the emails and the prototype itself; the home page, the footer and the list of screens keep their own. `screens.js` lists the screens that open directly with example data. `app.js` draws the site, the inbox and the bar around them, and moves between them with the hash. `site.css` is a copy of the site's stylesheet, `site-parts.js` a copy of the few parts it repeats. The source stays with the published page.
+**Architecture:** plain files without a build step. `flow.js` holds the state and the rules and knows nothing about the page. `words.js` holds the sentences of the form, the request page, the emails and the prototype itself; the home page, the footer and the list of screens keep their own. `screens.js` lists the screens that open directly with example data. `app.js` draws the site, the inbox and the bar around them, and moves between them with the hash. `site.css` is a copy of the site's stylesheet, `site-parts.js` a copy of the few parts it repeats. The source stays with the published page (now also in `design/prototype/`, with its checks).
 
 **Tech Stack:** HTML, CSS, plain JavaScript; Node's test runner for the rules, Playwright for the page.
 

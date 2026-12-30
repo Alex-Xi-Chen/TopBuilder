@@ -95,4 +95,4 @@ The prototype does not settle these. They belong to the plan for the real thing.
 
 - Nothing typed leaves the browser. The page makes no requests except for its own files.
 - Contractors come from the demonstration version's invented list, with 555-01xx numbers and `.example` addresses, and are marked as invented.
-- The source stays with the page, as in the first round.
+- The source stays with the page, as in the first round, until the prototype is finished. Since then it is also in `design/prototype/`, at the owner's request.

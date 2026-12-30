@@ -63,6 +63,7 @@ src/demo-data.js      Made-up contractors for the demonstration version
 src/demo-backend.js   In-memory stand-in for Firebase in the demonstration version
 src/styles.css        Styles
 src/assets/           Logo, icons, WebP photos, and the Archivo font
+design/               Design review of the request flow and a clickable prototype of a new one: a proposal, not deployed (see its README)
 ```
 
 The site runs locally without a build step. It loads three.js from `src/vendor/` on demand and the Firebase SDK from Google (`www.gstatic.com`) at run time. Pages are hash routes, for example `#how/reviews`, `#match/kitchen`, `#guides/basement`, `#guide/adu-design`, `#checklists/bathroom`. Addresses from the earlier version of the site (`#community`, `#article/<id>`, `#join`, `#search`, `#team`) lead to the matching new page.

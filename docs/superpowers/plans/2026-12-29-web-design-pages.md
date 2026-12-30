@@ -4,7 +4,7 @@
 
 **Goal:** one private web page with three tabs (audit, blueprint, drafts), ready for the owner to pick a draft.
 
-**Architecture:** a static `index.html` with a stylesheet, a small script and screenshots, published as an artifact. The hash (`#audit`, `#blueprint`, `#drafts`) chooses the tab. The source stays with the published page.
+**Architecture:** a static `index.html` with a stylesheet, a small script and screenshots, published as an artifact. The hash (`#audit`, `#blueprint`, `#drafts`) chooses the tab. The source stays with the published page (now also in `design/review/`, where a fourth tab, `#test`, came with the prototype).
 
 **Tech Stack:** HTML, CSS, plain JavaScript; Playwright for checks and screenshots.
 

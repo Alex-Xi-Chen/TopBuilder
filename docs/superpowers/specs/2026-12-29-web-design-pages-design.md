@@ -41,7 +41,7 @@ This round delivers 1, 2 and the drafts of 3, and stops for the owner to pick a 
 - Matching is done by hand. Firebase is on the Spark plan, so there are no Cloud Functions; the one scheduled job is the Apps Script that mails contact messages.
 - An account is optional when sending a request.
 - Nothing is submitted on the public site during the checks. Forms are filled in only on `/demo/`, with off-site requests blocked.
-- This repository is public. The pages are published as private web pages that the owner can share by link, and their source is kept there, not here.
+- This repository is public. The pages are published as private web pages that the owner can share by link, and at first their source was kept there, not here. Once both were finished, the owner asked for them to be added to the repository: see `design/`.
 
 ## Approaches considered (what the prototype covers)
 
