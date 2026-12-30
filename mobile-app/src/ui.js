@@ -379,7 +379,7 @@ export function Check({ checked, onToggle, children, small, ...rest }) {
     <Pressable onPress={onToggle} accessibilityRole="checkbox" aria-checked={!!checked} style={styles.check} hitSlop={4} {...rest}>
       <View style={[styles.box, checked && styles.boxOn]}>{checked ? <Ionicons name="checkmark" size={16} color={colors.ink} /> : null}</View>
       <View style={{ flex: 1 }}>
-        {typeof children === "string" ? <Text style={[small ? type.small : type.body, small && { color: colors.ink }, checked && !small && styles.checkDone]}>{children}</Text> : children}
+        {typeof children === "string" ? <Text style={[small ? type.small : styles.checkText, small && { color: colors.ink }, checked && !small && styles.checkDone]}>{children}</Text> : children}
       </View>
     </Pressable>
   );
@@ -667,6 +667,10 @@ const styles = StyleSheet.create({
   check: { flexDirection: "row", gap: 12, alignItems: "flex-start", paddingVertical: 2 },
   box: { width: 24, height: 24, marginTop: 1, borderWidth: 1.5, borderColor: colors.ink, borderRadius: radius.sm, alignItems: "center", justifyContent: "center", backgroundColor: colors.paper },
   boxOn: { backgroundColor: colors.brand },
+  // For one run on the simulators: is it the frame's missing hair that costs this
+  // row its second line on a 3x screen? The frame stays as it is, the lines take
+  // two hundredths of a point less.
+  checkText: { ...type.body, lineHeight: 24.99 },
   checkDone: { color: colors.ink3, textDecorationLine: "line-through", textDecorationColor: colors.line2 },
   progress: { gap: 8 },
   progressBar: { height: 10, borderRadius: 5, borderWidth: 1.5, borderColor: colors.ink, backgroundColor: colors.paper, overflow: "hidden" },

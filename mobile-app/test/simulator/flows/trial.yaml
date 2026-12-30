@@ -1,0 +1,16 @@
+# For one run only: texts of two lines at heights where a frame should come out a
+# hair too short for them (../../../src/screens/trial.js).
+appId: com.topbuilderhome.app
+---
+- runFlow: parts/start.yaml
+- tapOn:
+    id: tab-Account
+- scrollUntilVisible:
+    element: "Trial"
+    speed: 80
+- tapOn: "Trial"
+- extendedWaitUntil:
+    visible: "first second"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: trial-top
