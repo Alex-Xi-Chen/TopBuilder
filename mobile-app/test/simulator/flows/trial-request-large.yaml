@@ -1,0 +1,54 @@
+# For one run: every new part, by name and in pictures. It goes again.
+appId: com.topbuilderhome.app
+---
+- runFlow: parts/start.yaml
+- scrollUntilVisible:
+    element: "Get matched"
+    timeout: 60000
+- swipe:
+    start: "50%, 60%"
+    end: "50%, 45%"
+    duration: 900
+- waitForAnimationToEnd
+- tapOn: "Get matched"
+- extendedWaitUntil:
+    visible: "Close"
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: large-request
+- swipe:
+    start: "50%, 78%"
+    end: "50%, 24%"
+    duration: 1100
+- waitForAnimationToEnd
+- takeScreenshot: large-request-02
+- swipe:
+    start: "50%, 78%"
+    end: "50%, 24%"
+    duration: 1100
+- waitForAnimationToEnd
+- takeScreenshot: large-request-03
+- swipe:
+    start: "50%, 78%"
+    end: "50%, 24%"
+    duration: 1100
+- waitForAnimationToEnd
+- takeScreenshot: large-request-04
+- swipe:
+    start: "50%, 78%"
+    end: "50%, 24%"
+    duration: 1100
+- waitForAnimationToEnd
+- takeScreenshot: large-request-05
+- swipe:
+    start: "50%, 78%"
+    end: "50%, 24%"
+    duration: 1100
+- waitForAnimationToEnd
+- takeScreenshot: large-request-06
+- swipe:
+    start: "50%, 78%"
+    end: "50%, 24%"
+    duration: 1100
+- waitForAnimationToEnd
+- takeScreenshot: large-request-07

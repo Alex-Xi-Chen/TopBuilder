@@ -1,0 +1,18 @@
+# For one run: every new part, by name and in pictures. It goes again.
+appId: com.topbuilderhome.app
+---
+- runFlow: parts/start.yaml
+- tapOn:
+    id: tab-Account
+- scrollUntilVisible:
+    element: "Lines"
+    centerElement: true
+    speed: 60
+    timeout: 90000
+- tapOn: "Lines"
+- extendedWaitUntil:
+    visible: "React Native's: 108 counted.*"
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: trial-lines
+- assertVisible: "The app's own: 108 counted, 0 lost a line.*"

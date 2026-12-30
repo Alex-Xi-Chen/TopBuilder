@@ -1,0 +1,172 @@
+# For one run: every new part, by name and in pictures. It goes again.
+appId: com.topbuilderhome.app
+---
+- runFlow: parts/start.yaml
+- tapOn:
+    id: tab-Account
+- scrollUntilVisible:
+    element: "Trial"
+    centerElement: true
+    speed: 60
+    timeout: 90000
+- tapOn: "Trial"
+- extendedWaitUntil:
+    visible: "To do"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: trial-01
+- swipe:
+    start: "50%, 78%"
+    end: "50%, 24%"
+    duration: 1100
+- waitForAnimationToEnd
+- takeScreenshot: trial-02
+- swipe:
+    start: "50%, 78%"
+    end: "50%, 24%"
+    duration: 1100
+- waitForAnimationToEnd
+- takeScreenshot: trial-03
+- swipe:
+    start: "50%, 78%"
+    end: "50%, 24%"
+    duration: 1100
+- waitForAnimationToEnd
+- takeScreenshot: trial-04
+- swipe:
+    start: "50%, 78%"
+    end: "50%, 24%"
+    duration: 1100
+- waitForAnimationToEnd
+- takeScreenshot: trial-05
+- swipe:
+    start: "50%, 78%"
+    end: "50%, 24%"
+    duration: 1100
+- waitForAnimationToEnd
+- takeScreenshot: trial-06
+- swipe:
+    start: "50%, 78%"
+    end: "50%, 24%"
+    duration: 1100
+- waitForAnimationToEnd
+- takeScreenshot: trial-07
+- swipe:
+    start: "50%, 78%"
+    end: "50%, 24%"
+    duration: 1100
+- waitForAnimationToEnd
+- takeScreenshot: trial-08
+- swipe:
+    start: "50%, 78%"
+    end: "50%, 24%"
+    duration: 1100
+- waitForAnimationToEnd
+- takeScreenshot: trial-09
+- swipe:
+    start: "50%, 78%"
+    end: "50%, 24%"
+    duration: 1100
+- waitForAnimationToEnd
+- takeScreenshot: trial-10
+- tapOn:
+    id: tab-Account
+- tapOn:
+    id: tab-Account
+- scrollUntilVisible:
+    element: "Trial"
+    centerElement: true
+    speed: 60
+    timeout: 90000
+- tapOn: "Trial"
+- extendedWaitUntil:
+    visible: "To do"
+    timeout: 15000
+- waitForAnimationToEnd
+- assertVisible: "Continue your request, Kitchen remodel · step 2 of 3"
+- assertVisible: "See all 4"
+- scrollUntilVisible:
+    element: "Kitchen remodel, Replied, Sent Dec 23, 2026"
+    centerElement: true
+    timeout: 60000
+- scrollUntilVisible:
+    element: "Kitchen checklist, 5 of 18 done, Next: Hold back the final payment until the list is complete"
+    centerElement: true
+    timeout: 60000
+- scrollUntilVisible:
+    element: "Set a budget"
+    centerElement: true
+    timeout: 60000
+- tapOn: "Set a budget"
+- waitForAnimationToEnd
+- takeScreenshot: trial-ticked
+- assertVisible: "Set a budget"
+- scrollUntilVisible:
+    element: "Reviews, 2 reviews to write"
+    centerElement: true
+    timeout: 60000
+- scrollUntilVisible:
+    element: "Contact us"
+    centerElement: true
+    timeout: 60000
+- scrollUntilVisible:
+    element: "Log out"
+    centerElement: true
+    timeout: 60000
+- scrollUntilVisible:
+    element: "Kitchen, 6 guides"
+    centerElement: true
+    timeout: 60000
+- scrollUntilVisible:
+    element: "Say something that takes two lines"
+    centerElement: true
+    timeout: 60000
+- tapOn: "Say something that takes two lines"
+- extendedWaitUntil:
+    visible: "If an account exists.*"
+    timeout: 10000
+- takeScreenshot: trial-message
+- tapOn:
+    text: "Back|Account"
+    above: "Say something that takes two lines"
+- takeScreenshot: trial-through
+- extendedWaitUntil:
+    notVisible: "Say something that takes two lines"
+    timeout: 15000
+- tapOn:
+    id: tab-Account
+- tapOn:
+    id: tab-Account
+- scrollUntilVisible:
+    element: "Trial"
+    centerElement: true
+    speed: 60
+    timeout: 90000
+- tapOn: "Trial"
+- extendedWaitUntil:
+    visible: "To do"
+    timeout: 15000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element: "Full name"
+    centerElement: true
+    timeout: 60000
+- runFlow:
+    file: parts/type.yaml
+    env:
+      FIELD: Full name
+      TEXT: Somebody
+- waitForAnimationToEnd
+- takeScreenshot: trial-typing
+- pressKey: Enter
+- scrollUntilVisible:
+    element: "Commercial fit-out, Shops, offices, clinics, and restaurants."
+    centerElement: true
+    timeout: 60000
+- tapOn: "Commercial fit-out, Shops, offices, clinics, and restaurants."
+- waitForAnimationToEnd
+- takeScreenshot: trial-chosen
+- scrollUntilVisible:
+    element: "I agree to the Terms, including the rules for reviews."
+    centerElement: true
+    timeout: 60000

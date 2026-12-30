@@ -1,0 +1,55 @@
+# For one run: every new part, by name and in pictures. It goes again.
+appId: com.topbuilderhome.app
+---
+- runFlow: parts/start.yaml
+- tapOn:
+    id: tab-Checklists
+- scrollUntilVisible:
+    element: "List every room.s work and split it into must-do and nice-to-have"
+    centerElement: true
+    timeout: 60000
+- tapOn: "List every room.s work and split it into must-do and nice-to-have"
+- scrollUntilVisible:
+    element: "Clear ticks"
+    centerElement: true
+    direction: UP
+    timeout: 60000
+- tapOn: "Clear ticks"
+- extendedWaitUntil:
+    visible: "Home renovation: 1 of 20 done"
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: trial-question
+- tapOn:
+    text: "Clear ticks"
+    below: "Home renovation: 1 of 20 done"
+    waitToSettleTimeoutMs: 200
+- takeScreenshot: trial-cleared
+- takeScreenshot: trial-cleared-02
+- extendedWaitUntil:
+    visible: "0 of 20 done|.*0 of 20.*"
+    timeout: 10000
+- runFlow:
+    file: parts/log-in.yaml
+    env:
+      WHO: planning
+- waitForAnimationToEnd
+- takeScreenshot: trial-logged-in
+- tapOn: "Profile"
+- scrollUntilVisible:
+    element: "Log out"
+    centerElement: true
+    timeout: 60000
+- tapOn: "Log out"
+- extendedWaitUntil:
+    visible: "Log out\\?"
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: trial-log-out
+- tapOn:
+    text: "Log out"
+    below: "Log out\\?"
+- extendedWaitUntil:
+    visible: "Logged out\\.|Log in"
+    timeout: 15000
+- takeScreenshot: trial-logged-out
