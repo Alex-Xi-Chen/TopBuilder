@@ -538,7 +538,7 @@ export function QuestionHost() {
 
 const styles = StyleSheet.create({
   // On a tablet the page keeps a readable width, centred.
-  screen: { width: "100%", maxWidth: 760, alignSelf: "center", padding: space.page, paddingBottom: 48, gap: 20, backgroundColor: colors.paper },
+  screen: { width: "100%", maxWidth: 760, alignSelf: "center", padding: space.page, paddingBottom: 48, gap: 20 },
   pageHead: { gap: 12, paddingTop: 8 },
   button: {
     minHeight: 48,

@@ -24,7 +24,8 @@ import { MatchScreen } from "../screens/match";
 import { AboutScreen, ContactScreen, HelpScreen, HowScreen, LegalScreen, ProsScreen, ReviewScreen } from "../screens/pages";
 import { WriteReviewScreen } from "../screens/reviews";
 import { TourScreen } from "../screens/tour";
-import { TrialScreen } from "../screens/trial";
+import { TrialScreen, trialBadges } from "../screens/trial";
+import { useStore } from "../stores/use-store";
 import { emulatorHost } from "../test-build";
 import { bar, close, largeTitle, theme } from "./header";
 import { navigationRef, unknown } from "./open";
@@ -116,10 +117,10 @@ const sheetScreens = {
 const ofType = (words, all) => ({ route }) => ({ title: words(copy.serviceShort[route.params?.service]) || all });
 const accountPart = ({ route }) => ({ title: titles[{ requests: "Requests", reviews: "Reviews", profile: "Profile" }[route.params?.tab] || route.name] });
 const options = {
-  Home: largeTitle,
-  Guides: largeTitle,
-  Checklists: largeTitle,
-  Account: largeTitle,
+  Home: largeTitle(),
+  Guides: largeTitle(),
+  Checklists: largeTitle(),
+  Account: largeTitle(),
   GuideType: ofType((type) => type && `${type} guides`, titles.Guides),
   Guide: ({ route }) => ({ title: guides.find(({ id }) => id === route.params?.id)?.title || titles.Guides }),
   Checklist: ofType((type) => type && `${type} checklist`, titles.Checklists),
@@ -161,7 +162,7 @@ const stacks = Object.fromEntries(
       () => (
         <Stack.Navigator screenOptions={bar}>
           {screensOfTab}
-          {emulatorHost ? <Stack.Screen name="Trial" component={TrialScreen} options={largeTitle} /> : null}
+          {emulatorHost ? <Stack.Screen name="Trial" component={TrialScreen} options={largeTitle(colors.sheet)} /> : null}
         </Stack.Navigator>
       ),
     ];
@@ -185,12 +186,13 @@ function Message() {
 const Tabs = createBottomTabNavigator();
 function TabsScreen() {
   const { reviewsWaiting } = useContext(AppContext);
+  const trial = useStore(trialBadges);
   return (
     <View style={styles.fill}>
       <Tabs.Navigator screenOptions={{ headerShown: false, tabBarInactiveTintColor: colors.ink3 }}>
         {tabs.map(({ tab, first, label, icon, iconOn }) => {
           // The reviews the person can write now.
-          const waiting = first === "Account" ? reviewsWaiting : 0;
+          const waiting = first === "Account" ? reviewsWaiting : trial[first] || 0;
           return (
             <Tabs.Screen
               key={tab}
@@ -200,6 +202,7 @@ function TabsScreen() {
                 title: label,
                 tabBarIcon: ({ focused, color, size }) => <Ionicons name={focused ? iconOn : icon} size={size} color={color} />,
                 tabBarBadge: waiting > 99 ? "99+" : waiting || undefined,
+                tabBarBadgeStyle: waiting > 99 ? styles.wideBadge : undefined,
                 tabBarAccessibilityLabel: waiting ? `${label}, ${toWrite(waiting)}` : label,
                 tabBarButtonTestID: `tab-${first}`,
               }}
@@ -253,7 +256,10 @@ export function Navigator({ onReady }) {
 }
 
 const styles = StyleSheet.create({
-  fill: { flex: 1, backgroundColor: colors.paper },
+  fill: { flex: 1 },
+  // The library keeps a badge within the 31 points of the icon, and "99+" needs a
+  // few more: it became "9…".
+  wideBadge: { minWidth: 36 },
   message: {
     position: "absolute",
     left: 16,

@@ -33,16 +33,20 @@ export const bar = ({ navigation, route }) => ({
   }),
 });
 
+// What a page stands on: white, or the pale `colors.sheet` under white groups.
+// Its bar gets the same colour, always, so the two are given here in one.
+export const ground = (color) => ({ contentStyle: { backgroundColor: color }, headerStyle: { backgroundColor: color } });
+
 // The title begins large above the page and shrinks into the bar as the page is
 // scrolled. The page has to begin with its ScrollView for that. Behind the small
-// title lies the colour that every other bar has, or the words of the page can be
-// read through it. Nothing lies behind the large one: with a colour there it is
-// not to be seen from iOS 26 on.
-export const largeTitle = {
+// title lies the page's colour, or the words of the page can be read through it.
+// Nothing lies behind the large one: with a colour there it is not to be seen
+// from iOS 26 on.
+export const largeTitle = (color = theme.colors.card) => ({
   headerLargeTitleEnabled: true,
-  headerStyle: { backgroundColor: theme.colors.card },
   headerLargeStyle: { backgroundColor: "transparent" },
-};
+  ...ground(color),
+});
 
 // "Close" on every page of the sheet: iOS's own button on an iPhone or iPad,
 // where a button that is not its own can hang the app with VoiceOver on. Its
