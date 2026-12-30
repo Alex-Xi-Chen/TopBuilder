@@ -28,8 +28,14 @@ export const glass = Platform.OS === "ios" && parseInt(Platform.Version, 10) >= 
 // in the page's colour that navigator.js draws over iOS's harder edge.
 export const seeThrough = false;
 export const strip = glass && trial.bars === "strip";
+const edge = { headerTransparent: undefined, headerBlurEffect: undefined, headerStyle: { backgroundColor: colors.paper }, headerLargeStyle: { backgroundColor: "transparent" } };
 const looks = {
-  edge: { headerTransparent: undefined, headerBlurEffect: undefined, headerStyle: { backgroundColor: colors.paper }, headerLargeStyle: { backgroundColor: "transparent" } },
+  edge,
+  // The third trial: over a dark part of a page the clock turned white by itself
+  // on iOS 26.5, and could not be seen on that bar. Here iOS's harder edge lies
+  // under it ("crisp"), or navigator.js says that the clock is dark ("ink").
+  crisp: { ...edge, ...(glass && { scrollEdgeEffects: { top: "hard" } }) },
+  ink: edge,
   chrome: { headerTransparent: true, headerBlurEffect: "systemChromeMaterial", headerLargeStyle: { backgroundColor: "transparent" } },
   strip: glass ? { scrollEdgeEffects: { top: "hard" } } : null,
 };

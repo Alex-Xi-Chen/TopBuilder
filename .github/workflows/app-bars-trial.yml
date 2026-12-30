@@ -50,7 +50,7 @@ jobs:
           sudo xcode-select --switch "$(ls -d /Applications/"$XCODE"*.app | head -n 1)"
           xcodebuild -version
       - name: Take the trial's bars
-        run: cp .github/bars-trial/header.js mobile-app/src/nav/header.js
+        run: cp .github/bars-trial/header.js .github/bars-trial/navigator.js mobile-app/src/nav/
       # Here and below without npm's notices: they are long, and some name people.
       - name: Install the packages
         working-directory: mobile-app

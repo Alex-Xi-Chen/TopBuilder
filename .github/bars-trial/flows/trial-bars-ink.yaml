@@ -5,16 +5,16 @@ appId: com.topbuilderhome.app
     clearState: true
     arguments:
       TryTabs: plain
-      TryBars: chrome
+      TryBars: ink
 - extendedWaitUntil:
     visible: "Renovate with a plan and the right contractor."
     timeout: 60000
     optional: true
 - waitForAnimationToEnd
 - waitForAnimationToEnd
-- takeScreenshot: chrome-home
+- takeScreenshot: ink-home
 - startRecording:
-    path: chrome-film-home
+    path: ink-film-home
     optional: true
 - swipe:
     start: "50%, 70%"
@@ -29,31 +29,37 @@ appId: com.topbuilderhome.app
 - stopRecording:
     optional: true
 - waitForAnimationToEnd
-- takeScreenshot: chrome-home-again
+- takeScreenshot: ink-home-again
 - swipe:
     from: "Get matched"
     direction: UP
     duration: 4000
     optional: true
 - waitForAnimationToEnd
-- takeScreenshot: chrome-home-orange
+- takeScreenshot: ink-home-orange
 - swipe:
     start: "50%, 60%"
     end: "50%, 55%"
     duration: 1500
 - waitForAnimationToEnd
-- takeScreenshot: chrome-home-orange-higher
+- takeScreenshot: ink-home-orange-higher
 - scrollUntilVisible:
     element: ".*How to compare contractor estimates fairly.*"
     timeout: 90000
     optional: true
     centerElement: true
-- swipe:
+- swipe: # the photo stands above that line
     start: "50%, 65%"
-    end: "50%, 20%"
-    duration: 4000
+    end: "50%, 45%"
+    duration: 3000
 - waitForAnimationToEnd
-- takeScreenshot: chrome-photo
+- takeScreenshot: ink-photo
+- swipe:
+    start: "50%, 55%"
+    end: "50%, 48%"
+    duration: 1500
+- waitForAnimationToEnd
+- takeScreenshot: ink-photo-higher
 - scrollUntilVisible:
     element: "Do you run a renovation company\\?"
     timeout: 90000
@@ -64,13 +70,13 @@ appId: com.topbuilderhome.app
     end: "50%, 20%"
     duration: 4000
 - waitForAnimationToEnd
-- takeScreenshot: chrome-dark
+- takeScreenshot: ink-dark
 - swipe:
     start: "50%, 50%"
     end: "50%, 42%"
     duration: 1500
 - waitForAnimationToEnd
-- takeScreenshot: chrome-dark-lower
+- takeScreenshot: ink-dark-lower
 - tapOn:
     id: tab-Guides
     optional: true
@@ -79,16 +85,16 @@ appId: com.topbuilderhome.app
     timeout: 15000
     optional: true
 - waitForAnimationToEnd
-- takeScreenshot: chrome-guides
+- takeScreenshot: ink-guides
 - scrollUntilVisible:
     element: "Bathroom fans.*"
     timeout: 90000
     optional: true
     centerElement: true
 - waitForAnimationToEnd
-- takeScreenshot: chrome-guides-middle
+- takeScreenshot: ink-guides-middle
 - startRecording:
-    path: chrome-film-guide
+    path: ink-film-guide
     optional: true
 - tapOn:
     text: "Bathroom fans.*"
@@ -98,13 +104,13 @@ appId: com.topbuilderhome.app
     timeout: 15000
     optional: true
 - waitForAnimationToEnd
-- takeScreenshot: chrome-guide
+- takeScreenshot: ink-guide
 - swipe:
     start: "50%, 80%"
     end: "50%, 30%"
     duration: 2000
 - waitForAnimationToEnd
-- takeScreenshot: chrome-guide-middle
+- takeScreenshot: ink-guide-middle
 - tapOn:
     id: tab-Guides
     optional: true
@@ -112,7 +118,7 @@ appId: com.topbuilderhome.app
 - stopRecording:
     optional: true
 - waitForAnimationToEnd
-- takeScreenshot: chrome-guides-back
+- takeScreenshot: ink-guides-back
 - scrollUntilVisible:
     element: ".*Open the commercial checklist"
     timeout: 90000
@@ -120,9 +126,9 @@ appId: com.topbuilderhome.app
     speed: 80
 - scroll
 - waitForAnimationToEnd
-- takeScreenshot: chrome-guides-end
+- takeScreenshot: ink-guides-end
 - startRecording:
-    path: chrome-film-top
+    path: ink-film-top
     optional: true
 - tapOn:
     id: tab-Guides
@@ -135,7 +141,7 @@ appId: com.topbuilderhome.app
 - stopRecording:
     optional: true
 - waitForAnimationToEnd
-- takeScreenshot: chrome-guides-again
+- takeScreenshot: ink-guides-again
 - tapOn:
     id: tab-Account
     optional: true
@@ -144,9 +150,9 @@ appId: com.topbuilderhome.app
     timeout: 15000
     optional: true
 - waitForAnimationToEnd
-- takeScreenshot: chrome-account
+- takeScreenshot: ink-account
 - startRecording:
-    path: chrome-film-account
+    path: ink-film-account
     optional: true
 - swipe:
     start: "50%, 40%"
@@ -156,27 +162,27 @@ appId: com.topbuilderhome.app
 - stopRecording:
     optional: true
 - waitForAnimationToEnd
-- takeScreenshot: chrome-account-again
+- takeScreenshot: ink-account-again
 - swipe:
     from: "Log in"
     direction: UP
     duration: 4000
     optional: true
 - waitForAnimationToEnd
-- takeScreenshot: chrome-orange
+- takeScreenshot: ink-orange
 - swipe:
     start: "50%, 60%"
     end: "50%, 55%"
     duration: 1500
 - waitForAnimationToEnd
-- takeScreenshot: chrome-orange-higher
+- takeScreenshot: ink-orange-higher
 - scrollUntilVisible:
     element: "TopBuilder .* \\(test\\)"
     timeout: 90000
     optional: true
     speed: 80
 - waitForAnimationToEnd
-- takeScreenshot: chrome-account-end
+- takeScreenshot: ink-account-end
 - tapOn:
     id: tab-Home
     optional: true
@@ -195,7 +201,7 @@ appId: com.topbuilderhome.app
     timeout: 15000
     optional: true
 - waitForAnimationToEnd
-- takeScreenshot: chrome-sheet
+- takeScreenshot: ink-sheet
 - tapOn:
     text: "Close"
     optional: true
@@ -204,4 +210,4 @@ appId: com.topbuilderhome.app
     timeout: 15000
     optional: true
 - waitForAnimationToEnd
-- takeScreenshot: chrome-sheet-closed
+- takeScreenshot: ink-sheet-closed

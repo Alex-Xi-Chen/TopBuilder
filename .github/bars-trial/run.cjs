@@ -506,7 +506,7 @@ async function printPictures(folder, { limits, print }) {
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "walk-"));
   const small = path.join(work, "small.jpg");
   for (const file of fs.readdirSync(folder).sort()) {
-    if (/^(edge|chrome|strip)-/.test(file)) continue; // the trial's: there are too many for a log
+    if (/^(crisp|ink)-/.test(file)) continue; // the trial's: there are too many for a log
     const { code, all } = await run("sips", ["-Z", "900", "-s", "format", "jpeg", "-s", "formatOptions", "60", path.join(folder, file), "--out", small], { limit: limits.call });
     if (code !== 0) {
       print(`(${file} could not be made small: ${lastOf(all)})`);

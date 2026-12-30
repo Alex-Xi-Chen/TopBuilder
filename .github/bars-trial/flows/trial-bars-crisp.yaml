@@ -5,16 +5,16 @@ appId: com.topbuilderhome.app
     clearState: true
     arguments:
       TryTabs: plain
-      TryBars: edge
+      TryBars: crisp
 - extendedWaitUntil:
     visible: "Renovate with a plan and the right contractor."
     timeout: 60000
     optional: true
 - waitForAnimationToEnd
 - waitForAnimationToEnd
-- takeScreenshot: edge-home
+- takeScreenshot: crisp-home
 - startRecording:
-    path: edge-film-home
+    path: crisp-film-home
     optional: true
 - swipe:
     start: "50%, 70%"
@@ -29,31 +29,37 @@ appId: com.topbuilderhome.app
 - stopRecording:
     optional: true
 - waitForAnimationToEnd
-- takeScreenshot: edge-home-again
+- takeScreenshot: crisp-home-again
 - swipe:
     from: "Get matched"
     direction: UP
     duration: 4000
     optional: true
 - waitForAnimationToEnd
-- takeScreenshot: edge-home-orange
+- takeScreenshot: crisp-home-orange
 - swipe:
     start: "50%, 60%"
     end: "50%, 55%"
     duration: 1500
 - waitForAnimationToEnd
-- takeScreenshot: edge-home-orange-higher
+- takeScreenshot: crisp-home-orange-higher
 - scrollUntilVisible:
     element: ".*How to compare contractor estimates fairly.*"
     timeout: 90000
     optional: true
     centerElement: true
-- swipe:
+- swipe: # the photo stands above that line
     start: "50%, 65%"
-    end: "50%, 20%"
-    duration: 4000
+    end: "50%, 45%"
+    duration: 3000
 - waitForAnimationToEnd
-- takeScreenshot: edge-photo
+- takeScreenshot: crisp-photo
+- swipe:
+    start: "50%, 55%"
+    end: "50%, 48%"
+    duration: 1500
+- waitForAnimationToEnd
+- takeScreenshot: crisp-photo-higher
 - scrollUntilVisible:
     element: "Do you run a renovation company\\?"
     timeout: 90000
@@ -64,13 +70,13 @@ appId: com.topbuilderhome.app
     end: "50%, 20%"
     duration: 4000
 - waitForAnimationToEnd
-- takeScreenshot: edge-dark
+- takeScreenshot: crisp-dark
 - swipe:
     start: "50%, 50%"
     end: "50%, 42%"
     duration: 1500
 - waitForAnimationToEnd
-- takeScreenshot: edge-dark-lower
+- takeScreenshot: crisp-dark-lower
 - tapOn:
     id: tab-Guides
     optional: true
@@ -79,16 +85,16 @@ appId: com.topbuilderhome.app
     timeout: 15000
     optional: true
 - waitForAnimationToEnd
-- takeScreenshot: edge-guides
+- takeScreenshot: crisp-guides
 - scrollUntilVisible:
     element: "Bathroom fans.*"
     timeout: 90000
     optional: true
     centerElement: true
 - waitForAnimationToEnd
-- takeScreenshot: edge-guides-middle
+- takeScreenshot: crisp-guides-middle
 - startRecording:
-    path: edge-film-guide
+    path: crisp-film-guide
     optional: true
 - tapOn:
     text: "Bathroom fans.*"
@@ -98,13 +104,13 @@ appId: com.topbuilderhome.app
     timeout: 15000
     optional: true
 - waitForAnimationToEnd
-- takeScreenshot: edge-guide
+- takeScreenshot: crisp-guide
 - swipe:
     start: "50%, 80%"
     end: "50%, 30%"
     duration: 2000
 - waitForAnimationToEnd
-- takeScreenshot: edge-guide-middle
+- takeScreenshot: crisp-guide-middle
 - tapOn:
     id: tab-Guides
     optional: true
@@ -112,7 +118,7 @@ appId: com.topbuilderhome.app
 - stopRecording:
     optional: true
 - waitForAnimationToEnd
-- takeScreenshot: edge-guides-back
+- takeScreenshot: crisp-guides-back
 - scrollUntilVisible:
     element: ".*Open the commercial checklist"
     timeout: 90000
@@ -120,9 +126,9 @@ appId: com.topbuilderhome.app
     speed: 80
 - scroll
 - waitForAnimationToEnd
-- takeScreenshot: edge-guides-end
+- takeScreenshot: crisp-guides-end
 - startRecording:
-    path: edge-film-top
+    path: crisp-film-top
     optional: true
 - tapOn:
     id: tab-Guides
@@ -135,7 +141,7 @@ appId: com.topbuilderhome.app
 - stopRecording:
     optional: true
 - waitForAnimationToEnd
-- takeScreenshot: edge-guides-again
+- takeScreenshot: crisp-guides-again
 - tapOn:
     id: tab-Account
     optional: true
@@ -144,9 +150,9 @@ appId: com.topbuilderhome.app
     timeout: 15000
     optional: true
 - waitForAnimationToEnd
-- takeScreenshot: edge-account
+- takeScreenshot: crisp-account
 - startRecording:
-    path: edge-film-account
+    path: crisp-film-account
     optional: true
 - swipe:
     start: "50%, 40%"
@@ -156,27 +162,27 @@ appId: com.topbuilderhome.app
 - stopRecording:
     optional: true
 - waitForAnimationToEnd
-- takeScreenshot: edge-account-again
+- takeScreenshot: crisp-account-again
 - swipe:
     from: "Log in"
     direction: UP
     duration: 4000
     optional: true
 - waitForAnimationToEnd
-- takeScreenshot: edge-orange
+- takeScreenshot: crisp-orange
 - swipe:
     start: "50%, 60%"
     end: "50%, 55%"
     duration: 1500
 - waitForAnimationToEnd
-- takeScreenshot: edge-orange-higher
+- takeScreenshot: crisp-orange-higher
 - scrollUntilVisible:
     element: "TopBuilder .* \\(test\\)"
     timeout: 90000
     optional: true
     speed: 80
 - waitForAnimationToEnd
-- takeScreenshot: edge-account-end
+- takeScreenshot: crisp-account-end
 - tapOn:
     id: tab-Home
     optional: true
@@ -195,7 +201,7 @@ appId: com.topbuilderhome.app
     timeout: 15000
     optional: true
 - waitForAnimationToEnd
-- takeScreenshot: edge-sheet
+- takeScreenshot: crisp-sheet
 - tapOn:
     text: "Close"
     optional: true
@@ -204,4 +210,4 @@ appId: com.topbuilderhome.app
     timeout: 15000
     optional: true
 - waitForAnimationToEnd
-- takeScreenshot: edge-sheet-closed
+- takeScreenshot: crisp-sheet-closed
