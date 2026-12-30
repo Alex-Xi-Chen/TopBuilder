@@ -93,24 +93,29 @@ test("what is wrong in a picture is told with its step, which goes on", async ()
   const taken = [];
   const page = {
     getByRole: () => ({ first: () => ({ waitFor: async () => {} }) }),
+    waitForTimeout: delay,
     screenshot: async ({ path: file }) => taken.push(file),
-    locator: () => ({ ariaSnapshot: async () => '- button "\u{E000} Share"' }), // an icon that is read out
-    evaluate: async () => [], // and nothing else
+    // One fault for each that asks: an icon that is read out, a line that does not wrap,
+    // and a button that is too low (of these two only fitsAPhone's look is given OLD).
+    locator: () => ({ ariaSnapshot: async () => '- button "\u{E000} Share"' }),
+    evaluate: async (look, OLD) => (OLD ? { low: ["20.0: Share"] } : ["Share and save"]),
   };
   const problems = [];
   const shot = camera(page, "shots/a", problems);
   await shot("home");
   await shot("failed-step"); // of a step that has failed: it is only taken
   assert.deepEqual(taken, ["shots/a-01-home.png", "shots/a-02-failed-step.png"]);
-  assert.equal(problems.length, 1);
+  assert.equal(problems.length, 3, problems.join("\n"));
   assert.match(problems[0], /^In the picture "home": an icon is read out/);
+  assert.match(problems[1], /^In the picture "home": a line that does not wrap on a phone[^]*Share and save/);
+  assert.match(problems[2], /^In the picture "home": it does not fit a phone[^]*\nlow: 20\.0: Share$/);
 
-  // A page that cannot be asked is told with the reason.
+  // A page that cannot be asked is told with the reason, by each that asks it.
   problems.length = 0;
   page.locator = () => ({ ariaSnapshot: async () => "" });
   page.evaluate = async () => assert.fail("The page is gone.");
   await shot("guides");
-  assert.deepEqual(new Set(problems), new Set(['In the picture "guides": The page is gone.']));
+  assert.deepEqual(problems, Array(2).fill('In the picture "guides": The page is gone.'));
 });
 
 test("what breaks a moment after a step is still told with it, also after the last one", async () => {
