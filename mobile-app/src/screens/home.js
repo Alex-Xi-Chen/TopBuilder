@@ -57,6 +57,7 @@ export function HomeScreen() {
   const [pressed, setPressed] = useState(false);
   async function reload(setWaiting, missing = "both") {
     setWaiting(true);
+    await new Promise((go) => setTimeout(go, 5000)); // for one run on the simulators
     const came = await Promise.all([
       missing === "reviews" || requests.pull({ tell: false }),
       missing === "requests" || reloadReviews({ quiet: true }),
