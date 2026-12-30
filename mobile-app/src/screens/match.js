@@ -1,12 +1,12 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { copy } from "../web/content";
 import { MATCH_ID, parsePostal, serviceKeys } from "../web/data";
 import { useApp } from "../app-context";
+import { Field, FieldError } from "../fields";
 import { sendDocument, displayName } from "../services";
-import { colors, fonts, leading, radius, type } from "../theme";
-import { Actions, Button, Card, Field, FieldError, H2, LinkText, Notice, Options, P, PageHead, Screen, SidePanel, Small, Vignette } from "../ui";
+import { colors, LARGE_TEXT_SCALE, leading, radius, type } from "../theme";
+import { Actions, Button, Card, H2, Icon, LinkText, Notice, Options, P, PageHead, PageTitle, Screen, SidePanel, Small, Vignette } from "../ui";
 import { isEmail } from "./shared";
 
 export const newMatch = (service = "") => ({
@@ -39,7 +39,7 @@ function Stepper({ current }) {
         return (
           <View key={name} style={styles.stepperItem}>
             <View style={[styles.stepperMark, status === "current" && styles.stepperCurrent, status === "done" && styles.stepperDone]}>
-              {status === "done" ? <Ionicons name="checkmark" size={16} color={colors.paper} /> : <Text style={[styles.stepperNumber, status === "todo" && { color: colors.ink3 }]}>{number}</Text>}
+              {status === "done" ? <Icon name="checkmark" size={16} color={colors.paper} /> : <Text style={[styles.stepperNumber, status === "todo" && { color: colors.ink3 }]} maxFontSizeMultiplier={LARGE_TEXT_SCALE}>{number}</Text>}
             </View>
             <Text style={[styles.stepperName, status === "todo" && { color: colors.ink3 }]}>{name}</Text>
           </View>
@@ -63,6 +63,7 @@ export function LegalLinks() {
 export function MatchScreen() {
   const app = useApp();
   const { match, setMatch } = app;
+  const { width, fontScale } = useWindowDimensions();
   const scrollRef = useRef(null);
   const [sending, setSending] = useState(false);
   const user = app.user;
@@ -174,7 +175,8 @@ export function MatchScreen() {
                   accessibilityRole="radio"
                   accessibilityState={{ checked: selected }}
                   accessibilityLabel={`${copy.services[key]}. ${copy.serviceBlurb[key]}`}
-                  style={[styles.choice, selected && styles.choiceSelected]}
+                  // Half the line has no room for "Commercial" in large text.
+                  style={[styles.choice, width < 270 * fontScale && styles.choiceLarge, selected && styles.choiceSelected]}
                 >
                   <Vignette service={key} style={selected ? { backgroundColor: colors.brandWash } : null} />
                   <Text style={styles.choiceTitle}>{copy.services[key]}</Text>
@@ -281,10 +283,10 @@ export function MatchScreen() {
         </View>
       </Card>
       <SidePanel>
-        <H2 style={{ fontSize: 20, lineHeight: leading(25) }}>{copy.match.asideTitle}</H2>
+        <H2>{copy.match.asideTitle}</H2>
         {copy.match.aside.map((text, index) => (
           <View key={text} style={styles.miniStep}>
-            <Text style={styles.miniNumber}>{index + 1}</Text>
+            <Text style={styles.miniNumber} allowFontScaling={false}>{index + 1}</Text>
             <P style={{ flex: 1 }}>{text}</P>
           </View>
         ))}
@@ -309,8 +311,8 @@ function MatchDone() {
   return (
     <Screen>
       <Card style={styles.doneCard}>
-        <View style={styles.doneMark}><Ionicons name="checkmark" size={30} color={colors.ink} /></View>
-        <Text style={type.h1} accessibilityRole="header">{copy.match.doneTitle}</Text>
+        <View style={styles.doneMark}><Icon name="checkmark" size={30} color={colors.ink} /></View>
+        <PageTitle>{copy.match.doneTitle}</PageTitle>
         <Text style={type.lead}>{copy.match.done(name, email)}</Text>
         {app.authReady && !app.user ? (
           <View style={styles.doneAccount}>
@@ -318,7 +320,7 @@ function MatchDone() {
             <Button variant="secondary" onPress={() => nav.push("register")}>{copy.auth.freeSignup}</Button>
           </View>
         ) : null}
-        <H2 style={{ fontSize: 20, lineHeight: leading(25) }}>{copy.match.doneNext}</H2>
+        <H2>{copy.match.doneNext}</H2>
         <View style={{ gap: 12 }}>
           <Button block onPress={() => nav.openTab("checklists", { service })}>{copy.match.doneChecklist(name)}</Button>
           <Button block variant="secondary" onPress={() => nav.openTab("guides", { service })}>{copy.match.doneGuides(name)}</Button>
@@ -333,22 +335,23 @@ function MatchDone() {
 }
 
 const styles = StyleSheet.create({
-  stepper: { flexDirection: "row", justifyContent: "space-between", gap: 8, paddingBottom: 16, borderBottomWidth: 1, borderBottomColor: colors.line },
+  stepper: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", gap: 8, paddingBottom: 16, borderBottomWidth: 1, borderBottomColor: colors.line },
   stepperItem: { flexDirection: "row", alignItems: "center", gap: 8 },
   stepperMark: { width: 30, height: 30, borderRadius: 15, borderWidth: 1.5, borderColor: colors.line2, alignItems: "center", justifyContent: "center", backgroundColor: colors.paper },
   stepperCurrent: { borderColor: colors.ink, backgroundColor: colors.brand },
   stepperDone: { borderColor: colors.ink, backgroundColor: colors.ink },
-  stepperNumber: { fontFamily: fonts.bold, fontSize: 14, color: colors.ink },
-  stepperName: { fontFamily: fonts.semibold, fontSize: 15, color: colors.ink },
+  stepperNumber: { fontWeight: "700", fontSize: 14, color: colors.ink },
+  stepperName: { fontWeight: "600", fontSize: 15, color: colors.ink },
   choiceGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
-  choice: { width: "48.3%", borderWidth: 1.5, borderColor: colors.line2, borderRadius: radius.lg, padding: 8, gap: 4, backgroundColor: colors.paper },
+  choice: { width: "45%", flexGrow: 1, borderWidth: 1.5, borderColor: colors.line2, borderRadius: radius.lg, padding: 8, gap: 4, backgroundColor: colors.paper },
+  choiceLarge: { width: "100%" },
   choiceSelected: { borderColor: colors.ink, backgroundColor: colors.brandWash, borderWidth: 2 },
-  choiceTitle: { fontFamily: fonts.semibold, fontSize: 15, lineHeight: leading(20), color: colors.ink, marginTop: 6 },
-  choiceBlurb: { fontFamily: fonts.regular, fontSize: 13, lineHeight: leading(18), color: colors.ink3 },
+  choiceTitle: { fontWeight: "600", fontSize: 15, lineHeight: leading(20), color: colors.ink, marginTop: 6 },
+  choiceBlurb: { fontSize: 13, lineHeight: leading(18), color: colors.ink3 },
   // At the accessibility text sizes the two buttons no longer fit side by side: the second goes below.
   formActions: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 12, marginTop: 4 },
   miniStep: { flexDirection: "row", gap: 12, alignItems: "flex-start" },
-  miniNumber: { width: 26, height: 26, borderRadius: 13, overflow: "hidden", textAlign: "center", lineHeight: leading(26), backgroundColor: colors.sheet, fontFamily: fonts.bold, fontSize: 14, color: colors.ink },
+  miniNumber: { width: 26, height: 26, borderRadius: 13, overflow: "hidden", textAlign: "center", lineHeight: leading(26), backgroundColor: colors.sheet, fontWeight: "700", fontSize: 14, color: colors.ink },
   doneCard: { gap: 18, marginTop: 12 },
   doneAccount: { gap: 12, alignItems: "flex-start", padding: 16, borderRadius: radius.md, backgroundColor: colors.sheet },
   doneMark: { width: 56, height: 56, borderRadius: 28, borderWidth: 1.5, borderColor: colors.ink, backgroundColor: colors.brand, alignItems: "center", justifyContent: "center" },

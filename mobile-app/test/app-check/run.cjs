@@ -284,7 +284,6 @@ async function openPhone(browser, address, { mark, people: names = [], jobs: pla
   page.setDefaultTimeout(15000);
   page.on("pageerror", (error) => problems.push(`An error on the page: ${error.message}`));
   page.on("crash", () => problems.push("The page crashed."));
-  page.on("dialog", (question) => question.accept()); // "Log out?"
   const shot = camera(page, path.join(SHOTS, mark));
   const settle = () => page.evaluate((ms) => new Promise((resolve) => setTimeout(resolve, ms)), MOMENT);
   const close = () => Promise.all([context.close(), assistant.close()]);

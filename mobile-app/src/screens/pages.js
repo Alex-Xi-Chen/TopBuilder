@@ -1,15 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Linking, StyleSheet, Text, TextInput, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
 import { copy } from "../web/content";
 import { serviceKeys } from "../web/data";
 import { useApp, WEBSITE } from "../app-context";
+import { Field } from "../fields";
 import { helpItems } from "../help-answers";
 import { open } from "../nav/open";
 import { TourCard } from "./tour";
 import { sendDocument, displayName } from "../services";
-import { colors, fonts, leading, radius, type } from "../theme";
-import { Actions, Button, Card, Chip, Faq, Field, H2, H3, LinkText, MessageArt, moveFocusTo, Options, P, PageHead, Screen, SidePanel, Small, Steps } from "../ui";
+import { colors, leading, radius, type } from "../theme";
+import { Actions, Button, Card, Chip, Faq, H2, H3, Icon, LinkText, MessageArt, moveFocusTo, Options, P, PageHead, PageTitle, Screen, SidePanel, Small, Steps } from "../ui";
 import { LegalLinks } from "./match";
 import { isEmail, showFieldErrors } from "./shared";
 
@@ -37,13 +37,13 @@ export function HelpScreen() {
     <Screen>
       <PageHead title={copy.help.title} lead={copy.help.lead} />
       <View style={styles.search}>
-        <Ionicons name="search" size={20} color={colors.ink3} />
+        <Icon name="search" size={20} color={colors.ink3} />
         <TextInput value={queryText} onChangeText={setQuery} placeholder={copy.help.search} placeholderTextColor={colors.ink3} style={styles.searchInput} accessibilityLabel={copy.help.search} autoCorrect={false} clearButtonMode="while-editing" />
       </View>
       {groups.length ? (
         groups.map(([title, keys]) => (
           <View key={title} style={{ gap: 6 }}>
-            <H2 style={{ fontSize: 21 }}>{title}</H2>
+            <H2>{title}</H2>
             <Faq items={keys.map(answer)} />
           </View>
         ))
@@ -132,14 +132,14 @@ export function HowScreen({ route }) {
             {/* Read as one heading: "5. Review each other". */}
             <View ref={(element) => { heads.current[step.id] = element; }} style={styles.howHead} accessible accessibilityRole="header" accessibilityLabel={`${index + 1}. ${step.title}`}>
               <View style={styles.howNumber}><Text style={styles.howNumberText}>{index + 1}</Text></View>
-              <H2 style={{ flex: 1, fontSize: 22 }}>{step.title}</H2>
+              <H2 style={{ flex: 1 }} beside={48}>{step.title}</H2>
             </View>
             {step.body.map((text) => <P key={text} style={{ color: colors.ink2 }}>{text}</P>)}
             {points ? (
               <View style={{ gap: 10 }}>
                 {points.map((text) => (
                   <View key={text} style={styles.point}>
-                    <Ionicons name="checkmark" size={20} color={colors.ink} />
+                    <Icon name="checkmark" size={20} color={colors.ink} />
                     <P style={{ flex: 1 }}>{text}</P>
                   </View>
                 ))}
@@ -266,7 +266,7 @@ export function ProsScreen() {
         <Steps items={copy.pros.steps} />
       </View>
       <Card onLayout={(event) => (formAt.current = event.nativeEvent.layout.y)}>
-        <H2 style={{ fontSize: 22 }}>{copy.pros.formTitle}</H2>
+        <H2>{copy.pros.formTitle}</H2>
         {sent ? (
           <View style={{ gap: 12 }}>
             <MessageArt />
@@ -291,7 +291,7 @@ export function ProsScreen() {
         )}
       </Card>
       <View style={{ gap: 6 }}>
-        <H2 style={{ fontSize: 21 }}>{copy.pros.faqTitle}</H2>
+        <H2>{copy.pros.faqTitle}</H2>
         <Faq items={copy.pros.faqKeys.map((key) => copy.help.items[key])} />
       </View>
     </Screen>
@@ -305,7 +305,7 @@ export function AboutScreen() {
       <PageHead title={copy.about.title} lead={copy.about.lead} />
       {copy.about.sections.map(([title, body]) => (
         <View key={title} style={{ gap: 8 }}>
-          <H2 style={{ fontSize: 21 }}>{title}</H2>
+          <H2>{title}</H2>
           <P>{body}</P>
         </View>
       ))}
@@ -390,13 +390,13 @@ export function ContactScreen({ route }) {
       <Screen>
         <Card style={{ gap: 18, marginTop: 12 }}>
           <MessageArt />
-          <Text style={type.h1} accessibilityRole="header">{copy.contact.doneTitle}</Text>
+          <PageTitle>{copy.contact.doneTitle}</PageTitle>
           <Text style={type.lead}>{copy.contact.done(doneEmail)}</Text>
           <P>
             {`${copy.contact.doneNote} `}
             <LinkText inline onPress={mail}>{copy.contact.address}</LinkText>.
           </P>
-          <H2 style={{ fontSize: 20 }}>{copy.contact.doneNext}</H2>
+          <H2>{copy.contact.doneNext}</H2>
           <View style={{ gap: 12 }}>
             <Button block onPress={() => nav.openTab("guides")}>{copy.contact.doneGuides}</Button>
             <Button block variant="secondary" onPress={() => nav.openTab("checklists")}>{copy.contact.doneChecklists}</Button>
@@ -449,7 +449,7 @@ export function LegalScreen({ route }) {
       </View>
       {page.sections.map(([heading, items]) => (
         <View key={heading} style={{ gap: 10 }}>
-          <H2 style={{ fontSize: 21 }}>{heading}</H2>
+          <H2>{heading}</H2>
           {items.length > 1 ? (
             items.map((item) => (
               <View key={item} style={styles.bullet}>
@@ -472,20 +472,20 @@ export function LegalScreen({ route }) {
 
 const styles = StyleSheet.create({
   search: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 50, borderWidth: 1.5, borderColor: colors.field, borderRadius: radius.md, paddingHorizontal: 14 },
-  searchInput: { flex: 1, minHeight: 48, fontFamily: fonts.regular, fontSize: 16, color: colors.ink },
+  searchInput: { flex: 1, minHeight: 48, fontSize: 16, color: colors.ink },
   howStep: { gap: 12, paddingTop: 20, borderTopWidth: 1, borderTopColor: colors.line },
   howNav: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   howChip: { minHeight: 44 },
   howHead: { flexDirection: "row", alignItems: "center", gap: 12 },
   howNumber: { width: 36, height: 36, borderRadius: 18, borderWidth: 1.5, borderColor: colors.ink, backgroundColor: colors.brand, alignItems: "center", justifyContent: "center" },
-  howNumberText: { fontFamily: fonts.bold, fontSize: 16, color: colors.ink },
+  howNumberText: { fontWeight: "700", fontSize: 16, color: colors.ink },
   point: { flexDirection: "row", gap: 10, alignItems: "flex-start" },
   statusRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   dot: { width: 9, height: 9, borderRadius: 5 },
-  statusText: { flex: 1, fontFamily: fonts.semibold, fontSize: 14, color: colors.ink2 },
+  statusText: { flex: 1, fontWeight: "600", fontSize: 14, color: colors.ink2 },
   benefit: { gap: 6, borderLeftWidth: 3, borderLeftColor: colors.brand, paddingLeft: 14 },
   sheetBlock: { gap: 16, marginHorizontal: -20, paddingHorizontal: 20, paddingVertical: 28, backgroundColor: colors.sheet },
   appNote: { borderWidth: 1, borderColor: colors.line, borderRadius: radius.md, backgroundColor: colors.sheet, padding: 14 },
   bullet: { flexDirection: "row", gap: 10 },
-  bulletMark: { fontFamily: fonts.bold, fontSize: 16, lineHeight: leading(25), color: colors.ink },
+  bulletMark: { fontWeight: "700", fontSize: 16, lineHeight: leading(25), color: colors.ink },
 });

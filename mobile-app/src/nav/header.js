@@ -5,6 +5,7 @@
 import { Platform, Pressable, StyleSheet, Text } from "react-native";
 import { HeaderBackButton } from "@react-navigation/elements";
 import { DefaultTheme, StackActions } from "@react-navigation/native";
+import { texts } from "../app-copy";
 import { colors, fonts, type } from "../theme";
 import { open } from "./open";
 
@@ -51,18 +52,19 @@ export const largeTitle = (color = theme.colors.card) => ({
 // "Close" on every page of the sheet: iOS's own button on an iPhone or iPad,
 // where a button that is not its own can hang the app with VoiceOver on. Its
 // options never change while the sheet is open, or a press could be lost.
-const closeItems = [{ type: "button", label: "Close", onPress: () => open.close() }];
+const closeItems = [{ type: "button", label: texts.sheet.close, onPress: () => open.close() }];
 export const close =
   Platform.OS === "ios"
     ? { unstable_headerRightItems: () => closeItems }
     : {
         headerRight: () => (
           <Pressable onPress={() => open.close()} accessibilityRole="button" testID="close" style={styles.close}>
-            <Text style={type.label}>Close</Text>
+            <Text style={styles.closeText}>{texts.sheet.close}</Text>
           </Pressable>
         ),
       };
 
 const styles = StyleSheet.create({
   close: { minHeight: 44, minWidth: 44, justifyContent: "center", alignItems: "center", marginRight: 16 },
+  closeText: { ...type.row, fontWeight: "600" },
 });

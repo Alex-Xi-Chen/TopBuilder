@@ -9,13 +9,14 @@ import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-na
 import Svg, { Path } from "react-native-svg";
 import { copy } from "./web/content";
 import { useApp } from "./app-context";
+import { FieldError } from "./fields";
 import { plain } from "./format";
 import { authorOf, blockedAuthor, blockNotice, moderationCopy, reportable, senderName } from "./moderation";
 import { open } from "./nav/open";
 import { wellFormed } from "./reviews-data";
 import { sendDocument } from "./services";
 import { colors, fonts, LARGE_TEXT_SCALE, leading, radius, type } from "./theme";
-import { ask, FieldError } from "./ui";
+import { ask, H3 } from "./ui";
 
 // Homeowners rate the contractor in five areas, contractors the client in four.
 export const scoreLabels = (side) => (side === "homeowner" ? copy.reviews.categories : copy.reviews.clientCategories);
@@ -249,7 +250,7 @@ export function ClientRatingCard({ rating, note, none }) {
           </View>
         ) : null}
         <View style={[styles.clientWords, !stacked && styles.clientWordsBeside]}>
-          <Text style={type.h3} accessibilityRole="header">{copy.reviews.clientRating}</Text>
+          <H3>{copy.reviews.clientRating}</H3>
           <Text style={styles.clientText}>{rating ? `${copy.reviews.clientRatingCount(rating.count)} ${note}` : none}</Text>
         </View>
       </View>
@@ -266,20 +267,20 @@ const styles = StyleSheet.create({
   bars: { gap: 8, alignSelf: "stretch" },
   bar: { flexDirection: "row", alignItems: "center", gap: 10 },
   barStacked: { flexDirection: "column", alignItems: "stretch", gap: 4 },
-  barLabel: { fontFamily: fonts.regular, fontSize: 15, lineHeight: leading(20), color: colors.ink },
+  barLabel: { fontSize: 15, lineHeight: leading(20), color: colors.ink },
   barScore: { flexDirection: "row", alignItems: "center", gap: 10 },
   barScoreBeside: { flex: 1 },
   barTrack: { flex: 1, height: 8, borderWidth: 1.5, borderColor: colors.ink, borderRadius: 99, backgroundColor: colors.paper, overflow: "hidden" },
   barFill: { height: "100%", backgroundColor: colors.brand },
-  barValue: { textAlign: "right", fontFamily: fonts.bold, fontSize: 15, color: colors.ink, fontVariant: ["tabular-nums"] },
+  barValue: { textAlign: "right", fontWeight: "700", fontSize: 15, color: colors.ink, fontVariant: ["tabular-nums"] },
   pair: { alignSelf: "stretch", borderWidth: 1, borderColor: colors.line2, borderRadius: radius.md, overflow: "hidden" },
   side: { gap: 10, padding: 16, backgroundColor: colors.paper },
   theirs: { backgroundColor: colors.sheet, borderTopWidth: 1, borderTopColor: colors.line2, marginTop: -1 },
-  sideLabel: { fontFamily: fonts.bold, fontSize: 14, lineHeight: leading(19), color: colors.ink2 },
-  reviewText: { fontFamily: fonts.regular, fontSize: 16, lineHeight: leading(25), color: colors.ink },
-  blockedText: { fontFamily: fonts.regular, fontSize: 15, lineHeight: leading(22), color: colors.ink2 },
+  sideLabel: { fontWeight: "700", fontSize: 14, lineHeight: leading(19), color: colors.ink2 },
+  reviewText: { fontSize: 16, lineHeight: leading(25), color: colors.ink },
+  blockedText: { fontSize: 15, lineHeight: leading(22), color: colors.ink2 },
   report: { alignSelf: "flex-start", minHeight: 44, justifyContent: "center", marginTop: -10, marginBottom: -12 },
-  reportText: { fontFamily: fonts.semibold, fontSize: 15, color: colors.ink2, textDecorationLine: "underline", textDecorationColor: colors.line2 },
+  reportText: { fontWeight: "600", fontSize: 15, color: colors.link },
   client: { gap: 18, borderWidth: 1.5, borderColor: colors.ink, borderRadius: radius.lg, padding: 18, backgroundColor: colors.paper },
   clientMain: { flexDirection: "row", alignItems: "center", gap: 16 },
   clientStacked: { flexDirection: "column", alignItems: "flex-start" },
@@ -287,5 +288,5 @@ const styles = StyleSheet.create({
   bigRatingText: { fontFamily: fonts.display, fontSize: 38, lineHeight: leading(42), color: colors.ink },
   clientWords: { gap: 4 },
   clientWordsBeside: { flex: 1 },
-  clientText: { fontFamily: fonts.regular, fontSize: 15, lineHeight: leading(21), color: colors.ink2 },
+  clientText: { fontSize: 15, lineHeight: leading(21), color: colors.ink2 },
 });

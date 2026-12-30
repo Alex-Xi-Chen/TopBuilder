@@ -3,7 +3,7 @@ import { Image, StyleSheet, Text, View, useWindowDimensions } from "react-native
 import { useIsFocused } from "@react-navigation/native";
 import { copy } from "../web/content";
 import { useApp } from "../app-context";
-import { colors, fonts, leading, radius } from "../theme";
+import { colors, leading, radius } from "../theme";
 import { Button, Chip, ChipRow, H2, PageHead, Screen, Small } from "../ui";
 import { TourView } from "../tour-view";
 
@@ -31,7 +31,7 @@ export function TourCard() {
   const { nav } = useApp();
   return (
     <View style={{ gap: 12 }}>
-      <H2 style={{ fontSize: 20 }}>{copy.how.tourTitle}</H2>
+      <H2>{copy.how.tourTitle}</H2>
       <Small>{`${copy.how.tourLead} Five more rooms are in the tour: a bathroom, a basement, an addition, a café, and a whole floor.`}</Small>
       <View style={[styles.stage, { aspectRatio: 16 / 10 }]}>
         <Image source={poster} style={styles.poster} resizeMode="cover" accessibilityLabel={copy.tour.poster} accessibilityIgnoresInvertColors />
@@ -140,12 +140,12 @@ const styles = StyleSheet.create({
   stage: { width: "100%", overflow: "hidden", borderWidth: 1.5, borderColor: colors.ink, borderRadius: radius.lg, backgroundColor: colors.sheet },
   posterButton: { position: "absolute", left: 0, right: 0, bottom: 18, alignItems: "center" },
   cover: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center", padding: 24, backgroundColor: colors.sheet },
-  status: { fontFamily: fonts.semibold, fontSize: 15, color: colors.ink2, textAlign: "center" },
+  status: { fontWeight: "600", fontSize: 15, color: colors.ink2, textAlign: "center" },
   error: { position: "absolute", top: 0, left: 0, right: 0, gap: 10, alignItems: "center", padding: 16, backgroundColor: "rgba(255,255,255,0.94)", borderBottomWidth: 1.5, borderColor: colors.ink },
   notes: { gap: 12 },
   note: { flexDirection: "row", gap: 10 },
   noteNumber: { width: 24, height: 24, borderRadius: 12, borderWidth: 1.5, borderColor: colors.ink, backgroundColor: colors.brand, alignItems: "center", justifyContent: "center", marginTop: 1 },
-  noteNumberText: { fontFamily: fonts.bold, fontSize: 12, color: colors.ink },
-  noteTitle: { fontFamily: fonts.semibold, fontSize: 16, color: colors.ink },
-  noteText: { fontFamily: fonts.regular, fontSize: 15, lineHeight: leading(22), color: colors.ink2 },
+  noteNumberText: { fontWeight: "700", fontSize: 12, color: colors.ink },
+  noteTitle: { fontWeight: "600", fontSize: 16, color: colors.ink },
+  noteText: { fontSize: 15, lineHeight: leading(22), color: colors.ink2 },
 });

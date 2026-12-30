@@ -21,7 +21,7 @@ test("the app's Help answers are the website's, but for the assistant and deleti
     else assert.equal(answer, copy.help.items[key][1], key);
   }
   assert.match(helpItems.delete[1], /^In the app, go to Account → Profile → Delete account\. /);
-  assert.match(helpItems.assistant[1], /Choose Ask at the top of any screen\./);
+  assert.match(helpItems.assistant[1], /Open the Ask tab\./);
   assert.doesNotMatch(helpItems.assistant[1], /bottom right|page/);
 });
 

@@ -54,6 +54,13 @@ test("a text has room for all its lines, wherever it lies on a long page", () =>
   }
 });
 
+// An icon is a sign of a font, and would be read out with the words of the row or
+// button it stands in. The part Icon hides it from VoiceOver and TalkBack.
+test("icons are drawn by the part Icon and by nothing else", () => {
+  assert.deepEqual(using(/vector-icons/), ["src/ui.js"]);
+  assert.deepEqual(fs.readFileSync(new URL("src/ui.js", app), "utf8").match(/<Ionicons[^>]*>/g), ["<Ionicons aria-hidden accessible={false} {...props} />"]);
+});
+
 test("every line height goes through leading()", () => {
   assert.deepEqual(using(/lineHeight:(?! leading\()/), []);
   assert.ok(using(/lineHeight: leading\(/).length > 5);

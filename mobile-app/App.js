@@ -55,7 +55,6 @@ function setCurrentList(service) {
 function TopBuilderApp() {
   const { ready: authReady, user, uid, version: userVersion, profile } = useStore(account.store);
   const ticks = useStore(checklists.store);
-  const toastText = useStore(messages.store, (now) => now.text);
   const reviews = useReviews();
   const reviewDrafts = useReviewDrafts();
   const [match, setMatch] = useState(newMatch);
@@ -133,7 +132,6 @@ function TopBuilderApp() {
       setAuthDraft,
       requestsChanged: requests.arrived,
       toast: messages.say,
-      toastText,
       checks: ticks.checks,
       currentList: ticks.saved || firstList,
       setCurrentList,
@@ -143,7 +141,7 @@ function TopBuilderApp() {
       ...reviews,
       ...reviewDrafts,
     }),
-    [authReady, user, userVersion, profile, match, contactDraft, prosDraft, authDraft, toastText, ticks, firstList, reviews, reviewDrafts],
+    [authReady, user, userVersion, profile, match, contactDraft, prosDraft, authDraft, ticks, firstList, reviews, reviewDrafts],
   );
 
   return (

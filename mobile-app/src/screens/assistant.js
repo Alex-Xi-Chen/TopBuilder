@@ -6,7 +6,6 @@
 // the guides by the website's own engine.
 import React, { useCallback, useRef, useState } from "react";
 import { AccessibilityInfo, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useScrollToTop } from "@react-navigation/native";
 import { copy as webCopy } from "../web/content";
 import { guides } from "../web/guides";
@@ -17,8 +16,8 @@ import { useApp } from "../app-context";
 import { callService, Problem, restFor } from "../assistant-service";
 import { helpItems } from "../help-answers";
 import { open } from "../nav/open";
-import { colors, fonts, leading, radius } from "../theme";
-import { Button, Chip, LinkText } from "../ui";
+import { colors, leading, radius } from "../theme";
+import { Button, Chip, Heading, Icon, LinkText } from "../ui";
 
 // A few answers speak of the browser; in the app they speak of the app, and
 // the Help answers are those of the app's Help screen (see help-answers.js).
@@ -351,7 +350,7 @@ export function AssistantScreen() {
   return (
     <View style={styles.screen} testID="screen-Ask">
       <View style={styles.top}>
-        <Text style={styles.title} accessibilityRole="header">{text.title}</Text>
+        <Heading>{text.title}</Heading>
         <Text style={styles.note}>{text.note}</Text>
       </View>
       {/* Not a live region: TalkBack would read a reply as it is written, and
@@ -411,7 +410,7 @@ export function AssistantScreen() {
           accessibilityLabel={text.placeholder}
         />
         <Pressable onPress={() => say(input)} disabled={busy || !input.trim()} accessibilityRole="button" accessibilityLabel={text.send} style={[styles.send, (busy || !input.trim()) && { opacity: 0.5 }]}>
-          <Ionicons name="send" size={20} color={colors.ink} />
+          <Icon name="send" size={20} color={colors.ink} />
         </Pressable>
       </View>
     </View>
@@ -421,23 +420,22 @@ export function AssistantScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.paper },
   top: { paddingHorizontal: 20, paddingTop: 14, paddingBottom: 12, gap: 6, borderBottomWidth: 1, borderBottomColor: colors.line },
-  title: { fontFamily: fonts.bold, fontSize: 22, color: colors.ink },
-  note: { fontFamily: fonts.regular, fontSize: 13, lineHeight: leading(18), color: colors.ink3 },
+  note: { fontSize: 13, lineHeight: leading(18), color: colors.ink3 },
   log: { padding: 16, gap: 14, width: "100%", maxWidth: 760, alignSelf: "center" },
   message: { gap: 8, alignItems: "flex-start", maxWidth: "92%" },
   messageMine: { alignSelf: "flex-end", alignItems: "flex-end" },
   bubble: { borderRadius: radius.lg, paddingHorizontal: 14, paddingVertical: 10 },
   bubbleBot: { backgroundColor: colors.sheet, borderTopLeftRadius: radius.sm },
   bubbleMine: { backgroundColor: colors.ink, borderTopRightRadius: radius.sm },
-  bubbleText: { fontFamily: fonts.regular, fontSize: 16, lineHeight: leading(23), color: colors.ink },
-  aside: { fontFamily: fonts.regular, fontStyle: "italic", fontSize: 13, lineHeight: leading(18), color: colors.ink3, paddingHorizontal: 4 },
+  bubbleText: { fontSize: 16, lineHeight: leading(23), color: colors.ink },
+  aside: { fontStyle: "italic", fontSize: 13, lineHeight: leading(18), color: colors.ink3, paddingHorizontal: 4 },
   choices: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   draft: { alignSelf: "stretch", gap: 8, borderWidth: 1.5, borderColor: colors.ink, borderRadius: radius.lg, padding: 14, backgroundColor: colors.paper },
   draftRow: { flexDirection: "row", gap: 12 },
-  draftName: { width: 96, fontFamily: fonts.semibold, fontSize: 14, color: colors.ink2 },
-  draftValue: { flex: 1, fontFamily: fonts.regular, fontSize: 14, color: colors.ink },
-  draftText: { fontFamily: fonts.regular, fontSize: 15, lineHeight: leading(21), color: colors.ink, paddingVertical: 4 },
+  draftName: { width: 96, fontWeight: "600", fontSize: 14, color: colors.ink2 },
+  draftValue: { flex: 1, fontSize: 14, color: colors.ink },
+  draftText: { fontSize: 15, lineHeight: leading(21), color: colors.ink, paddingVertical: 4 },
   form: { flexDirection: "row", gap: 10, alignItems: "center", paddingHorizontal: 16, paddingVertical: 10, borderTopWidth: 1, borderTopColor: colors.line, backgroundColor: colors.paper },
-  input: { flex: 1, minHeight: 46, borderWidth: 1.5, borderColor: colors.field, borderRadius: radius.md, paddingHorizontal: 14, fontFamily: fonts.regular, fontSize: 16, color: colors.ink },
+  input: { flex: 1, minWidth: 0, minHeight: 46, borderWidth: 1.5, borderColor: colors.field, borderRadius: radius.md, paddingHorizontal: 14, fontSize: 16, color: colors.ink },
   send: { width: 46, height: 46, borderRadius: radius.md, borderWidth: 1.5, borderColor: colors.ink, backgroundColor: colors.brand, alignItems: "center", justifyContent: "center" },
 });

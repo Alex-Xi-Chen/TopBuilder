@@ -1,0 +1,93 @@
+// The app's own texts, by screen: what the app says that the website does not, or
+// says in other words. The website's texts come from web/content.js, unchanged, also
+// where a screen of the app needs just the same words ("Clear ticks", "Send
+// review"). The titles in the bars are in nav/routes.js; the words about reports,
+// blocking and deleting an account are in moderation.js, those of the review form in
+// review-writing.js. No React in here, so that the tests can read it.
+
+// A type of project as the website names it ("Kitchen remodel"), in a sentence.
+const project = (type) => `${/^[aeiou]/i.test(type) ? "an" : "a"} ${type.charAt(0).toLowerCase()}${type.slice(1)}`;
+
+// General information, as the end of Guides and of each guide says.
+const guidesNote = "General information, not advice about your particular building.";
+
+export const texts = {
+  home: {
+    lead: "TopBuilder helps you plan a renovation in the Greater Toronto Area, with free guides and a checklist for each type of project.",
+    toDo: "To do",
+    seeAll: "See all",
+    seeAllOf: (count) => `See all ${count}`,
+    review: (name) => `Review ${name}`,
+    until: (date) => `until ${date}`,
+    unsure: (date) => `It may not have reached us. Check it and send it again by ${date}.`,
+    match: "Tell us about your project. When we have a contractor who fits, we introduce you. It is free.",
+    continue: "Continue your request",
+    continueAt: (type, step) => `${type} · step ${step} of 3`,
+    sent: (date) => `Sent ${date}`,
+    checklist: "Your checklist",
+    next: (item) => `Next: ${item}`,
+    start: "Start a checklist",
+    startNote: "Six lists, from planning to the finishing touches",
+    tourNote: "Six example rooms",
+    // In place of a name that staff left out.
+    contractor: "the contractor",
+    client: "the client",
+  },
+  guides: {
+    title: (type) => `${type} guides`,
+    byProject: "By project",
+    count: (count) => `${count} guides`,
+    note: guidesNote,
+    noteOf: (month) => `${guidesNote} Updated ${month}.`,
+  },
+  checklists: {
+    title: (type) => `${type} checklist`,
+    none: "Not started",
+    all: (total) => `All ${total} done`,
+    stage: (done, total) => `${done} of ${total}`,
+    note: "Your ticks are saved on this device.",
+  },
+  ask: {
+    note: "AI answers can be wrong. Leave out personal details.",
+    filled: "Filled in from your conversation. Check it, then add how to reach you.",
+    replaceTitle: "Replace the request you started?",
+    replace: "Replace",
+    keep: "Keep mine",
+  },
+  account: {
+    lead: "You can send a request without an account. With one, you see the requests you send while logged in, and review your contractor after the job.",
+    help: "Help",
+    contractors: "Contractors",
+    about: "About",
+    loggedOut: "You are logged out.",
+    logOutTitle: "Log out?",
+  },
+  pros: {
+    // The website's step says "below", where its form is; the app's is in the sheet.
+    tellUs: "Tell us about your company",
+  },
+  // In every form of the sheet.
+  sheet: {
+    close: "Close",
+    done: "Done",
+  },
+  // How it stands with something sent, on Home and in the short messages.
+  sending: {
+    request: "Sending your request…",
+    requestFailed: "Your request was not sent. Open it to try again.",
+    requestSent: "Request sent.",
+    messageSent: "Message sent.",
+    applicationSent: "Application sent.",
+    unsure: "We could not confirm that this was sent. Check your connection and send it again. It cannot arrive twice.",
+  },
+  request: {
+    step: (step) => `Step ${step} of 3`,
+    started: (type) => `You have started a request for ${project(type)}.`,
+    continue: "Continue it",
+    startNew: "Start a new one",
+    account: "Log in or create an account to track this request",
+  },
+  application: {
+    another: "Send another application",
+  },
+};

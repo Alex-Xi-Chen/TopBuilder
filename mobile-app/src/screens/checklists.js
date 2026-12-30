@@ -5,7 +5,7 @@ import { guides } from "../web/guides";
 import { checklists, stageNames } from "../web/checklists";
 import { serviceKeys } from "../web/data";
 import { useApp } from "../app-context";
-import { colors, fonts, radius, type } from "../theme";
+import { colors, radius, type } from "../theme";
 import { Actions, ask, Button, Check, Chip, ChipRow, H2, H3, ListLink, PageHead, Progress, Screen, SidePanel, Vignette } from "../ui";
 import { checkId } from "./shared";
 
@@ -102,5 +102,5 @@ const styles = StyleSheet.create({
   stage: { gap: 14, paddingTop: 18, borderTopWidth: 1, borderTopColor: colors.line },
   stageHead: { flexDirection: "row", alignItems: "center", gap: 10 },
   stageNumber: { width: 28, height: 28, borderRadius: radius.md, backgroundColor: colors.ink, alignItems: "center", justifyContent: "center" },
-  stageNumberText: { fontFamily: fonts.bold, fontSize: 15, color: colors.paper },
+  stageNumberText: { fontWeight: "700", fontSize: 15, color: colors.paper },
 });

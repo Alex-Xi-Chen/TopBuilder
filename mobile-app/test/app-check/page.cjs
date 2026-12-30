@@ -5,6 +5,7 @@
 
 const assert = require("node:assert/strict");
 // The app's own text and rules: ES modules, which Node loads with require.
+const { texts } = require("../../src/app-copy.js");
 const { serviceAddress } = require("../../src/assistant-service.js");
 const { moderationCopy } = require("../../src/moderation.js");
 const { writeCopy } = require("../../src/review-writing.js");
@@ -146,14 +147,26 @@ async function readsSettled(net, calm = 1000) {
   }, { timeout: 40000, what: "the reads to end" });
 }
 
+// The icons are signs of a font, from a part of Unicode that is nobody's: a screen
+// reader would say such a sign, or something strange for it, as a word of the
+// button it stands in. So no spoken name has one, and every name is the words that
+// can be read, or the label given (see Icon in src/ui.js). What the browser gives
+// to a screen reader, of all that is to be seen, stands in its aria snapshot.
+async function iconsAreSilent(page) {
+  const spoken = await page.locator("body").ariaSnapshot();
+  assert.deepEqual(spoken.split("\n").filter((line) => /[\u{E000}-\u{F8FF}]/u.test(line)), [], "an icon is read out");
+}
+
 // Takes one phone's screenshots, numbered in the order taken: `${place}-01-…`.
 // Each waits until the toast is gone (up to 7 s), unless it shows the toast.
+// What is in the picture is also asked for icons that are read out.
 function camera(page, place) {
   let count = 0;
   return async (name, { toast: keep = false } = {}) => {
     if (!keep) await page.getByRole("alert").first().waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
     count += 1;
     await page.screenshot({ path: `${place}-${String(count).padStart(2, "0")}-${name}.png` });
+    if (!name.startsWith("failed-")) await iconsAreSilent(page);
   };
 }
 
@@ -243,8 +256,8 @@ const withBadge = (name, n) => `${name}, ${n === 1 ? "1 review to write" : `${n}
 const back = (page) => page.getByRole("link", { name: /^(.+, back|Go back)$/ });
 const close = (page) => page.getByRole("button", { name: "Close", exact: true }).and(page.getByTestId("close"));
 const dialog = (page, title) => page.getByRole("alertdialog", { name: title, exact: true });
-// A row that opens a screen (ListLink in src/ui.js): its name ends with its arrow's glyph.
-const listLink = (page, title) => page.getByRole("link", { name: new RegExp(`^${literally(title)}\\W*$`) });
+// A row that opens a screen (ListLink in src/ui.js).
+const listLink = (page, title) => page.getByRole("link", { name: title, exact: true });
 // Report under each review the viewer did not write, whoever wrote it.
 const reportButtons = (scope) => scope.getByRole("button", { name: new RegExp(`^${literally(moderationCopy.reportLabel("NAME")).replace("NAME", ".+")}$`) });
 const writeButton = (page, jobId) => page.getByRole("button", { name: `${copy.reviews.write}: ${titleOf(jobId)}`, exact: true });
@@ -316,11 +329,12 @@ async function signIn(page, person) {
   await page.getByRole("heading", { name: person.name, exact: true }).waitFor();
 }
 
-// Log out asks first: with window.confirm in the web build, which the page accepts (see openPhone in run.cjs).
+// Log out asks first.
 async function signOut(page) {
   await openAccount(page);
   await appTab(page, copy.account.profile).click();
   await page.getByRole("button", { name: copy.account.signOut, exact: true }).click();
+  await dialog(page, texts.account.logOutTitle).getByRole("button", { name: copy.account.signOut, exact: true }).click();
   await page.getByRole("button", { name: copy.auth.login, exact: true }).waitFor();
 }
 

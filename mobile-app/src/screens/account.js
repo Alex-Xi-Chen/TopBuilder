@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Alert, Image, Platform, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { AccessibilityInfo, Image, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import appConfig from "../../app.json";
 import {
@@ -16,13 +15,15 @@ import {
 import { copy } from "../web/content";
 import { MATCH_ID } from "../web/data";
 import { useApp } from "../app-context";
+import { texts } from "../app-copy";
+import { Field } from "../fields";
 import { auth } from "../firebase";
 import { deleteAccount, deletionCheck, moderationCopy, senderName } from "../moderation";
 import { authErrorMessage, deleteUserProfile, displayName, providerLabel, saveUserProfile, sendNow } from "../services";
 import { account, requests } from "../stores";
 import { useStore } from "../stores/use-store";
-import { colors, fonts, leading, radius, type } from "../theme";
-import { ask, Button, Card, Check, Field, H2, H3, LinkText, moveFocusTo, Notice, P, Photo, Screen, Small, Tabs } from "../ui";
+import { colors, leading, radius, type } from "../theme";
+import { ask, Button, Card, Check, H2, H3, Heading, Icon, LinkText, moveFocusTo, Notice, P, PageTitle, Photo, Screen, Small, Tabs } from "../ui";
 import { toWrite } from "../review-parts";
 import { draftsKey } from "../review-writing";
 import { removeKey } from "../storage";
@@ -49,7 +50,7 @@ function MoreLinks() {
           {links.map(([route, label]) => (
             <Pressable key={route} onPress={() => nav.push(route)} style={({ pressed }) => [styles.moreLink, pressed && { backgroundColor: colors.sheet }]} accessibilityRole="link">
               <Text style={styles.moreText}>{label}</Text>
-              <Ionicons name="chevron-forward" size={18} color={colors.ink3} />
+              <Icon name="chevron-forward" size={18} color={colors.ink3} />
             </Pressable>
           ))}
         </View>
@@ -58,6 +59,9 @@ function MoreLinks() {
     </View>
   );
 }
+
+// The picture of who is signed in.
+const AVATAR = 60;
 
 // The signed-in Account's tabs, as on the website: `params.tab` is the one
 // picked on the page. Until one is, a page of its own for each opens at that
@@ -85,7 +89,7 @@ export function AccountScreen({ route }) {
     return (
       <Screen>
         <Photo name="auth" style={{ aspectRatio: 1618 / 972 }} />
-        <Text style={type.h1} accessibilityRole="header">{copy.nav.account}</Text>
+        <PageTitle>{copy.nav.account}</PageTitle>
         <Text style={type.lead}>{`${copy.auth.aside} ${copy.help.items.account[1].replace(/^No\. /, "")}`}</Text>
         <View style={{ gap: 12 }}>
           <Button block onPress={() => nav.push("login")}>{copy.auth.login}</Button>
@@ -131,7 +135,7 @@ export function AccountScreen({ route }) {
           <View style={styles.avatar}><Text style={styles.avatarText}>{name.trim().charAt(0).toUpperCase() || "T"}</Text></View>
         )}
         <View style={{ flex: 1 }}>
-          <Text style={type.h2} accessibilityRole="header">{name}</Text>
+          <Heading beside={AVATAR + 14}>{name}</Heading>
           <Small>{user.email || ""}</Small>
         </View>
       </View>
@@ -194,12 +198,8 @@ function LogOut() {
     account.leave(() => signOut(auth)).then(() => app.toast(copy.auth.logoutSuccess)).catch(() => app.toast(copy.errors.generic));
   }
   function confirm() {
-    if (Platform.OS === "web") {
-      if (globalThis.confirm?.("Log out?")) logOut();
-      return;
-    }
-    Alert.alert("Log out?", undefined, [
-      { text: "Cancel", style: "cancel" },
+    ask(texts.account.logOutTitle, undefined, [
+      { text: moderationCopy.cancel, style: "cancel" },
       { text: copy.account.signOut, style: "destructive", onPress: logOut },
     ]);
   }
@@ -548,7 +548,7 @@ export function AuthScreen({ route }) {
   return (
     <Screen scrollRef={scrollRef}>
       <Image source={require("../../assets/logo.png")} style={styles.logo} accessibilityLabel="TopBuilder" />
-      <Text style={type.h1} accessibilityRole="header">{isLogin ? copy.auth.loginTitle : copy.auth.registerTitle}</Text>
+      <PageTitle>{isLogin ? copy.auth.loginTitle : copy.auth.registerTitle}</PageTitle>
       {failed ? <Notice icon="alert-circle-outline">{failed}</Notice> : null}
       {!isLogin ? <Field label={copy.auth.name} {...field("name")} onLayout={placeAt("name")} autoComplete="name" textContentType="name" maxLength={100} /> : null}
       <Field
@@ -561,21 +561,22 @@ export function AuthScreen({ route }) {
         autoComplete="email"
         textContentType={isLogin ? "username" : "emailAddress"}
       />
-      <View onLayout={placeAt("password")}>
-        <Field
-          label={copy.auth.password}
-          {...field("password")}
-          hint={isLogin ? undefined : copy.auth.passwordHint}
-          secureTextEntry={!visible}
-          autoCapitalize="none"
-          autoCorrect={false}
-          autoComplete={isLogin ? "current-password" : "new-password"}
-          textContentType={isLogin ? "password" : "newPassword"}
-        />
-        <Pressable onPress={() => setVisible(!visible)} style={styles.eye} accessibilityRole="button" accessibilityLabel={visible ? copy.auth.hidePassword : copy.auth.showPassword}>
-          <Ionicons name={visible ? "eye-off-outline" : "eye-outline"} size={22} color={colors.ink} />
-        </Pressable>
-      </View>
+      <Field
+        label={copy.auth.password}
+        {...field("password")}
+        onLayout={placeAt("password")}
+        hint={isLogin ? undefined : copy.auth.passwordHint}
+        secureTextEntry={!visible}
+        autoCapitalize="none"
+        autoCorrect={false}
+        autoComplete={isLogin ? "current-password" : "new-password"}
+        textContentType={isLogin ? "password" : "newPassword"}
+        button={
+          <Pressable onPress={() => setVisible(!visible)} style={styles.eye} accessibilityRole="button" accessibilityLabel={visible ? copy.auth.hidePassword : copy.auth.showPassword}>
+            <Icon name={visible ? "eye-off-outline" : "eye-outline"} size={22} color={colors.ink} />
+          </Pressable>
+        }
+      />
       {isLogin ? (
         <LinkText onPress={reset}>{copy.auth.forgot}</LinkText>
       ) : (
@@ -609,22 +610,22 @@ export function AuthScreen({ route }) {
 
 const styles = StyleSheet.create({
   rule: { height: 1, backgroundColor: colors.line, marginVertical: 8 },
-  groupTitle: { fontFamily: fonts.semibold, fontSize: 13, letterSpacing: 0.6, textTransform: "uppercase", color: colors.ink3, marginBottom: 4 },
+  groupTitle: { fontWeight: "600", fontSize: 13, letterSpacing: 0.6, textTransform: "uppercase", color: colors.ink3, marginBottom: 4 },
   moreLink: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: 50, borderBottomWidth: 1, borderBottomColor: colors.line },
-  moreText: { fontFamily: fonts.medium, fontSize: 17, color: colors.ink },
+  moreText: { fontWeight: "500", fontSize: 17, color: colors.ink },
   who: { flexDirection: "row", alignItems: "center", gap: 14, paddingTop: 8 },
-  avatar: { width: 60, height: 60, borderRadius: 30, borderWidth: 1.5, borderColor: colors.ink, backgroundColor: colors.brand, alignItems: "center", justifyContent: "center" },
-  avatarText: { fontFamily: fonts.bold, fontSize: 24, color: colors.ink },
-  noticeTitle: { fontFamily: fonts.semibold, fontSize: 16, color: colors.ink },
-  noticeText: { fontFamily: fonts.regular, fontSize: 15, lineHeight: leading(21), color: colors.ink },
+  avatar: { width: AVATAR, height: AVATAR, borderRadius: AVATAR / 2, borderWidth: 1.5, borderColor: colors.ink, backgroundColor: colors.brand, alignItems: "center", justifyContent: "center" },
+  avatarText: { fontWeight: "700", fontSize: 24, color: colors.ink },
+  noticeTitle: { fontWeight: "600", fontSize: 16, color: colors.ink },
+  noticeText: { fontSize: 15, lineHeight: leading(21), color: colors.ink },
   empty: { gap: 14, alignItems: "flex-start", padding: 20, borderWidth: 1, borderColor: colors.line, borderRadius: radius.lg, backgroundColor: colors.sheet },
   inquiryHead: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
-  status: { borderRadius: radius.sm, overflow: "hidden", paddingHorizontal: 8, paddingVertical: 2, backgroundColor: colors.sheet, fontFamily: fonts.semibold, fontSize: 13, color: colors.ink2 },
+  status: { borderRadius: radius.sm, overflow: "hidden", paddingHorizontal: 8, paddingVertical: 2, backgroundColor: colors.sheet, fontWeight: "600", fontSize: 13, color: colors.ink2 },
   statusOk: { backgroundColor: colors.okWash, color: colors.ok },
   logo: { width: 165, height: 40, resizeMode: "contain" },
-  eye: { position: "absolute", right: 4, top: 30, width: 44, height: 46, alignItems: "center", justifyContent: "center" },
-  errorText: { fontFamily: fonts.semibold, fontSize: 15, color: colors.danger },
+  eye: { height: 44, alignItems: "center", justifyContent: "center" },
+  errorText: { fontWeight: "600", fontSize: 15, color: colors.danger },
   blocked: { gap: 10, padding: 18 },
   logOut: { alignSelf: "flex-start", minHeight: 44, justifyContent: "center" },
-  logOutText: { fontFamily: fonts.semibold, fontSize: 16, color: colors.danger, textDecorationLine: "underline", textDecorationColor: colors.line2 },
+  logOutText: { fontWeight: "600", fontSize: 16, color: colors.danger },
 });

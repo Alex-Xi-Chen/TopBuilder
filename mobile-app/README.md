@@ -29,15 +29,20 @@ Run it after changing `../src/guides.js`, `checklists.js`, `content.js`, `data.j
 
 ## Design
 
-The colours, radii, and type follow the variables at the top of `../src/styles.css` (`src/theme.js`). The font is Archivo, as on the web, in five static weights made from the web's variable font (`assets/fonts/`, SIL Open Font License). The photos are the web's WebP files.
+The colours are the variables at the top of `../src/styles.css` (`src/colors.js`). Titles are in Archivo, as on the web, in static weights made from the web's variable font (`assets/fonts/`, SIL Open Font License); everything else is in the phone's own font (`src/theme.js`). The photos are the web's WebP files.
 
 ## Project layout
 
 ```text
 index.js                   Registers the app
 App.js                     Tabs, navigation, sign-in state, checklist ticks
-src/theme.js               Colours, fonts, type sizes
-src/ui.js                  Buttons, chips, fields, checkboxes, cards, drawings
+src/colors.js              Colours
+src/theme.js               Fonts, type sizes, corners
+src/ui.js                  Pages, headings, rows, tiles, buttons, links, notices, drawings
+src/fields.js              Text fields, rows to choose from, ticks
+src/message-bar.js         The short message at the top of the screen
+src/haptics.js             The two vibrations
+src/app-copy.js            The app's own texts
 src/svg.js                 Web drawings to react-native-svg
 src/firebase.js            The website's Firebase project; sign-in kept on the phone
 src/test-build.js          The emulator switch: whether this is a test build (see Tests)

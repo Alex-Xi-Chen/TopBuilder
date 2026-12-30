@@ -20,7 +20,7 @@ const {
 
 const live = copy.liveReviews;
 const errors = copy.reviews.errors;
-// The heading and the button on Account → Profile (src/screens/account.js); the button's name starts with its icon's glyph.
+// The heading and the button on Account → Profile (src/screens/account.js).
 const DELETE_ACCOUNT = "Delete account";
 
 // The fields of a stored review compared with those reviewDocument builds for
@@ -452,7 +452,7 @@ module.exports = {
       const blockedBefore = await fromStorage(page, BLOCKED_KEY);
       assert.deepEqual(blockedBefore, [uid.second]);
       const deletionRequests = async () => (await all("contactMessages")).filter((item) => item.message === deletionRequest(uid.leaving));
-      const deleteButton = page.getByRole("button", { name: new RegExp(`${DELETE_ACCOUNT}$`) });
+      const deleteButton = page.getByRole("button", { name: DELETE_ACCOUNT, exact: true });
 
       // A session that began ten minutes ago, by the server's clock: nothing is sent or deleted.
       await signedInAgo(uid.leaving, 10 * MINUTE);

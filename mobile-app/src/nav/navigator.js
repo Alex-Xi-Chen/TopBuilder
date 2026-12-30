@@ -2,16 +2,18 @@
 // sheet that slides up over them, with a stack of its own. Which page opens
 // where is in routes.js, what opens it in open.js, the bars in header.js.
 import React, { createContext, useContext, useState } from "react";
-import { KeyboardAvoidingView, Platform, StyleSheet, Text, useWindowDimensions, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { KeyboardAvoidingView, Platform, StyleSheet, useWindowDimensions, View } from "react-native";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { useHeaderHeight } from "@react-navigation/elements";
-import { NavigationContainer, useIsFocused } from "@react-navigation/native";
+import { NavigationContainer } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { AppContext } from "../app-context";
+import { texts } from "../app-copy";
+import { MessageBar } from "../message-bar";
 import { toWrite } from "../review-parts";
-import { colors, fonts, leading } from "../theme";
+import { colors } from "../theme";
+import { Icon } from "../ui";
 import { copy } from "../web/content";
 import { guides } from "../web/guides";
 import { AccountScreen, AuthScreen } from "../screens/account";
@@ -111,16 +113,19 @@ const sheetScreens = {
 // What a page has beside its title: the pages that carry names of their own,
 // the large titles, and the 3D tour, where a swipe across the page turns the
 // model, so that only one from the edge goes back.
-const ofType = (words, all) => ({ route }) => ({ title: words(copy.serviceShort[route.params?.service]) || all });
+const ofType = (titleOf, all) => ({ route }) => {
+  const type = copy.serviceShort[route.params?.service];
+  return { title: type ? titleOf(type) : all };
+};
 const accountPart = ({ route }) => ({ title: titles[{ requests: "Requests", reviews: "Reviews", profile: "Profile" }[route.params?.tab] || route.name] });
 const options = {
   Home: largeTitle(),
   Guides: largeTitle(),
   Checklists: largeTitle(),
   Account: largeTitle(),
-  GuideType: ofType((type) => type && `${type} guides`, titles.Guides),
+  GuideType: ofType(texts.guides.title, titles.Guides),
   Guide: ({ route }) => ({ title: guides.find(({ id }) => id === route.params?.id)?.title || titles.Guides }),
-  Checklist: ofType((type) => type && `${type} checklist`, titles.Checklists),
+  Checklist: ofType(texts.checklists.title, titles.Checklists),
   Contractor: { title: "" }, // its name, once it is loaded
   Requests: accountPart,
   Reviews: accountPart,
@@ -158,20 +163,6 @@ const stacks = Object.fromEntries(
   }),
 );
 
-// The short message (stores/messages.js). A native sheet covers everything that
-// is drawn beneath it, so the message is drawn over the tabs and again in the
-// sheet; only the one in front shows. It is not a live region as well: the store
-// has it said, and TalkBack would say it twice.
-function Message() {
-  const { toastText } = useContext(AppContext);
-  const inFront = useIsFocused();
-  return toastText && inFront ? (
-    <View style={styles.message} accessibilityRole="alert" pointerEvents="none">
-      <Text style={styles.messageText}>{toastText}</Text>
-    </View>
-  ) : null;
-}
-
 const Tabs = createBottomTabNavigator();
 function TabsScreen() {
   const { reviewsWaiting } = useContext(AppContext);
@@ -188,7 +179,7 @@ function TabsScreen() {
               component={stacks[tab]}
               options={{
                 title: label,
-                tabBarIcon: ({ focused, color, size }) => <Ionicons name={focused ? iconOn : icon} size={size} color={color} />,
+                tabBarIcon: ({ focused, color, size }) => <Icon name={focused ? iconOn : icon} size={size} color={color} />,
                 tabBarBadge: waiting > 99 ? "99+" : waiting || undefined,
                 tabBarBadgeStyle: waiting > 99 ? styles.wideBadge : undefined,
                 tabBarAccessibilityLabel: waiting ? `${label}, ${toWrite(waiting)}` : label,
@@ -198,7 +189,7 @@ function TabsScreen() {
           );
         })}
       </Tabs.Navigator>
-      <Message />
+      <MessageBar place="tabs" />
     </View>
   );
 }
@@ -215,7 +206,7 @@ function SheetScreen() {
     <SheetTop.Provider value={own.width < screen.width ? free / 2 : free}>
       <View style={styles.fill} onLayout={(event) => setOwn(event.nativeEvent.layout)}>
         <Sheet.Navigator screenOptions={(props) => ({ ...bar(props), ...close })}>{screensOfSheet}</Sheet.Navigator>
-        <Message />
+        <MessageBar place="sheet" />
       </View>
     </SheetTop.Provider>
   );
@@ -248,15 +239,4 @@ const styles = StyleSheet.create({
   // The library keeps a badge within the 31 points of the icon, and "99+" needs a
   // few more: it became "9…".
   wideBadge: { minWidth: 36 },
-  message: {
-    position: "absolute",
-    left: 16,
-    right: 16,
-    bottom: 96,
-    borderRadius: 6,
-    backgroundColor: colors.ink,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-  },
-  messageText: { fontFamily: fonts.medium, fontSize: 15, lineHeight: leading(21), color: colors.paper },
 });

@@ -9,12 +9,13 @@ import { useFocusEffect, useIsFocused } from "@react-navigation/native";
 import { copy } from "../web/content";
 import { onPublicProfile, otherSide, reviewDeadline, reviewId, toMillis } from "../web/reviews";
 import { useApp } from "../app-context";
+import { Field, FieldError } from "../fields";
 import { clientRatingOf, liveStage } from "../reviews-data";
 import { BlockedSide, ClientRatingCard, NoReview, plain, ReviewPair, ReviewSide, scoreLabels, StarInput, useReportOrBlock } from "../review-parts";
 import { agreeActions, draftErrors, reviewStored, TEXT_MAX, writeCopy } from "../review-writing";
 import { STALE_AFTER } from "../reviews-store";
-import { colors, fonts, leading, radius, type } from "../theme";
-import { Button, Card, Check, Field, FieldError, LinkText, ListLink, Notice, P, Screen } from "../ui";
+import { colors, leading, radius, type } from "../theme";
+import { Button, Card, Check, H3, Heading, LinkText, ListLink, Notice, P, PageTitle, Screen } from "../ui";
 import { formatDate, serviceLabel } from "./shared";
 
 const order = ["write", "sent", "published", "closed", "upcoming"];
@@ -95,7 +96,7 @@ export function ReviewsPanel({ showJob, scrollTo, onShown }) {
           const holds = showing && groups[stage].some((item) => item.job.id === showJob);
           return (
             <View key={stage} style={styles.group} onLayout={holds ? placed("group") : undefined}>
-              <Text style={type.h3} accessibilityRole="header">{titles[stage]}</Text>
+              <H3>{titles[stage]}</H3>
               {groups[stage].map((item) => (
                 <JobCard key={item.job.id} item={item} stage={stage} now={now} roleLabel={bothRoles} onLayout={holds && item.job.id === showJob ? placed("card") : undefined} />
               ))}
@@ -192,7 +193,7 @@ function JobCard({ item, stage, now, roleLabel, onLayout }) {
 
   return (
     <Card style={styles.card} onLayout={onLayout}>
-      {title ? <Text style={styles.title} accessibilityRole="header">{title}</Text> : null}
+      {title ? <Heading>{title}</Heading> : null}
       <View style={styles.meta}>
         {named || label ? <Party label={label} name={named} uid={homeowner ? plain(job.contractorUid) : ""} /> : null}
         {meta ? <Text style={styles.metaText}>{meta}</Text> : null}
@@ -318,8 +319,8 @@ export function WriteReviewScreen({ route }) {
   return (
     <Screen scrollRef={scrollRef}>
       <View style={styles.writeHead}>
-        <Text style={type.h1} accessibilityRole="header">{copy.reviews.write}</Text>
-        {title ? <Text style={styles.title}>{title}</Text> : null}
+        <PageTitle>{copy.reviews.write}</PageTitle>
+        {title ? <Text style={type.heading}>{title}</Text> : null}
         <Party label={homeowner ? "Your contractor" : "Your client"} name={plain(homeowner ? job.contractorName : job.homeownerDisplay)} uid="" />
       </View>
       <View onLayout={place("rating")}>
@@ -386,19 +387,18 @@ const styles = StyleSheet.create({
   group: { gap: 14 },
   empty: { gap: 14, alignItems: "flex-start", padding: 20, borderWidth: 1.5, borderStyle: "dashed", borderColor: colors.line2, borderRadius: radius.lg },
   card: { gap: 12, padding: 16 },
-  title: { fontFamily: fonts.semibold, fontSize: 19, lineHeight: leading(25), color: colors.ink },
   meta: { gap: 4 },
-  metaText: { fontFamily: fonts.regular, fontSize: 14, lineHeight: leading(20), color: colors.ink3 },
-  party: { fontFamily: fonts.regular, fontSize: 16, lineHeight: leading(22), color: colors.ink },
+  metaText: { fontSize: 14, lineHeight: leading(20), color: colors.ink3 },
+  party: { fontSize: 16, lineHeight: leading(22), color: colors.ink },
   partyPress: { alignSelf: "flex-start" },
-  partyLabel: { fontFamily: fonts.regular, color: colors.ink2 },
-  partyName: { fontFamily: fonts.semibold, color: colors.ink },
-  partyLink: { fontFamily: fonts.semibold, color: colors.ink, textDecorationLine: "underline", textDecorationColor: colors.brandDeep },
+  partyLabel: { color: colors.ink2 },
+  partyName: { fontWeight: "600", color: colors.ink },
+  partyLink: { fontWeight: "600", color: colors.link },
   writeHead: { gap: 8, paddingTop: 8 },
   areas: { gap: 8 },
   textField: { gap: 4 },
-  count: { alignSelf: "flex-end", fontFamily: fonts.regular, fontSize: 14, lineHeight: leading(20), color: colors.ink3, fontVariant: ["tabular-nums"] },
-  note: { fontFamily: fonts.regular, fontSize: 15, lineHeight: leading(22), color: colors.ink2 },
+  count: { alignSelf: "flex-end", fontSize: 14, lineHeight: leading(20), color: colors.ink3, fontVariant: ["tabular-nums"] },
+  note: { fontSize: 15, lineHeight: leading(22), color: colors.ink2 },
   agree: { gap: 6 },
   // At the accessibility text sizes the two buttons no longer fit side by side: the second goes below.
   formActions: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 12, marginTop: 4 },

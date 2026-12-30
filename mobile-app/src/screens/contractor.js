@@ -19,7 +19,7 @@ import { onReturnToForeground } from "../foreground";
 import { moderationCopy } from "../moderation";
 import { plain, ReportButton, ScoreBars, Stars, useReportOrBlock } from "../review-parts";
 import { colors, fonts, LARGE_TEXT_SCALE, leading, radius, space, type } from "../theme";
-import { Button, H2, H3, P, Screen } from "../ui";
+import { Button, H2, H3, P, PageTitle, Screen } from "../ui";
 import { formatMonth, serviceLabel } from "./shared";
 
 // The app's own words: the website shows its page for an address it does not know.
@@ -61,6 +61,9 @@ function shownFirst(uid) {
   const kept = profiles.get(uid);
   return kept?.profile ? { profile: kept.profile, reloading: false } : loading;
 }
+
+// How wide the monogram is that stands beside the name.
+const MONOGRAM = 64;
 
 // The contractor's initials, as the website's monogram shows them: the first
 // letters of the first two words of the name, once anything but A to Z, digits
@@ -249,7 +252,7 @@ function ContractorProfile({ uid, profile, reloading, onRetry, onHow, request })
         <View style={[styles.monogram, { backgroundColor: toneOf(uid) }]} aria-hidden>
           <Text style={styles.monogramText} maxFontSizeMultiplier={1.4}>{initials(contractor.name)}</Text>
         </View>
-        <Text style={[type.h1, styles.name]} accessibilityRole="header">{contractor.name}</Text>
+        <PageTitle style={styles.name} beside={MONOGRAM + 16}>{contractor.name}</PageTitle>
       </View>
       {summary ? (
         <View style={styles.summary}>
@@ -264,7 +267,7 @@ function ContractorProfile({ uid, profile, reloading, onRetry, onHow, request })
             <Text style={styles.count}>{live.reviewCount(summary.count)}</Text>
           </View>
           <View style={styles.breakdown}>
-            <Text style={styles.miniTitle} accessibilityRole="header">{copy.reviews.breakdown}</Text>
+            <H3>{copy.reviews.breakdown}</H3>
             <ScoreBars labels={copy.reviews.categories} scores={summary.scores} />
           </View>
         </View>
@@ -373,7 +376,7 @@ const styles = StyleSheet.create({
   page: { flex: 1 },
   empty: { gap: 14, alignItems: "flex-start", padding: 20, borderWidth: 1.5, borderStyle: "dashed", borderColor: colors.line2, borderRadius: radius.lg },
   head: { flexDirection: "row", alignItems: "center", gap: 16, paddingTop: 8 },
-  monogram: { width: 64, height: 64, borderWidth: 1.5, borderColor: colors.ink, borderRadius: radius.md, alignItems: "center", justifyContent: "center" },
+  monogram: { width: MONOGRAM, height: MONOGRAM, borderWidth: 1.5, borderColor: colors.ink, borderRadius: radius.md, alignItems: "center", justifyContent: "center" },
   monogramText: { fontFamily: fonts.display, fontSize: 22, color: colors.ink, letterSpacing: -0.4 },
   name: { flex: 1 },
   summary: { gap: 20 },
@@ -381,28 +384,27 @@ const styles = StyleSheet.create({
   average: { alignSelf: "flex-start" },
   averageRow: { flexDirection: "row", alignItems: "center", gap: 10 },
   averageText: { fontFamily: fonts.display, fontSize: 30, lineHeight: leading(36), color: colors.ink },
-  count: { fontFamily: fonts.medium, fontSize: 15, lineHeight: leading(21), color: colors.ink2 },
+  count: { fontWeight: "500", fontSize: 15, lineHeight: leading(21), color: colors.ink2 },
   breakdown: { gap: 10 },
-  miniTitle: { fontFamily: fonts.bold, fontSize: 16, lineHeight: leading(21), color: colors.ink },
   intro: { gap: 14 },
   facts: { gap: 16, borderTopWidth: 3, borderTopColor: colors.ink, paddingTop: 18 },
   fact: { gap: 4 },
-  factLabel: { fontFamily: fonts.semibold, fontSize: 14, lineHeight: leading(19), color: colors.ink3 },
-  factValue: { fontFamily: fonts.medium, fontSize: 16, lineHeight: leading(23), color: colors.ink },
+  factLabel: { fontWeight: "600", fontSize: 14, lineHeight: leading(19), color: colors.ink3 },
+  factValue: { fontWeight: "500", fontSize: 16, lineHeight: leading(23), color: colors.ink },
   how: { gap: 10, padding: 18, borderRadius: radius.lg, backgroundColor: colors.sheet },
-  howText: { fontFamily: fonts.regular, fontSize: 15, lineHeight: leading(22), color: colors.ink2 },
+  howText: { fontSize: 15, lineHeight: leading(22), color: colors.ink2 },
   // At least 44 points tall to touch: the room above and below its words
   // reaches into the box's gap and padding, short of the text above.
   howLink: { alignSelf: "flex-start", minHeight: 44, justifyContent: "center", marginTop: -6, marginBottom: -10 },
-  howLinkText: { fontFamily: fonts.semibold, fontSize: 16, color: colors.ink, textDecorationLine: "underline", textDecorationColor: colors.brandDeep },
+  howLinkText: { fontWeight: "600", fontSize: 16, color: colors.link },
   reviews: { gap: 14 },
   list: { borderBottomWidth: 1, borderBottomColor: colors.line2 },
   review: { gap: 10, paddingVertical: 20, borderTopWidth: 1, borderTopColor: colors.line2 },
   reviewBody: { gap: 10 },
-  hiddenText: { fontFamily: fonts.regular, fontSize: 15, lineHeight: leading(22), color: colors.ink2 },
-  reviewText: { fontFamily: fonts.regular, fontSize: 16, lineHeight: leading(25), color: colors.ink },
-  by: { fontFamily: fonts.regular, fontSize: 14, lineHeight: leading(20), color: colors.ink3 },
-  byName: { fontFamily: fonts.bold, color: colors.ink },
+  hiddenText: { fontSize: 15, lineHeight: leading(22), color: colors.ink2 },
+  reviewText: { fontSize: 16, lineHeight: leading(25), color: colors.ink },
+  by: { fontSize: 14, lineHeight: leading(20), color: colors.ink3 },
+  byName: { fontWeight: "700", color: colors.ink },
   request: { gap: 8 },
   bar: { borderTopWidth: 1, borderTopColor: colors.line, backgroundColor: colors.paper },
   barInner: { width: "100%", maxWidth: 760, alignSelf: "center", paddingHorizontal: space.page, paddingVertical: 12 },

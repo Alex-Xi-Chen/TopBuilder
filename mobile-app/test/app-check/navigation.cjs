@@ -429,6 +429,56 @@ module.exports = {
       await isAt(page, "Guides", ["GuideType kitchen"]);
     }],
 
+    ["a message stands at the top, also over a sheet, and lets a press through", async ({ page, shot }) => {
+      // Two pages with something to press in the bar: a guide, with its way back,
+      // and over it the form to log in, with its Close.
+      await tab(page, "Guides").click();
+      await tab(page, "Guides").click();
+      await guideLink(on(page, "Guides"), "kitchen-layout").click();
+      await isAt(page, "Guides", ["kitchen-layout"]);
+      await page.evaluate(() => globalThis.__app.open.logIn());
+      await isAt(page, "Guides", ["kitchen-layout"], ["LogIn"]);
+      const email = on(page, "LogIn").getByLabel(copy.auth.email, { exact: true });
+      await email.fill("nobody@example.test");
+      await on(page, "LogIn").getByRole("link", { name: copy.auth.forgot, exact: true }).click();
+
+      // The message, once, at the top of the screen, and nothing lies over it.
+      // Then a press on it, at the place where the button is beneath it.
+      const message = page.getByRole("alert");
+      async function pressThrough(button, name) {
+        await toast(page, copy.auth.resetSent);
+        assert.equal(await message.count(), 1, "said once");
+        const box = await message.boundingBox();
+        assert.ok(box.y >= 0 && box.y < 20, `it begins ${box.y} points from the top`);
+        const seen = await message.evaluate((element) => {
+          // As presses go through it, the browser would not find it there.
+          element.style.setProperty("pointer-events", "auto", "important");
+          const { x, y, width, height } = element.getBoundingClientRect();
+          const found = element.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+          element.style.removeProperty("pointer-events");
+          return found;
+        });
+        assert.ok(seen, "in front of the page");
+        await shot(name, { toast: true });
+        const under = await button.boundingBox();
+        const [x, y] = [under.x + under.width / 2, under.y + under.height / 2];
+        assert.ok(x > box.x && x < box.x + box.width && y > box.y && y < box.y + box.height, "it covers the button");
+        await page.mouse.click(x, y);
+      }
+      await pressThrough(close(page), "message-over-the-sheet");
+      await isAt(page, "Guides", ["kitchen-layout"]);
+      await pressThrough(back(page), "message-over-the-tabs");
+      await isAt(page, "Guides", []);
+
+      // It goes by itself, and what was typed is still there.
+      await message.waitFor({ state: "detached", timeout: 8000 });
+      await page.evaluate(() => globalThis.__app.open.logIn());
+      assert.equal(await email.inputValue(), "nobody@example.test");
+      await email.fill("");
+      await close(page).click();
+      await isAt(page, "Guides", []);
+    }],
+
     ["a form further back in the sheet is gone back to, Close closes the whole sheet", async ({ page }) => {
       const contactUs = (name) => on(page, name).getByRole("link", { name: copy.contact.title, exact: true });
       const message = on(page, "Contact").getByLabel(copy.contact.message, { exact: true });

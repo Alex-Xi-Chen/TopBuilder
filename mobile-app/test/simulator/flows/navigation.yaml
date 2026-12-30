@@ -122,7 +122,7 @@ appId: com.topbuilderhome.app
 - waitForAnimationToEnd
 - takeScreenshot: guides-scrolled
 - scrollUntilVisible:
-    element: ".*Open the commercial checklist"
+    element: "Open the commercial checklist"
     speed: 80
     timeout: 60000
 - scroll

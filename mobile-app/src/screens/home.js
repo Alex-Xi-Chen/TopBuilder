@@ -1,14 +1,13 @@
 import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
 import { copy } from "../web/content";
 import { guides } from "../web/guides";
 import { checklists, stageNames } from "../web/checklists";
 import { serviceKeys } from "../web/data";
 import { houseSection } from "../web/drawing";
 import { useApp } from "../app-context";
-import { colors, fonts, leading, radius, space, type } from "../theme";
-import { Actions, Button, Check, Chip, ChipRow, Faq, FeatureArt, H2, H3, HouseDrawing, LinkText, ListLink, P, Photo, Progress, Screen, Steps, Tag } from "../ui";
+import { colors, leading, radius, space, type } from "../theme";
+import { Actions, Button, Check, Chip, ChipRow, Faq, FeatureArt, H2, H3, HouseDrawing, Icon, LinkText, ListLink, P, PageTitle, Photo, Progress, Screen, Steps, Tag } from "../ui";
 import { checkId, serviceImage } from "./shared";
 
 const houseSvg = houseSection(() => "#", (service) => copy.services[service]);
@@ -34,7 +33,7 @@ export function HomeScreen() {
   return (
     <Screen contentStyle={{ paddingHorizontal: 0, gap: 0, paddingBottom: 0 }}>
       <View style={styles.hero}>
-        <Text style={type.display} accessibilityRole="header">{copy.home.title}</Text>
+        <PageTitle>{copy.home.title}</PageTitle>
         <Text style={type.lead}>{copy.home.lead}</Text>
         <Actions>
           <Button onPress={() => nav.openTab("match")}>{copy.home.primary}</Button>
@@ -59,7 +58,7 @@ export function HomeScreen() {
                 <Text style={styles.scheduleTitle}>{copy.services[key]}</Text>
                 <Text style={type.small}>{copy.serviceBlurb[key]}</Text>
               </View>
-              <Ionicons name="arrow-forward" size={18} color={colors.ink} />
+              <Icon name="arrow-forward" size={18} color={colors.ink} />
             </Pressable>
           ))}
         </View>
@@ -126,17 +125,17 @@ export function HomeScreen() {
       </View>
 
       <View style={[styles.section, styles.sectionInk]}>
-        <Text style={[type.h2, { color: colors.paper }]} accessibilityRole="header">{copy.home.prosTitle}</Text>
+        <H2 style={{ color: colors.paper }}>{copy.home.prosTitle}</H2>
         <Text style={[type.lead, { color: colors.inkSoft }]}>{copy.home.prosLead}</Text>
         <View style={{ gap: 10 }}>
           {copy.pros.benefits.map(([title]) => (
             <View key={title} style={styles.inkItem}>
-              <Ionicons name="checkmark" size={20} color={colors.brand} />
+              <Icon name="checkmark" size={20} color={colors.brand} />
               <Text style={styles.inkItemText}>{title}</Text>
             </View>
           ))}
         </View>
-        <Button onInk onPress={() => nav.push("pros")}>{copy.home.prosButton}</Button>
+        <Button onPress={() => nav.push("pros")}>{copy.home.prosButton}</Button>
       </View>
 
       <View style={styles.section}>
@@ -157,7 +156,7 @@ const styles = StyleSheet.create({
   schedule: { borderWidth: 1.5, borderColor: colors.ink, borderRadius: radius.lg, overflow: "hidden" },
   scheduleRow: { flexDirection: "row", alignItems: "center", gap: 12, padding: 16, backgroundColor: colors.paper },
   scheduleDivider: { borderTopWidth: 1, borderTopColor: colors.line2 },
-  scheduleTitle: { fontFamily: fonts.semibold, fontSize: 17, color: colors.ink },
+  scheduleTitle: { fontWeight: "600", fontSize: 17, color: colors.ink },
   section: { paddingHorizontal: space.page, paddingVertical: 40, gap: 18 },
   sectionSheet: { backgroundColor: colors.sheet },
   sectionInk: { backgroundColor: colors.ink },
@@ -167,9 +166,9 @@ const styles = StyleSheet.create({
   statusDot: { width: 9, height: 9, borderRadius: 5 },
   statusOpen: { backgroundColor: colors.ok },
   statusSoon: { backgroundColor: colors.line2 },
-  statusText: { fontFamily: fonts.semibold, fontSize: 14, color: colors.ink2 },
+  statusText: { fontWeight: "600", fontSize: 14, color: colors.ink2 },
   featureCard: { borderWidth: 1, borderColor: colors.line, borderRadius: radius.lg, overflow: "hidden", backgroundColor: colors.paper },
   checklistCard: { borderWidth: 1, borderColor: colors.line, borderRadius: radius.lg, padding: 20, gap: 14, backgroundColor: colors.paper },
   inkItem: { flexDirection: "row", gap: 10, alignItems: "flex-start" },
-  inkItemText: { flex: 1, fontFamily: fonts.medium, fontSize: 16, lineHeight: leading(23), color: colors.paper },
+  inkItemText: { flex: 1, fontWeight: "500", fontSize: 16, lineHeight: leading(23), color: colors.paper },
 });

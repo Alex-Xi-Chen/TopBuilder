@@ -33,9 +33,9 @@ appId: com.topbuilderhome.app
 # A large field that the keyboard comes up over: iOS scrolls the page, and goes
 # on with every new line.
 - scrollUntilVisible:
-    element: ".*Contact us.*"
+    element: "Contact us"
     centerElement: true
-- tapOn: ".*Contact us.*"
+- tapOn: "Contact us"
 - extendedWaitUntil:
     visible: "Close"
     timeout: 15000
