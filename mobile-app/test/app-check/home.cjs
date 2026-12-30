@@ -116,7 +116,8 @@ async function pull(page) {
 
 // Runs in the page before the app does, and only while a step has asked for it with WATCH:
 // keeps what Home says from its first moment on, each time that it changes, its lines in
-// one. This machine may need longer than a phone does, so the logo may stay for longer too.
+// one, and whether icons are missing: one whose font is not there yet is a text without a
+// sign. This machine may need longer than a phone does, so the logo may stay for longer too.
 const WATCH = "check:watch";
 function watchHome([key, longest]) {
   if (!sessionStorage.getItem(key)) return;
@@ -125,8 +126,9 @@ function watchHome([key, longest]) {
   globalThis.__drawn = [];
   new MutationObserver(() => {
     const said = document.querySelector('[data-testid="screen-Home"]')?.innerText.replace(/[\u{E000}-\u{F8FF}]/gu, "").split("\n");
-    const text = said?.map((line) => line.trim()).filter(Boolean).join();
-    if (text && text !== globalThis.__drawn.at(-1)) globalThis.__drawn.push(text);
+    if (!said?.join("")) return;
+    const text = said.map((line) => line.trim()).filter(Boolean).join() + (document.querySelector('[dir="auto"]:empty') ? " (without its icons)" : "");
+    if (text !== globalThis.__drawn.at(-1)) globalThis.__drawn.push(text);
   }).observe(document, { subtree: true, childList: true, characterData: true });
 }
 
@@ -364,12 +366,15 @@ module.exports = {
       const { whole, loading } = await afterOpening(page);
       await page.addInitScript(watchHome, [WATCH, LONGEST]);
       await page.evaluate((key) => sessionStorage.setItem(key, "yes"), WATCH);
-      await page.reload();
-      await says(page, whole);
-      // The logo does not wait for the requests: their section says that they are on their way.
-      const drawn = await page.evaluate(() => globalThis.__drawn);
-      for (const text of drawn) assert.ok([whole, loading].some((words) => words.join() === text), `Home said for a moment: ${text}`);
-      await page.evaluate((key) => sessionStorage.removeItem(key), WATCH);
+      try {
+        await page.reload();
+        await says(page, whole);
+        // The logo does not wait for the requests: their section says that they are on their way.
+        const drawn = await page.evaluate(() => globalThis.__drawn);
+        for (const text of drawn) assert.ok([whole, loading].some((words) => words.join() === text), `Home said for a moment: ${text}`);
+      } finally {
+        await page.evaluate((key) => sessionStorage.removeItem(key), WATCH);
+      }
     }],
 
     ["a slow start says so", async ({ page, net, shot }) => {
@@ -380,8 +385,8 @@ module.exports = {
         await page.reload();
         await onHome(page).waitFor({ timeout: 10000 });
         const waited = await page.evaluate(() => {
-          // Those that the app waits for (fontFiles in src/theme.js).
-          const fonts = performance.getEntriesByType("resource").filter(({ name }) => /Archivo-/.test(name));
+          // Those that the app waits for (fontFiles in src/theme.js, iconFont in src/ui.js).
+          const fonts = performance.getEntriesByType("resource").filter(({ name }) => /(Archivo-|Ionicons)/.test(name));
           return performance.now() - Math.max(...fonts.map(({ responseEnd }) => responseEnd));
         });
         assert.ok(waited > LONGEST - 100, `Home came ${waited} ms after the fonts`);

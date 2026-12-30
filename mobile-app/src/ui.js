@@ -32,6 +32,9 @@ export function Text({ style, ...rest }) {
 export function Icon({ style, ...rest }) {
   return <Ionicons aria-hidden accessible={false} {...rest} style={withRoom(style)} />;
 }
+// Until that font is there an icon is a text without a sign, and the words beside it take
+// its room as well. So the app opens with it, as with the fonts of the theme (App.js).
+export const iconFont = Ionicons.font;
 
 // How wide a page's content is at most: on a tablet it stays readable, centred.
 const PAGE_WIDTH = 760;

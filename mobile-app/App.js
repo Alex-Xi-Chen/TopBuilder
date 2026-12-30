@@ -17,7 +17,7 @@ import { account, checklists, messages, requests } from "./src/stores";
 import { LIST_KEY, listInUse, progress } from "./src/stores/checklists";
 import { useStore } from "./src/stores/use-store";
 import { colors, fontFiles } from "./src/theme";
-import { Button, P, QuestionHost } from "./src/ui";
+import { Button, iconFont, P, QuestionHost } from "./src/ui";
 import { ReviewsProvider, useReviewDrafts, useReviews } from "./src/reviews-store";
 import { Navigator } from "./src/nav/navigator";
 import { onRequest, open } from "./src/nav/open";
@@ -181,7 +181,7 @@ function Opening({ fonts, children }) {
 }
 
 export default function App() {
-  const [fontsLoaded, fontError] = useFonts(fontFiles);
+  const [fontsLoaded, fontError] = useFonts({ ...fontFiles, ...iconFont });
   // What the stores follow for as long as the app is open, from its first moment: who
   // is signed in, and the app's return to the foreground (the reviews have their own,
   // see reviews-store.js).
