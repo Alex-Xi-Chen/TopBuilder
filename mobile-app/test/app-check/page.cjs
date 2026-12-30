@@ -294,6 +294,17 @@ const awayAndBack = (page) =>
     delete document.visibilityState;
   });
 
+// Pulls the page in front down. The web build knows no such gesture, so this
+// calls what a phone would: `onRefresh` of the page's scroll view, found from
+// the element that React drew for it.
+const pullDown = async (page) =>
+  (await inFront(page)).evaluate((screen) => {
+    let part = screen[Object.keys(screen).find((key) => key.startsWith("__reactFiber$"))];
+    while (part && !part.stateNode?.props?.refreshControl) part = part.return;
+    if (!part) throw new Error("There is nothing to pull down on this page.");
+    part.stateNode.props.refreshControl.props.onRefresh();
+  });
+
 async function signIn(page, person) {
   await openAccount(page);
   await page.getByRole("button", { name: copy.auth.login, exact: true }).click();
@@ -337,6 +348,7 @@ const sendReview = (page) => page.getByRole("button", { name: live.send, exact: 
 
 module.exports = {
   accountOf, appHolds, appTab, awayAndBack, back, bodyOf, camera, card, close, connect, day, dialog, fillReview, forRequests, forReviews,
-  fromStorage, groupsShown, inFront, lines, listLink, liteRead, measure, onScreen, openAccount, openReviews, pageShows, readsSettled,
-  reportButtons, sendReview, shown, signIn, signOut, toast, toAssistant, toAuth, toFirestore, toTop, until, view, withBadge, writeButton,
+  fromStorage, groupsShown, inFront, lines, listLink, liteRead, measure, onScreen, openAccount, openReviews, pageShows, pullDown,
+  readsSettled, reportButtons, sendReview, shown, signIn, signOut, toast, toAssistant, toAuth, toFirestore, toTop, until, view, withBadge,
+  writeButton,
 };

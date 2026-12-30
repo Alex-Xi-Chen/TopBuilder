@@ -14,7 +14,7 @@ const { REVIEW_DAYS } = require("../../src/web/reviews.js");
 const { completedOf, DAY, drafts, jobPlan, NOW, requestPlan, seed, seedRequests, stored, titleOf } = require("./data.cjs");
 const {
   appHolds, appTab, awayAndBack, bodyOf, card, close, dialog, fillReview, forRequests, forReviews, fromStorage, groupsShown, lines, liteRead,
-  openReviews, pageShows, sendReview, shown, signIn, signOut, toast, toAuth, toFirestore, until, withBadge, writeButton,
+  openReviews, pageShows, pullDown, sendReview, shown, signIn, signOut, toast, toAuth, toFirestore, until, withBadge, writeButton,
 } = require("./page.cjs");
 
 const live = copy.liveReviews;
@@ -191,6 +191,32 @@ module.exports = {
       await requestsAre(page, planned);
       const waited = Date.now() - connected;
       assert.ok(waited < 3000, `the requests came ${waited} ms after the connection`);
+    }],
+
+    ["a page that is pulled down loads its list again, however new, and says so if it cannot", async ({ page, net }) => {
+      await toReviews(page);
+      await groupsAre(page, jobs);
+      await toRequests(page);
+      const loads = countLoads(page);
+      try {
+        // The reviews are loaded as well, for the count on their tab. Nothing is
+        // said of them on a page that does not show them.
+        net.fail = forReviews;
+        await loadsInVain(page, "reviews", () => pullDown(page));
+        await page.waitForTimeout(500);
+        assert.equal(loads.requests, 1);
+        assert.deepEqual(await page.getByRole("alert").allInnerTexts(), []);
+        net.fail = toFirestore;
+        await pullDown(page);
+        await toast(page, copy.account.messagesFailed);
+        await requestsAre(page, planned);
+        await toReviews(page);
+        await pullDown(page);
+        await toast(page, live.loadFailed);
+        await groupsAre(page, jobs);
+      } finally {
+        net.fail = null;
+      }
     }],
 
     ["a list older than half a minute loads again when it is looked at, a younger one does not", async (phone) => {
