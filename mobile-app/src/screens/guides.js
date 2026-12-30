@@ -1,11 +1,11 @@
 import React, { useMemo, useState } from "react";
-import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import { copy } from "../web/content";
 import { guides, guidesUpdated } from "../web/guides";
 import { serviceKeys } from "../web/data";
 import { useApp } from "../app-context";
-import { colors, leading, radius, type } from "../theme";
-import { Actions, Button, Chip, ChipRow, H2, H3, Icon, ListLink, P, PageHead, PageTitle, Photo, Screen, Vignette } from "../ui";
+import { colors, radius, type } from "../theme";
+import { Actions, Button, Chip, ChipRow, H2, H3, Icon, ListLink, P, PageHead, PageTitle, Photo, Screen, Text, Vignette } from "../ui";
 import { serviceImage } from "./shared";
 
 function matchingGuides(queryText, category) {
@@ -125,7 +125,7 @@ export function GuideScreen({ route }) {
       {guide.sections.map(([heading, body]) => (
         <View key={heading} style={{ gap: 8 }}>
           <H2>{heading}</H2>
-          <P style={{ fontSize: 17, lineHeight: leading(27) }}>{body}</P>
+          <P style={{ fontSize: 17, lineHeight: 27 }}>{body}</P>
         </View>
       ))}
       <View style={styles.takeaways}>
@@ -166,12 +166,12 @@ const styles = StyleSheet.create({
   groupArt: { width: 96 },
   groupLink: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 12 },
   groupLinkText: { fontWeight: "600", fontSize: 15, color: colors.link },
-  crumbs: { flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", paddingVertical: 4 },
-  crumbText: { fontWeight: "600", fontSize: 14, color: colors.ink2 },
+  crumbs: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 6, alignSelf: "flex-start", paddingVertical: 4 },
+  crumbText: { flexShrink: 1, fontWeight: "600", fontSize: 14, color: colors.ink2 },
   meta: { fontWeight: "500", fontSize: 14, color: colors.ink3 },
   toc: { borderLeftWidth: 3, borderLeftColor: colors.brand, paddingLeft: 14, gap: 6 },
   tocTitle: { fontWeight: "600", fontSize: 13, letterSpacing: 0.6, textTransform: "uppercase", color: colors.ink3 },
-  tocItem: { fontWeight: "500", fontSize: 15, lineHeight: leading(21), color: colors.ink2 },
+  tocItem: { fontWeight: "500", fontSize: 15, lineHeight: 21, color: colors.ink2 },
   takeaways: { gap: 12, padding: 20, borderRadius: radius.lg, backgroundColor: colors.sheet, borderWidth: 1, borderColor: colors.line },
   takeaway: { flexDirection: "row", gap: 10, alignItems: "flex-start" },
 });

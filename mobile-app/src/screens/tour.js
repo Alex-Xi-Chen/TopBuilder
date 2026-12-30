@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Image, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { Image, StyleSheet, View, useWindowDimensions } from "react-native";
 import { useIsFocused } from "@react-navigation/native";
 import { copy } from "../web/content";
 import { useApp } from "../app-context";
-import { colors, leading, radius } from "../theme";
-import { Button, Chip, ChipRow, H2, PageHead, Screen, Small } from "../ui";
+import { colors, LARGE_TEXT_SCALE, radius } from "../theme";
+import { Button, Chip, ChipRow, H2, PageHead, Screen, Small, Text } from "../ui";
 import { TourView } from "../tour-view";
 
 // The example kitchen shown on the website's How it works page (exampleTour in src/main.js).
@@ -119,7 +119,7 @@ export function TourScreen({ route }) {
         <View style={styles.notes}>
           {notes.map((note, index) => (
             <View key={note.id} style={styles.note}>
-              <View style={styles.noteNumber}><Text style={styles.noteNumberText}>{index + 1}</Text></View>
+              <View style={styles.noteNumber}><Text style={styles.noteNumberText} maxFontSizeMultiplier={LARGE_TEXT_SCALE}>{index + 1}</Text></View>
               <View style={{ flex: 1, gap: 2 }}>
                 <Text style={styles.noteTitle}>{note.title}</Text>
                 <Text style={styles.noteText}>{note.text}</Text>
@@ -147,5 +147,5 @@ const styles = StyleSheet.create({
   noteNumber: { width: 24, height: 24, borderRadius: 12, borderWidth: 1.5, borderColor: colors.ink, backgroundColor: colors.brand, alignItems: "center", justifyContent: "center", marginTop: 1 },
   noteNumberText: { fontWeight: "700", fontSize: 12, color: colors.ink },
   noteTitle: { fontWeight: "600", fontSize: 16, color: colors.ink },
-  noteText: { fontSize: 15, lineHeight: leading(22), color: colors.ink2 },
+  noteText: { fontSize: 15, lineHeight: 22, color: colors.ink2 },
 });

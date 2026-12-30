@@ -2,11 +2,12 @@
 // titles that shrink into the bar, and the sheet's "Close". On a phone the
 // system draws the bars; in the web build, which the checks use, the library
 // draws its own.
-import { Platform, Pressable, StyleSheet, Text } from "react-native";
+import { Platform, Pressable, StyleSheet } from "react-native";
 import { HeaderBackButton } from "@react-navigation/elements";
 import { DefaultTheme, StackActions } from "@react-navigation/native";
 import { texts } from "../app-copy";
 import { colors, fonts, type } from "../theme";
+import { Text } from "../ui";
 import { open } from "./open";
 
 const web = Platform.OS === "web";

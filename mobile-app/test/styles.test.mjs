@@ -7,12 +7,14 @@ import fs from "node:fs";
 
 const app = new URL("../", import.meta.url);
 const files = ["App.js", ...fs.readdirSync(new URL("src/", app), { recursive: true }).filter((file) => file.endsWith(".js")).map((file) => `src/${file}`)];
-const using = (words) => files.filter((file) => words.test(fs.readFileSync(new URL(file, app), "utf8")));
+const read = (file) => fs.readFileSync(new URL(file, app), "utf8");
+const using = (words) => files.filter((file) => words.test(read(file)));
+const parts = read("src/ui.js");
 
 // The theme names the font files, which Metro packs into the app; here their
 // paths are enough.
 globalThis.require = (path) => path;
-const { leading } = await import("../src/theme.js");
+const { roomBeneath } = await import("../src/theme.js");
 
 // React Native 0.86 has dropped it, so that on a phone `...StyleSheet.absoluteFillObject`
 // adds nothing, without an error: what should lie over a page stands in the middle of it.
@@ -21,47 +23,87 @@ test("no style is made of absoluteFillObject: absoluteFill has taken its place",
   assert.deepEqual(using(/absoluteFillObject/), []);
 });
 
-// How tall the frame of a text becomes on an iPhone whose lines need `lines` points,
-// with its top at `top`: React Native rounds what it measured up to whole pixels
-// (RCTTextLayoutManager.mm), and then the places of top and bottom, each to a 32-bit
-// number (yoga's PixelGrid.cpp). A 3x screen's thirds of a point do not fit into
-// such a number, and what is lost changes at each power of two, so a text that lies
-// over one can get a frame that is too low. iOS then leaves out the last line. (Seen
-// on iPhones 17 from 0.00012 on; 0.00006 was still enough room.)
-function frame(top, lines, pixels) {
-  const place = (value) => Math.fround(Math.round(value * pixels) / pixels);
-  return Math.fround(place(top + Math.ceil(lines * pixels) / pixels) - place(top));
+// How much room an iPhone gives a text whose lines need `lines` points, which begins
+// `top` points down its page and has `padding` beneath it. React Native measures the
+// lines and rounds that to the next whole pixel (RCTTextLayoutManager.mm). Then Yoga
+// puts both edges on whole pixels (PixelGrid.cpp). One that misses its pixel by more
+// than a ten thousandth goes to the one above it on the page; only if the height was no
+// whole number of pixels does the lower edge go to the one below, and the text gets a
+// pixel more. All of it in 32-bit numbers, and no such number holds a third of a point,
+// a 3x screen's pixel. So on a long page, or for a long text, the room can be too low,
+// by the last digit of such a number or by a whole pixel, and iOS then leaves out the
+// last line. (Seen on iPhones 17 from 0.00012 points on; 0.00006 was still enough room.)
+const near = (at) => Math.abs(at - Math.round(at)) < 0.0001;
+const measured = (lines, pixels) => Math.fround(Math.ceil(lines * pixels) / pixels);
+function room(lines, top, pixels, padding) {
+  const edge = (place, down) => {
+    const at = place * pixels;
+    return Math.fround((near(at) ? Math.round(at) : down ? Math.ceil(at) : Math.floor(at)) / pixels);
+  };
+  const height = Math.fround(measured(lines, pixels) + padding);
+  return Math.fround(edge(top + height, !near(height * pixels)) - edge(top, false)) - padding;
 }
 
-// Where a text of up to 60 lines, each `height` points, finds no room for all of them.
-const lost = (height) =>
-  [2, 3].flatMap((pixels) =>
-    [256, 512, 1024, 2048, 4096, 8192, 16384].flatMap((power) =>
-      Array.from({ length: 60 * pixels }, (_, at) => [1 + Math.floor(at / pixels), power - 12 + (at % pixels) / pixels])
-        .filter(([lines, top]) => frame(top, lines * height, pixels) < lines * height)
-        .map(([lines, top]) => `${lines} lines from ${top.toFixed(2)} at ${pixels}x`),
-    ),
-  );
-
-test("a text has room for all its lines, wherever it lies on a long page", () => {
-  // The checklist's row "Hold back the final payment until the list is complete", which
-  // on iPhones 17 ended after "is com".
-  assert.equal(frame(2020 + 1 / 3, 2 * 25, 3), 50 - 2 ** -13);
-  assert.equal(frame(2020 + 1 / 3, 2 * leading(25), 3), 50 - 2 ** -13);
-  for (let height = 14; height <= 46; height += 1) {
-    assert.notDeepEqual(lost(height), [], `lines of ${height}`);
-    assert.deepEqual(lost(leading(height)), [], `lines of ${height}, led`);
+// The texts that lose a line on pages of texts of 1 to 40 lines, one below the other:
+// at every text size of iOS, with every line height of the app, on 2x and 3x screens.
+const TEXT_SIZES = [0.823, 0.882, 0.941, 1, 1.118, 1.235, 1.353, 1.786, 2.143, 2.643, 3.143, 3.571];
+function lost({ paddingBottom: padding }) {
+  const found = [];
+  for (const pixels of [2, 3]) {
+    for (const size of TEXT_SIZES) {
+      for (let lineHeight = 14; lineHeight <= 46; lineHeight += 1) {
+        let top = 0;
+        for (let count = 0; count < 80; count += 1) {
+          const lines = (1 + ((count * 7) % 40)) * lineHeight * size;
+          if (room(lines, top, pixels, padding) < lines) found.push(`${lines.toFixed(2)} points from ${top.toFixed(2)} at ${pixels}x`);
+          top = Math.fround(top + measured(lines, pixels) + padding + 16);
+        }
+      }
+    }
   }
+  return found;
+}
+
+test("a text has room for all its lines, wherever it lies, however long and large it is", () => {
+  // Both ways were seen on iPhones 17: the checklist's row "Hold back the final payment
+  // until the list is complete" ended after "is com", and Home's first paragraph, at an
+  // accessibility size and with lines a hundredth of a point lower, after "are free t".
+  assert.equal(room(2 * 25, Math.fround(2020.33333), 3, 0), 50 - 2 ** -13);
+  assert.equal(room(11 * 24.99 * 2.143, Math.fround(311.33331), 3, 0), 589); // of 589.09
+  assert.notDeepEqual(lost({ paddingBottom: 0 }), []);
+  assert.deepEqual(lost(roomBeneath()), []);
+  // It comes on top of what the text's style has, however that says it.
+  const { paddingBottom: sliver } = roomBeneath();
+  assert.deepEqual([{ padding: 4 }, { paddingVertical: 4 }, { padding: 8, paddingVertical: 4 }, { paddingVertical: 8, paddingBottom: 4 }].map(roomBeneath), Array(4).fill({ paddingBottom: 4 + sliver }));
+});
+
+test("every text and every icon has that room", () => {
+  assert.deepEqual(using(/import \{[^}]*\bText\b[^}]*\} from "react-native"/), ["src/ui.js"]);
+  assert.deepEqual(using(/Animated\.Text/), []);
+  assert.deepEqual(parts.match(/<PlainText[^>]*>/g), ["<PlainText {...rest} style={withRoom(style)} />"]);
+});
+
+// Its lines grow with the phone's text size and the height does not, and iOS leaves out
+// a line that does not fit, be it the only one: a number in a circle, say.
+test("no text has a height of its own", () => {
+  const texts = /<(?:Text|P|H2|H3|Small|SmallPrint|Heading|PageTitle|WholeWords|Tag)\b[^>]*? style=\{([^}]*)\}/g;
+  const fixed = files.flatMap((file) => {
+    const source = read(file);
+    const names = [...source.matchAll(texts)].flatMap(([, style]) => style.match(/(?<=styles\.)\w+/g) ?? []);
+    return names.filter((name) => new RegExp(`^  ${name}: \\{[^}]*\\b(height|maxHeight): `, "m").test(source)).map((name) => `${name} in ${file}`);
+  });
+  assert.deepEqual(fixed, []);
 });
 
 // An icon is a sign of a font, and would be read out with the words of the row or
 // button it stands in. The part Icon hides it from VoiceOver and TalkBack.
 test("icons are drawn by the part Icon and by nothing else", () => {
   assert.deepEqual(using(/vector-icons/), ["src/ui.js"]);
-  assert.deepEqual(fs.readFileSync(new URL("src/ui.js", app), "utf8").match(/<Ionicons[^>]*>/g), ["<Ionicons aria-hidden accessible={false} {...props} />"]);
+  assert.deepEqual(parts.match(/<Ionicons[^>]*>/g), ["<Ionicons aria-hidden accessible={false} {...rest} style={withRoom(style)} />"]);
 });
 
-test("every line height goes through leading()", () => {
-  assert.deepEqual(using(/lineHeight:(?! leading\()/), []);
-  assert.ok(using(/lineHeight: leading\(/).length > 5);
+// A font the app does not load is another font everywhere, in a browser one with
+// serifs, and nobody is told. (The page of the 3D tour brings its own.)
+test("Archivo is named in the theme and nowhere else", () => {
+  assert.deepEqual(using(/Archivo-/), ["src/theme.js"]);
 });

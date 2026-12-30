@@ -1,13 +1,13 @@
 import React from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { copy } from "../web/content";
 import { guides } from "../web/guides";
 import { checklists, stageNames } from "../web/checklists";
 import { serviceKeys } from "../web/data";
 import { houseSection } from "../web/drawing";
 import { useApp } from "../app-context";
-import { colors, leading, radius, space, type } from "../theme";
-import { Actions, Button, Check, Chip, ChipRow, Faq, FeatureArt, H2, H3, HouseDrawing, Icon, LinkText, ListLink, P, PageTitle, Photo, Progress, Screen, Steps, Tag } from "../ui";
+import { colors, radius, space, type } from "../theme";
+import { Actions, Button, Check, Chip, ChipRow, Faq, FeatureArt, H2, H3, HouseDrawing, Icon, LinkText, ListLink, P, PageTitle, Photo, Progress, Screen, Steps, Tag, Text } from "../ui";
 import { checkId, serviceImage } from "./shared";
 
 const houseSvg = houseSection(() => "#", (service) => copy.services[service]);
@@ -170,5 +170,5 @@ const styles = StyleSheet.create({
   featureCard: { borderWidth: 1, borderColor: colors.line, borderRadius: radius.lg, overflow: "hidden", backgroundColor: colors.paper },
   checklistCard: { borderWidth: 1, borderColor: colors.line, borderRadius: radius.lg, padding: 20, gap: 14, backgroundColor: colors.paper },
   inkItem: { flexDirection: "row", gap: 10, alignItems: "flex-start" },
-  inkItemText: { flex: 1, fontWeight: "500", fontSize: 16, lineHeight: leading(23), color: colors.paper },
+  inkItemText: { flex: 1, fontWeight: "500", fontSize: 16, lineHeight: 23, color: colors.paper },
 });

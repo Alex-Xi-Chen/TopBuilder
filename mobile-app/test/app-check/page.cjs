@@ -157,16 +157,50 @@ async function iconsAreSilent(page) {
   assert.deepEqual(spoken.split("\n").filter((line) => /[\u{E000}-\u{F8FF}]/u.test(line)), [], "an icon is read out");
 }
 
+// A line whose parts go under each other when they do not fit side by side
+// (flexWrap) never does so on a phone while only one of them can both grow and
+// shrink. Yoga, which lays out a phone's pages, takes that one for 0 points wide to
+// begin with (singleFlexChild in its CalculateLayout.cpp), so that the line is never
+// full, and the words end up one letter below the other. With a second part that can
+// shrink it measures them all. A browser always measures. So this goes by the styles as
+// the parts were given them, which React keeps with each element.
+async function linesWrap(page) {
+  const stuck = await page.evaluate(() => {
+    const [ELEMENT, PART] = [5, 11]; // React's tags for an element of the page and for a View, Text or the like
+    const flat = (style) => (Array.isArray(style) ? Object.assign({}, ...style.map(flat)) : style || {});
+    const styleOf = (element) => {
+      let part = element[Object.keys(element).find((key) => key.startsWith("__reactFiber$"))]?.return;
+      while (part && ![ELEMENT, PART].includes(part.tag)) part = part.return;
+      return part?.tag === PART ? flat(part.memoizedProps.style) : {};
+    };
+    const grows = ({ flex = 0, flexGrow = Math.max(flex, 0) }) => flexGrow > 0;
+    const shrinks = ({ flex = 0, flexShrink = Math.max(-flex, 0) }) => flexShrink > 0;
+    const wraps = (line) => {
+      if (styleOf(line).flexWrap !== "wrap") return false; // then the styles cannot be read here
+      const parts = [...line.children].map(styleOf).filter(({ position }) => position !== "absolute");
+      const flexible = parts.filter((part) => grows(part) || shrinks(part));
+      return parts.length < 2 || flexible.length !== 1 || !(grows(flexible[0]) && shrinks(flexible[0]));
+    };
+    return [...document.querySelectorAll("#root *")]
+      .filter((element) => getComputedStyle(element).flexWrap === "wrap" && !wraps(element))
+      .map((line) => line.textContent.slice(0, 80));
+  });
+  assert.deepEqual(stuck, [], "a line that does not wrap on a phone");
+}
+
 // Takes one phone's screenshots, numbered in the order taken: `${place}-01-…`.
 // Each waits until the toast is gone (up to 7 s), unless it shows the toast.
-// What is in the picture is also asked for icons that are read out.
+// What is in the picture is also asked for what a picture of the web build does not
+// show: icons that are read out, and lines that would not wrap on a phone.
 function camera(page, place) {
   let count = 0;
   return async (name, { toast: keep = false } = {}) => {
     if (!keep) await page.getByRole("alert").first().waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
     count += 1;
     await page.screenshot({ path: `${place}-${String(count).padStart(2, "0")}-${name}.png` });
-    if (!name.startsWith("failed-")) await iconsAreSilent(page);
+    if (name.startsWith("failed-")) return;
+    await iconsAreSilent(page);
+    await linesWrap(page);
   };
 }
 

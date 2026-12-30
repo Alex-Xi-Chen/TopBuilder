@@ -1,12 +1,12 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { copy } from "../web/content";
 import { MATCH_ID, parsePostal, serviceKeys } from "../web/data";
 import { useApp } from "../app-context";
 import { Field, FieldError } from "../fields";
 import { sendDocument, displayName } from "../services";
-import { colors, LARGE_TEXT_SCALE, leading, radius, type } from "../theme";
-import { Actions, Button, Card, H2, Icon, LinkText, Notice, Options, P, PageHead, PageTitle, Screen, SidePanel, Small, Vignette } from "../ui";
+import { colors, LARGE_TEXT_SCALE, radius, type } from "../theme";
+import { Actions, Button, Card, H2, Icon, LinkText, Notice, Options, P, PageHead, PageTitle, Screen, SidePanel, Small, Text, Vignette } from "../ui";
 import { isEmail } from "./shared";
 
 export const newMatch = (service = "") => ({
@@ -286,7 +286,7 @@ export function MatchScreen() {
         <H2>{copy.match.asideTitle}</H2>
         {copy.match.aside.map((text, index) => (
           <View key={text} style={styles.miniStep}>
-            <Text style={styles.miniNumber} allowFontScaling={false}>{index + 1}</Text>
+            <View style={styles.miniNumber}><Text style={styles.miniNumberText} maxFontSizeMultiplier={LARGE_TEXT_SCALE}>{index + 1}</Text></View>
             <P style={{ flex: 1 }}>{text}</P>
           </View>
         ))}
@@ -346,12 +346,13 @@ const styles = StyleSheet.create({
   choice: { width: "45%", flexGrow: 1, borderWidth: 1.5, borderColor: colors.line2, borderRadius: radius.lg, padding: 8, gap: 4, backgroundColor: colors.paper },
   choiceLarge: { width: "100%" },
   choiceSelected: { borderColor: colors.ink, backgroundColor: colors.brandWash, borderWidth: 2 },
-  choiceTitle: { fontWeight: "600", fontSize: 15, lineHeight: leading(20), color: colors.ink, marginTop: 6 },
-  choiceBlurb: { fontSize: 13, lineHeight: leading(18), color: colors.ink3 },
+  choiceTitle: { fontWeight: "600", fontSize: 15, lineHeight: 20, color: colors.ink, marginTop: 6 },
+  choiceBlurb: { fontSize: 13, lineHeight: 18, color: colors.ink3 },
   // At the accessibility text sizes the two buttons no longer fit side by side: the second goes below.
   formActions: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 12, marginTop: 4 },
   miniStep: { flexDirection: "row", gap: 12, alignItems: "flex-start" },
-  miniNumber: { width: 26, height: 26, borderRadius: 13, overflow: "hidden", textAlign: "center", lineHeight: leading(26), backgroundColor: colors.sheet, fontWeight: "700", fontSize: 14, color: colors.ink },
+  miniNumber: { width: 26, height: 26, borderRadius: 13, alignItems: "center", justifyContent: "center", backgroundColor: colors.sheet },
+  miniNumberText: { fontWeight: "700", fontSize: 14, color: colors.ink },
   doneCard: { gap: 18, marginTop: 12 },
   doneAccount: { gap: 12, alignItems: "flex-start", padding: 16, borderRadius: radius.md, backgroundColor: colors.sheet },
   doneMark: { width: 56, height: 56, borderRadius: 28, borderWidth: 1.5, borderColor: colors.ink, backgroundColor: colors.brand, alignItems: "center", justifyContent: "center" },

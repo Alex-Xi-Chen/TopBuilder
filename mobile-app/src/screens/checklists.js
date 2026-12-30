@@ -1,12 +1,12 @@
 import React from "react";
-import { Share, StyleSheet, Text, View } from "react-native";
+import { Share, StyleSheet, View } from "react-native";
 import { copy } from "../web/content";
 import { guides } from "../web/guides";
 import { checklists, stageNames } from "../web/checklists";
 import { serviceKeys } from "../web/data";
 import { useApp } from "../app-context";
-import { colors, radius, type } from "../theme";
-import { Actions, ask, Button, Check, Chip, ChipRow, H2, H3, ListLink, PageHead, Progress, Screen, SidePanel, Vignette } from "../ui";
+import { colors, LARGE_TEXT_SCALE, radius, type } from "../theme";
+import { Actions, ask, Button, Check, Chip, ChipRow, H2, H3, ListLink, PageHead, Progress, Screen, SidePanel, Text, Vignette } from "../ui";
 import { checkId } from "./shared";
 
 export function ChecklistsScreen({ route }) {
@@ -72,7 +72,7 @@ export function ChecklistsScreen({ route }) {
       {list.stages.map((items, stage) => (
         <View key={stageNames[stage]} style={styles.stage}>
           <View style={styles.stageHead}>
-            <View style={styles.stageNumber}><Text style={styles.stageNumberText}>{stage + 1}</Text></View>
+            <View style={styles.stageNumber}><Text style={styles.stageNumberText} maxFontSizeMultiplier={LARGE_TEXT_SCALE}>{stage + 1}</Text></View>
             <H3>{stageNames[stage]}</H3>
           </View>
           <View style={{ gap: 14 }}>

@@ -2,9 +2,9 @@
 // has its label where it stays, and an error that takes the place of the hint and is
 // read out with it. (The stars are in review-parts.js.)
 import React, { useContext } from "react";
-import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import { colors, radius, type } from "./theme";
-import { Beside, Icon, InGroup, Pictured, WholeWords } from "./ui";
+import { Beside, Icon, InGroup, Pictured, Text, WholeWords } from "./ui";
 
 // A labelled text field. `inputRef` is its TextInput's ref (to focus it), and
 // `onLayout` is its whole block's (to scroll to it). `button` stands in the field, at

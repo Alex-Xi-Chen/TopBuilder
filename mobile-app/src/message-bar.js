@@ -8,12 +8,13 @@
 // has it said aloud, once. So this is not a live region as well, or TalkBack would
 // say it twice, and it never takes VoiceOver's focus.
 import React from "react";
-import { Platform, StyleSheet, Text, View } from "react-native";
+import { Platform, StyleSheet, View } from "react-native";
 import { useIsFocused } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { messages } from "./stores";
 import { useStore } from "./stores/use-store";
 import { colors, radius, type } from "./theme";
+import { Text } from "./ui";
 
 // `place`: "tabs" or "sheet". iOS begins the sheet below the status bar by itself.
 export function MessageBar({ place }) {

@@ -33,12 +33,10 @@ function styleFor(tag, classList, inside) {
   if (inside.tag && tag === "rect") Object.assign(style, { fill: colors.paper, stroke: colors.ink, "stroke-width": "1.2" });
   classList.forEach((name) => Object.assign(style, classes[name] || {}));
   if (tag === "text") {
-    Object.assign(
-      style,
-      inside.tag
-        ? { fill: colors.ink, "font-size": "11.5", "font-weight": "600", "font-family": "Archivo-SemiBold" }
-        : { fill: "#4b6687", "font-size": "10", "font-family": "Archivo-Medium" },
-    );
+    // In the phone's own font, as all text that is no title (see theme.js). Without a
+    // name a browser would take one with serifs.
+    style["font-family"] = "System";
+    Object.assign(style, inside.tag ? { fill: colors.ink, "font-size": "11.5", "font-weight": "600" } : { fill: "#4b6687", "font-size": "10", "font-weight": "500" });
   }
   return style;
 }

@@ -442,12 +442,13 @@ module.exports = {
       await email.fill("nobody@example.test");
       await on(page, "LogIn").getByRole("link", { name: copy.auth.forgot, exact: true }).click();
 
-      // The message, once, at the top of the screen, and nothing lies over it.
-      // Then a press on it, at the place where the button is beneath it.
-      const message = page.getByRole("alert");
+      // The message, once (not under the sheet as well), at the top of the screen, and
+      // nothing lies over it. Then a press on it, at the place where the button is
+      // beneath it.
+      const message = page.locator('[role="alert"]');
       async function pressThrough(button, name) {
         await toast(page, copy.auth.resetSent);
-        assert.equal(await message.count(), 1, "said once");
+        assert.equal(await message.count(), 1, "drawn once");
         const box = await message.boundingBox();
         assert.ok(box.y >= 0 && box.y < 20, `it begins ${box.y} points from the top`);
         const seen = await message.evaluate((element) => {

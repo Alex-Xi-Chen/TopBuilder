@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Image, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
-import { useFocusEffect, useNavigation } from "@react-navigation/native";
+import { AccessibilityInfo, Image, Pressable, RefreshControl, StyleSheet, View } from "react-native";
+import { useFocusEffect } from "@react-navigation/native";
 import appConfig from "../../app.json";
 import {
   createUserWithEmailAndPassword,
@@ -22,12 +22,12 @@ import { deleteAccount, deletionCheck, moderationCopy, senderName } from "../mod
 import { authErrorMessage, deleteUserProfile, displayName, providerLabel, saveUserProfile, sendNow } from "../services";
 import { account, requests } from "../stores";
 import { useStore } from "../stores/use-store";
-import { colors, leading, radius, type } from "../theme";
-import { ask, Button, Card, Check, H2, H3, Heading, Icon, LinkText, moveFocusTo, Notice, P, PageTitle, Photo, Screen, Small, Tabs } from "../ui";
+import { colors, radius, type } from "../theme";
+import { ask, Button, Card, Check, H2, H3, Heading, Icon, LinkText, moveFocusTo, Notice, P, PageTitle, Photo, Screen, Small, Tabs, Text } from "../ui";
 import { toWrite } from "../review-parts";
 import { draftsKey } from "../review-writing";
 import { removeKey } from "../storage";
-import { emulatorHost, versionLine } from "../test-build";
+import { versionLine } from "../test-build";
 import { LegalLinks } from "./match";
 import { ReviewsPanel } from "./reviews";
 import { formatDate, isEmail, showFieldErrors } from "./shared";
@@ -41,7 +41,6 @@ const moreGroups = [
 
 function MoreLinks() {
   const { nav } = useApp();
-  const navigation = useNavigation();
   return (
     <View style={{ gap: 20 }}>
       <H2>More</H2>
@@ -57,7 +56,6 @@ function MoreLinks() {
         </View>
       ))}
       <Small style={{ textAlign: "center" }}>{versionLine(appConfig.expo.version)}</Small>
-      {emulatorHost ? <Button onPress={() => navigation.push("Trial")}>Trial</Button> : null}
     </View>
   );
 }
@@ -619,7 +617,7 @@ const styles = StyleSheet.create({
   avatar: { width: AVATAR, height: AVATAR, borderRadius: AVATAR / 2, borderWidth: 1.5, borderColor: colors.ink, backgroundColor: colors.brand, alignItems: "center", justifyContent: "center" },
   avatarText: { fontWeight: "700", fontSize: 24, color: colors.ink },
   noticeTitle: { fontWeight: "600", fontSize: 16, color: colors.ink },
-  noticeText: { fontSize: 15, lineHeight: leading(21), color: colors.ink },
+  noticeText: { fontSize: 15, lineHeight: 21, color: colors.ink },
   empty: { gap: 14, alignItems: "flex-start", padding: 20, borderWidth: 1, borderColor: colors.line, borderRadius: radius.lg, backgroundColor: colors.sheet },
   inquiryHead: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
   status: { borderRadius: radius.sm, overflow: "hidden", paddingHorizontal: 8, paddingVertical: 2, backgroundColor: colors.sheet, fontWeight: "600", fontSize: 13, color: colors.ink2 },

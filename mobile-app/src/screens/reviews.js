@@ -4,7 +4,7 @@
 // (LiveReviewForm). The store (reviews-store.js) loads the jobs and keeps what
 // is being written; a contractor who is also a homeowner sees both kinds of job.
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { AccessibilityInfo, Platform, Pressable, StyleSheet, View } from "react-native";
 import { useFocusEffect, useIsFocused } from "@react-navigation/native";
 import { copy } from "../web/content";
 import { onPublicProfile, otherSide, reviewDeadline, reviewId, toMillis } from "../web/reviews";
@@ -14,8 +14,8 @@ import { clientRatingOf, liveStage } from "../reviews-data";
 import { BlockedSide, ClientRatingCard, NoReview, plain, ReviewPair, ReviewSide, scoreLabels, StarInput, useReportOrBlock } from "../review-parts";
 import { agreeActions, draftErrors, reviewStored, TEXT_MAX, writeCopy } from "../review-writing";
 import { STALE_AFTER } from "../reviews-store";
-import { colors, leading, radius, type } from "../theme";
-import { Button, Card, Check, H3, Heading, LinkText, ListLink, Notice, P, PageTitle, Screen } from "../ui";
+import { colors, radius, type } from "../theme";
+import { Button, Card, Check, H3, Heading, LinkText, ListLink, Notice, P, PageTitle, Screen, Text } from "../ui";
 import { formatDate, serviceLabel } from "./shared";
 
 const order = ["write", "sent", "published", "closed", "upcoming"];
@@ -388,8 +388,8 @@ const styles = StyleSheet.create({
   empty: { gap: 14, alignItems: "flex-start", padding: 20, borderWidth: 1.5, borderStyle: "dashed", borderColor: colors.line2, borderRadius: radius.lg },
   card: { gap: 12, padding: 16 },
   meta: { gap: 4 },
-  metaText: { fontSize: 14, lineHeight: leading(20), color: colors.ink3 },
-  party: { fontSize: 16, lineHeight: leading(22), color: colors.ink },
+  metaText: { fontSize: 14, lineHeight: 20, color: colors.ink3 },
+  party: { fontSize: 16, lineHeight: 22, color: colors.ink },
   partyPress: { alignSelf: "flex-start" },
   partyLabel: { color: colors.ink2 },
   partyName: { fontWeight: "600", color: colors.ink },
@@ -397,8 +397,8 @@ const styles = StyleSheet.create({
   writeHead: { gap: 8, paddingTop: 8 },
   areas: { gap: 8 },
   textField: { gap: 4 },
-  count: { alignSelf: "flex-end", fontSize: 14, lineHeight: leading(20), color: colors.ink3, fontVariant: ["tabular-nums"] },
-  note: { fontSize: 15, lineHeight: leading(22), color: colors.ink2 },
+  count: { alignSelf: "flex-end", fontSize: 14, lineHeight: 20, color: colors.ink3, fontVariant: ["tabular-nums"] },
+  note: { fontSize: 15, lineHeight: 22, color: colors.ink2 },
   agree: { gap: 6 },
   // At the accessibility text sizes the two buttons no longer fit side by side: the second goes below.
   formActions: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 12, marginTop: 4 },

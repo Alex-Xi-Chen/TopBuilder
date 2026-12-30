@@ -3,14 +3,14 @@
 // fills in is in fields.js, the short message in message-bar.js.) Then the parts
 // that only the screens of 1.2.0 use, until each of them is rebuilt.
 import React, { createContext, Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AccessibilityInfo, Alert, Image, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { AccessibilityInfo, Alert, Image, Platform, Pressable, ScrollView, StyleSheet, Text as PlainText, useWindowDimensions, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRoute, useScrollToTop } from "@react-navigation/native";
 import { SvgXml } from "react-native-svg";
 import { copy } from "./web/content";
 import { featureArt, messageArt, vignette } from "./web/drawing";
 import { nativeSvg } from "./svg";
-import { colors, LARGE_TEXT_SCALE, leading, radius, space, type, wholeWords } from "./theme";
+import { colors, LARGE_TEXT_SCALE, radius, roomBeneath, space, type, wholeWords } from "./theme";
 
 export const photos = {
   hero: require("../assets/hero-renovation.webp"),
@@ -21,11 +21,17 @@ export const photos = {
   auth: require("../assets/auth-illustration.webp"),
 };
 
+// Every text in the app: React Native's own can lose its last line on an iPhone.
+const withRoom = (style) => [style, roomBeneath(StyleSheet.flatten(style))];
+export function Text({ style, ...rest }) {
+  return <PlainText {...rest} style={withRoom(style)} />;
+}
+
 // An icon. It is drawn with a font, and to VoiceOver its sign would be a word of
 // the button or row it stands in, and a strange one: so it is not spoken, and the
 // spoken name is what can be read, or the label the part is given.
-export function Icon(props) {
-  return <Ionicons aria-hidden accessible={false} {...props} />;
+export function Icon({ style, ...rest }) {
+  return <Ionicons aria-hidden accessible={false} {...rest} style={withRoom(style)} />;
 }
 
 // How wide a page's content is at most: on a tablet it stays readable, centred.
@@ -197,7 +203,7 @@ export function Pictured({ picture, children }) {
   const { fontScale } = useWindowDimensions();
   return (
     <View style={styles.pictured}>
-      {picture ? <View aria-hidden>{picture}</View> : null}
+      {picture ? <View aria-hidden style={styles.shrinks}>{picture}</View> : null}
       <View style={[styles.words, { flexBasis: LONG_WORD * fontScale }]}>{children}</View>
     </View>
   );
@@ -216,7 +222,7 @@ export function Group({ title, action, note, children }) {
       {title || action ? (
         <View style={styles.groupHead}>
           {title ? <Heading style={styles.groupTitle}>{title}</Heading> : null}
-          {action?.[1] ? <LinkText onPress={action[1]}>{action[0]}</LinkText> : action ? <Text style={type.second}>{action[0]}</Text> : null}
+          {action?.[1] ? <LinkText onPress={action[1]} style={styles.shrinks}>{action[0]}</LinkText> : action ? <Text style={[type.second, styles.shrinks]}>{action[0]}</Text> : null}
         </View>
       ) : null}
       {rows.length ? (
@@ -249,7 +255,7 @@ export function Row({ title, detail, value, left, badge, onPress, opens = true, 
       <Pictured picture={left}>
         <View style={styles.rowFirst}>
           <WholeWords less={ROW_LESS} style={[type.row, styles.rowTitle, danger && styles.danger]}>{title}</WholeWords>
-          {value ? <Text style={[type.row, styles.rowValue]}>{value}</Text> : null}
+          {value ? <WholeWords less={ROW_LESS} style={[type.row, styles.shrinks, styles.rowValue]}>{value}</WholeWords> : null}
         </View>
         {detail ? <Text style={type.second}>{detail}</Text> : null}
         {children ? <View aria-hidden style={styles.rowMore}>{children}</View> : null}
@@ -600,7 +606,7 @@ export function Steps({ items }) {
       {items.map(([title, body], index) => (
         <View key={title} style={styles.step}>
           <View style={styles.stepRail}>
-            <View style={styles.stepNumber}><Text style={styles.stepNumberText}>{index + 1}</Text></View>
+            <View style={styles.stepNumber}><Text style={styles.stepNumberText} maxFontSizeMultiplier={LARGE_TEXT_SCALE}>{index + 1}</Text></View>
             {index < items.length - 1 ? <View style={styles.stepLine} /> : null}
           </View>
           <View style={styles.stepBody}>
@@ -667,7 +673,7 @@ const styles = StyleSheet.create({
   },
   buttonSmall: { paddingHorizontal: 14, paddingVertical: 12 },
   buttonText: { ...type.row, flexShrink: 1, fontWeight: "600", textAlign: "center" },
-  buttonTextSmall: { fontSize: 15, lineHeight: leading(20) },
+  buttonTextSmall: { fontSize: 15, lineHeight: 20 },
   primary: { backgroundColor: colors.brand },
   primaryPressed: { backgroundColor: colors.brandDeep },
   secondary: { backgroundColor: colors.sheet2 },
@@ -681,6 +687,10 @@ const styles = StyleSheet.create({
   // A link on its own (see LinkText): 44 points tall at the least, its words centred in it.
   linkAlone: { alignSelf: "flex-start", maxWidth: "100%", minHeight: 44, justifyContent: "center" },
   beside: { justifyContent: "center" },
+  // In a line that wraps, all parts have to be able to shrink, not only the one that
+  // also grows: else a phone does not measure that one, and the line never wraps
+  // (linesWrap in test/app-check/page.cjs says why, and looks for such lines).
+  shrinks: { flexShrink: 1 },
   pictured: { flex: 1, flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 12, rowGap: 8 },
   words: { flexGrow: 1, flexShrink: 1, gap: 2 },
   group: { gap: 8 },
@@ -716,7 +726,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     backgroundColor: colors.brand,
   },
-  badgeText: { ...type.small, fontSize: 12, fontWeight: "700", lineHeight: leading(16), color: colors.ink },
+  badgeText: { ...type.small, fontSize: 12, fontWeight: "700", lineHeight: 16, color: colors.ink },
   bar: { height: 8, borderRadius: 4, borderWidth: 1, borderColor: colors.ink, backgroundColor: colors.paper, overflow: "hidden" },
   barDone: { height: "100%", backgroundColor: colors.brand },
   progress: { gap: 6 },
@@ -780,7 +790,7 @@ const styles = StyleSheet.create({
     color: colors.ink2,
     fontWeight: "600",
     fontSize: 13,
-    lineHeight: leading(20),
+    lineHeight: 20,
   },
   card: { borderWidth: 1, borderColor: colors.line, borderRadius: radius.lg, backgroundColor: colors.paper, padding: CARD, gap: 16 },
   sidePanel: { borderTopWidth: 3, borderTopColor: colors.ink, paddingTop: 18, gap: 14 },

@@ -24,27 +24,29 @@ export const fonts = {
   display: "Archivo-Display",
 };
 
-// Every line height in the app goes through here. It takes a hundredth of a point
-// off, or an iPhone with a 3x screen can lose the last line of a text: React Native
-// rounds where a text begins and ends to whole pixels, in 32-bit numbers, and one
-// that lies over point 2048 of a long page, say, can get a frame 0.0001 too low.
-// Lines of whole points fill the frame and then do not fit. These leave it some
-// room, and it stays as tall as it was (test/styles.test.mjs works it out).
-export const leading = (points) => points - 0.01;
+// A sliver of room beneath every text and every icon (Text and Icon in ui.js), on top
+// of what its style has there. Without it an iPhone with a 3x screen can lose a text's
+// last line. React Native makes a text's box just as high as its lines, in whole pixels,
+// and Yoga, which lays out the page, reckons with 32-bit numbers, which cannot hold a
+// third of a point: on a long page, or for a long text, the box comes out too low now and
+// then, by a ten thousandth of a point or by a whole pixel, and iOS leaves out the line
+// that does not fit. A box that is no whole number of pixels high Yoga makes a pixel
+// higher instead (test/styles.test.mjs works it out).
+export const roomBeneath = ({ padding = 0, paddingVertical = padding, paddingBottom = paddingVertical } = {}) => ({ paddingBottom: paddingBottom + 0.01 });
 
-const body = { fontSize: 17, lineHeight: leading(25), color: colors.ink };
-const row = { ...body, lineHeight: leading(22) };
-const pageTitle = { fontFamily: fonts.bold, fontSize: 28, lineHeight: leading(33), letterSpacing: -0.3, color: colors.ink };
-const heading = { fontSize: 20, fontWeight: "600", lineHeight: leading(25), color: colors.ink };
+const body = { fontSize: 17, lineHeight: 25, color: colors.ink };
+const row = { ...body, lineHeight: 22 };
+const pageTitle = { fontFamily: fonts.bold, fontSize: 28, lineHeight: 33, letterSpacing: -0.3, color: colors.ink };
+const heading = { fontSize: 20, fontWeight: "600", lineHeight: 25, color: colors.ink };
 
 export const type = {
   pageTitle, // of a guide, a contractor, a form's last page
   heading,
   row,
   body,
-  second: { fontSize: 15, lineHeight: leading(20), color: colors.ink3 }, // a row's second line
-  small: { fontSize: 13, lineHeight: leading(18), color: colors.ink3 }, // small print
-  label: { fontSize: 15, fontWeight: "600", lineHeight: leading(20), color: colors.ink }, // over a field
+  second: { fontSize: 15, lineHeight: 20, color: colors.ink3 }, // a row's second line
+  small: { fontSize: 13, lineHeight: 18, color: colors.ink3 }, // small print
+  label: { fontSize: 15, fontWeight: "600", lineHeight: 20, color: colors.ink }, // over a field
   // As today's screens call them, until each is rebuilt.
   display: pageTitle,
   h1: pageTitle,

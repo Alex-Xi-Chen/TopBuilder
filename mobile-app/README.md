@@ -38,7 +38,7 @@ index.js                   Registers the app
 App.js                     Tabs, navigation, sign-in state, checklist ticks
 src/colors.js              Colours
 src/theme.js               Fonts, type sizes, corners
-src/ui.js                  Pages, headings, rows, tiles, buttons, links, notices, drawings
+src/ui.js                  Pages, text, headings, rows, tiles, buttons, links, notices, drawings
 src/fields.js              Text fields, rows to choose from, ticks
 src/message-bar.js         The short message at the top of the screen
 src/haptics.js             The two vibrations

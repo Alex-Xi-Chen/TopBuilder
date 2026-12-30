@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Linking, StyleSheet, Text, TextInput, View } from "react-native";
+import { Linking, StyleSheet, TextInput, View } from "react-native";
 import { copy } from "../web/content";
 import { serviceKeys } from "../web/data";
 import { useApp, WEBSITE } from "../app-context";
@@ -8,8 +8,8 @@ import { helpItems } from "../help-answers";
 import { open } from "../nav/open";
 import { TourCard } from "./tour";
 import { sendDocument, displayName } from "../services";
-import { colors, leading, radius, type } from "../theme";
-import { Actions, Button, Card, Chip, Faq, H2, H3, Icon, LinkText, MessageArt, moveFocusTo, Options, P, PageHead, PageTitle, Screen, SidePanel, Small, Steps } from "../ui";
+import { colors, LARGE_TEXT_SCALE, radius, type } from "../theme";
+import { Actions, Button, Card, Chip, Faq, H2, H3, Icon, LinkText, MessageArt, moveFocusTo, Options, P, PageHead, PageTitle, Screen, SidePanel, Small, Steps, Text } from "../ui";
 import { LegalLinks } from "./match";
 import { isEmail, showFieldErrors } from "./shared";
 
@@ -131,7 +131,7 @@ export function HowScreen({ route }) {
           >
             {/* Read as one heading: "5. Review each other". */}
             <View ref={(element) => { heads.current[step.id] = element; }} style={styles.howHead} accessible accessibilityRole="header" accessibilityLabel={`${index + 1}. ${step.title}`}>
-              <View style={styles.howNumber}><Text style={styles.howNumberText}>{index + 1}</Text></View>
+              <View style={styles.howNumber}><Text style={styles.howNumberText} maxFontSizeMultiplier={LARGE_TEXT_SCALE}>{index + 1}</Text></View>
               <H2 style={{ flex: 1 }} beside={48}>{step.title}</H2>
             </View>
             {step.body.map((text) => <P key={text} style={{ color: colors.ink2 }}>{text}</P>)}
@@ -487,5 +487,5 @@ const styles = StyleSheet.create({
   sheetBlock: { gap: 16, marginHorizontal: -20, paddingHorizontal: 20, paddingVertical: 28, backgroundColor: colors.sheet },
   appNote: { borderWidth: 1, borderColor: colors.line, borderRadius: radius.md, backgroundColor: colors.sheet, padding: 14 },
   bullet: { flexDirection: "row", gap: 10 },
-  bulletMark: { fontWeight: "700", fontSize: 16, lineHeight: leading(25), color: colors.ink },
+  bulletMark: { fontWeight: "700", fontSize: 16, lineHeight: 25, color: colors.ink },
 });

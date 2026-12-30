@@ -5,7 +5,7 @@
 // and whenever the service cannot answer, the reply is put together here from
 // the guides by the website's own engine.
 import React, { useCallback, useRef, useState } from "react";
-import { AccessibilityInfo, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { AccessibilityInfo, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { useFocusEffect, useScrollToTop } from "@react-navigation/native";
 import { copy as webCopy } from "../web/content";
 import { guides } from "../web/guides";
@@ -16,8 +16,8 @@ import { useApp } from "../app-context";
 import { callService, Problem, restFor } from "../assistant-service";
 import { helpItems } from "../help-answers";
 import { open } from "../nav/open";
-import { colors, leading, radius } from "../theme";
-import { Button, Chip, Heading, Icon, LinkText } from "../ui";
+import { colors, radius } from "../theme";
+import { Button, Chip, Heading, Icon, LinkText, Text } from "../ui";
 
 // A few answers speak of the browser; in the app they speak of the app, and
 // the Help answers are those of the app's Help screen (see help-answers.js).
@@ -420,21 +420,21 @@ export function AssistantScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.paper },
   top: { paddingHorizontal: 20, paddingTop: 14, paddingBottom: 12, gap: 6, borderBottomWidth: 1, borderBottomColor: colors.line },
-  note: { fontSize: 13, lineHeight: leading(18), color: colors.ink3 },
+  note: { fontSize: 13, lineHeight: 18, color: colors.ink3 },
   log: { padding: 16, gap: 14, width: "100%", maxWidth: 760, alignSelf: "center" },
   message: { gap: 8, alignItems: "flex-start", maxWidth: "92%" },
   messageMine: { alignSelf: "flex-end", alignItems: "flex-end" },
   bubble: { borderRadius: radius.lg, paddingHorizontal: 14, paddingVertical: 10 },
   bubbleBot: { backgroundColor: colors.sheet, borderTopLeftRadius: radius.sm },
   bubbleMine: { backgroundColor: colors.ink, borderTopRightRadius: radius.sm },
-  bubbleText: { fontSize: 16, lineHeight: leading(23), color: colors.ink },
-  aside: { fontStyle: "italic", fontSize: 13, lineHeight: leading(18), color: colors.ink3, paddingHorizontal: 4 },
+  bubbleText: { fontSize: 16, lineHeight: 23, color: colors.ink },
+  aside: { fontStyle: "italic", fontSize: 13, lineHeight: 18, color: colors.ink3, paddingHorizontal: 4 },
   choices: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   draft: { alignSelf: "stretch", gap: 8, borderWidth: 1.5, borderColor: colors.ink, borderRadius: radius.lg, padding: 14, backgroundColor: colors.paper },
   draftRow: { flexDirection: "row", gap: 12 },
   draftName: { width: 96, fontWeight: "600", fontSize: 14, color: colors.ink2 },
   draftValue: { flex: 1, fontSize: 14, color: colors.ink },
-  draftText: { fontSize: 15, lineHeight: leading(21), color: colors.ink, paddingVertical: 4 },
+  draftText: { fontSize: 15, lineHeight: 21, color: colors.ink, paddingVertical: 4 },
   form: { flexDirection: "row", gap: 10, alignItems: "center", paddingHorizontal: 16, paddingVertical: 10, borderTopWidth: 1, borderTopColor: colors.line, backgroundColor: colors.paper },
   input: { flex: 1, minWidth: 0, minHeight: 46, borderWidth: 1.5, borderColor: colors.field, borderRadius: radius.md, paddingHorizontal: 14, fontSize: 16, color: colors.ink },
   send: { width: 46, height: 46, borderRadius: radius.md, borderWidth: 1.5, borderColor: colors.ink, backgroundColor: colors.brand, alignItems: "center", justifyContent: "center" },
