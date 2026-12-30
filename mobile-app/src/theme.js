@@ -24,14 +24,15 @@ export const fonts = {
   display: "Archivo-Display",
 };
 
-// A sliver of room beneath every text and every icon (Text and Icon in ui.js), on top
-// of what its style has there. Without it an iPhone with a 3x screen can lose a text's
-// last line. React Native makes a text's box just as high as its lines, in whole pixels,
-// and Yoga, which lays out the page, reckons with 32-bit numbers, which cannot hold a
-// third of a point: on a long page, or for a long text, the box comes out too low now and
-// then, by a ten thousandth of a point or by a whole pixel, and iOS leaves out the line
-// that does not fit. A box that is no whole number of pixels high Yoga makes a pixel
-// higher instead (test/styles.test.mjs works it out).
+// A sliver of room beneath every text (Text in ui.js), on top of what its style has
+// there. Without it an iPhone with a 3x screen can lose a text's last line. React Native
+// makes a text's box just as high as its lines, in whole pixels, and Yoga, which lays out
+// the page, reckons with 32-bit numbers, which cannot hold a third of a point: on a long
+// page, or for a long text, the box comes out too low now and then, by a ten thousandth
+// of a point or by a whole pixel, and iOS leaves out the line that does not fit. A box
+// that is no whole number of pixels high Yoga makes a pixel higher instead
+// (test/styles.test.mjs works it out). An icon is a text of one line and gets the same,
+// though no phone was seen to lose one.
 export const roomBeneath = ({ padding = 0, paddingVertical = padding, paddingBottom = paddingVertical } = {}) => ({ paddingBottom: paddingBottom + 0.01 });
 
 const body = { fontSize: 17, lineHeight: 25, color: colors.ink };

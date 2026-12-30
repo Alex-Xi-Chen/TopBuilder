@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Image, Pressable, RefreshControl, StyleSheet, View } from "react-native";
-import { useFocusEffect, useNavigation } from "@react-navigation/native";
+import { useFocusEffect } from "@react-navigation/native";
 import appConfig from "../../app.json";
 import {
   createUserWithEmailAndPassword,
@@ -27,7 +27,7 @@ import { ask, Button, Card, Check, H2, H3, Heading, Icon, LinkText, moveFocusTo,
 import { toWrite } from "../review-parts";
 import { draftsKey } from "../review-writing";
 import { removeKey } from "../storage";
-import { emulatorHost, versionLine } from "../test-build";
+import { versionLine } from "../test-build";
 import { LegalLinks } from "./match";
 import { ReviewsPanel } from "./reviews";
 import { formatDate, isEmail, showFieldErrors } from "./shared";
@@ -41,7 +41,6 @@ const moreGroups = [
 
 function MoreLinks() {
   const { nav } = useApp();
-  const navigation = useNavigation();
   return (
     <View style={{ gap: 20 }}>
       <H2>More</H2>
@@ -57,8 +56,6 @@ function MoreLinks() {
         </View>
       ))}
       <Small style={{ textAlign: "center" }}>{versionLine(appConfig.expo.version)}</Small>
-      {emulatorHost ? <Button onPress={() => navigation.push("Trial")}>Trial</Button> : null}
-      {emulatorHost ? <Button onPress={() => navigation.push("Lines")}>Lines</Button> : null}
     </View>
   );
 }

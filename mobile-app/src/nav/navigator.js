@@ -26,8 +26,6 @@ import { MatchScreen } from "../screens/match";
 import { AboutScreen, ContactScreen, HelpScreen, HowScreen, LegalScreen, ProsScreen, ReviewScreen } from "../screens/pages";
 import { WriteReviewScreen } from "../screens/reviews";
 import { TourScreen } from "../screens/tour";
-import { LinesScreen, TrialScreen } from "../screens/trial";
-import { emulatorHost } from "../test-build";
 import { bar, close, largeTitle, theme } from "./header";
 import { navigationRef, unknown } from "./open";
 import { pages, sheetPages, tabs, titles } from "./routes";
@@ -161,16 +159,7 @@ const stacks = Object.fromEntries(
   tabs.map(({ tab, first }) => {
     const Stack = createNativeStackNavigator();
     const screensOfTab = pagesOf(Stack, [first, ...pages], screens);
-    return [
-      tab,
-      () => (
-        <Stack.Navigator screenOptions={bar}>
-          {screensOfTab}
-          {emulatorHost ? <Stack.Screen name="Trial" component={TrialScreen} options={largeTitle(colors.sheet)} /> : null}
-          {emulatorHost ? <Stack.Screen name="Lines" component={LinesScreen} options={{ title: "Lines" }} /> : null}
-        </Stack.Navigator>
-      ),
-    ];
+    return [tab, () => <Stack.Navigator screenOptions={bar}>{screensOfTab}</Stack.Navigator>];
   }),
 );
 

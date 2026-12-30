@@ -77,14 +77,14 @@ test("a text has room for all its lines, wherever it lies, however long and larg
   assert.deepEqual([{ padding: 4 }, { paddingVertical: 4 }, { padding: 8, paddingVertical: 4 }, { paddingVertical: 8, paddingBottom: 4 }].map(roomBeneath), Array(4).fill({ paddingBottom: 4 + sliver }));
 });
 
-test("every text and every icon has that room", () => {
+test("every text has that room", () => {
   assert.deepEqual(using(/import \{[^}]*\bText\b[^}]*\} from "react-native"/), ["src/ui.js"]);
   assert.deepEqual(using(/Animated\.Text/), []);
   assert.deepEqual(parts.match(/<PlainText[^>]*>/g), ["<PlainText {...rest} style={withRoom(style)} />"]);
 });
 
-// Its lines grow with the phone's text size and the height does not, and iOS leaves out
-// a line that does not fit, be it the only one: a number in a circle, say.
+// Its lines grow with the phone's text size and the height does not: sooner or later
+// they do not fit any more.
 test("no text has a height of its own", () => {
   const texts = /<(?:Text|P|H2|H3|Small|SmallPrint|Heading|PageTitle|WholeWords|Tag)\b[^>]*? style=\{([^}]*)\}/g;
   const fixed = files.flatMap((file) => {
@@ -96,7 +96,8 @@ test("no text has a height of its own", () => {
 });
 
 // An icon is a sign of a font, and would be read out with the words of the row or
-// button it stands in. The part Icon hides it from VoiceOver and TalkBack.
+// button it stands in. The part Icon hides it from VoiceOver and TalkBack, and gives it
+// the room a text has.
 test("icons are drawn by the part Icon and by nothing else", () => {
   assert.deepEqual(using(/vector-icons/), ["src/ui.js"]);
   assert.deepEqual(parts.match(/<Ionicons[^>]*>/g), ["<Ionicons aria-hidden accessible={false} {...rest} style={withRoom(style)} />"]);
