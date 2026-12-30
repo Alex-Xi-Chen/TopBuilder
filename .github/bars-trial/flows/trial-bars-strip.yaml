@@ -1,0 +1,207 @@
+# Temporary, see header.js beside it.
+appId: com.topbuilderhome.app
+---
+- launchApp:
+    clearState: true
+    arguments:
+      TryTabs: plain
+      TryBars: strip
+- extendedWaitUntil:
+    visible: "Renovate with a plan and the right contractor."
+    timeout: 60000
+    optional: true
+- waitForAnimationToEnd
+- waitForAnimationToEnd
+- takeScreenshot: strip-home
+- startRecording:
+    path: strip-film-home
+    optional: true
+- swipe:
+    start: "50%, 70%"
+    end: "50%, 54%"
+    duration: 5000
+- waitForAnimationToEnd
+- swipe:
+    start: "50%, 50%"
+    end: "50%, 68%"
+    duration: 5000
+- waitForAnimationToEnd
+- stopRecording:
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: strip-home-again
+- swipe:
+    from: "Get matched"
+    direction: UP
+    duration: 4000
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: strip-home-orange
+- swipe:
+    start: "50%, 60%"
+    end: "50%, 55%"
+    duration: 1500
+- waitForAnimationToEnd
+- takeScreenshot: strip-home-orange-higher
+- scrollUntilVisible:
+    element: ".*How to compare contractor estimates fairly.*"
+    timeout: 90000
+    optional: true
+    centerElement: true
+- swipe:
+    start: "50%, 65%"
+    end: "50%, 20%"
+    duration: 4000
+- waitForAnimationToEnd
+- takeScreenshot: strip-photo
+- scrollUntilVisible:
+    element: "Do you run a renovation company\\?"
+    timeout: 90000
+    optional: true
+    centerElement: true
+- swipe:
+    start: "50%, 65%"
+    end: "50%, 20%"
+    duration: 4000
+- waitForAnimationToEnd
+- takeScreenshot: strip-dark
+- swipe:
+    start: "50%, 50%"
+    end: "50%, 42%"
+    duration: 1500
+- waitForAnimationToEnd
+- takeScreenshot: strip-dark-lower
+- tapOn:
+    id: tab-Guides
+    optional: true
+- extendedWaitUntil:
+    visible: "Search guides"
+    timeout: 15000
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: strip-guides
+- scrollUntilVisible:
+    element: "Bathroom fans.*"
+    timeout: 90000
+    optional: true
+    centerElement: true
+- waitForAnimationToEnd
+- takeScreenshot: strip-guides-middle
+- startRecording:
+    path: strip-film-guide
+    optional: true
+- tapOn:
+    text: "Bathroom fans.*"
+    optional: true
+- extendedWaitUntil:
+    visible: ".*min read.*"
+    timeout: 15000
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: strip-guide
+- swipe:
+    start: "50%, 80%"
+    end: "50%, 30%"
+    duration: 2000
+- waitForAnimationToEnd
+- takeScreenshot: strip-guide-middle
+- tapOn:
+    id: tab-Guides
+    optional: true
+- waitForAnimationToEnd
+- stopRecording:
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: strip-guides-back
+- scrollUntilVisible:
+    element: ".*Open the commercial checklist"
+    timeout: 90000
+    optional: true
+    speed: 80
+- scroll
+- waitForAnimationToEnd
+- takeScreenshot: strip-guides-end
+- startRecording:
+    path: strip-film-top
+    optional: true
+- tapOn:
+    id: tab-Guides
+    optional: true
+- extendedWaitUntil:
+    visible: "Search guides"
+    timeout: 15000
+    optional: true
+- waitForAnimationToEnd
+- stopRecording:
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: strip-guides-again
+- tapOn:
+    id: tab-Account
+    optional: true
+- extendedWaitUntil:
+    visible: "Create an account"
+    timeout: 15000
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: strip-account
+- startRecording:
+    path: strip-film-account
+    optional: true
+- swipe:
+    start: "50%, 40%"
+    end: "50%, 75%"
+    duration: 3000
+- waitForAnimationToEnd
+- stopRecording:
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: strip-account-again
+- swipe:
+    from: "Log in"
+    direction: UP
+    duration: 4000
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: strip-orange
+- swipe:
+    start: "50%, 60%"
+    end: "50%, 55%"
+    duration: 1500
+- waitForAnimationToEnd
+- takeScreenshot: strip-orange-higher
+- scrollUntilVisible:
+    element: "TopBuilder .* \\(test\\)"
+    timeout: 90000
+    optional: true
+    speed: 80
+- waitForAnimationToEnd
+- takeScreenshot: strip-account-end
+- tapOn:
+    id: tab-Home
+    optional: true
+- tapOn:
+    id: tab-Home
+    optional: true
+- extendedWaitUntil:
+    visible: "Get matched"
+    timeout: 15000
+    optional: true
+- tapOn:
+    text: "Get matched"
+    optional: true
+- extendedWaitUntil:
+    visible: "Close"
+    timeout: 15000
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: strip-sheet
+- tapOn:
+    text: "Close"
+    optional: true
+- extendedWaitUntil:
+    notVisible: "Close"
+    timeout: 15000
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: strip-sheet-closed

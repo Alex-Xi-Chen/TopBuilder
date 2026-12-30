@@ -1,0 +1,207 @@
+# Temporary, see header.js beside it.
+appId: com.topbuilderhome.app
+---
+- launchApp:
+    clearState: true
+    arguments:
+      TryTabs: plain
+      TryBars: chrome
+- extendedWaitUntil:
+    visible: "Renovate with a plan and the right contractor."
+    timeout: 60000
+    optional: true
+- waitForAnimationToEnd
+- waitForAnimationToEnd
+- takeScreenshot: chrome-home
+- startRecording:
+    path: chrome-film-home
+    optional: true
+- swipe:
+    start: "50%, 70%"
+    end: "50%, 54%"
+    duration: 5000
+- waitForAnimationToEnd
+- swipe:
+    start: "50%, 50%"
+    end: "50%, 68%"
+    duration: 5000
+- waitForAnimationToEnd
+- stopRecording:
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: chrome-home-again
+- swipe:
+    from: "Get matched"
+    direction: UP
+    duration: 4000
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: chrome-home-orange
+- swipe:
+    start: "50%, 60%"
+    end: "50%, 55%"
+    duration: 1500
+- waitForAnimationToEnd
+- takeScreenshot: chrome-home-orange-higher
+- scrollUntilVisible:
+    element: ".*How to compare contractor estimates fairly.*"
+    timeout: 90000
+    optional: true
+    centerElement: true
+- swipe:
+    start: "50%, 65%"
+    end: "50%, 20%"
+    duration: 4000
+- waitForAnimationToEnd
+- takeScreenshot: chrome-photo
+- scrollUntilVisible:
+    element: "Do you run a renovation company\\?"
+    timeout: 90000
+    optional: true
+    centerElement: true
+- swipe:
+    start: "50%, 65%"
+    end: "50%, 20%"
+    duration: 4000
+- waitForAnimationToEnd
+- takeScreenshot: chrome-dark
+- swipe:
+    start: "50%, 50%"
+    end: "50%, 42%"
+    duration: 1500
+- waitForAnimationToEnd
+- takeScreenshot: chrome-dark-lower
+- tapOn:
+    id: tab-Guides
+    optional: true
+- extendedWaitUntil:
+    visible: "Search guides"
+    timeout: 15000
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: chrome-guides
+- scrollUntilVisible:
+    element: "Bathroom fans.*"
+    timeout: 90000
+    optional: true
+    centerElement: true
+- waitForAnimationToEnd
+- takeScreenshot: chrome-guides-middle
+- startRecording:
+    path: chrome-film-guide
+    optional: true
+- tapOn:
+    text: "Bathroom fans.*"
+    optional: true
+- extendedWaitUntil:
+    visible: ".*min read.*"
+    timeout: 15000
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: chrome-guide
+- swipe:
+    start: "50%, 80%"
+    end: "50%, 30%"
+    duration: 2000
+- waitForAnimationToEnd
+- takeScreenshot: chrome-guide-middle
+- tapOn:
+    id: tab-Guides
+    optional: true
+- waitForAnimationToEnd
+- stopRecording:
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: chrome-guides-back
+- scrollUntilVisible:
+    element: ".*Open the commercial checklist"
+    timeout: 90000
+    optional: true
+    speed: 80
+- scroll
+- waitForAnimationToEnd
+- takeScreenshot: chrome-guides-end
+- startRecording:
+    path: chrome-film-top
+    optional: true
+- tapOn:
+    id: tab-Guides
+    optional: true
+- extendedWaitUntil:
+    visible: "Search guides"
+    timeout: 15000
+    optional: true
+- waitForAnimationToEnd
+- stopRecording:
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: chrome-guides-again
+- tapOn:
+    id: tab-Account
+    optional: true
+- extendedWaitUntil:
+    visible: "Create an account"
+    timeout: 15000
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: chrome-account
+- startRecording:
+    path: chrome-film-account
+    optional: true
+- swipe:
+    start: "50%, 40%"
+    end: "50%, 75%"
+    duration: 3000
+- waitForAnimationToEnd
+- stopRecording:
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: chrome-account-again
+- swipe:
+    from: "Log in"
+    direction: UP
+    duration: 4000
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: chrome-orange
+- swipe:
+    start: "50%, 60%"
+    end: "50%, 55%"
+    duration: 1500
+- waitForAnimationToEnd
+- takeScreenshot: chrome-orange-higher
+- scrollUntilVisible:
+    element: "TopBuilder .* \\(test\\)"
+    timeout: 90000
+    optional: true
+    speed: 80
+- waitForAnimationToEnd
+- takeScreenshot: chrome-account-end
+- tapOn:
+    id: tab-Home
+    optional: true
+- tapOn:
+    id: tab-Home
+    optional: true
+- extendedWaitUntil:
+    visible: "Get matched"
+    timeout: 15000
+    optional: true
+- tapOn:
+    text: "Get matched"
+    optional: true
+- extendedWaitUntil:
+    visible: "Close"
+    timeout: 15000
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: chrome-sheet
+- tapOn:
+    text: "Close"
+    optional: true
+- extendedWaitUntil:
+    notVisible: "Close"
+    timeout: 15000
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: chrome-sheet-closed

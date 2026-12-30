@@ -1,0 +1,191 @@
+name: Try more bars
+
+# Temporary, and gone with the trial of the bars: three more kinds of bar for the
+# pages with a large title, as neither of the first ones hides the page behind
+# the small title on every system.
+
+on:
+  push:
+    branches:
+      - claude/upbeat-franklin-bfhcni
+    paths:
+      - .github/workflows/app-bars-trial.yml
+      - .github/bars-trial/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-bars-trial-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: build ${{ matrix.app }}
+    strategy:
+      matrix:
+        include:
+          - app: app
+            image: macos-26
+            xcode: Xcode_26.6
+          - app: app-xcode-27
+            image: xcode-27
+            xcode: Xcode_27.1
+    runs-on: ${{ matrix.image }}
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Choose Xcode
+        env:
+          XCODE: ${{ matrix.xcode }}
+        run: |
+          sudo xcode-select --switch "$(ls -d /Applications/"$XCODE"*.app | head -n 1)"
+          xcodebuild -version
+      - name: Take the trial's bars
+        run: cp .github/bars-trial/header.js mobile-app/src/nav/header.js
+      # Here and below without npm's notices: they are long, and some name people.
+      - name: Install the packages
+        working-directory: mobile-app
+        run: npm ci --loglevel error --no-audit --no-fund
+      - name: Make the iOS project
+        working-directory: mobile-app
+        run: npx expo prebuild --platform ios
+      - name: Build
+        working-directory: mobile-app
+        env:
+          # Makes it a test build (src/test-build.js).
+          EXPO_PUBLIC_FIREBASE_EMULATOR: 127.0.0.1
+        run: |
+          log="$RUNNER_TEMP/build.log"
+          if ! xcodebuild -quiet -workspace ios/TopBuilderHome.xcworkspace -scheme TopBuilderHome \
+            -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/derived" ARCHS=arm64 CODE_SIGNING_ALLOWED=NO > "$log" 2>&1; then
+            grep -E '(^|[^a-zA-Z])error:' "$log" | sort -u | head -n 40
+            echo "The end of xcodebuild's output:"
+            tail -n 60 "$log"
+            exit 1
+          fi
+      # As an archive of its own, because the upload does not keep which files are programs.
+      - name: Pack the app
+        run: tar -czf "$RUNNER_TEMP/app.tar.gz" -C "$RUNNER_TEMP/derived/Build/Products/Release-iphonesimulator" TopBuilderHome.app
+      - name: Keep the app for the walks
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.app }}
+          path: ${{ runner.temp }}/app.tar.gz
+          compression-level: 0
+          retention-days: 1
+
+  walk:
+    name: ${{ matrix.name }}
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: small-18
+            image: macos-15
+            os: "18.6"
+            device: iPhone SE (3rd generation)
+          - name: iphone-26
+            image: macos-26
+            os: "26.5"
+            device: iPhone 17
+          - name: iphone-27
+            image: xcode-27
+            os: "27.0"
+            device: iPhone 17
+          - name: ipad-26
+            image: macos-26
+            os: "26.5"
+            device: iPad Air 11-inch (M4)
+          - name: iphone-27-xcode-27
+            image: xcode-27
+            os: "27.0"
+            device: iPhone 17
+            app: app-xcode-27
+    runs-on: ${{ matrix.image }}
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      # For the emulators and for Maestro.
+      - name: Set up Java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Install the packages
+        run: |
+          npm --prefix mobile-app ci --loglevel error --no-audit --no-fund
+          npm --prefix test/rules ci --loglevel error --no-audit --no-fund
+      - name: Install Maestro 2.14.0
+        env:
+          URL: https://github.com/mobile-dev-inc/Maestro/releases/download/cli-2.14.0/maestro.zip
+          SHA256: 8ec4d45b57d8fe1cabac5063fba93fe8badd1b0768a01918be2c192b28b96500
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/maestro.zip" "$URL"
+          echo "$SHA256  $RUNNER_TEMP/maestro.zip" | shasum -a 256 -c
+          unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/maestro/bin" >> "$GITHUB_PATH"
+      - name: Get the app
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ matrix.app || 'app' }}
+          path: ${{ runner.temp }}
+      - name: Unpack the app
+        run: |
+          mkdir -p mobile-app/build
+          tar -xzf "$RUNNER_TEMP/app.tar.gz" -C mobile-app/build
+      # A test build asks them for nothing but the website's clock (src/reviews-store.js),
+      # and can do without it. Whatever it asks, it must not reach them.
+      - name: Put the real services out of reach
+        run: |
+          for host in firestore.googleapis.com identitytoolkit.googleapis.com securetoken.googleapis.com \
+            assistant.topbuilderhome.com topbuilderhome.com; do
+            printf '127.0.0.1 %s\n::1 %s\n' "$host" "$host"
+          done | sudo tee -a /etc/hosts > /dev/null
+      # The Mac searches through all that is new on it, and needs its three cores for the simulator.
+      - name: Switch Spotlight off
+        run: sudo mdutil -a -i off > /dev/null
+      - name: Take the trial's flows
+        run: |
+          cp .github/bars-trial/run.cjs mobile-app/test/simulator/run.cjs
+          find mobile-app/test/simulator/flows -maxdepth 1 -name '*.yaml' ! -name first.yaml -delete
+          cp .github/bars-trial/flows/*.yaml mobile-app/test/simulator/flows/
+      - name: Walk through the app
+        working-directory: test/rules
+        env:
+          NAME: ${{ matrix.name }}
+          OS: ${{ matrix.os }}
+          DEVICE: ${{ matrix.device }}
+        run: |
+          started="$RUNNER_TEMP/started"
+          if ! node_modules/.bin/firebase emulators:exec --only firestore,auth --project demo-topbuilder \
+            "touch '$started' && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON ../../mobile-app/test/simulator/run.cjs --name '$NAME' --os '$OS' --device '$DEVICE'"; then
+            [ -e "$started" ] || echo "::error::$NAME: The emulators did not start, see above."
+            exit 1
+          fi
+      - name: Keep the pictures
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pictures-${{ matrix.name }}
+          path: mobile-app/test/shots/${{ matrix.name }}
+          if-no-files-found: ignore
+          retention-days: 7

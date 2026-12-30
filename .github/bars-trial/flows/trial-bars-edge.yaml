@@ -1,0 +1,207 @@
+# Temporary, see header.js beside it.
+appId: com.topbuilderhome.app
+---
+- launchApp:
+    clearState: true
+    arguments:
+      TryTabs: plain
+      TryBars: edge
+- extendedWaitUntil:
+    visible: "Renovate with a plan and the right contractor."
+    timeout: 60000
+    optional: true
+- waitForAnimationToEnd
+- waitForAnimationToEnd
+- takeScreenshot: edge-home
+- startRecording:
+    path: edge-film-home
+    optional: true
+- swipe:
+    start: "50%, 70%"
+    end: "50%, 54%"
+    duration: 5000
+- waitForAnimationToEnd
+- swipe:
+    start: "50%, 50%"
+    end: "50%, 68%"
+    duration: 5000
+- waitForAnimationToEnd
+- stopRecording:
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: edge-home-again
+- swipe:
+    from: "Get matched"
+    direction: UP
+    duration: 4000
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: edge-home-orange
+- swipe:
+    start: "50%, 60%"
+    end: "50%, 55%"
+    duration: 1500
+- waitForAnimationToEnd
+- takeScreenshot: edge-home-orange-higher
+- scrollUntilVisible:
+    element: ".*How to compare contractor estimates fairly.*"
+    timeout: 90000
+    optional: true
+    centerElement: true
+- swipe:
+    start: "50%, 65%"
+    end: "50%, 20%"
+    duration: 4000
+- waitForAnimationToEnd
+- takeScreenshot: edge-photo
+- scrollUntilVisible:
+    element: "Do you run a renovation company\\?"
+    timeout: 90000
+    optional: true
+    centerElement: true
+- swipe:
+    start: "50%, 65%"
+    end: "50%, 20%"
+    duration: 4000
+- waitForAnimationToEnd
+- takeScreenshot: edge-dark
+- swipe:
+    start: "50%, 50%"
+    end: "50%, 42%"
+    duration: 1500
+- waitForAnimationToEnd
+- takeScreenshot: edge-dark-lower
+- tapOn:
+    id: tab-Guides
+    optional: true
+- extendedWaitUntil:
+    visible: "Search guides"
+    timeout: 15000
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: edge-guides
+- scrollUntilVisible:
+    element: "Bathroom fans.*"
+    timeout: 90000
+    optional: true
+    centerElement: true
+- waitForAnimationToEnd
+- takeScreenshot: edge-guides-middle
+- startRecording:
+    path: edge-film-guide
+    optional: true
+- tapOn:
+    text: "Bathroom fans.*"
+    optional: true
+- extendedWaitUntil:
+    visible: ".*min read.*"
+    timeout: 15000
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: edge-guide
+- swipe:
+    start: "50%, 80%"
+    end: "50%, 30%"
+    duration: 2000
+- waitForAnimationToEnd
+- takeScreenshot: edge-guide-middle
+- tapOn:
+    id: tab-Guides
+    optional: true
+- waitForAnimationToEnd
+- stopRecording:
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: edge-guides-back
+- scrollUntilVisible:
+    element: ".*Open the commercial checklist"
+    timeout: 90000
+    optional: true
+    speed: 80
+- scroll
+- waitForAnimationToEnd
+- takeScreenshot: edge-guides-end
+- startRecording:
+    path: edge-film-top
+    optional: true
+- tapOn:
+    id: tab-Guides
+    optional: true
+- extendedWaitUntil:
+    visible: "Search guides"
+    timeout: 15000
+    optional: true
+- waitForAnimationToEnd
+- stopRecording:
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: edge-guides-again
+- tapOn:
+    id: tab-Account
+    optional: true
+- extendedWaitUntil:
+    visible: "Create an account"
+    timeout: 15000
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: edge-account
+- startRecording:
+    path: edge-film-account
+    optional: true
+- swipe:
+    start: "50%, 40%"
+    end: "50%, 75%"
+    duration: 3000
+- waitForAnimationToEnd
+- stopRecording:
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: edge-account-again
+- swipe:
+    from: "Log in"
+    direction: UP
+    duration: 4000
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: edge-orange
+- swipe:
+    start: "50%, 60%"
+    end: "50%, 55%"
+    duration: 1500
+- waitForAnimationToEnd
+- takeScreenshot: edge-orange-higher
+- scrollUntilVisible:
+    element: "TopBuilder .* \\(test\\)"
+    timeout: 90000
+    optional: true
+    speed: 80
+- waitForAnimationToEnd
+- takeScreenshot: edge-account-end
+- tapOn:
+    id: tab-Home
+    optional: true
+- tapOn:
+    id: tab-Home
+    optional: true
+- extendedWaitUntil:
+    visible: "Get matched"
+    timeout: 15000
+    optional: true
+- tapOn:
+    text: "Get matched"
+    optional: true
+- extendedWaitUntil:
+    visible: "Close"
+    timeout: 15000
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: edge-sheet
+- tapOn:
+    text: "Close"
+    optional: true
+- extendedWaitUntil:
+    notVisible: "Close"
+    timeout: 15000
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: edge-sheet-closed
