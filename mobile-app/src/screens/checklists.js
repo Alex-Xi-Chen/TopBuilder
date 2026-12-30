@@ -1,12 +1,12 @@
 import React from "react";
-import { Alert, Share, StyleSheet, Text, View } from "react-native";
+import { Share, StyleSheet, Text, View } from "react-native";
 import { copy } from "../web/content";
 import { guides } from "../web/guides";
 import { checklists, stageNames } from "../web/checklists";
 import { serviceKeys } from "../web/data";
 import { useApp } from "../app-context";
 import { colors, fonts, radius, type } from "../theme";
-import { Actions, Button, Check, Chip, ChipRow, H2, H3, ListLink, PageHead, Progress, Screen, SidePanel, Vignette } from "../ui";
+import { Actions, ask, Button, Check, Chip, ChipRow, H2, H3, ListLink, PageHead, Progress, Screen, SidePanel, Vignette } from "../ui";
 import { checkId } from "./shared";
 
 export function ChecklistsScreen({ route }) {
@@ -36,7 +36,7 @@ export function ChecklistsScreen({ route }) {
 
   function clearTicks() {
     if (!done) return;
-    Alert.alert(copy.checklists.reset, `${copy.services[service]}: ${copy.checklists.progress(done, total)}`, [
+    ask(copy.checklists.reset, `${copy.services[service]}: ${copy.checklists.progress(done, total)}`, [
       { text: "Cancel", style: "cancel" },
       {
         text: copy.checklists.reset,

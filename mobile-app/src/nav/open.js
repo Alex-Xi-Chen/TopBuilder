@@ -179,4 +179,4 @@ export const open = {
 
 // For the checks: where the app says it is, and the functions that move it, for
 // what no button does yet and for names that are wrong.
-if (emulatorHost) globalThis.__app = { view: () => viewOf(root()), open };
+if (emulatorHost) globalThis.__app = { ...globalThis.__app, view: () => viewOf(root()), open };

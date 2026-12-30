@@ -1,7 +1,8 @@
-// What the app holds beside its screens (src/stores/ and src/reviews-store.js),
-// as a person sees it: lists that load again by themselves, a review on its way,
-// a job whose time comes, nobody finding another's requests, and the ticks as
-// 1.2.0 left them. The stores' own rules are in test/stores.test.mjs and
+// What the app holds beside its screens (src/stores/, src/reviews-store.js and
+// the forms' drafts in App.js), as a person sees it: lists that load again by
+// themselves, a review on its way, a job whose time comes, nothing of one person
+// left for the next, and the ticks: those of 1.2.0, and what the app keeps of
+// them once it is closed. The stores' own rules are in test/stores.test.mjs and
 // test/requests.test.mjs. A group of the browser check: see run.cjs.
 "use strict";
 
@@ -9,10 +10,11 @@ const assert = require("node:assert/strict");
 const { writeCopy } = require("../../src/review-writing.js");
 const { checklists } = require("../../src/web/checklists.js");
 const { copy } = require("../../src/web/content.js");
+const { REVIEW_DAYS } = require("../../src/web/reviews.js");
 const { completedOf, DAY, drafts, jobPlan, NOW, requestPlan, seed, seedRequests, stored, titleOf } = require("./data.cjs");
 const {
-  appHolds, appTab, awayAndBack, bodyOf, card, close, fillReview, groupsShown, lines, liteRead, openReviews, pageShows, sendReview, signIn,
-  signOut, toast, toFirestore, until, withBadge, writeButton,
+  appHolds, appTab, awayAndBack, bodyOf, card, close, dialog, fillReview, fromStorage, groupsShown, lines, liteRead, openReviews, pageShows,
+  sendReview, shown, signIn, signOut, toast, toAuth, toFirestore, until, withBadge, writeButton,
 } = require("./page.cjs");
 
 const live = copy.liveReviews;
@@ -39,6 +41,30 @@ async function lookAway(page) {
 // The requests come over the channel of Firestore's full client, the reviews
 // over lite.
 const overChannel = (sent, url) => toFirestore(sent, url) && !liteRead(sent, url);
+const forRequests = (sent, url) => overChannel(sent, url) && bodyOf(sent).includes('"addTarget"') && bodyOf(sent).includes('"inquiries"');
+
+// What the app writes down when one of the two lists could not be loaded.
+const notLoaded = (page, list, options) =>
+  page.waitForEvent("console", { predicate: (message) => message.text().startsWith(`Could not load ${list}`), ...options });
+// `begin` makes a list load, in vain.
+const loadsInVain = (page, list, begin) => Promise.all([notLoaded(page, list), begin()]);
+
+// Until nothing brings the requests any more by itself: the one more that
+// follows a failure two seconds later has failed too. Only while Firestore's
+// client waits in vain for an answer: it takes itself for offline then, and a
+// load fails at once. (Refused, it tries again more and more slowly.)
+async function leftAtThat(page) {
+  for (let more = 0; more < 4; more += 1) {
+    if (!(await notLoaded(page, "requests", { timeout: 3000 }).catch(() => null))) return;
+  }
+  throw new Error("The requests are loaded again and again.");
+}
+
+// What was held never arrives.
+async function lose(net) {
+  net.hold = null;
+  for (const handled of net.held.splice(0)) await handled.abort("connectionrefused");
+}
 
 // `begin` makes a list load again, which is held for a moment: meanwhile the
 // page goes on saying `text`. Then it may come.
@@ -60,10 +86,8 @@ function countLoads(page) {
   const loads = { requests: 0, reviews: 0 };
   page.on("request", (sent) => {
     const url = new URL(sent.url());
-    if (!toFirestore(sent, url)) return;
-    const body = bodyOf(sent);
-    if (body.includes('"addTarget"') && body.includes('"inquiries"')) loads.requests += 1;
-    if (liteRead(sent, url) && body.includes('"homeownerUid"')) loads.reviews += 1;
+    if (forRequests(sent, url)) loads.requests += 1;
+    if (liteRead(sent, url) && bodyOf(sent).includes('"homeownerUid"')) loads.reviews += 1;
   });
   return loads;
 }
@@ -109,18 +133,17 @@ module.exports = {
       try {
         await signIn(page, people.homeowner);
         await page.getByText(copy.account.messagesFailed, { exact: true }).waitFor({ timeout: 20000 });
-        // The connection is back, and somebody looks a moment later. (Until
-        // Firestore's client has heard from the server again it takes itself for
-        // offline, and a load fails at once.)
-        net.hold = null;
-        await net.letGo();
-        await page.waitForTimeout(2000);
-        await quietly(phone, overChannel, copy.account.messagesFailed, () => awayAndBack(page));
+        await leftAtThat(page);
+        // The button tries, too early as well.
+        await loadsInVain(page, "requests", () => page.getByRole("button", { name: "Try again", exact: true }).click());
+        await leftAtThat(page);
+        // The connection comes back with the person, a moment after them: what
+        // that look asks for has failed by then, and one more follows.
+        await loadsInVain(page, "requests", () => awayAndBack(page));
+        await quietly(phone, forRequests, copy.account.messagesFailed, () => net.letGo());
         await requestsAre(page, planned);
         // Reviews tries as it comes into view, and says so. Once that has failed:
-        const failed = page.waitForEvent("console", { predicate: (message) => message.text().startsWith("Could not load reviews") });
-        await toReviews(page);
-        await failed;
+        await loadsInVain(page, "reviews", () => toReviews(page));
         await page.getByText(live.loadFailed, { exact: true }).waitFor();
         net.fail = null;
         await quietly(phone, liteRead, live.loadFailed, () => awayAndBack(page));
@@ -130,6 +153,20 @@ module.exports = {
         net.hold = null;
         await net.letGo();
       }
+    }],
+
+    ["requests that were on their way as the app was left, and got lost, come by themselves", async ({ page, net, people }) => {
+      await signOut(page);
+      net.hold = overChannel;
+      try {
+        await signIn(page, people.homeowner);
+        await until(() => net.held.length > 0, { what: "the requests to be asked for" });
+        await awayAndBack(page);
+      } finally {
+        await lose(net);
+      }
+      await page.getByText(copy.account.messagesFailed, { exact: true }).waitFor();
+      await requestsAre(page, planned);
     }],
 
     ["a list older than half a minute loads again when it is looked at, a younger one does not", async (phone) => {
@@ -158,6 +195,10 @@ module.exports = {
       await toReviews(page);
       await page.waitForTimeout(1000);
       assert.deepEqual(loads, { requests: 1, reviews: 1 }, "loaded once more");
+      // Reviews was the page shown as its time came. Now the requests are.
+      await toRequests(page);
+      await passTime(page, 31000);
+      await quietly(phone, forRequests, later.message, () => lookAway(page));
       await page.reload();
     }],
 
@@ -185,23 +226,35 @@ module.exports = {
     }],
 
     ["a job moves to its next group when its time comes, and a review onto the profile, without a load", async ({ page, uid, own }) => {
-      const due = Date.now() + 10000;
+      // First the time to review one job is over, then another job is done, then
+      // a review is public. What shows one of them must not wait for the next.
+      const over = Date.now() + 10000;
+      const due = over + 4000;
+      const { reviews, ...ending } = jobPlan["job-hidden"];
+      const last = { ...ending, daysAgo: (NOW - over) / DAY + REVIEW_DAYS };
       const upcoming = { ...jobPlan["job-upcoming"], daysAgo: (NOW - due) / DAY };
       // The homeowner's review sent second, which is public from the server's time
       // on: still to come only for a phone whose clock is slow.
       const { homeowner, contractor } = jobPlan["job-published"].reviews;
-      const second = { ...homeowner, paired: false, visibleAfter: (due + 2000 - completedOf("job-published")) / DAY };
+      const second = { ...homeowner, paired: false, visibleAfter: (due + 4000 - completedOf("job-published")) / DAY };
       const pair = { ...jobPlan["job-published"], reviews: { homeowner: second, contractor: { ...contractor, paired: true } } };
-      await seed(uid, { [own("job-upcoming")]: upcoming, [own("job-published")]: pair });
+      await seed(uid, { [own("job-hidden")]: last, [own("job-upcoming")]: upcoming, [own("job-published")]: pair });
       await page.reload();
       await openReviews(page);
-      const others = [[copy.reviews.publishedTitle, ["job-published"]], [live.closedTitle, ["job-closed"]]];
-      await groupsAre(page, [jobs[0], ...others, jobs[1]]);
+      const published = [copy.reviews.publishedTitle, ["job-published"]];
+      const waiting = (...ids) => [copy.reviews.waitingTitle, ids];
+      const counted = (n) => page.getByRole("tab", { name: withBadge(copy.account.reviews, n), exact: true }).waitFor();
+      await groupsAre(page, [waiting("job-write", "job-hidden"), published, [live.closedTitle, ["job-closed"]], jobs[1]]);
+      await counted(2);
       const onProfile = card(page, "job-published").getByText(live.onProfile, { exact: true });
       assert.equal(await onProfile.count(), 0);
       const loads = countLoads(page);
-      await groupsAre(page, [[copy.reviews.waitingTitle, ["job-upcoming", "job-write"]], ...others]);
-      await page.getByRole("tab", { name: withBadge(copy.account.reviews, 2), exact: true }).waitFor();
+      const closed = [live.closedTitle, ["job-hidden", "job-closed"]];
+      await groupsAre(page, [waiting("job-write"), published, closed, jobs[1]]);
+      await counted(1);
+      await groupsAre(page, [waiting("job-upcoming", "job-write"), published, closed]);
+      assert.equal(await onProfile.count(), 0);
+      await counted(2);
       await onProfile.waitFor();
       assert.equal(loads.reviews, 0);
     }],
@@ -211,9 +264,57 @@ module.exports = {
       await toRequests(page);
       await requestsAre(page, [later.message, ...planned]);
       await signOut(page);
+      // Not only out of sight: whatever shows them reads the store.
+      assert.deepEqual(await page.evaluate(() => globalThis.__app.requests()), { uid: null, status: "idle", items: [], loadedAt: 0 });
       await signIn(page, people.second);
       await requestsAre(page, [another.message]);
       for (const text of [later.message, ...planned]) assert.equal(await appHolds(page, text), false, text);
+    }],
+
+    ["what one person typed in a form is not there for the next", async ({ page, people }) => {
+      // Opens a form, and gives its fields.
+      async function fieldsOf(opens, name) {
+        await page.evaluate((form) => globalThis.__app.open[form](), opens);
+        const fields = page.locator(shown(name)).getByRole("textbox");
+        await fields.first().waitFor();
+        return fields;
+      }
+      const contact = () => fieldsOf("contact", "Contact");
+      const application = () => fieldsOf("forContractors", "ForContractors");
+      const typed = (fields) => fields.evaluateAll((all) => all.map((field) => field.value));
+      for (const form of [application, contact]) {
+        const fields = await form();
+        for (const field of await fields.all()) await field.fill("Typed before");
+        assert.deepEqual(new Set(await typed(fields)), new Set(["Typed before"]));
+      }
+      await close(page).click();
+      await signOut(page);
+      await signIn(page, people.homeowner);
+      assert.deepEqual(new Set(await typed(await application())), new Set([""]));
+      assert.deepEqual(await typed(await contact()), [people.homeowner.name, people.homeowner.email, ""]);
+      await close(page).click();
+    }],
+
+    ["a name still being saved is not the next person's", async ({ page, net, people, uid }) => {
+      const account = page.locator(shown("Account"));
+      await appTab(page, copy.nav.account).click();
+      await appTab(page, copy.account.profile).click();
+      await account.getByLabel(copy.account.name, { exact: true }).fill("Late Tester");
+      net.hold = (sent, url) => toAuth(sent, url) && url.pathname.endsWith("accounts:update");
+      try {
+        await account.getByRole("button", { name: copy.account.saveProfile, exact: true }).click();
+        await until(() => net.held.length > 0, { what: "the name to be sent" });
+        await signOut(page);
+        await signIn(page, people.second);
+        await page.getByRole("alert").waitFor({ state: "detached" });
+      } finally {
+        net.hold = null;
+        await net.letGo();
+      }
+      await page.waitForTimeout(1500);
+      assert.deepEqual(await page.getByRole("alert").allInnerTexts(), [], "nobody is told whose it is not");
+      await account.getByRole("heading", { name: people.second.name, exact: true }).waitFor();
+      assert.equal((await stored("users", uid.second)).name, people.second.name);
     }],
 
     ["the ticks that 1.2.0 saved are there, and the next one is added to them", async ({ page, shot }) => {
@@ -242,6 +343,39 @@ module.exports = {
       await until(async () => (await first.getAttribute("aria-checked")) === "true", { what: "the tick" });
       await shot("ticks-of-1-2-0");
       assert.deepEqual((await saved()).map((text) => JSON.parse(text)), [[...ticked, "bathroom-0-0"], "bathroom"]);
+    }],
+
+    ["the list chosen, and that its ticks were cleared, outlast the app being closed", async ({ page, shot }) => {
+      const choose = (service) => page.getByRole("button", { name: copy.serviceShort[service], exact: true }).click();
+      const isList = async (service, done) => {
+        await page.getByRole("heading", { name: copy.services[service], exact: true }).waitFor();
+        await until(() => pageShows(page, copy.checklists.progress(done, checklists[service].stages.flat().length)), { what: `${done} ticks` });
+      };
+      async function openAgain() {
+        await page.reload();
+        await openTab(page, copy.nav.checklists);
+      }
+      // One without ticks, which the app would not open at by itself.
+      await choose("basement");
+      await isList("basement", 0);
+      await openAgain();
+      await isList("basement", 0);
+
+      await choose("kitchen");
+      await isList("kitchen", 2);
+      const clear = page.getByRole("button", { name: copy.checklists.reset, exact: true });
+      const answer = (name) => dialog(page, copy.checklists.reset).getByRole("button", { name, exact: true }).click();
+      await clear.click();
+      await answer("Cancel");
+      await isList("kitchen", 2);
+      await clear.click();
+      await shot("clear-ticks");
+      await answer(copy.checklists.reset);
+      await toast(page, copy.checklists.resetDone);
+      await isList("kitchen", 0);
+      await openAgain();
+      await isList("kitchen", 0);
+      assert.deepEqual(await fromStorage(page, "topbuilder:checks"), ["bathroom-0-1", "bathroom-0-0"], "the other list's stay");
     }],
   ],
 };

@@ -3,7 +3,7 @@
 // answer counts. Loading, the clock and the message are handed in, as
 // src/stores/index.js does it for the app. Runs with the other app tests:
 // npm run test:app.
-import { test } from "node:test";
+import { mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { createRequests } from "../src/stores/requests.js";
 import { copy } from "../src/web/content.js";
@@ -14,10 +14,18 @@ const bathroom = { id: "r2", service: "bathroom" };
 // gave up and answered from the phone's own, empty copy.
 const offline = Object.assign(new Error("app/offline"), { code: "app/offline" });
 
+// What the store leaves for later, whose time comes when the test says so.
+let later = [];
+mock.method(globalThis, "setTimeout", (run, ms) => later.push({ run, ms }));
+const twoSecondsLater = () => later.splice(0).forEach(({ run, ms }) => ms <= 2000 && run());
+// What it writes for whoever looks for the reason.
+const warned = mock.method(console, "warn", () => {}).mock;
+
 // The store over loads that the test answers itself: `loads` are those asked
 // for, in order, with whom they are for. `clock.time` is what the phone's clock
 // says, and `told` the messages.
 function sent() {
+  later = [];
   const loads = [];
   const told = [];
   const clock = { time: 1000000 };
@@ -38,6 +46,7 @@ async function failed(load, error = offline) {
   load.fail(error);
   await settled();
 }
+const notLoaded = { uid: "anna", status: "failed", items: [], loadedAt: 0 };
 // Anna is signed in and her list is there.
 async function withList() {
   const phone = sent();
@@ -91,21 +100,82 @@ test("seen loads again after 30 seconds, not before", async () => {
 test("seen after a failure tries again, and says failed until it has come", async () => {
   const { now, loads, told, signedIn, seen } = sent();
   signedIn("anna");
-  seen();
-  assert.equal(loads.length, 1, "the first one is still on its way");
   await failed(loads[0]);
-  const none = { uid: "anna", status: "failed", items: [], loadedAt: 0 };
-  assert.deepEqual(now(), none);
+  assert.deepEqual(now(), notLoaded);
+  assert.deepEqual(warned.calls.at(-1).arguments, ["Could not load requests", "app/offline"]);
   // At once: a failure is not half a minute old first.
   seen();
   assert.equal(loads.length, 2);
-  assert.deepEqual(now(), none);
+  assert.deepEqual(now(), notLoaded);
   await failed(loads[1]);
-  assert.deepEqual(now(), none);
+  assert.deepEqual(now(), notLoaded);
   seen();
   await answered(loads[2], [kitchen]);
   assert.deepEqual([now().status, now().items], ["ready", [kitchen]]);
   assert.deepEqual(told, [], "the screen says it, no message");
+});
+
+// The first load after a lost connection fails at once, also when the
+// connection is back, as Firestore's client has not heard from the server yet.
+test("a load that failed is followed by one more two seconds later, whoever asked for it, and by no third", async () => {
+  const { now, loads, told, signedIn, seen, again, arrived, pull } = sent();
+  for (const ask of [() => signedIn("anna"), seen, again, arrived, pull]) {
+    ask();
+    await failed(loads.at(-1));
+    assert.deepEqual([now(), later.length], [notLoaded, 1]);
+    const begun = loads.length;
+    const [{ ms }] = later;
+    assert.equal(ms, 2000);
+    twoSecondsLater();
+    assert.equal(loads.length, begun + 1);
+    assert.deepEqual(now(), notLoaded, "quietly: it goes on saying failed");
+    await failed(loads.at(-1));
+    assert.deepEqual([now(), later], [notLoaded, []], "the rest is for the next look");
+  }
+  assert.deepEqual(told, [copy.account.messagesFailed], "the pull, once");
+  seen();
+  await failed(loads.at(-1));
+  twoSecondsLater();
+  await answered(loads.at(-1), [kitchen]);
+  assert.deepEqual([now().status, now().items, later], ["ready", [kitchen], []]);
+});
+
+test("a look while a load is on its way counts for that one", async () => {
+  const { now, loads, signedIn, seen } = sent();
+  // The app is left, and is back on the screen before that load has failed.
+  signedIn("anna");
+  seen();
+  assert.equal(loads.length, 1, "one is on its way already");
+  await failed(loads[0]);
+  twoSecondsLater();
+  assert.equal(loads.length, 2);
+  // Again, while the one more is on its way.
+  seen();
+  assert.equal(loads.length, 2);
+  await failed(loads[1]);
+  assert.deepEqual([now(), later.length], [notLoaded, 1]);
+  twoSecondsLater();
+  await answered(loads[2], [kitchen]);
+  assert.deepEqual([now().status, now().items, later], ["ready", [kitchen], []]);
+});
+
+test("the one more does not begin once something newer has, or for another account", async () => {
+  const meanwhile = {
+    "a look": ({ seen }) => seen(),
+    "Try again": ({ again }) => again(),
+    "a log-out": ({ signedIn }) => signedIn(null),
+    "the next person": ({ signedIn }) => signedIn("ben"),
+    "the same one again": ({ signedIn }) => signedIn("anna"),
+  };
+  for (const [what, happens] of Object.entries(meanwhile)) {
+    const phone = sent();
+    phone.signedIn("anna");
+    await failed(phone.loads[0]);
+    happens(phone);
+    const begun = phone.loads.length;
+    twoSecondsLater();
+    assert.equal(phone.loads.length, begun, what);
+  }
 });
 
 test("a pull that fails keeps the list and says so once", async () => {
@@ -153,9 +223,12 @@ test("a quiet failure keeps the list and says nothing", async () => {
   seen();
   await failed(loads[1]);
   assert.equal(now(), list);
+  twoSecondsLater();
+  await failed(loads[2]);
+  assert.equal(now(), list);
   assert.deepEqual(told, []);
   seen();
-  assert.equal(loads.length, 3, "the list is as old as it was: the next look tries again");
+  assert.equal(loads.length, 4, "the list is as old as it was: the next look tries again");
 });
 
 test("Try again, and a request that has arrived, show that it loads", async () => {
