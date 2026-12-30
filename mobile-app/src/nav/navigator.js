@@ -69,7 +69,7 @@ const Account = today(AccountScreen);
 const Auth = today(AuthScreen);
 const Legal = today(LegalScreen);
 const screens = {
-  Home: titled(HomeScreen),
+  Home: HomeScreen,
   Guides: titled(GuidesScreen),
   Checklists: titled(ChecklistsScreen),
   Ask,
@@ -119,7 +119,7 @@ const ofType = (titleOf, all) => ({ route }) => {
 };
 const accountPart = ({ route }) => ({ title: titles[{ requests: "Requests", reviews: "Reviews", profile: "Profile" }[route.params?.tab] || route.name] });
 const options = {
-  Home: largeTitle(),
+  Home: largeTitle(colors.sheet),
   Guides: largeTitle(),
   Checklists: largeTitle(),
   Account: largeTitle(),

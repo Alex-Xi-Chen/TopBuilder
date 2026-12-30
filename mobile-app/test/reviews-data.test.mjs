@@ -15,7 +15,8 @@ import net from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 import { initializeApp } from "firebase/app";
 import { collection, connectFirestoreEmulator, doc, getDoc, getDocs, getFirestore, setDoc, setLogLevel, Timestamp } from "firebase/firestore/lite";
-import { clientRatingOf, createReviewsData, liveStage, SEND_TIMEOUT, sendErrorKind, waitingCount, wellFormed } from "../src/reviews-data.js";
+import { reviewsToWrite } from "../src/review-writing.js";
+import { clientRatingOf, createReviewsData, liveStage, SEND_TIMEOUT, sendErrorKind, wellFormed } from "../src/reviews-data.js";
 import { REVIEW_DAYS, reviewDocument } from "../src/web/reviews.js";
 
 setLogLevel("silent"); // refusals and failed requests are expected here; the SDK would log each one
@@ -230,7 +231,7 @@ test("stages follow the job's dates", async () => {
   // Newest completion first, as the website lists them.
   assert.deepEqual(items.map((item) => item.job.id), ["soon", "open", "sent", "old"]);
   assert.deepEqual(items.map((item) => liveStage(item, now)), ["upcoming", "write", "sent", "closed"]);
-  assert.equal(waitingCount(items, now), 1);
+  assert.equal(reviewsToWrite({ items, stored: [] }, now), 1);
   for (const item of items) {
     assert.ok(item.checkedAt >= before && item.checkedAt <= now, "checkedAt is when the item was read");
     assert.equal(item.job.title, "Basement finish");
@@ -852,7 +853,7 @@ test("loadProfile retries with the site's clock when the device clock is fast", 
   assert.deepEqual(close.reviews.map((review) => review.id), ["released_homeowner"]);
 });
 
-test("clientRatingOf and waitingCount summarize items", () => {
+test("clientRatingOf and reviewsToWrite summarize items", () => {
   const now = Date.now();
   const contractorReview = (rating, scores) => ({ side: "contractor", rating, scores, text: "Clear scope and paid on the agreed date." });
   const ownReview = { side: "homeowner", rating: 5, scores: [5, 5, 5, 5, 5], text: "Tidy work, finished on the day promised." };
@@ -875,8 +876,8 @@ test("clientRatingOf and waitingCount summarize items", () => {
   assert.equal(clientRatingOf(items.slice(2)), null);
   assert.equal(clientRatingOf([]), null);
   assert.deepEqual(items.map((entry) => liveStage(entry, now)), ["published", "published", "write", "write", "write", "upcoming", "closed"]);
-  assert.equal(waitingCount(items, now), 3);
-  assert.equal(waitingCount([], now), 0);
+  assert.equal(reviewsToWrite({ items, stored: [] }, now), 3);
+  assert.equal(reviewsToWrite({ items: [], stored: [] }, now), 0);
 });
 
 test("liveStage, wellFormed and sendErrorKind follow the website", () => {

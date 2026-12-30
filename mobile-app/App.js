@@ -8,8 +8,10 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AppState, Image, Platform, StatusBar, StyleSheet, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { useFonts } from "expo-font";
-import { AppContext } from "./src/app-context";
+import { AppContext, BegunRequest } from "./src/app-context";
 import { onReturnToForeground } from "./src/foreground";
+import { plain } from "./src/format";
+import { canOpen, LONGEST } from "./src/opening";
 import { writeJson } from "./src/storage";
 import { account, checklists, messages, requests } from "./src/stores";
 import { LIST_KEY, listInUse, progress } from "./src/stores/checklists";
@@ -45,8 +47,8 @@ class AppErrorBoundary extends React.Component {
   }
 }
 
-// Chooses a list on today's Home or Checklists, where that is a press of its
-// own. (On the rebuilt ones only a tick chooses, see stores/checklists.js.)
+// Chooses a list on today's Checklists, where that is a press of its own. (On the
+// rebuilt one only a tick chooses, see stores/checklists.js.)
 function setCurrentList(service) {
   checklists.store.set((now) => ({ ...now, saved: service }));
   writeJson(LIST_KEY, service);
@@ -66,15 +68,6 @@ function TopBuilderApp() {
   const [contactDraft, setContactDraft] = useState({});
   const [prosDraft, setProsDraft] = useState({});
   const [authDraft, setAuthDraft] = useState({});
-
-  // What the stores follow for as long as the app is open: who is signed in, and
-  // the app's return to the foreground (the reviews have their own, see
-  // reviews-store.js).
-  useEffect(() => {
-    checklists.load();
-    const stops = [account.start(), onReturnToForeground(AppState, requests.seen)];
-    return () => stops.forEach((stop) => stop());
-  }, []);
 
   // The forms held here start again empty when the account signed in signs
   // out (or is deleted), or another signs in after it: what one person typed
@@ -110,8 +103,15 @@ function TopBuilderApp() {
     [],
   );
 
-  // The list that today's Home and Checklists begin with stays theirs until
-  // another is chosen, also once its ticks are cleared.
+  // What Home says of the request begun here (see BegunRequest): from the first
+  // letter typed, or the second step.
+  const { step, service, done } = match;
+  const typed = ["postal", "description", "name", "email", "phone"].some((field) => plain(match[field]));
+  const started = !done && (step > 1 || typed);
+  const begun = useMemo(() => ({ started, service, step }), [started, service, step]);
+
+  // The list that today's Checklists begins with stays its list until another is
+  // chosen, also once its ticks are cleared.
   const firstList = useMemo(() => (ticks.ready ? listInUse(ticks) : ""), [ticks.ready]);
 
   const value = useMemo(
@@ -148,27 +148,56 @@ function TopBuilderApp() {
     <AppContext.Provider value={value}>
       {/* On an iPhone the pages themselves say how the clock looks (see nav/navigator.js). */}
       {Platform.OS === "android" ? <StatusBar barStyle="dark-content" backgroundColor={colors.paper} /> : null}
-      <Navigator />
+      <BegunRequest.Provider value={begun}>
+        <Navigator />
+      </BegunRequest.Provider>
       {/* Questions (see ask in ui.js) are Alerts on a phone; the web build draws them. */}
       {Platform.OS === "web" ? <QuestionHost /> : null}
     </AppContext.Provider>
   );
 }
 
+// The logo until Home can be shown as it is going to stay (see opening.js), then the
+// app, whatever has to be loaded again later.
+function Opening({ fonts, children }) {
+  const ticks = useStore(checklists.store, (now) => now.ready);
+  const known = useStore(account.store, (now) => now.ready);
+  const uid = useStore(account.store, (now) => now.uid);
+  const { reviews } = useReviews();
+  const [waited, setWaited] = useState(0);
+  useEffect(() => {
+    if (!fonts) return undefined;
+    const timer = setTimeout(() => setWaited(LONGEST), LONGEST);
+    return () => clearTimeout(timer);
+  }, [fonts]);
+  const opened = useRef(false);
+  opened.current ||= canOpen({ fonts, ticks, account: known, uid, reviews: reviews.status, waited });
+  if (opened.current) return children;
+  return (
+    <View style={[styles.safe, styles.center]}>
+      <Image source={require("./assets/logo.png")} style={styles.logo} accessibilityLabel="TopBuilder" />
+    </View>
+  );
+}
+
 export default function App() {
   const [fontsLoaded, fontError] = useFonts(fontFiles);
+  // What the stores follow for as long as the app is open, from its first moment: who
+  // is signed in, and the app's return to the foreground (the reviews have their own,
+  // see reviews-store.js).
+  useEffect(() => {
+    checklists.load();
+    const stops = [account.start(), onReturnToForeground(AppState, requests.seen)];
+    return () => stops.forEach((stop) => stop());
+  }, []);
   return (
     <SafeAreaProvider>
       <AppErrorBoundary>
-        {fontsLoaded || fontError ? (
-          <ReviewsProvider>
+        <ReviewsProvider>
+          <Opening fonts={!!(fontsLoaded || fontError)}>
             <TopBuilderApp />
-          </ReviewsProvider>
-        ) : (
-          <View style={[styles.safe, styles.center]}>
-            <Image source={require("./assets/logo.png")} style={styles.logo} accessibilityLabel="TopBuilder" />
-          </View>
-        )}
+          </Opening>
+        </ReviewsProvider>
       </AppErrorBoundary>
     </SafeAreaProvider>
   );

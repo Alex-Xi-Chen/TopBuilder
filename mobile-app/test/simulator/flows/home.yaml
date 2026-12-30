@@ -1,0 +1,85 @@
+# Home, the person's own renovation: for somebody new, with a list in use, and
+# signed in. And what only a phone shows of it: the page pulled down to load it
+# again, and the large title after a page was opened from Home's very top. Here
+# the arrow comes back from that one, and in ../swipe/ a finger from the edge.
+appId: com.topbuilderhome.app
+---
+- runFlow: parts/start.yaml
+
+# Somebody new. Let go, the page goes back to its top by itself. As nobody is
+# signed in, there was nothing to load, and there is nothing to say.
+- extendedWaitUntil:
+    visible: "TopBuilder helps you plan a renovation.*"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: home-new
+- swipe:
+    start: "50%, 35%"
+    end: "50%, 85%"
+    duration: 800
+- waitForAnimationToEnd
+- assertVisible: "Get matched.*"
+- assertNotVisible: "Not refreshed.*"
+- takeScreenshot: home-new-pulled
+
+# One item is ticked, and Home has that list in the place of the drawing.
+- tapOn:
+    id: tab-Checklists
+- tapOn: "Kitchen"
+- scrollUntilVisible:
+    element: "Measure the room.*"
+    centerElement: true
+- tapOn: "Measure the room.*"
+- tapOn:
+    id: tab-Home
+- extendedWaitUntil:
+    visible: "Kitchen checklist, 1 of 18 done.*"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: home-list
+
+# Its row can be pressed without scrolling, on the smallest phone too.
+- tapOn: "Kitchen checklist.*"
+- extendedWaitUntil:
+    visible: "One checklist per project type.*"
+    timeout: 15000
+- waitForAnimationToEnd
+- tapOn:
+    text: "Back|Your renovation" # iOS names it, after the page before or not
+    above: "One checklist per project type.*"
+- extendedWaitUntil:
+    notVisible: "One checklist per project type.*"
+    timeout: 15000
+- waitForAnimationToEnd
+- assertVisible: "Kitchen checklist, 1 of 18 done.*"
+- takeScreenshot: home-back-by-arrow
+
+# To its end, where the title is small.
+- scrollUntilVisible:
+    element: "Try a 3D tour.*"
+    timeout: 60000
+- scroll
+- waitForAnimationToEnd
+- takeScreenshot: home-list-end
+
+# The homeowner without jobs, and their two requests. Pulled down, the page
+# loads them again, and they stay where they are meanwhile.
+- runFlow:
+    file: parts/log-in.yaml
+    env:
+      WHO: planning
+- tapOn:
+    id: tab-Home
+- extendedWaitUntil:
+    visible: ".*, Replied, Sent .*"
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: home-signed-in
+- swipe:
+    start: "50%, 35%"
+    end: "50%, 85%"
+    duration: 800
+- waitForAnimationToEnd
+- assertVisible: ".*, Replied, Sent .*"
+- assertNotVisible: "Not refreshed.*"
+- takeScreenshot: home-signed-in-pulled

@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Image, StyleSheet, View, useWindowDimensions } from "react-native";
+import { Image, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import { useIsFocused } from "@react-navigation/native";
 import { copy } from "../web/content";
 import { useApp } from "../app-context";
-import { colors, LARGE_TEXT_SCALE, radius } from "../theme";
-import { Button, Chip, ChipRow, H2, PageHead, Screen, Small, Text } from "../ui";
+import { texts } from "../app-copy";
+import { open } from "../nav/open";
+import { colors, LARGE_TEXT_SCALE, radius, type } from "../theme";
+import { Button, Chip, ChipRow, PageHead, Screen, Text, WholeWords } from "../ui";
 import { TourView } from "../tour-view";
 
 // The example kitchen shown on the website's How it works page (exampleTour in src/main.js).
@@ -25,24 +27,21 @@ export const rooms = [
 
 const poster = require("../../assets/tour-poster.webp");
 
-// The picture and start button, as on the website, where a page offers the
-// tour.
+// The way into the tour, with the example kitchen's picture: on Home, and where How it
+// works speaks of it.
 export function TourCard() {
-  const { nav } = useApp();
+  const [title] = copy.home.featuresLink.tour;
+  const { tourNote } = texts.home;
   return (
-    <View style={{ gap: 12 }}>
-      <H2>{copy.how.tourTitle}</H2>
-      <Small>{`${copy.how.tourLead} Five more rooms are in the tour: a bathroom, a basement, an addition, a café, and a whole floor.`}</Small>
-      <View style={[styles.stage, { aspectRatio: 16 / 10 }]}>
-        <Image source={poster} style={styles.poster} resizeMode="cover" accessibilityLabel={copy.tour.poster} accessibilityIgnoresInvertColors />
-        <View style={styles.posterButton}>
-          {/* The button sizes itself to its text and sits at the start; this wrapper centres it. */}
-          <View>
-            <Button icon="cube-outline" onPress={() => nav.push("tour")}>{copy.tour.start}</Button>
-          </View>
-        </View>
+    <Pressable onPress={() => open.tour()} accessibilityRole="button" accessibilityLabel={`${title}, ${tourNote}`} style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}>
+      <View style={styles.cardPicture}>
+        <Image source={poster} style={styles.poster} resizeMode="cover" accessibilityIgnoresInvertColors />
       </View>
-    </View>
+      <View style={styles.cardWords}>
+        <WholeWords less={2 * 16} style={styles.cardTitle}>{title}</WholeWords>
+        <Text style={type.second}>{tourNote}</Text>
+      </View>
+    </Pressable>
   );
 }
 
@@ -133,12 +132,17 @@ export function TourScreen({ route }) {
 }
 
 const styles = StyleSheet.create({
+  // White with the hair of a line that a group of rows has.
+  card: { minHeight: 52, overflow: "hidden", borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, backgroundColor: colors.paper },
+  cardPressed: { backgroundColor: colors.sheet },
+  cardPicture: { width: "100%", aspectRatio: 1.9, backgroundColor: colors.sheet },
+  cardWords: { gap: 2, paddingHorizontal: 16, paddingVertical: 12 },
+  cardTitle: { ...type.row, fontWeight: "600" },
   // The picture fills its box, as Photo's does (see ui.js). Without a width
   // and height of its own, an Image takes its file's size, whatever its
   // edges are pinned to, so absoluteFill alone left it its own size.
   poster: { position: "absolute", top: 0, left: 0, width: "100%", height: "100%" },
   stage: { width: "100%", overflow: "hidden", borderWidth: 1.5, borderColor: colors.ink, borderRadius: radius.lg, backgroundColor: colors.sheet },
-  posterButton: { position: "absolute", left: 0, right: 0, bottom: 18, alignItems: "center" },
   cover: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center", padding: 24, backgroundColor: colors.sheet },
   status: { fontWeight: "600", fontSize: 15, color: colors.ink2, textAlign: "center" },
   error: { position: "absolute", top: 0, left: 0, right: 0, gap: 10, alignItems: "center", padding: 16, backgroundColor: "rgba(255,255,255,0.94)", borderBottomWidth: 1.5, borderColor: colors.ink },

@@ -7,7 +7,8 @@
 // title "Your renovation", is not there.
 //
 // run.cjs starts this after the flows, on their simulator, with the app that is
-// on it: the project has no app of its own.
+// on it: the project has no app of its own. Nothing is stored in the app at
+// first, but what one test stores the next one finds.
 import XCTest
 
 final class SwipeTests: XCTestCase {
@@ -17,7 +18,7 @@ final class SwipeTests: XCTestCase {
   @MainActor
   func testAGuideIsLeftFromTheEdge() {
     let app = start()
-    press("How to compare contractor estimates fairly", in: app)
+    visit("How to compare contractor estimates fairly", in: app)
     leave(app)
   }
 
@@ -26,10 +27,31 @@ final class SwipeTests: XCTestCase {
   @MainActor
   func testTheTourIsLeftFromTheEdgeOnly() {
     let app = start()
-    press("Try a 3D tour", in: app)
+    visit("Try a 3D tour", in: app)
     draw(from: 0.3, to: 0.9, in: app)
     stays(app, after: "a finger drawn across the model")
     leave(app)
+  }
+
+  // A page that is left while it stands at its very top has its large title again
+  // once a swipe has gone back to it, and a small one once it is scrolled. For
+  // that a list is begun: its row is on Home's first screen, on every phone.
+  @MainActor
+  func testTheLargeTitleComesBack() throws {
+    let app = start()
+    app.buttons["tab-Checklists"].tap()
+    press(app.descendants(matching: .any)["Have wiring, plumbing, and structure assessed before finalizing scope"].firstMatch, in: app)
+    app.buttons["tab-Home"].tap()
+    let title = app.navigationBars[home].staticTexts[home].firstMatch
+    XCTAssertTrue(title.waitForExistence(timeout: 15), "Home did not open again")
+    let large = title.frame
+    visit("Whole home checklist", in: app)
+    leave(app)
+    sleep(1) // until nothing moves any more
+    try takePicture("home-back-by-finger")
+    XCTAssertEqual(title.frame, large, "the large title is not as it was")
+    app.swipeUp()
+    XCTAssertLessThan(title.frame.height, large.height, "the title does not shrink")
   }
 
   @MainActor
@@ -41,18 +63,23 @@ final class SwipeTests: XCTestCase {
     return app
   }
 
-  // Scrolls Home down to the first link with `name` in its name and opens it.
+  // Opens a page with the first row or card on Home that has `name` in its name.
   @MainActor
-  private func press(_ name: String, in app: XCUIApplication) {
-    let link = app.links.matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch
-    XCTAssertTrue(link.waitForExistence(timeout: 15), "there is no \"\(name)\"")
+  private func visit(_ name: String, in app: XCUIApplication) {
+    press(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch, in: app)
+    XCTAssertTrue(app.navigationBars[home].waitForNonExistence(timeout: 15), "\"\(name)\" did not open")
+  }
+
+  // Scrolls down to `thing` if it is not to be seen, and presses it.
+  @MainActor
+  private func press(_ thing: XCUIElement, in app: XCUIApplication) {
+    XCTAssertTrue(thing.waitForExistence(timeout: 15), "there is no \(thing)")
     var swipes = 0
-    while !link.isHittable && swipes < 40 {
+    while !thing.isHittable && swipes < 40 {
       app.swipeUp(velocity: .slow)
       swipes += 1
     }
-    link.tap()
-    XCTAssertTrue(app.navigationBars[home].waitForNonExistence(timeout: 15), "\"\(name)\" did not open")
+    thing.tap()
   }
 
   // Puts a finger down and draws it across, from and to a part of the screen's
@@ -79,5 +106,12 @@ final class SwipeTests: XCTestCase {
     stays(app, after: "a swipe from the edge that was given up")
     draw(from: 0, to: 0.9, in: app)
     XCTAssertTrue(app.navigationBars[home].waitForExistence(timeout: 10), "a swipe from the edge did not go back to Home")
+  }
+
+  // Beside the pictures of the flows, under a name that none of them has.
+  @MainActor
+  private func takePicture(_ name: String) throws {
+    let folder = try XCTUnwrap(ProcessInfo.processInfo.environment["PICTURES"], "run.cjs has not said where")
+    try XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(folder)/\(name).png"))
   }
 }

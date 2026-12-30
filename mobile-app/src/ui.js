@@ -8,8 +8,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRoute, useScrollToTop } from "@react-navigation/native";
 import { SvgXml } from "react-native-svg";
 import { copy } from "./web/content";
-import { featureArt, messageArt, vignette } from "./web/drawing";
-import { nativeSvg } from "./svg";
+import { houseSection, messageArt, vignette } from "./web/drawing";
+import { houseWithoutWords, nativeSvg } from "./svg";
 import { colors, LARGE_TEXT_SCALE, radius, space, type, wholeWords, withRoom } from "./theme";
 
 export const photos = {
@@ -171,18 +171,17 @@ export function Actions({ children, style }) {
 // its words, at the start of its line, and `style` places it. `inline` for a link
 // inside a sentence's Text: then it is a Text of its own in that Text, with the
 // sentence's size, and `style` goes to its words.
-export function LinkText({ children, onPress, style, onInk, inline }) {
-  const words = [styles.link, onInk && styles.linkOnInk];
+export function LinkText({ children, onPress, style, inline }) {
   if (inline) {
     return (
-      <Text onPress={onPress} accessibilityRole="link" style={[...words, style]}>
+      <Text onPress={onPress} accessibilityRole="link" style={[styles.link, style]}>
         {children}
       </Text>
     );
   }
   return (
     <Pressable onPress={onPress} accessibilityRole="link" style={({ pressed }) => [styles.linkAlone, pressed && styles.faded, style]}>
-      <Text style={[type.row, ...words]}>{children}</Text>
+      <Text style={[type.row, styles.link]}>{children}</Text>
     </Pressable>
   );
 }
@@ -225,14 +224,20 @@ export const InGroup = createContext(false);
 // Rows that belong together: a white box, with thin lines between them. `action`
 // is a link beside the title, [its words, what it does], or without the second just
 // the words, such as how many are done; `note` is small print under the box.
+//
+// The link is 44 points tall to be touched, and takes the room of its words only: what
+// it has above and below them lies over the empty room around, or a title with a link
+// would stand further from its rows than one without.
 export function Group({ title, action, note, children }) {
   const rows = React.Children.toArray(children);
+  const { fontScale } = useWindowDimensions();
+  const around = Math.min(0, (type.row.lineHeight * fontScale - styles.linkAlone.minHeight) / 2);
   return (
     <View style={styles.group}>
       {title || action ? (
         <View style={styles.groupHead}>
           {title ? <Heading style={styles.groupTitle}>{title}</Heading> : null}
-          {action?.[1] ? <LinkText onPress={action[1]} style={styles.shrinks}>{action[0]}</LinkText> : action ? <Text style={[type.second, styles.shrinks]}>{action[0]}</Text> : null}
+          {action?.[1] ? <LinkText onPress={action[1]} style={[styles.shrinks, { marginVertical: around }]}>{action[0]}</LinkText> : action ? <Text style={[type.second, styles.shrinks]}>{action[0]}</Text> : null}
         </View>
       ) : null}
       {rows.length ? (
@@ -377,16 +382,13 @@ export function Vignette({ service, style }) {
   return <Drawing svg={vignette(service)} style={[{ aspectRatio: 240 / 170 }, style]} />;
 }
 
-export function FeatureArt({ kind, style }) {
-  return <Drawing svg={featureArt(kind)} style={[{ aspectRatio: 240 / 170 }, style]} />;
-}
-
 export function MessageArt({ style }) {
   return <Drawing svg={messageArt()} style={[{ aspectRatio: 240 / 170 }, style]} />;
 }
 
-export function HouseDrawing({ svg }) {
-  return <Drawing svg={svg} style={{ aspectRatio: 580 / 444 }} />;
+const house = houseWithoutWords(houseSection(() => "", () => ""));
+export function HouseDrawing({ style }) {
+  return <Drawing svg={house} style={[{ aspectRatio: 580 / 384 }, style]} />;
 }
 
 // The frame sets the size; the image fills it. (Sized directly, an image can
@@ -550,8 +552,8 @@ export function Tabs({ items, value, onChange }) {
   );
 }
 
-export function Tag({ children, style }) {
-  return <Text style={[styles.tag, style]}>{children}</Text>;
+function Tag({ children }) {
+  return <Text style={styles.tag}>{children}</Text>;
 }
 
 export function Card({ children, style, onLayout }) {
@@ -688,7 +690,6 @@ const styles = StyleSheet.create({
   block: { alignSelf: "stretch" },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
   link: { fontWeight: "600", color: colors.link },
-  linkOnInk: { color: colors.paper },
   // A link on its own (see LinkText): 44 points tall at the least, its words centred in it.
   linkAlone: { alignSelf: "flex-start", maxWidth: "100%", minHeight: 44, justifyContent: "center" },
   beside: { justifyContent: "center" },

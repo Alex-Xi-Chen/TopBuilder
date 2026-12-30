@@ -181,6 +181,7 @@ const programs = {
       return forever();
     }
     console.log("Test Suite 'SwipeTests' started at 2026-12-24 12:40:01.000.");
+    if (plan.picture) save(path.join(process.env.TEST_RUNNER_PICTURES, plan.picture + ".png"), plan.picture + " by Xcode");
     let failed = plan === "bad end" ? 1 : 0;
     for (const [, test] of fs.readFileSync(file, "utf8").matchAll(/func (test\\w+)/g)) {
       if (plan[test] === null) continue;
@@ -567,6 +568,13 @@ test("after the flows Xcode draws a finger in from the edge, on the same simulat
   // Folded away, what each test did.
   const from = printed.indexOf("::group::swipe-from-edge, first try");
   assert.ok(printed.slice(from, printed.indexOf("::endgroup::", from)).includes(`Test Case '-[Swipe.SwipeTests ${TOUR}]' passed (31.700 seconds).`));
+});
+
+test("a picture that is taken while Xcode draws lies with those of the flows, and is in the log", async () => {
+  const { good, printed } = await run({ swipes: [{ picture: "home-back" }] });
+  assert.equal(good, true);
+  assert.equal(fs.readFileSync(path.join(pictures, "home-back.png"), "utf8"), "home-back by Xcode");
+  assert.deepEqual(printed.filter((line) => line.startsWith("-----BEGIN PICTURE")).map((line) => line.split(" ")[2]), ["home-back-----", "home-----", "request-large-text-----"]);
 });
 
 test("a swipe that does not go back is tried once more after a restart, and fails the run with its reason", async () => {

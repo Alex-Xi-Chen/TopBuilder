@@ -11,7 +11,7 @@
 import { plain } from "./format.js";
 import { copy } from "./web/content.js";
 import { reviewDeadline, reviewTextProblem, validateReview } from "./web/reviews.js";
-import { SEND_TIMEOUT, sendErrorKind, waitingCount } from "./reviews-data.js";
+import { liveStage, SEND_TIMEOUT, sendErrorKind } from "./reviews-data.js";
 
 // The drafts of one account, as one object by job id, so nobody else who
 // signs in on the phone sees them.
@@ -75,6 +75,17 @@ export function readDraft(saved, role) {
   };
 }
 
+// The draft of one job among `saved`, as it was saved. A job id is whatever staff
+// typed: "constructor" is not a draft because objects have one.
+export const draftOf = (saved, jobId) => (Object.prototype.hasOwnProperty.call(saved, jobId) ? saved[jobId] : undefined);
+
+// The jobs among `items` whose review was sent and may not have arrived, by id: the
+// connection failed, or the app was closed before the send was through. Not while it is
+// on its way (`sending`), which the app has said, and not after a refusal, which takes
+// the mark away (see sendReviewDraft in reviews-store.js).
+export const unsentJobs = (items, saved, sending) =>
+  items.filter(({ job, role }) => !sending.includes(job.id) && readDraft(draftOf(saved, job.id), role).sentAt !== null).map(({ job }) => job.id);
+
 // What stops a draft from being sent, as messages by field, in the order the
 // screen shows the fields: the website's checks and messages
 // (submitLiveReview), then agreement to the Terms. Empty when it can be sent.
@@ -130,8 +141,10 @@ export const markStored = (reviews, jobId) => (reviews.stored.includes(jobId) ? 
 export const reviewStored = (reviews, jobId) =>
   reviews.stored.includes(jobId) || reviews.items.some((item) => item.job.id === jobId && !!item.own);
 
-// The reviews the user can write now, for the count on the Account and Reviews tabs.
-export const reviewsToWrite = (reviews, now) => waitingCount(reviews.items.filter((item) => !reviews.stored.includes(item.job.id)), now);
+// The items whose review the user can write now, for Home, and how many they are, for
+// the count on the Account and Reviews tabs.
+export const jobsToReview = (reviews, now) => reviews.items.filter((item) => !reviews.stored.includes(item.job.id) && liveStage(item, now) === "write");
+export const reviewsToWrite = (reviews, now) => jobsToReview(reviews, now).length;
 
 // What a failed send tells the user: whether trying again can help.
 export const sendFailedText = (error) => (sendErrorKind(error) === "refused" ? copy.liveReviews.refused : copy.errors.sendFailed);

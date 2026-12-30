@@ -1,9 +1,10 @@
 // The web's line drawings (src/web/drawing.js) are SVG strings styled by CSS
 // classes. react-native-svg has no style sheet, so this turns each class into
 // the attributes the web's CSS gives it (the ".vignette" and ".house-section"
-// rules in src/styles.css), and drops what native SVG cannot show.
+// rules in src/styles.css), and drops what native SVG cannot show. No drawing in
+// the app has words.
 
-import { colors } from "./theme";
+import { colors } from "./colors.js";
 
 const base = { fill: "none", stroke: colors.ink, "stroke-width": "1.4", "stroke-linecap": "round", "stroke-linejoin": "round" };
 
@@ -13,7 +14,7 @@ const classes = {
   grid: { fill: "url(#section-grid)", stroke: "none" },
   earth: { fill: "url(#section-earth)", stroke: "none" },
   "grid-line": { stroke: "#dbe5f0", "stroke-width": "1" },
-  "earth-line": { stroke: "#c2d0df", "stroke-width": "1.3" },
+  "earth-line": { stroke: "#c2d0df", "stroke-width": "0.65" }, // half as wide as on the website, see EARTH
   heavy: { "stroke-width": "2.4" },
   wall: { "stroke-width": "4.2", "stroke-linecap": "square", "stroke-linejoin": "miter" },
   fine: { "stroke-width": "0.9" },
@@ -25,47 +26,39 @@ const classes = {
   "zone-fill": { fill: "none", stroke: "none" },
 };
 
-const attrs = (map) => Object.entries(map).map(([key, value]) => `${key}="${value}"`).join(" ");
+// The slanting lines of the earth around the house. The website turns a pattern of
+// upright ones by 45 degrees. react-native-svg (15.15.4) turns what is in each tile, but
+// not the tiles, and of the line only a dot is left in each. So here the tile stands
+// upright and the line slants, with what of the next two lines touches its corners. It is
+// 9 points times the root of 2 wide, as the lines then are 9 points apart. And they are
+// half as wide as the website says, because there the edge of the tile cuts them in half.
+const EARTH = `<pattern id="section-earth" width="12.728" height="12.728" patternUnits="userSpaceOnUse">
+          <path d="M0 0L12.728 -12.728M0 12.728L12.728 0M0 25.456L12.728 12.728" class="earth-line" />
+        </pattern>`;
 
-function styleFor(tag, classList, inside) {
-  const style = tag === "path" || tag === "rect" || tag === "circle" ? { ...base } : {};
-  if (inside.dims && tag === "path") Object.assign(style, { stroke: "#4b6687", "stroke-width": "0.9" });
-  if (inside.tag && tag === "rect") Object.assign(style, { fill: colors.paper, stroke: colors.ink, "stroke-width": "1.2" });
-  classList.forEach((name) => Object.assign(style, classes[name] || {}));
-  if (tag === "text") {
-    // In the phone's own font, as all text that is no title (see theme.js). Without a
-    // name a browser would take one with serifs.
-    style["font-family"] = "System";
-    Object.assign(style, inside.tag ? { fill: colors.ink, "font-size": "11.5", "font-weight": "600" } : { fill: "#4b6687", "font-size": "10", "font-weight": "500" });
-  }
-  return style;
-}
+const attrs = (map) => Object.entries(map).map(([key, value]) => `${key}="${value}"`).join(" ");
+const styleFor = (tag, classList) => Object.assign(["path", "rect", "circle"].includes(tag) ? { ...base } : {}, ...classList.map((name) => classes[name]));
 
 /** Returns an SVG string react-native-svg's SvgXml can draw as the web does. */
 export function nativeSvg(svg) {
-  const inside = { dims: 0, tag: 0 };
-  const stack = [];
   return svg
+    .replace(/<pattern id="section-earth"[\s\S]*?<\/pattern>/, EARTH)
     .replace(/<a\b[^>]*>/g, "<g>")
     .replace(/<\/a>/g, "</g>")
     .replace(/\s(role|aria-[\w-]+|focusable|pathLength|data-[\w-]+)="[^"]*"/g, "")
-    .replace(/<(\/?)([\w]+)([^>]*?)(\/?)>/g, (whole, closing, tag, rest, selfClosing) => {
-      if (closing) {
-        const open = stack.pop();
-        if (open) inside[open] -= 1;
-        return whole;
-      }
+    .replace(/<(\w+)([^>]*?)(\/?)>/g, (whole, tag, rest, selfClosing) => {
       const classMatch = rest.match(/\sclass="([^"]*)"/);
       const classList = classMatch ? classMatch[1].split(/\s+/).filter(Boolean) : [];
       let cleaned = rest.replace(/\sclass="[^"]*"/, "");
       if (tag === "svg") cleaned = cleaned.replace(/\s(width|height)="[^"]*"/g, "");
-      const marker = tag === "g" && classList.includes("dims") ? "dims" : tag === "g" && classList.includes("zone-tag") ? "tag" : null;
-      if (!selfClosing) {
-        stack.push(marker);
-        if (marker) inside[marker] += 1;
-      }
-      const style = styleFor(tag, classList, inside);
+      const style = styleFor(tag, classList);
       const extra = Object.keys(style).length ? ` ${attrs(style)}` : "";
       return `<${tag}${cleaned}${extra}${selfClosing ? " /" : ""}>`;
     });
 }
+
+/**
+ * The house of the website's front page without its labels, which are links there, and its
+ * measures: on a phone nobody could read them. What is left is cut closer, to 580 by 384.
+ */
+export const houseWithoutWords = (svg) => svg.replace(/<g class="(zone-tag|dims)"[\s\S]*?<\/g>/g, "").replace(/viewBox="[^"]*"/, 'viewBox="0 96 580 384"');

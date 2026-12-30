@@ -111,6 +111,7 @@ test("what is pressed is tall enough with small text too", () => {
   const least = (file, name) => Number(read(file).match(new RegExp(`^  ${name}: \\{[^}]*\\bminHeight: (\\d+)`, "m"))?.[1] ?? 0);
   assert.deepEqual(Object.fromEntries(["button", "buttonSmall", "linkAlone", "row"].map((name) => [name, least("src/ui.js", name)])), { button: 50, buttonSmall: 44, linkAlone: 44, row: 52 });
   assert.deepEqual(Object.fromEntries(["input", "tick", "tickRow"].map((name) => [name, least("src/fields.js", name)])), { input: 50, tick: 44, tickRow: 52 });
+  assert.deepEqual([least("src/screens/home.js", "match"), least("src/screens/tour.js", "card")], [64, 52], "the orange block, and the way into the tour");
 });
 
 // An icon is a sign of a font, and would be read out with the words of the row or

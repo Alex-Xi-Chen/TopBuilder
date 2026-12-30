@@ -17,17 +17,19 @@ const SEND_TIMEOUT = 15000;
 // requests, one after another.
 const LOAD_TIMEOUT = 10000;
 
+// `late`: what was given up on, which may still come.
 class AppError extends Error {
-  constructor(code) {
+  constructor(code, late) {
     super(code);
     this.code = code;
+    this.late = late;
   }
 }
 
 function withTimeout(promise, ms) {
   let timer;
   const limit = new Promise((_, reject) => {
-    timer = setTimeout(() => reject(new AppError("app/timeout")), ms);
+    timer = setTimeout(() => reject(new AppError("app/timeout", promise)), ms);
   });
   return Promise.race([promise, limit]).finally(() => clearTimeout(timer));
 }
@@ -96,14 +98,17 @@ export async function sendNow(collectionName, fields) {
  * (see firebase.js), which asks the server at once, every time. The full client
  * lets more time pass before each new try while there is no connection, up to a
  * minute, and a load waits for the next one: the list would come long after the
- * connection. Throws without a connection, and without an answer in time.
+ * connection. Throws without a connection, and without an answer in time: then the
+ * error has the requests that may still come as `late`.
  */
 export async function loadInquiries(uid) {
   const sent = liteQuery(liteCollection(liteDb, "inquiries"), liteWhere("uid", "==", uid));
-  const snapshot = await withTimeout(getLiteDocs(sent), LOAD_TIMEOUT);
-  return snapshot.docs
-    .map((item) => ({ id: item.id, ...item.data() }))
-    .sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0));
+  const requests = getLiteDocs(sent).then(({ docs }) =>
+    docs
+      .map((item) => ({ id: item.id, ...item.data() }))
+      .sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0)),
+  );
+  return withTimeout(requests, LOAD_TIMEOUT);
 }
 
 export function providerLabel(user) {

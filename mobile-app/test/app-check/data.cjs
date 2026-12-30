@@ -66,6 +66,7 @@ const drafts = {
 // still to come). `reviews` are those already written, by side: `daysAfter` is
 // when, counted in days from the completion. A review is hidden until the end
 // of the review period, unless `visibleAfter` says when it was published.
+// `contractorName` is what staff typed for the contractor, if it is not BUSINESS.
 const jobPlan = {
   "job-write": { homeowner: "homeowner", title: "Kitchen cabinets (test)", service: "kitchen", daysAgo: 2 },
   "job-hidden": {
@@ -223,11 +224,11 @@ async function seed(uids, plan = {}) {
   if (uids.contractor) {
     write("contractors", uids.contractor, { name: BUSINESS, services: ["kitchen", "bathroom", "basement"], area: "Test area", intro: "A contractor made up for the app's end-to-end check.", active: true });
   }
-  for (const [id, { homeowner, title, service, daysAgo, reviews = {} }] of Object.entries(plan)) {
+  for (const [id, { homeowner, title, service, daysAgo, contractorName = BUSINESS, reviews = {} }] of Object.entries(plan)) {
     const job = {
       homeownerUid: uids[homeowner],
       contractorUid: uids.contractor,
-      contractorName: BUSINESS,
+      contractorName,
       homeownerDisplay: people[homeowner].display,
       title,
       service,

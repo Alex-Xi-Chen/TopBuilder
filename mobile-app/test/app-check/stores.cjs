@@ -13,8 +13,9 @@ const { copy } = require("../../src/web/content.js");
 const { REVIEW_DAYS } = require("../../src/web/reviews.js");
 const { completedOf, DAY, drafts, jobPlan, NOW, requestPlan, seed, seedRequests, stored, titleOf } = require("./data.cjs");
 const {
-  appHolds, appTab, awayAndBack, bodyOf, card, close, dialog, fillReview, forRequests, forReviews, fromStorage, groupsShown, lines, liteRead,
-  openReviews, pageShows, pullDown, sendReview, shown, signIn, signOut, toast, toAuth, toFirestore, until, withBadge, writeButton,
+  appHolds, appTab, awayAndBack, card, close, countLoads, dialog, fillReview, forRequests, forReviews, fromStorage, groupsShown, hurry, leftAtThat,
+  lines, liteRead, loadsInVain, lose, notLoaded, openReviews, pageShows, passTime, pullDown, quietly, sendReview, shown, signIn, signOut, toast,
+  toAuth, toFirestore, until, withBadge, writeButton,
 } = require("./page.cjs");
 
 const live = copy.liveReviews;
@@ -33,73 +34,12 @@ const jobs = [[copy.reviews.waitingTitle, ["job-write"]], [live.upcomingTitle, [
 const openTab = (page, name) => appTab(page, name).click();
 const toRequests = (page) => openTab(page, copy.account.messages);
 const toReviews = (page) => openTab(page, copy.account.reviews);
-// To another tab, and back to what Account showed.
+// To another tab, and back to what Account showed. One that loads nothing: Home would
+// bring the lists as well.
 async function lookAway(page) {
-  await openTab(page, "Home");
+  await openTab(page, copy.nav.guides);
   await openTab(page, copy.nav.account);
 }
-
-// What the app writes down when one of the two lists could not be loaded.
-const notLoaded = (page, list, options) =>
-  page.waitForEvent("console", { predicate: (message) => message.text().startsWith(`Could not load ${list}`), ...options });
-// `begin` makes a list load, in vain.
-const loadsInVain = (page, list, begin) => Promise.all([notLoaded(page, list), begin()]);
-
-// Until nothing brings the requests any more by itself: the one more that
-// follows a failure two seconds later has failed too.
-async function leftAtThat(page) {
-  for (let more = 0; more < 4; more += 1) {
-    if (!(await notLoaded(page, "requests", { timeout: 3000 }).catch(() => null))) return;
-  }
-  throw new Error("The requests are loaded again and again.");
-}
-
-// What was held never arrives.
-async function lose(net) {
-  net.hold = null;
-  for (const handled of net.held.splice(0)) await handled.abort("connectionrefused");
-}
-
-// `begin` makes a list load again, which is held for a moment: meanwhile the
-// page goes on saying `text`. Then it may come.
-async function quietly({ page, net }, kind, text, begin) {
-  net.hold = kind;
-  try {
-    await begin();
-    await until(() => net.held.length > 0, { what: "the list to load again" });
-    await page.waitForTimeout(300);
-    assert.ok(await pageShows(page, text), `it goes on saying "${text}"`);
-  } finally {
-    net.hold = null;
-    await net.letGo();
-  }
-}
-
-// Counts how often the page asks for each of the two lists from now on.
-function countLoads(page) {
-  const loads = { requests: 0, reviews: 0 };
-  page.on("request", (sent) => {
-    const url = new URL(sent.url());
-    if (forRequests(sent, url)) loads.requests += 1;
-    if (forReviews(sent, url) && bodyOf(sent).includes('"homeownerUid"')) loads.reviews += 1;
-  });
-  return loads;
-}
-
-// The phone's clock goes forward, until the app is loaded again.
-const passTime = (page, ms) =>
-  page.evaluate((more) => {
-    const { now } = Date;
-    Date.now = () => now() + more;
-  }, ms);
-
-// What the app would wait for `ms` it waits for half a second, until it is
-// loaded again.
-const hurry = (page, ms) =>
-  page.evaluate((long) => {
-    const { setTimeout: wait } = window;
-    window.setTimeout = (run, time, ...rest) => wait(run, time === long ? 500 : time, ...rest);
-  }, ms);
 
 module.exports = {
   people: ["homeowner", "contractor", "second"],

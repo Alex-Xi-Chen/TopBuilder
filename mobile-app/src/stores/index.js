@@ -19,6 +19,6 @@ export const requests = createRequests({ load: loadInquiries, now: () => Date.no
 // Told in the same moment as the account changes: nobody sees another's requests.
 account.onChange(() => requests.signedIn(account.store.get().uid));
 
-// For the checks (the rest of it is in nav/open.js): what the store holds,
+// For the checks (the rest of it is in nav/open.js): what these stores hold,
 // whether or not a screen shows it.
-if (emulatorHost) globalThis.__app = { ...globalThis.__app, requests: requests.store.get };
+if (emulatorHost) globalThis.__app = { ...globalThis.__app, requests: requests.store.get, messages: messages.store.get };

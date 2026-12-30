@@ -94,7 +94,7 @@ appId: com.topbuilderhome.app
 - extendedWaitUntil:
     visible: "Guides"
     timeout: 60000
-- tapOn: "Get matched"
+- tapOn: "Get matched.*"
 - extendedWaitUntil:
     visible: "Close"
     timeout: 15000

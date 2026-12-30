@@ -478,14 +478,16 @@ async function callMaestro(flows, { folder, phone, system, pictures, limits, end
 // Lets Xcode build the tests in swipe/ and run them on the phone. Resolves to how
 // it ended, as callMaestro does. It is good only if Xcode ended well, and there
 // is a test, and each was told of as passed: any of the three can be missing
-// without the others.
-async function swipe([name], { swipeFolder, phone, limits, end, tell }) {
+// without the others. A picture that a test takes goes to `pictures` too.
+async function swipe([name], { swipeFolder, phone, pictures, limits, end, tell }) {
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "walk-"));
   const began = Date.now();
   try {
     await phone.reinstall(); // nothing is stored, and nobody still logged in
     const args = ["test", "-project", path.join(swipeFolder, "Swipe.xcodeproj"), "-scheme", "Swipe", "-destination", `id=${phone.udid}`, "-derivedDataPath", work];
-    const { code, all } = await run("xcodebuild", args, { limit: limits.xcode, end });
+    // Xcode hands on to the tests what begins so, without its beginning.
+    const env = { ...process.env, TEST_RUNNER_PICTURES: pictures };
+    const { code, all } = await run("xcodebuild", args, { limit: limits.xcode, end, env });
     const time = `${Math.round((Date.now() - began) / 1000)}s`;
     const tests = [...fs.readFileSync(path.join(swipeFolder, "SwipeTests.swift"), "utf8").matchAll(/func (test\w+)/g)].map(([, test]) => test);
     const left = tests.find((test) => !all.some((line) => line.includes(`${test}]' passed`)));

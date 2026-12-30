@@ -35,7 +35,7 @@ import { liteDb } from "./firebase";
 import { onReturnToForeground } from "./foreground";
 import { keepBlocked } from "./moderation";
 import { createReviewsData, sendErrorKind } from "./reviews-data";
-import { draftsKey, markStored, readDraft, reportSend, reviewsToWrite, sendFailedText, spentDraftJobs, writeCopy } from "./review-writing";
+import { draftOf, draftsKey, markStored, readDraft, reportSend, reviewsToWrite, sendFailedText, spentDraftJobs, unsentJobs, writeCopy } from "./review-writing";
 import { readJson, writeJson } from "./storage";
 import { account, messages } from "./stores";
 import { useStore } from "./stores/use-store";
@@ -77,8 +77,6 @@ const blank = (uid) => ({ status: "idle", uid, isContractor: false, items: [], l
 // The drafts of `uid` before what the phone keeps for it has been read.
 const noDrafts = (uid) => ({ uid, saved: {}, ready: false });
 
-// A job id is whatever staff typed: "constructor" is not a draft because objects have one.
-const draftOf = (saved, jobId) => (Object.prototype.hasOwnProperty.call(saved, jobId) ? saved[jobId] : undefined);
 const without = (saved, jobIds) => Object.fromEntries(Object.entries(saved).filter(([jobId]) => !jobIds.includes(jobId)));
 
 const ReviewsContext = createContext(null);
@@ -314,13 +312,14 @@ function useReviewsStore(uid, toast) {
   const unblockAll = useCallback(() => blockedList.current?.unblockAll(), []);
 
   const reviews = useMemo(() => (state.uid === uid ? state : blank(uid)), [state, uid]);
+  const ownDrafts = useMemo(() => (drafts.uid === uid ? drafts.saved : {}), [drafts, uid]);
   // The draft of the review of `jobId`, or a new one (see readDraft).
   const reviewDraft = useCallback(
     (jobId) => {
       const item = reviews.items.find((entry) => entry.job.id === jobId);
-      return readDraft(drafts.uid === uid ? draftOf(drafts.saved, jobId) : undefined, item?.role);
+      return readDraft(draftOf(ownDrafts, jobId), item?.role);
     },
-    [reviews.items, drafts, uid],
+    [reviews.items, ownDrafts],
   );
   // The jobs whose review is on its way, by id, also once the screen has stopped
   // waiting for it.
@@ -328,10 +327,15 @@ function useReviewsStore(uid, toast) {
     () => reviews.items.filter((item) => reviewsData.isSending(uid, item)).map(({ job }) => job.id),
     [reviews.items, uid, sends],
   );
+  // Those whose review may not have arrived. The drafts change with each key pressed
+  // in one, and this list hardly ever: it is a new one only when it has changed, as
+  // whatever shows it is drawn again then. (No id of a document has a slash.)
+  const unsentIds = unsentJobs(reviews.items, ownDrafts, sending).join("/");
+  const unsent = useMemo(() => (unsentIds ? unsentIds.split("/") : []), [unsentIds]);
   return [
     useMemo(
-      () => ({ reviews, reloadReviews, reviewsWaiting: reviewsToWrite(reviews, now), reviewsData, sending, now, blocked, block, unblockAll }),
-      [reviews, reloadReviews, sending, now, blocked, block, unblockAll],
+      () => ({ reviews, reloadReviews, reviewsWaiting: reviewsToWrite(reviews, now), reviewsData, sending, unsent, now, blocked, block, unblockAll }),
+      [reviews, reloadReviews, sending, unsent, now, blocked, block, unblockAll],
     ),
     useMemo(
       () => ({ reviewDraft, setReviewDraft, clearReviewDraft, sendReviewDraft }),

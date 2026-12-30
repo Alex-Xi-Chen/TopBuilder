@@ -2,7 +2,7 @@
 
 The TopBuilder app for iOS and Android, built with Expo (React Native). It follows the public website, topbuilderhome.com, in content and design:
 
-- Home: the house section drawing, the six project types, how it works, the three features, featured guides, a checklist preview, the contractor band, and common questions.
+- Home: the person's own renovation. The reviews they can write, Get matched or the request they have begun, the requests they have sent, the checklist in use with its next item, three guides that go with it, and the 3D tour. For somebody new, the house section drawing and a sentence on what the app is for.
 - Guides: the same 36 guides, with search and the six categories.
 - Checklists: one per project type, in four stages. Ticks are kept on the phone (AsyncStorage, under the same keys the website uses in the browser), and a list can be shared as text.
 - Get matched: the same three-step request as the website. It is written to the `inquiries` collection with `contractorId: "topbuilder-match"`.
@@ -38,6 +38,8 @@ index.js                   Registers the app
 App.js                     Tabs, navigation, sign-in state, checklist ticks
 src/colors.js              Colours
 src/theme.js               Fonts, type sizes, corners
+src/opening.js             How long the logo stays as the app opens
+src/home-view.js           What Home shows, and its words
 src/ui.js                  Pages, text, headings, rows, tiles, buttons, links, notices, drawings
 src/fields.js              Text fields, rows to choose from, ticks
 src/message-bar.js         The short message at the top of the screen

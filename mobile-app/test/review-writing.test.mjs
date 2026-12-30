@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
 import {
   agreeActions, DRAFT_GRACE, draftErrors, draftsKey, markStored, readDraft, reportSend, reviewStored, reviewsToWrite, sendFailedText,
-  spentDraftJobs, TEXT_MAX, waitForSend, watchLateSend, writeCopy,
+  spentDraftJobs, TEXT_MAX, unsentJobs, waitForSend, watchLateSend, writeCopy,
 } from "../src/review-writing.js";
 import { copy } from "../src/web/content.js";
 
@@ -210,6 +210,20 @@ function reporter(stillHere = () => true) {
     },
   };
 }
+
+test("a review was sent and may not have arrived: its draft says when, and it is not on its way", () => {
+  const items = ["sent", "on its way", "written", "refused", "constructor", "nothing yet"].map((id) => item(id));
+  const drafts = {
+    sent: { rating: 5, sentAt: NOW },
+    "on its way": { rating: 4, sentAt: NOW },
+    written: { rating: 3 },
+    refused: { rating: 2, sentAt: null },
+    "no longer listed": { rating: 1, sentAt: NOW },
+  };
+  assert.deepEqual(unsentJobs(items, drafts, ["on its way"]), ["sent"]);
+  assert.deepEqual(unsentJobs(items, drafts, []), ["sent", "on its way"]);
+  assert.deepEqual([unsentJobs(items, {}, []), unsentJobs([], drafts, [])], [[], []]);
+});
 
 test("reportSend reports a send that ends in time", async () => {
   const one = fakeSend();

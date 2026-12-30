@@ -19,12 +19,21 @@ export const texts = {
     seeAllOf: (count) => `See all ${count}`,
     review: (name) => `Review ${name}`,
     until: (date) => `until ${date}`,
+    untilAlone: (date) => `Until ${date}`, // of a job without a title
     unsure: (date) => `It may not have reached us. Check it and send it again by ${date}.`,
     match: "Tell us about your project. When we have a contractor who fits, we introduce you. It is free.",
     continue: "Continue your request",
     continueAt: (type, step) => `${type} · step ${step} of 3`,
     sent: (date) => `Sent ${date}`,
+    // By what could not be loaded.
+    notLoaded: {
+      requests: "Your requests could not be loaded.",
+      reviews: "Your reviews could not be loaded.",
+      both: "Your requests and reviews could not be loaded.",
+    },
+    notRefreshed: "Not refreshed. Check your connection and try again.",
     checklist: "Your checklist",
+    checklistLoading: "Loading your checklist…",
     next: (item) => `Next: ${item}`,
     start: "Start a checklist",
     startNote: "Six lists, from planning to the finishing touches",

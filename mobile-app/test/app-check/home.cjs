@@ -1,0 +1,508 @@
+// Home, the person's own renovation: what stands there for whom, and in which order;
+// where a press leads; how it opens, and what it says while a list is on its way or did
+// not come. Which words it has for what is in test/home-view.test.mjs, and when the logo
+// goes in test/opening.test.mjs. A group of the browser check: see run.cjs. What iOS draws
+// and does itself, such as the large title and the pull, is looked at on simulators: see
+// ../simulator/flows/home.yaml.
+"use strict";
+
+const assert = require("node:assert/strict");
+const { texts } = require("../../src/app-copy.js");
+const { LONGEST } = require("../../src/opening.js");
+const { checklists } = require("../../src/web/checklists.js");
+const { copy } = require("../../src/web/content.js");
+const { guides } = require("../../src/web/guides.js");
+const { REVIEW_DAYS } = require("../../src/web/reviews.js");
+const { BUSINESS, DAY, deadlineOf, drafts, jobPlan, NOW, requestPlan, seed, seedRequests, titleOf } = require("./data.cjs");
+const {
+  appTab, back, close, countLoads, day, fillReview, forRequests, forReviews, hurry, isPulled, leftAtThat, lines, liteRead, lose, passTime, pullDown,
+  quietly, readsSettled, scrollView, sendReview, shown, signIn, signOut, toast, toAuth, toFirestore, until, view,
+} = require("./page.cjs");
+
+const { home } = texts;
+const live = copy.liveReviews;
+
+const onHome = (page) => page.locator(shown("Home"));
+const button = (page, name) => onHome(page).getByRole("button", { name });
+const link = (page, name) => onHome(page).getByRole("link", { name, exact: true });
+const goHome = (page) => appTab(page, "Home").click();
+const house = (page) => onHome(page).locator("svg");
+const toTop = (page) => onHome(page).evaluate((screen) => void (screen.scrollTop = 0));
+const toEnd = (page) => onHome(page).evaluate((screen) => void (screen.scrollTop = screen.scrollHeight));
+// The orange block, whatever it says now.
+const block = (page) => button(page, new RegExp(`^(${copy.home.primary}|${home.continue})`));
+const tryAgain = (page) => button(page, live.retry);
+
+// Waits until Home says exactly this, line by line.
+async function says(page, ...parts) {
+  const wanted = parts.flat();
+  let is = [];
+  await until(async () => (is = await lines(page)).join("\n") === wanted.join("\n"), { timeout: 10000 }).catch(() => assert.deepEqual(is, wanted));
+}
+
+// Waits until the person is there, by the names of the pages, and gives the page in front.
+async function isAt(page, tab, stack, sheet = null) {
+  let is;
+  const names = (all) => all && all.map(({ name }) => name);
+  await until(async () => {
+    is = await view(page);
+    return JSON.stringify([is.tab, names(is.stack), names(is.sheet)]) === JSON.stringify([tab, stack, sheet]);
+  }, { timeout: 5000 }).catch(() => assert.deepEqual([is.tab, names(is.stack), names(is.sheet)], [tab, stack, sheet]));
+  return (is.sheet || is.stack).at(-1);
+}
+
+// What Home, which shows reviews to write and requests now, says once the app has been
+// opened again: `whole`, or `loading` until the requests have come. Both without a request
+// that was begun: nothing of it is kept on the phone. And what it says of the reviews
+// (`reviews`), of the requests (`sentOnes`), and from the checklist on (`rest`).
+async function afterOpening(page) {
+  const all = await lines(page);
+  const [first, second, third] = [(await block(page).innerText()).split("\n")[0], "Your requests", home.checklist].map((line) => all.indexOf(line));
+  const [reviews, sentOnes, rest] = [all.slice(0, first), all.slice(second, third), all.slice(third)];
+  return {
+    reviews, sentOnes, rest,
+    whole: [...reviews, ...match, ...sentOnes, ...rest],
+    loading: [...reviews, ...match, "Your requests", "See all", copy.account.messagesLoading, ...rest],
+  };
+}
+
+// Home's parts by their lines.
+const titles = (ids) => ids.map((id) => guides.find((guide) => guide.id === id).title);
+const match = [copy.home.primary, home.match];
+const noList = [home.checklist, home.start, home.startNote];
+const general = [copy.nav.guides, home.seeAll, ...titles(["contractor-estimates", "whole-home-budget", "permit-timeline"])];
+const tour = ["Try a 3D tour", "Six example rooms"];
+const items = checklists.kitchen.stages.flat();
+const kitchen = (done) => [
+  home.checklist, "Kitchen checklist", `${done} of 18 done`, `Next: ${items[done]}`,
+  copy.nav.guides, home.seeAll, ...titles(["kitchen-layout", "kitchen-island-size", "kitchen-storage"]),
+];
+const begun = ["Continue your request", "Bathroom remodel · step 2 of 3"];
+const sent = async (page, { daysAgo }) => `Sent ${await day(page, NOW - daysAgo * DAY)}`;
+// Two of the three requests, the newest first.
+const [replied, latest] = requestPlan.planning;
+const older = { service: "basement", postal: "", message: "Test request: a dry floor.", status: "quoted", daysAgo: 40 };
+const requests = async (page) => [
+  "Your requests", "See all", "Bathroom remodel", "Sent", await sent(page, latest), "Kitchen remodel", "Replied", await sent(page, replied),
+];
+// The rows of To do: jobs of the homeowner, whose deadline is `jobPlan`'s.
+const toDo = async (page, ids, n = 0) => {
+  const rows = ids.map(async (id) => [`Review ${BUSINESS}`, `${titleOf(id)} · until ${await day(page, deadlineOf(id))}`]);
+  return ["To do", ...(n ? [`See all ${n}`] : []), ...(await Promise.all(rows)).flat()];
+};
+const waiting = ["job-hidden", "job-write"];
+
+// How many of what is held are for the requests, and how many for the reviews.
+const asked = (net) => [forRequests, forReviews].map((kind) => net.held.filter((handled) => kind(handled.request(), new URL(handled.request().url()))).length);
+
+// To another tab, and back.
+async function lookAway(page) {
+  await appTab(page, copy.nav.guides).click();
+  await goHome(page);
+}
+
+// How many messages there have been so far.
+const saidSoFar = (page) => page.evaluate(() => globalThis.__app.messages().id);
+
+// Until the page that was pulled down shows no more that it is loading.
+const goesBackUp = (page) => until(async () => !(await isPulled(page)), { what: "the page to go back up" });
+async function pull(page) {
+  await pullDown(page);
+  await goesBackUp(page);
+}
+
+// Runs in the page before the app does, and only while a step has asked for it with WATCH:
+// keeps what Home says from its first moment on, each time that it changes, its lines in
+// one. This machine may need longer than a phone does, so the logo may stay for longer too.
+const WATCH = "check:watch";
+function watchHome([key, longest]) {
+  if (!sessionStorage.getItem(key)) return;
+  const { setTimeout: wait } = window;
+  window.setTimeout = (run, time, ...rest) => wait(run, time === longest ? 15000 : time, ...rest);
+  globalThis.__drawn = [];
+  new MutationObserver(() => {
+    const said = document.querySelector('[data-testid="screen-Home"]')?.innerText.replace(/[\u{E000}-\u{F8FF}]/gu, "").split("\n");
+    const text = said?.map((line) => line.trim()).filter(Boolean).join();
+    if (text && text !== globalThis.__drawn.at(-1)) globalThis.__drawn.push(text);
+  }).observe(document, { subtree: true, childList: true, characterData: true });
+}
+
+module.exports = {
+  people: ["homeowner", "contractor", "second"],
+  jobs: {
+    ...Object.fromEntries(["job-write", "job-hidden", "job-sent", "job-closed", "job-upcoming"].map((id) => [id, jobPlan[id]])),
+    // Whoever types a name can type a long one, and leave out a title.
+    "job-long": {
+      homeowner: "second", service: "addition", daysAgo: 1, contractorName: "Test Contractor Renovations and Restorations of Scarborough Incorporated",
+      title: "Second storey over the garage with a bathroom and a laundry room (test)",
+    },
+    "job-untitled": { homeowner: "second", service: "home", daysAgo: 2, contractorName: "", title: "" },
+  },
+  steps: [
+    ["someone new: sentence, drawing, block, three guides, tour card, at most two screens long", async ({ page, shot }) => {
+      await says(page, home.lead, match, noList, general, tour);
+      const { y, height } = await house(page).boundingBox();
+      assert.ok(y + height <= (await onHome(page).getByText(home.lead).boundingBox()).y, "the drawing stands over the sentence");
+      await shot("new");
+      await toEnd(page);
+      await shot("new-below");
+      // Beneath the bar with its large title, which the web build does not have, an iPhone
+      // 17 shows 633 points of the page, and an iPhone SE 502 (measured on simulators).
+      try {
+        await page.setViewportSize({ width: 402, height: 874 });
+        const long = await onHome(page).evaluate((screen) => screen.scrollHeight);
+        assert.ok(long <= 2 * 633, `${long} points long`);
+        await page.setViewportSize({ width: 375, height: 667 });
+        await toTop(page);
+        const [top, first] = [await onHome(page).boundingBox(), await block(page).boundingBox()];
+        assert.ok(first.y + first.height - top.y <= 502, `the block ends ${first.y + first.height - top.y} points down`);
+        await shot("new-on-a-small-phone");
+      } finally {
+        await page.setViewportSize({ width: 390, height: 844 });
+      }
+    }],
+
+    ["signed out Home can be pulled down: nothing is loaded, and nothing said", async ({ page }) => {
+      const loads = countLoads(page);
+      const before = await saidSoFar(page);
+      await pull(page);
+      await page.waitForTimeout(500);
+      assert.deepEqual(loads, { requests: 0, reviews: 0 });
+      assert.equal(await saidSoFar(page), before);
+      await says(page, home.lead, match, noList, general, tour);
+    }],
+
+    ["the list in use, its next item and the way to it", async ({ page, shot }) => {
+      await button(page, `${home.start}, ${home.startNote}`).click();
+      await isAt(page, "ChecklistsTab", ["Checklists"]);
+      const list = page.locator(shown("Checklists"));
+      await list.getByRole("button", { name: copy.serviceShort.kitchen, exact: true }).click();
+      await list.getByRole("checkbox").first().click();
+      await goHome(page);
+      await says(page, home.lead, match, kitchen(1), tour);
+      assert.equal(await house(page).count(), 0, "the drawing is for whoever has nothing yet");
+      await shot("list");
+
+      await button(page, `Kitchen checklist, 1 of 18 done, Next: ${items[1]}`).click();
+      const { params } = await isAt(page, "HomeTab", ["Home", "Checklist"]);
+      assert.equal(params.service, "kitchen");
+      await page.locator(shown("Checklist")).getByRole("checkbox").nth(1).click();
+      await back(page).click();
+      await says(page, home.lead, match, kitchen(2), tour);
+      // It is the phone's, and there from the first moment when the app is opened again.
+      await page.reload();
+      await says(page, home.lead, match, kitchen(2), tour);
+    }],
+
+    ["a request that was begun goes on from Home, which is not drawn anew at every key", async ({ page, shot }) => {
+      const form = page.locator(shown("RequestProject"));
+      await block(page).click();
+      await isAt(page, "HomeTab", ["Home"], ["RequestProject"]);
+      await form.getByRole("radio", { name: new RegExp(`^${copy.services.bathroom}`) }).click();
+      await close(page).click();
+      await says(page, home.lead, match, kitchen(2), tour);
+      await block(page).click();
+      await form.getByRole("button", { name: copy.match.next, exact: true }).click();
+      await close(page).click();
+      await says(page, home.lead, begun, kitchen(2), tour);
+      await shot("request-begun");
+
+      await button(page, begun.join(", ")).click();
+      const description = form.getByLabel(copy.match.description, { exact: true });
+      const drawn = await scrollView(page.getByTestId("screen-Home"));
+      const before = await drawn.evaluateHandle(({ props }) => props);
+      await description.pressSequentially("New tiles.");
+      assert.ok(await drawn.evaluate(({ props }, last) => props === last, before), "Home was drawn again");
+      await close(page).click();
+    }],
+
+    ["signed in: to-dos, block, requests, checklist, in that order", async ({ page, people, uid, shot }) => {
+      await seedRequests({ uid: uid.homeowner, ...people.homeowner }, [older, latest, replied]);
+      await signIn(page, people.homeowner);
+      await goHome(page);
+      await says(page, await toDo(page, waiting), begun, await requests(page), kitchen(2), tour);
+      assert.equal(await house(page).count(), 0);
+      await shot("signed-in");
+      await toEnd(page);
+      await shot("signed-in-below");
+      // Every heading as far from its rows, with a link beside it or not.
+      const gaps = await onHome(page).getByRole("heading").evaluateAll((all) =>
+        all.map((heading) => heading.parentElement.nextElementSibling.getBoundingClientRect().top - heading.getBoundingClientRect().bottom));
+      assert.equal(gaps.length, 4);
+      assert.ok(Math.max(...gaps) - Math.min(...gaps) < 1, `the gaps under the headings: ${gaps}`);
+    }],
+
+    ["more reviews to write than three: the next ones, and the way to all of them", async ({ page, uid, own }) => {
+      const more = Object.fromEntries([1, 6, 7].map((daysAgo) => [own(`job-${daysAgo}`), { homeowner: "homeowner", title: `Job of ${daysAgo} days ago (test)`, service: "home", daysAgo }]));
+      await seed(uid, more);
+      await pull(page);
+      const row = async (daysAgo) => [`Review ${BUSINESS}`, `Job of ${daysAgo} days ago (test) · until ${await day(page, NOW + (REVIEW_DAYS - daysAgo) * DAY)}`];
+      const next = [home.toDo, "See all 5", ...(await row(7)), ...(await row(6)), ...(await toDo(page, ["job-hidden"])).slice(1)];
+      await says(page, next, begun, await requests(page), kitchen(2), tour);
+      await link(page, "See all 5").click();
+      await isAt(page, "HomeTab", ["Home", "Reviews"]);
+      await back(page).click();
+      await button(page, (await row(6)).join(", ")).click();
+      const { params } = await isAt(page, "HomeTab", ["Home"], ["WriteReview"]);
+      assert.equal(params.jobId, own("job-6"));
+      await close(page).click();
+    }],
+
+    ["a review on its way, one that may not have arrived, and one that did", async ({ page, net, own, shot }) => {
+      const first = (await day(page, NOW + (REVIEW_DAYS - 7) * DAY));
+      const detail = (text) => button(page, `Review ${BUSINESS}, ${text}`);
+      await detail(`Job of 7 days ago (test) · until ${first}`).click();
+      assert.equal((await isAt(page, "HomeTab", ["Home"], ["WriteReview"])).params.jobId, own("job-7"));
+      await fillReview(page, "homeowner", drafts.homeowner);
+      net.hold = (request, url) => toFirestore(request, url) && url.pathname.endsWith(":commit");
+      try {
+        await sendReview(page);
+        await until(() => net.held.length > 0, { what: "the review to be sent" });
+        await close(page).click();
+        await detail(live.sending).waitFor();
+        await shot("review-on-its-way");
+      } finally {
+        await lose(net);
+      }
+      const unsure = `It may not have reached us. Check it and send it again by ${first}.`;
+      await detail(unsure).waitFor();
+      await shot("review-may-not-have-arrived");
+      await detail(unsure).click();
+      await sendReview(page);
+      await toast(page, live.sentToast);
+      await goHome(page);
+      await until(async () => (await lines(page)).includes("See all 4"), { what: "one review less to write" });
+      assert.equal(await detail(unsure).count(), 0);
+    }],
+
+    ["a review that can no longer be written leaves Home by itself", async ({ page, uid, own }) => {
+      const over = Date.now() + 8000;
+      await seed(uid, { [own("job-over")]: { homeowner: "homeowner", title: "Out of time (test)", service: "home", daysAgo: (NOW - over) / DAY + REVIEW_DAYS } });
+      await pull(page);
+      const row = button(page, /Out of time \(test\)/);
+      await row.waitFor();
+      const loads = countLoads(page);
+      await row.waitFor({ state: "detached" });
+      assert.ok(Date.now() >= over, "not before its time");
+      assert.deepEqual(loads, { requests: 0, reviews: 0 });
+    }],
+
+    ["a request row opens Your requests, See all opens the list", async ({ page }) => {
+      const row = button(page, `Kitchen remodel, Replied, ${await sent(page, replied)}`);
+      await row.scrollIntoViewIfNeeded();
+      const place = await onHome(page).evaluate((screen) => screen.scrollTop);
+      await row.click();
+      const { params } = await isAt(page, "HomeTab", ["Home", "Requests"]);
+      const { id } = await page.evaluate(() => globalThis.__app.requests().items.find(({ service }) => service === "kitchen"));
+      assert.equal(params.requestId, id);
+      await page.locator(shown("Requests")).getByText("Test request: a dry floor.").waitFor();
+      await back(page).click();
+      await isAt(page, "HomeTab", ["Home"]);
+      assert.equal(await onHome(page).evaluate((screen) => screen.scrollTop), place, "Home is where it was left");
+      await link(page, "See all").first().click();
+      assert.equal((await isAt(page, "HomeTab", ["Home", "Requests"])).params?.requestId, undefined);
+      await back(page).click();
+      await link(page, "See all").last().click();
+      await isAt(page, "GuidesTab", ["Guides"]);
+      await goHome(page);
+    }],
+
+    ["pulled down Home loads both lists, and says once if one of them did not come", async ({ page, net }) => {
+      await readsSettled(net);
+      const before = await lines(page);
+      net.hold = liteRead;
+      try {
+        await pullDown(page);
+        await until(async () => asked(net).join() === "1,1" && isPulled(page), { what: "both lists to be asked for" });
+        net.hold = forReviews;
+        await net.letGo();
+        await page.waitForTimeout(500);
+        assert.ok(await isPulled(page), "one of them is still on its way");
+      } finally {
+        net.hold = null;
+        await net.letGo();
+      }
+      await goesBackUp(page);
+      // One of the two, the other one, and both.
+      for (const [kind, name] of [[forReviews, "the reviews"], [forRequests, "the requests"], [liteRead, "both"]]) {
+        const said = await saidSoFar(page);
+        net.fail = kind;
+        try {
+          await pull(page);
+          await toast(page, home.notRefreshed);
+          await page.waitForTimeout(500);
+          assert.equal(await saidSoFar(page), said + 1, `one message for ${name}`);
+          assert.deepEqual(await lines(page), before, `what is there stays without ${name}`);
+          await leftAtThat(page);
+        } finally {
+          net.fail = null;
+        }
+      }
+    }],
+
+    ["looked at again after half a minute, Home loads the requests and not the reviews, without a word", async (phone) => {
+      const { page } = phone;
+      const loads = countLoads(page);
+      await pull(page);
+      await lookAway(page);
+      await page.waitForTimeout(500);
+      assert.deepEqual(loads, { requests: 1, reviews: 1 }, "loaded a moment ago");
+      const before = await lines(page);
+      await passTime(page, 31000);
+      await quietly(phone, liteRead, "Kitchen remodel", () => lookAway(page));
+      await until(() => loads.requests === 2, { what: "the requests" });
+      await page.waitForTimeout(500);
+      assert.deepEqual(loads, { requests: 2, reviews: 1 });
+      assert.deepEqual(await lines(page), before);
+    }],
+
+    ["Home opens as it is going to stay", async ({ page }) => {
+      const { whole, loading } = await afterOpening(page);
+      await page.addInitScript(watchHome, [WATCH, LONGEST]);
+      await page.evaluate((key) => sessionStorage.setItem(key, "yes"), WATCH);
+      await page.reload();
+      await says(page, whole);
+      // The logo does not wait for the requests: their section says that they are on their way.
+      const drawn = await page.evaluate(() => globalThis.__drawn);
+      for (const text of drawn) assert.ok([whole, loading].some((words) => words.join() === text), `Home said for a moment: ${text}`);
+      await page.evaluate((key) => sessionStorage.removeItem(key), WATCH);
+    }],
+
+    ["a slow start says so", async ({ page, net, shot }) => {
+      const { whole, loading } = await afterOpening(page);
+      // The sign-in takes its time: the app opens after a second all the same.
+      net.hold = toAuth;
+      try {
+        await page.reload();
+        await onHome(page).waitFor({ timeout: 10000 });
+        const waited = await page.evaluate(() => {
+          // Those that the app waits for (fontFiles in src/theme.js).
+          const fonts = performance.getEntriesByType("resource").filter(({ name }) => /Archivo-/.test(name));
+          return performance.now() - Math.max(...fonts.map(({ responseEnd }) => responseEnd));
+        });
+        assert.ok(waited > LONGEST - 100, `Home came ${waited} ms after the fonts`);
+        await says(page, copy.account.loading, match, kitchen(2), tour);
+        assert.equal(await house(page).count(), 0);
+        await shot("account-loading");
+        // Then the requests do.
+        net.hold = forRequests;
+        await net.letGo();
+        await says(page, loading);
+        await shot("requests-loading");
+      } finally {
+        net.hold = null;
+        await net.letGo();
+      }
+      await says(page, whole);
+    }],
+
+    ["what could not be loaded stays named while Home tries again by itself, and Try again brings it", async ({ page, net, shot }) => {
+      const { reviews, sentOnes, rest, whole } = await afterOpening(page);
+      const cases = [
+        [forRequests, [1, 0], "requests", (line) => [...reviews, ...match, "Your requests", "See all", line, "Try again", ...rest]],
+        [forReviews, [0, 1], "reviews", (line) => [line, "Try again", ...match, ...sentOnes, ...rest]],
+        [liteRead, [1, 1], "requests and reviews", (line) => [line, "Try again", ...match, ...rest]],
+      ];
+      for (const [kind, loads, name, withLine] of cases) {
+        const words = withLine(`Your ${name} could not be loaded.`);
+        // The requests are tried once more by themselves.
+        const failed = () => (loads[0] ? leftAtThat(page) : null);
+        try {
+          net.fail = kind;
+          await page.reload();
+          await says(page, words);
+          await failed();
+          await shot(`not-loaded-${name.replaceAll(" ", "-")}`);
+          // Nobody presses anything: Home tries again as it comes into view, what is missing
+          // and nothing else, and goes on saying what it says.
+          net.fail = null;
+          net.hold = liteRead;
+          await lookAway(page);
+          await until(() => asked(net).join() === loads.join(), { what: "another try" });
+          await page.waitForTimeout(300);
+          assert.deepEqual([asked(net), await lines(page)], [loads, words]);
+          net.fail = kind;
+          await lose(net);
+          await failed();
+          // Pressed in vain the button says so, in one message.
+          const said = await saidSoFar(page);
+          await tryAgain(page).click();
+          await toast(page, home.notRefreshed);
+          await failed();
+          assert.deepEqual([await saidSoFar(page), await lines(page)], [said + 1, words]);
+          // Then it brings what is missing. One press is enough.
+          net.fail = null;
+          net.hold = liteRead;
+          await tryAgain(page).click();
+          await until(() => asked(net).join() === loads.join(), { what: "the lists to be asked for" });
+          await until(() => tryAgain(page).isDisabled(), { what: "the button to show that it works" });
+          assert.deepEqual(await lines(page), words);
+        } finally {
+          net.fail = null;
+          net.hold = null;
+          await net.letGo();
+        }
+        await says(page, whole);
+      }
+    }],
+
+    ["requests that take longer than ten seconds are there once they come", async ({ page, net, people }) => {
+      const whole = await lines(page);
+      await signOut(page);
+      await goHome(page);
+      await hurry(page, 10000);
+      net.hold = forRequests;
+      try {
+        await signIn(page, people.homeowner);
+        await goHome(page);
+        await onHome(page).getByText("Your requests could not be loaded.").waitFor();
+        await until(() => net.held.length === 2, { what: "the one more" });
+        // The answer to the first question, while the second is on its way.
+        await net.letGo(1);
+        await says(page, whole);
+      } finally {
+        net.hold = null;
+        await net.letGo();
+      }
+    }],
+
+    ["the next person finds their own Home; long names fit a narrow phone", async ({ page, people, uid, shot }) => {
+      const wide = { service: "addition", postal: "", message: "Test request: a second storey.", status: "quoted", daysAgo: 3 };
+      const untyped = { service: "", postal: "", message: "Test request: anything.", status: "", daysAgo: 5 };
+      await seedRequests({ uid: uid.second, ...people.second }, [wide, untyped]);
+      await signOut(page);
+      await goHome(page);
+      await says(page, home.lead, match, kitchen(2), tour);
+      await signIn(page, people.second);
+      await goHome(page);
+      const until14 = async (daysAgo) => day(page, NOW + (REVIEW_DAYS - daysAgo) * DAY);
+      const long = module.exports.jobs["job-long"];
+      const reviews = [home.toDo, "Review the contractor", `Until ${await until14(2)}`, `Review ${long.contractorName}`, `${long.title} · until ${await until14(1)}`];
+      const theirs = ["Your requests", "See all", copy.services.addition, "Quote received", await sent(page, wide), "Match request", "Sent", await sent(page, untyped)];
+      await says(page, reviews, match, theirs, kitchen(2), tour);
+      try {
+        await page.setViewportSize({ width: 320, height: 568 });
+        await shot("long-names");
+        await onHome(page).evaluate((screen) => void (screen.scrollTop = 400));
+        await shot("long-names-below");
+        await page.setViewportSize({ width: 1180, height: 820 });
+        await toTop(page);
+        await shot("on-a-tablet");
+      } finally {
+        await page.setViewportSize({ width: 390, height: 844 });
+      }
+    }],
+
+    ["a contractor reviews the clients", async ({ page, people, own, shot }) => {
+      await signOut(page);
+      await signIn(page, people.contractor);
+      await goHome(page);
+      await until(async () => (await lines(page))[0] === home.toDo, { what: "the clients to review" });
+      const [, , first] = await lines(page);
+      assert.match(first, /^Review (Test H\.|Second T\.)$/);
+      assert.equal((await lines(page)).includes("Your requests"), false, "none sent, so none spoken of");
+      await shot("contractor");
+      await signOut(page);
+    }],
+  ],
+};

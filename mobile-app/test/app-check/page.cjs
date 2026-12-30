@@ -45,7 +45,8 @@ const forReviews = (request, url) => liteRead(request, url) && !forRequests(requ
 //
 //   net.fail     which requests fail, as without a connection: one of the kinds
 //                above, or any other test of (request, url)
-//   net.hold     which requests wait, in `net.held`, until net.letGo()
+//   net.hold     which requests wait, in `net.held`, until net.letGo(), or
+//                net.letGo(1) for the first of them only
 //   net.watch    sees each request, which goes on once this has resolved
 //   net.answers  while it is a list, gets each response that comes. The
 //                assistant's carry the stand-in's own port, so toAssistant does
@@ -65,8 +66,8 @@ async function connect(context, { assistant, problems }) {
     // The page may be gone by now.
     return handled.continue(asked ? { url: url.href } : {}).catch(() => {});
   }
-  net.letGo = async () => {
-    for (const handled of net.held.splice(0)) await goOn(handled);
+  net.letGo = async (count = net.held.length) => {
+    for (const handled of net.held.splice(0, count)) await goOn(handled);
   };
 
   const stopped = (method, { origin, pathname }) => problems.push(`A request for another host, stopped: ${method} ${origin}${pathname}`);
@@ -204,7 +205,7 @@ async function linesWrap(page) {
 // The parts of 1.2.0 that the screens not yet rebuilt still have, by their styles, under
 // what they fall short of below. They stay as they were, and go with those screens.
 const chip = { borderWidth: 1.5, paddingHorizontal: 14, paddingVertical: 6 };
-const question = { gap: 12, paddingVertical: 16 }; // in Help and on Home
+const question = { gap: 12, paddingVertical: 16 }; // in Help
 const report = { minHeight: 44, marginTop: -10, marginBottom: -12 }; // under a review
 const crumbs = { columnGap: 6, paddingVertical: 4 }; // over a guide's title
 const oldTick = { gap: 12, paddingVertical: 2 };
@@ -366,8 +367,9 @@ async function onScreen(locator) {
   return box.y >= bar && box.y + box.height <= Math.min(tabs, button ?? tabs);
 }
 
-// The text of the page in front, by lines, without the bars.
-const lines = async (page) => (await (await inFront(page)).innerText()).split("\n").map((line) => line.trim()).filter(Boolean);
+// The text of the page in front, by lines, without the bars, and without its icons,
+// which are signs of a font.
+const lines = async (page) => (await (await inFront(page)).innerText()).split("\n").map((line) => line.replace(/[\u{E000}-\u{F8FF}]/gu, "").trim()).filter(Boolean);
 
 // Whether the page in front shows `text` anywhere, on the screen or scrolled out of it.
 const pageShows = async (page, text) => (await (await inFront(page)).innerText()).includes(text);
@@ -444,16 +446,25 @@ const awayAndBack = (page) =>
     delete document.visibilityState;
   });
 
-// Pulls the page in front down. The web build knows no such gesture, so this
-// calls what a phone would: `onRefresh` of the page's scroll view, found from
-// the element that React drew for it.
-const pullDown = async (page) =>
-  (await inFront(page)).evaluate((screen) => {
-    let part = screen[Object.keys(screen).find((key) => key.startsWith("__reactFiber$"))];
+// The scroll view that a screen is, one that can be pulled down, found from the
+// element that React drew for it. In the browser: its `props` are the latest it got.
+const scrollView = (screen) =>
+  screen.evaluateHandle((element) => {
+    let part = element[Object.keys(element).find((key) => key.startsWith("__reactFiber$"))];
     while (part && !part.stateNode?.props?.refreshControl) part = part.return;
     if (!part) throw new Error("There is nothing to pull down on this page.");
-    part.stateNode.props.refreshControl.props.onRefresh();
+    return part.stateNode;
   });
+
+// Pulls the page in front down. The web build knows no such gesture, so this
+// calls what a phone would, and waits until the page has been drawn after it, not
+// for what comes of it. And whether the page still shows that it is loading.
+const pullDown = async (page) =>
+  (await scrollView(await inFront(page))).evaluate(({ props }) => {
+    props.refreshControl.props.onRefresh();
+    return new Promise((drawn) => requestAnimationFrame(() => setTimeout(drawn)));
+  });
+const isPulled = async (page) => (await scrollView(await inFront(page))).evaluate(({ props }) => props.refreshControl.props.refreshing);
 
 async function signIn(page, person) {
   await openAccount(page);
@@ -497,9 +508,73 @@ async function fillReview(page, side, { rating, scores, text }) {
 
 const sendReview = (page) => page.getByRole("button", { name: live.send, exact: true }).click();
 
+// -------------------------------------------------- lists that load again
+
+// What the app writes down when one of the two lists could not be loaded.
+const notLoaded = (page, list, options) =>
+  page.waitForEvent("console", { predicate: (message) => message.text().startsWith(`Could not load ${list}`), ...options });
+// `begin` makes a list load, in vain.
+const loadsInVain = (page, list, begin) => Promise.all([notLoaded(page, list), begin()]);
+
+// Until nothing brings the requests any more by itself: the one more that
+// follows a failure two seconds later has failed too.
+async function leftAtThat(page) {
+  for (let more = 0; more < 4; more += 1) {
+    if (!(await notLoaded(page, "requests", { timeout: 3000 }).catch(() => null))) return;
+  }
+  throw new Error("The requests are loaded again and again.");
+}
+
+// What was held never arrives.
+async function lose(net) {
+  net.hold = null;
+  for (const handled of net.held.splice(0)) await handled.abort("connectionrefused");
+}
+
+// `begin` makes a list load again, which is held for a moment: meanwhile the
+// page goes on saying `text`. Then it may come.
+async function quietly({ page, net }, kind, text, begin) {
+  net.hold = kind;
+  try {
+    await begin();
+    await until(() => net.held.length > 0, { what: "the list to load again" });
+    await page.waitForTimeout(300);
+    assert.ok(await pageShows(page, text), `it goes on saying "${text}"`);
+  } finally {
+    net.hold = null;
+    await net.letGo();
+  }
+}
+
+// Counts how often the page asks for each of the two lists from now on.
+function countLoads(page) {
+  const loads = { requests: 0, reviews: 0 };
+  page.on("request", (sent) => {
+    const url = new URL(sent.url());
+    if (forRequests(sent, url)) loads.requests += 1;
+    if (forReviews(sent, url) && bodyOf(sent).includes('"homeownerUid"')) loads.reviews += 1;
+  });
+  return loads;
+}
+
+// The phone's clock goes forward, until the app is loaded again.
+const passTime = (page, ms) =>
+  page.evaluate((more) => {
+    const { now } = Date;
+    Date.now = () => now() + more;
+  }, ms);
+
+// What the app would wait for `ms` it waits for half a second, until it is
+// loaded again.
+const hurry = (page, ms) =>
+  page.evaluate((long) => {
+    const { setTimeout: wait } = window;
+    window.setTimeout = (run, time, ...rest) => wait(run, time === long ? 500 : time, ...rest);
+  }, ms);
+
 module.exports = {
-  accountOf, appHolds, appTab, awayAndBack, back, bodyOf, camera, card, close, connect, day, dialog, fillReview, forRequests, forReviews,
-  fromStorage, groupsShown, inFront, lines, listLink, liteRead, measure, onScreen, openAccount, openReviews, pageShows, pullDown,
-  readsSettled, reportButtons, sendReview, shown, showProps, signIn, signOut, toast, toAssistant, toAuth, toFirestore, toTop, until, view,
-  withBadge, writeButton,
+  accountOf, appHolds, appTab, awayAndBack, back, bodyOf, camera, card, close, connect, countLoads, day, dialog, fillReview, forRequests, forReviews,
+  fromStorage, groupsShown, hurry, inFront, isPulled, leftAtThat, lines, listLink, liteRead, loadsInVain, lose, measure, notLoaded, onScreen,
+  openAccount, openReviews, pageShows, passTime, pullDown, quietly, readsSettled, reportButtons, scrollView, sendReview, shown, showProps, signIn,
+  signOut, toast, toAssistant, toAuth, toFirestore, toTop, until, view, withBadge, writeButton,
 };

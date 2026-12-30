@@ -1,8 +1,40 @@
 # Home at the text size accessibility-large, at which every flow runs whose name
-# ends in -large (see run.cjs).
+# ends in -large (see run.cjs): for somebody new from its top to its end, and
+# with a list in use, whose row holds all that a row can hold.
 appId: com.topbuilderhome.app
 ---
 - runFlow: parts/start.yaml
-- assertVisible: "Renovate with a plan and the right contractor."
+- assertVisible: "TopBuilder helps you plan a renovation.*"
 - waitForAnimationToEnd
 - takeScreenshot: home-large-text
+- scrollUntilVisible:
+    element: "Start a checklist.*"
+    centerElement: true
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: home-large-checklist
+- scrollUntilVisible:
+    element: "Try a 3D tour.*"
+    timeout: 60000
+- scroll
+- waitForAnimationToEnd
+- takeScreenshot: home-large-end
+
+- tapOn:
+    id: tab-Checklists
+- tapOn: "Kitchen"
+- scrollUntilVisible:
+    element: "Measure the room.*"
+    centerElement: true
+    timeout: 60000
+- tapOn: "Measure the room.*"
+- tapOn:
+    id: tab-Home
+- tapOn: # and from the top of its page
+    id: tab-Home
+- scrollUntilVisible:
+    element: "Kitchen checklist, 1 of 18 done.*"
+    centerElement: true
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: home-large-list

@@ -7,6 +7,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+const { texts } = require("../../src/app-copy.js");
 const { tabs, titles } = require("../../src/nav/routes.js");
 const { copy } = require("../../src/web/content.js");
 const { guides } = require("../../src/web/guides.js");
@@ -18,16 +19,18 @@ const {
 
 const live = copy.liveReviews;
 const titleOf = (id) => guides.find((guide) => guide.id === id).title;
-// The tabs in their order, each named like its first screen, and what that says
-// at its top. Not read from routes.js: that is where the app has them from.
-const greetings = { Home: copy.home.title, Guides: copy.guides.title, Checklists: copy.checklists.title, Ask: copy.assistant.title, Account: copy.nav.account };
+// The tabs in their order, each named like its first screen, and a heading that is
+// there. Not read from routes.js: that is where the app has them from.
+const greetings = { Home: texts.home.checklist, Guides: copy.guides.title, Checklists: copy.checklists.title, Ask: copy.assistant.title, Account: copy.nav.account };
 
 const on = (page, name) => page.locator(shown(name));
 const tab = (page, first) => page.getByTestId(`tab-${first}`);
 const search = (page) => on(page, "Guides").getByRole("textbox", { name: copy.guides.search, exact: true });
 const question = (page) => on(page, "Ask").getByRole("textbox", { name: copy.assistant.placeholder, exact: true });
 // A row or link that opens a guide: its name begins with the guide's title.
-const guideLink = (scope, id) => scope.getByRole("link").filter({ hasText: titleOf(id) }).first();
+const guideLink = (scope, id) => scope.getByRole("link").or(scope.getByRole("button")).filter({ hasText: titleOf(id) }).first();
+// What opens the request on Home, whatever it says by now (GetMatched in src/screens/home.js).
+const requestOnHome = (page) => on(page, "Home").getByRole("button", { name: new RegExp(`^(${copy.home.primary}|${texts.home.continue}), `) });
 
 // Waits until the person is there: the tab, the pages in its stack and those in
 // the sheet, by name; a guide by its id, and a page for one type of project with
@@ -110,7 +113,7 @@ async function requestUpToContact(page) {
   const form = on(page, "RequestProject");
   const next = form.getByRole("button", { name: copy.match.next, exact: true });
   await tab(page, "Home").click();
-  await on(page, "Home").getByRole("button", { name: copy.home.primary, exact: true }).click();
+  await requestOnHome(page).click();
   await form.getByRole("radio", { name: new RegExp(`^${copy.services.bathroom}`) }).click();
   await next.click();
   await form.getByLabel(copy.match.description, { exact: true }).fill("Test request: new floor tiles.");
@@ -175,11 +178,9 @@ module.exports = {
     }],
 
     ["a page opens in the tab one is in, Back returns", async ({ page, shot }) => {
-      // From far down on Home.
+      // From further down on Home.
       await tab(page, "Home").click();
-      await guideLink(on(page, "Home"), "permit-timeline").scrollIntoViewIfNeeded();
-      const home = await offset(on(page, "Home"));
-      assert.ok(home > 500);
+      const home = await scrollTo(on(page, "Home"), 300);
       await guideLink(on(page, "Home"), "permit-timeline").click();
       await isAt(page, "Home", ["permit-timeline"]);
       await isAtTop(on(page, "Guide"));
@@ -246,17 +247,17 @@ module.exports = {
       await guideLink(on(page, "Guides"), "kitchen-layout").click();
       await isAt(page, "Guides", ["kitchen-layout"]);
       await tab(page, "Home").click();
-      await on(page, "Home").getByRole("button", { name: copy.home.secondary, exact: true }).click();
+      await on(page, "Home").getByRole("link", { name: texts.home.seeAll, exact: true }).click();
       await isAt(page, "Guides", []);
       assert.equal(await search(page).inputValue(), "", "no search from before");
       await isAtTop(on(page, "Guides"));
       await shot("guides-from-a-link");
 
-      // Checklists, with one of a type open: the link in How it works.
+      // Checklists: the link in How it works.
       await tab(page, "Checklists").click();
       await scrollTo(on(page, "Checklists"), 300);
-      await tab(page, "Home").click();
-      await on(page, "Home").getByRole("button", { name: copy.home.stepsMore, exact: true }).click();
+      await openAccount(page);
+      await listLink(page, titles.How).click();
       await on(page, "How").getByRole("button", { name: "Open the checklists", exact: true }).click();
       await isAt(page, "Checklists", []);
       await isAtTop(on(page, "Checklists"));
@@ -268,8 +269,8 @@ module.exports = {
       await askAssistant(page, assistant, "A second test question?", { text: `Second test answer: ${words}.`, sources: [] });
       await isAtEnd(on(page, "Ask"));
       await scrollTo(on(page, "Ask"), 40);
-      await tab(page, "Home").click();
-      await isAt(page, "Home", ["How"]);
+      await tab(page, "Account").click();
+      await isAt(page, "Account", ["How"]);
       await on(page, "How").getByRole("link", { name: copy.assistant.launcher, exact: true }).click();
       await isAt(page, "Ask", []);
       await isAtEnd(on(page, "Ask"));
@@ -277,7 +278,7 @@ module.exports = {
     }],
 
     ["a form opens in the sheet, the Terms inside it, and what was typed stays", async ({ page, shot }) => {
-      await tab(page, "Account").click();
+      await openAccount(page);
       const account = await scrollTo(on(page, "Account"), 60);
       await on(page, "Account").getByRole("button", { name: copy.auth.freeSignup, exact: true }).click();
       await isAt(page, "Account", [], ["CreateAccount"]);
@@ -340,6 +341,10 @@ module.exports = {
     }],
 
     ["tabs keep their scroll position and their page", async ({ page }) => {
+      await tab(page, "Home").click();
+      await guideLink(on(page, "Home"), "contractor-estimates").click();
+      await isAt(page, "Home", ["contractor-estimates"]);
+      await tab(page, "Guides").click();
       const guide = await scrollTo(on(page, "Guide"), 420);
       await tab(page, "Checklists").click();
       const checklists = await scrollTo(on(page, "Checklists"), 260);
@@ -350,7 +355,7 @@ module.exports = {
       const ask = await scrollTo(on(page, "Ask"), 120);
       await question(page).fill("Half a question");
       await tab(page, "Home").click();
-      await isAt(page, "Home", ["How"]);
+      await isAt(page, "Home", ["contractor-estimates"]);
 
       await tab(page, "Ask").click();
       await isAt(page, "Ask", []);
@@ -572,11 +577,11 @@ module.exports = {
       // From Home: the tour, and the request with what opens inside the sheet.
       await tab(page, "Home").click();
       await tab(page, "Home").click();
-      await on(page, "Home").getByRole("link", { name: copy.home.featuresLink.tour[0], exact: true }).click();
+      await on(page, "Home").getByRole("button", { name: `${copy.home.featuresLink.tour[0]}, ${texts.home.tourNote}`, exact: true }).click();
       await isAt(page, "Home", ["Tour"]);
       await says(page, "Tour", titles.Tour, copy.how.tourTitle);
       await back(page).click();
-      await on(page, "Home").getByRole("button", { name: copy.home.primary, exact: true }).click();
+      await requestOnHome(page).click();
       await isAt(page, "Home", [], ["RequestProject"]);
       await says(page, "RequestProject", titles.RequestProject, copy.match.title);
       await on(page, "RequestProject").getByRole("link", { name: copy.assistant.launcher, exact: true }).click();
@@ -708,7 +713,7 @@ module.exports = {
       await pressAndHold(net, signingIn, await newAccount(page, "Late Tester", own("late@example.test")));
       await close(page).click();
       await tab(page, "Home").click();
-      await on(page, "Home").getByRole("button", { name: copy.home.primary, exact: true }).click();
+      await requestOnHome(page).click();
       const postal = on(page, "RequestProject").getByLabel(copy.match.postal, { exact: true });
       await postal.fill("M5V");
       await letGo(net);

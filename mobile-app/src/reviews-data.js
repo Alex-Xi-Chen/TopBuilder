@@ -70,11 +70,6 @@ export function liveStage(item, now) {
   return stage === "published" && item.other.state === "hidden" ? "sent" : stage;
 }
 
-// The reviews this user can write now, for the count on the Reviews tab.
-export function waitingCount(items, now) {
-  return items.filter((item) => liveStage(item, now) === "write").length;
-}
-
 // What contractors have said about this user as a client, once it can be read
 // (null when nothing has been). Only well-formed reviews count.
 export function clientRatingOf(items) {

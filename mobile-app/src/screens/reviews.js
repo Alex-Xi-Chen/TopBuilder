@@ -108,7 +108,7 @@ export function ReviewsPanel({ showJob, scrollTo, onShown }) {
 }
 
 function JobCard({ item, stage, now, roleLabel, onLayout }) {
-  const { nav, reviewDraft, sending } = useApp();
+  const { nav, unsent } = useApp();
   const { hidden, canReport, reportOrBlock } = useReportOrBlock();
   const live = copy.liveReviews;
   const { job, role, own, other } = item;
@@ -142,11 +142,7 @@ function JobCard({ item, stage, now, roleLabel, onLayout }) {
 
   let body;
   if (stage === "write") {
-    // Sent, and not stored: the connection failed, or the app was closed
-    // before the send was through (a refusal takes the mark away, see
-    // sendReviewDraft in reviews-store.js). Not while it is still on its way,
-    // which the app has said. The button opens the draft.
-    const unsent = reviewDraft(job.id).sentAt !== null && !sending.includes(job.id);
+    // The button opens the draft, also of a review that may not have arrived.
     body = (
       <>
         {other.state === "hidden" ? (
@@ -154,7 +150,7 @@ function JobCard({ item, stage, now, roleLabel, onLayout }) {
         ) : (
           <Notice icon="time-outline">{live.deadline(deadline)}</Notice>
         )}
-        {unsent ? <Notice icon="alert-circle-outline">{writeCopy.unsent}</Notice> : null}
+        {unsent.includes(job.id) ? <Notice icon="alert-circle-outline">{writeCopy.unsent}</Notice> : null}
         {/* Named with its job for VoiceOver and TalkBack: a list can have
             several of these buttons. */}
         <Button onPress={() => nav.push("writeReview", { jobId: job.id })} accessibilityLabel={`${copy.reviews.write}: ${title || name}`}>{copy.reviews.write}</Button>

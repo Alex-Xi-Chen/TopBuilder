@@ -19,8 +19,12 @@
 // while a load is on its way counts as well: what was asked for before the app
 // was left may be lost.
 //
-// Nothing from one account is shown for another: what comes back for an account
-// no longer signed in, or after a newer load began, is dropped.
+// On a very slow connection a load is given up before its answer has come. The
+// screen says so, and the answer still counts once it is there.
+//
+// Of several answers the newest is shown: one that comes after a newer one is
+// dropped, as is one for an account no longer signed in, so nothing from one
+// account is shown for another.
 import { copy } from "../web/content.js";
 import { createStore } from "./store.js";
 
@@ -31,15 +35,25 @@ const ONCE_MORE_AFTER = 2000;
 
 const nobody = { uid: null, status: "idle", items: [], loadedAt: 0 };
 
-// `load(uid)` resolves to the requests of an account, `now()` is the time, and
+// `load(uid)` resolves to the requests of an account. When it gives up, its error
+// has the answer that may come still as `late`, a promise. `now()` is the time, and
 // `tell(text)` shows a message.
 export function createRequests({ load, now, tell }) {
   const store = createStore(nobody);
-  // The newest load, whose answer is the one that counts, whether it is still
-  // on its way, and whether one more follows if it fails.
+  // The loads are numbered. The newest, whether it is still on its way, and
+  // whether one more follows if it fails.
   let newest = 0;
   let waiting = false;
   let onceMore = false;
+  // Up to this one no answer counts any more: a newer one has come, somebody else
+  // is signed in, or a request has arrived that is not in it.
+  let past = 0;
+
+  function show(mine, items) {
+    if (mine <= past) return;
+    past = mine;
+    store.set((held) => ({ ...held, status: "ready", items, loadedAt: now() }));
+  }
 
   // One load, for whoever is signed in. Resolves to whether that went well. It
   // counts as well if nobody is signed in, or if something newer has taken its
@@ -52,17 +66,17 @@ export function createRequests({ load, now, tell }) {
     onceMore = !last;
     const items = await load(uid).catch((error) => {
       console.warn("Could not load requests", error?.code || error);
+      error?.late?.then((answer) => show(mine, answer), () => {});
       return null;
     });
+    if (items) show(mine, items);
     if (mine !== newest) return true;
     waiting = false;
-    if (items) store.set({ uid, status: "ready", items, loadedAt: now() });
-    else {
-      // A list that is there stays, as old as it was.
-      store.set((held) => (held.status === "ready" ? held : { ...held, status: "failed" }));
-      if (onceMore) setTimeout(() => mine === newest && begin({ last: true }), ONCE_MORE_AFTER);
-    }
-    return Boolean(items);
+    if (items) return true;
+    // A list that is there stays, as old as it was.
+    store.set((held) => (held.status === "ready" ? held : { ...held, status: "failed" }));
+    if (onceMore) setTimeout(() => mine === newest && mine > past && begin({ last: true }), ONCE_MORE_AFTER);
+    return false;
   }
 
   // Shows that it loads.
@@ -76,6 +90,7 @@ export function createRequests({ load, now, tell }) {
     // Somebody else is signed in by now, or nobody (null).
     signedIn(uid) {
       newest += 1;
+      past = newest;
       waiting = false;
       store.set(uid ? { ...nobody, uid, status: "loading" } : nobody);
       begin();
@@ -89,7 +104,10 @@ export function createRequests({ load, now, tell }) {
     },
     again,
     // A request has arrived.
-    arrived: again,
+    arrived() {
+      past = newest;
+      again();
+    },
     // A screen that shows them has come into view, or the app is back in the
     // foreground.
     seen() {

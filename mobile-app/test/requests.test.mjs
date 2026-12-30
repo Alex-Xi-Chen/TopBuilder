@@ -46,6 +46,15 @@ async function failed(load, error = offline) {
   load.fail(error);
   await settled();
 }
+// The load is given up, as loadInquiries does after ten seconds: what it throws then
+// has the answer that may come still, as `late`. This is that answer, for the test to
+// bring as it does a load's.
+async function givenUp(load) {
+  const still = {};
+  const late = new Promise((resolve, reject) => Object.assign(still, { answer: resolve, fail: reject }));
+  await failed(load, Object.assign(new Error("app/timeout"), { code: "app/timeout", late }));
+  return still;
+}
 const notLoaded = { uid: "anna", status: "failed", items: [], loadedAt: 0 };
 // Anna is signed in and her list is there.
 async function withList() {
@@ -269,6 +278,93 @@ test("the newest load wins", async () => {
   await answered(loads[4], [bathroom]);
   assert.equal(await third, true);
   assert.deepEqual(now().items, [bathroom]);
+});
+
+// On a very slow connection no answer comes in time, whoever asks and however often.
+test("an answer that comes after its load was given up still counts", async () => {
+  const { now, loads, told, signedIn, clock } = sent();
+  signedIn("anna");
+  const late = await givenUp(loads[0]);
+  assert.deepEqual(now(), notLoaded, "until it is there, nothing is");
+  clock.time += 1000;
+  await answered(late, [kitchen]);
+  assert.deepEqual(now(), { uid: "anna", status: "ready", items: [kitchen], loadedAt: clock.time });
+  twoSecondsLater();
+  assert.deepEqual([loads.length, told], [1, []], "there is no need for one more");
+});
+
+test("it counts while the one more is on its way too, and that one's after it", async () => {
+  const { now, loads, signedIn, seen, pull } = sent();
+  signedIn("anna");
+  const first = await givenUp(loads[0]);
+  twoSecondsLater();
+  await answered(first, [kitchen]);
+  assert.deepEqual([now().status, now().items], ["ready", [kitchen]]);
+  const second = await givenUp(loads[1]);
+  assert.deepEqual([now().status, now().items], ["ready", [kitchen]], "the list that is there stays");
+  await answered(second, [bathroom, kitchen]);
+  assert.deepEqual(now().items, [bathroom, kitchen]);
+  // One that never comes changes nothing.
+  const pulled = pull();
+  const third = await givenUp(loads[2]);
+  assert.equal(await pulled, false, "the pull has failed, whatever comes later");
+  const list = now();
+  await failed(third);
+  assert.equal(now(), list);
+  seen();
+  assert.equal(loads.length, 3, "the list is new");
+});
+
+test("an answer that a newer one has overtaken is dropped, however late it comes", async () => {
+  const { now, loads, signedIn, again } = sent();
+  signedIn("anna");
+  const late = await givenUp(loads[0]);
+  again();
+  assert.equal(now().status, "loading");
+  await answered(loads[1], [bathroom, kitchen]);
+  const list = now();
+  await answered(late, [kitchen]);
+  assert.equal(now(), list);
+});
+
+test("an answer from before a request had arrived is dropped: that request is not in it", async () => {
+  const { now, loads, signedIn, arrived } = sent();
+  signedIn("anna");
+  const late = await givenUp(loads[0]);
+  arrived();
+  await answered(late, []);
+  assert.deepEqual([now().status, now().items], ["loading", []]);
+  await answered(loads[1], [kitchen]);
+  assert.deepEqual([now().status, now().items], ["ready", [kitchen]]);
+});
+
+test("an answer that comes late for an account no longer signed in is dropped", async () => {
+  const meanwhile = {
+    "nobody": [null, { uid: null, status: "idle", items: [], loadedAt: 0 }],
+    "somebody else": ["ben", { uid: "ben", status: "loading", items: [], loadedAt: 0 }],
+    "the same one again": ["anna", { uid: "anna", status: "loading", items: [], loadedAt: 0 }],
+  };
+  for (const [who, [uid, wanted]] of Object.entries(meanwhile)) {
+    const { now, loads, signedIn } = sent();
+    signedIn("anna");
+    const late = await givenUp(loads[0]);
+    signedIn(null);
+    signedIn(uid);
+    await answered(late, [kitchen]);
+    assert.deepEqual(now(), wanted, who);
+  }
+});
+
+test("an older answer shows until a newer one has come", async () => {
+  const { now, loads, signedIn, pull, seen } = sent();
+  signedIn("anna");
+  const pulled = pull();
+  await answered(loads[0], [kitchen]);
+  assert.deepEqual([now().status, now().items], ["ready", [kitchen]]);
+  seen();
+  assert.equal(loads.length, 2, "the newer one is still on its way");
+  await answered(loads[1], [bathroom, kitchen]);
+  assert.deepEqual([await pulled, now().items], [true, [bathroom, kitchen]]);
 });
 
 test("an answer for another account is dropped", async () => {

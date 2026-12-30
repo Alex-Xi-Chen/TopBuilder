@@ -1,174 +1,176 @@
-import React from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+// Home: the person's own renovation. What it shows, and the words, are worked out in
+// home-view.js; here they are drawn, and pressed.
+import React, { useCallback, useContext, useRef, useState } from "react";
+import { Pressable, RefreshControl, StyleSheet, View } from "react-native";
+import { useFocusEffect } from "@react-navigation/native";
+import { BegunRequest } from "../app-context";
+import { texts } from "../app-copy";
+import { homeView } from "../home-view";
+import { open } from "../nav/open";
+import { useReviews } from "../reviews-store";
+import { account, checklists, messages, requests } from "../stores";
+import { useStore } from "../stores/use-store";
+import { colors, radius, type } from "../theme";
+import { Bar, Button, Group, HouseDrawing, Icon, Row, Screen, Text, WholeWords } from "../ui";
 import { copy } from "../web/content";
 import { guides } from "../web/guides";
-import { checklists, stageNames } from "../web/checklists";
-import { serviceKeys } from "../web/data";
-import { houseSection } from "../web/drawing";
-import { useApp } from "../app-context";
-import { colors, radius, space, type } from "../theme";
-import { Actions, Button, Check, Chip, ChipRow, Faq, FeatureArt, H2, H3, HouseDrawing, Icon, LinkText, ListLink, P, PageTitle, Photo, Progress, Screen, Steps, Tag, Text } from "../ui";
-import { checkId, serviceImage } from "./shared";
+import { TourCard } from "./tour";
 
-const houseSvg = houseSection(() => "#", (service) => copy.services[service]);
-const guideById = (id) => guides.find((guide) => guide.id === id);
+const { home } = texts;
+const guideTitle = (id) => guides.find((guide) => guide.id === id).title;
 
 export function HomeScreen() {
-  const app = useApp();
-  const { nav } = app;
-  const featured = guideById("contractor-estimates");
-  const more = ["whole-home-budget", "permit-timeline", "bathroom-waterproofing", "basement-moisture"].map(guideById);
-  const preview = app.currentList || "kitchen";
-  const first = checklists[preview].stages[0];
-  const { done, total } = app.progress(preview);
+  const known = useStore(account.store, ({ ready }) => ready);
+  const uid = useStore(account.store, ({ uid: id }) => id);
+  const sent = useStore(requests.store);
+  const lists = useStore(checklists.store);
+  const { reviews, sending, unsent, now, reloadReviews } = useReviews();
+  const view = homeView({
+    now,
+    account: { ready: known, uid },
+    requests: sent,
+    reviews: { ...reviews, sending },
+    unsent,
+    lists,
+    request: useContext(BegunRequest),
+    send: "", // until Task 14 gives the request a store of its own
+  });
 
-  // What each of the three features opens in the app.
-  const featureAction = {
-    reviews: () => nav.push("how", { section: "reviews" }),
-    tour: () => nav.push("tour"),
-    assistant: () => nav.push("assistant"),
-  };
-  const featureLabel = { reviews: copy.home.featuresLink.reviews[0], tour: copy.home.featuresLink.tour[0], assistant: copy.assistant.launcher };
+  // Each time Home comes into view: the requests again if they are old or could not be
+  // loaded, and the reviews if they could not. Both without a word, and one load at a time.
+  const latest = useRef(null);
+  latest.current = { status: reviews.status, reloadReviews };
+  const trying = useRef(null);
+  useFocusEffect(
+    useCallback(() => {
+      requests.seen();
+      if (latest.current.status !== "error") return;
+      trying.current ||= latest.current.reloadReviews({ quiet: true }).finally(() => {
+        trying.current = null;
+      });
+    }, []),
+  );
+
+  // The person asks for them: by pulling the page down, or with Try again for what is
+  // missing. What is there stays until it has come, and if it does not, one message says so.
+  const [pulled, setPulled] = useState(false);
+  const [pressed, setPressed] = useState(false);
+  async function reload(setWaiting, missing = "both") {
+    setWaiting(true);
+    const came = await Promise.all([
+      missing === "reviews" || requests.pull({ tell: false }),
+      missing === "requests" || reloadReviews({ quiet: true }),
+    ]);
+    if (came.includes(false)) messages.say(home.notRefreshed);
+    setWaiting(false);
+  }
+  const problem = view.problem ? (
+    <View style={styles.problem}>
+      <Text style={[type.row, styles.problemText]}>{home.notLoaded[view.problem]}</Text>
+      <View style={styles.shrinks}>
+        <Button size="sm" variant="secondary" busy={pressed} onPress={() => reload(setPressed, view.problem)}>{copy.liveReviews.retry}</Button>
+      </View>
+    </View>
+  ) : null;
+  const ofReviews = view.problem !== "requests" && problem;
+  const ofRequests = view.problem === "requests" && problem;
 
   return (
-    <Screen contentStyle={{ paddingHorizontal: 0, gap: 0, paddingBottom: 0 }}>
-      <View style={styles.hero}>
-        <PageTitle>{copy.home.title}</PageTitle>
-        <Text style={type.lead}>{copy.home.lead}</Text>
-        <Actions>
-          <Button onPress={() => nav.openTab("match")}>{copy.home.primary}</Button>
-          <Button variant="secondary" onPress={() => nav.openTab("guides")}>{copy.home.secondary}</Button>
-        </Actions>
-        <View style={styles.sheetWrap}>
-          <View style={styles.sheetShadow} />
-          <View style={styles.sheetFrame}>
-            <HouseDrawing svg={houseSvg} />
-          </View>
-        </View>
-        <Text style={type.small}>{copy.home.drawingCaption}</Text>
-        <View style={styles.schedule}>
-          {serviceKeys.map((key, index) => (
-            <Pressable
-              key={key}
-              onPress={() => nav.openTab("match", { service: key })}
-              accessibilityRole="link"
-              style={({ pressed }) => [styles.scheduleRow, index > 0 && styles.scheduleDivider, pressed && { backgroundColor: colors.brandWash }]}
-            >
-              <View style={{ flex: 1, gap: 2 }}>
-                <Text style={styles.scheduleTitle}>{copy.services[key]}</Text>
-                <Text style={type.small}>{copy.serviceBlurb[key]}</Text>
-              </View>
-              <Icon name="arrow-forward" size={18} color={colors.ink} />
-            </Pressable>
+    <Screen
+      wide
+      contentStyle={styles.page}
+      refreshControl={<RefreshControl refreshing={pulled} onRefresh={() => reload(setPulled)} tintColor={colors.ink3} colors={[colors.ink]} />}
+    >
+      {view.account === "loading" ? <Text style={type.second}>{copy.account.loading}</Text> : null}
+      {view.drawing ? <HouseDrawing style={styles.house} /> : null}
+      {view.account === "out" ? <Text style={type.body}>{home.lead}</Text> : null}
+
+      {view.todo.length || ofReviews ? (
+        <Group title={view.todo.length ? home.toDo : ""} action={view.todoMore ? [home.seeAllOf(view.todoMore), () => open.reviews()] : null}>
+          {view.todo.map(({ jobId, title, detail }) => (
+            <Row key={jobId} left={<Icon name="star-outline" size={22} color={colors.ink} />} title={title} detail={detail} onPress={() => open.writeReview(jobId)} opens={false} />
           ))}
-        </View>
-      </View>
+          {ofReviews}
+        </Group>
+      ) : null}
 
-      <View style={styles.section}>
-        <H2>{copy.home.stepsTitle}</H2>
-        <Steps items={copy.home.steps} />
-        <Button variant="secondary" onPress={() => nav.push("how")}>{copy.home.stepsMore}</Button>
-        <H2 style={{ marginTop: 16 }}>{copy.home.featuresTitle}</H2>
-        {copy.home.features.map(([kind, title, text]) => {
-          const [standing, label] = copy.home.featureStatus[kind];
-          return (
-            <View key={kind} style={styles.feature}>
-              <FeatureArt kind={kind} style={styles.featureArt} />
-              <H3>{title}</H3>
-              <View style={styles.status}>
-                <View style={[styles.statusDot, standing === "open" ? styles.statusOpen : styles.statusSoon]} />
-                <Text style={styles.statusText}>{label}</Text>
-              </View>
-              <P style={{ color: colors.ink2 }}>{text}</P>
-              <LinkText onPress={featureAction[kind]}>{featureLabel[kind]}</LinkText>
-            </View>
-          );
-        })}
-      </View>
+      <GetMatched {...view.block} />
 
-      <View style={[styles.section, styles.sectionSheet]}>
-        <H2>{copy.home.guidesTitle}</H2>
-        <Text style={type.lead}>{copy.home.guidesLead}</Text>
-        <Pressable style={styles.featureCard} onPress={() => nav.push("guide", { id: featured.id })} accessibilityRole="link">
-          <Photo name={serviceImage[featured.category]} style={{ borderRadius: 0, borderBottomWidth: 1, borderColor: colors.line }} />
-          <View style={{ padding: 18, gap: 8 }}>
-            <Tag>{copy.guides.featured}</Tag>
-            <H3>{featured.title}</H3>
-            <P style={{ color: colors.ink2 }}>{featured.summary}</P>
-          </View>
-        </Pressable>
-        <View>
-          {more.map((guide) => (
-            <ListLink key={guide.id} title={guide.title} summary={guide.summary} tag={copy.serviceShort[guide.category]} onPress={() => nav.push("guide", { id: guide.id })} />
+      {view.requests || ofRequests ? (
+        <Group title={copy.account.messagesTitle} action={[home.seeAll, () => open.requests()]}>
+          {view.requests === "loading" ? <Loading>{copy.account.messagesLoading}</Loading> : view.requests?.map(({ id, title, detail, status }) => (
+            <Row key={id} title={title} detail={detail} value={status} onPress={() => open.requests(id)} />
           ))}
-        </View>
-        <Button variant="secondary" onPress={() => nav.openTab("guides")}>{copy.home.guidesAll(guides.length)}</Button>
-      </View>
+          {ofRequests}
+        </Group>
+      ) : null}
 
-      <View style={styles.section}>
-        <H2>{copy.home.checklistTitle}</H2>
-        <Text style={type.lead}>{copy.home.checklistLead}</Text>
-        <ChipRow>
-          {serviceKeys.map((key) => (
-            <Chip key={key} active={preview === key} onPress={() => app.setCurrentList(key)}>{copy.serviceShort[key]}</Chip>
-          ))}
-        </ChipRow>
-        <View style={styles.checklistCard}>
-          <H3>{`${copy.services[preview]}: ${stageNames[0].toLowerCase()}`}</H3>
-          {first.map((text, index) => {
-            const id = checkId(preview, 0, index);
-            return <Check key={id} checked={app.checks.has(id)} onToggle={() => app.toggleCheck(preview, id)}>{text}</Check>;
-          })}
-          <Progress done={done} total={total} label={copy.services[preview]} />
-          <LinkText onPress={() => nav.openTab("checklists", { service: preview })}>{copy.home.checklistOpen}</LinkText>
-        </View>
-      </View>
+      <Group title={home.checklist}>
+        <YourChecklist list={view.checklist} />
+      </Group>
 
-      <View style={[styles.section, styles.sectionInk]}>
-        <H2 style={{ color: colors.paper }}>{copy.home.prosTitle}</H2>
-        <Text style={[type.lead, { color: colors.inkSoft }]}>{copy.home.prosLead}</Text>
-        <View style={{ gap: 10 }}>
-          {copy.pros.benefits.map(([title]) => (
-            <View key={title} style={styles.inkItem}>
-              <Icon name="checkmark" size={20} color={colors.brand} />
-              <Text style={styles.inkItemText}>{title}</Text>
-            </View>
-          ))}
-        </View>
-        <Button onPress={() => nav.push("pros")}>{copy.home.prosButton}</Button>
-      </View>
+      <Group title={copy.nav.guides} action={[home.seeAll, () => open.tab("GuidesTab")]}>
+        {view.guides.map((id) => (
+          <Row key={id} title={guideTitle(id)} onPress={() => open.guide(id)} />
+        ))}
+      </Group>
 
-      <View style={styles.section}>
-        <H2>{copy.home.faqTitle}</H2>
-        <Faq items={copy.home.faqKeys.map((key) => copy.help.items[key])} />
-        <LinkText onPress={() => nav.push("help")}>{copy.home.faqMore}</LinkText>
-      </View>
+      <TourCard />
     </Screen>
   );
 }
 
+// The way to the request's form, the only orange block on Home.
+function GetMatched({ title, detail }) {
+  return (
+    <Pressable
+      onPress={() => open.request()}
+      accessibilityRole="button"
+      accessibilityLabel={[title, detail].filter(Boolean).join(", ")}
+      style={({ pressed }) => [styles.match, pressed && styles.matchPressed]}
+    >
+      <WholeWords less={2 * 16} style={styles.matchTitle}>{title}</WholeWords>
+      {detail ? <Text style={styles.matchDetail}>{detail}</Text> : null}
+    </Pressable>
+  );
+}
+
+function YourChecklist({ list }) {
+  if (list === "loading") return <Loading>{home.checklistLoading}</Loading>;
+  if (!list) return <Row title={home.start} detail={home.startNote} onPress={() => open.tab("ChecklistsTab")} />;
+  const { service, title, done, total, state, next } = list;
+  return (
+    <Row title={title} value={state} label={[title, state, next].filter(Boolean).join(", ")} onPress={() => open.checklist(service)}>
+      <View style={styles.progress}>
+        <Bar done={done} total={total} />
+        {next ? <Text style={type.second}>{next}</Text> : null}
+      </View>
+    </Row>
+  );
+}
+
+// In a group whose rows are on their way: as tall as a row with two lines, so that as
+// little as possible moves when they come.
+function Loading({ children }) {
+  return (
+    <View style={styles.loading}>
+      <Text style={type.second}>{children}</Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  hero: { padding: space.page, paddingTop: 24, gap: 18 },
-  // The web frame's hard offset shadow, drawn as a block behind the frame.
-  sheetWrap: { marginTop: 8, marginRight: 8, marginBottom: 8 },
-  sheetShadow: { position: "absolute", top: 8, left: 8, right: -8, bottom: -8, borderRadius: radius.lg, backgroundColor: colors.sheet2 },
-  sheetFrame: { borderWidth: 1.5, borderColor: colors.ink, borderRadius: radius.lg, overflow: "hidden", backgroundColor: colors.sheet },
-  schedule: { borderWidth: 1.5, borderColor: colors.ink, borderRadius: radius.lg, overflow: "hidden" },
-  scheduleRow: { flexDirection: "row", alignItems: "center", gap: 12, padding: 16, backgroundColor: colors.paper },
-  scheduleDivider: { borderTopWidth: 1, borderTopColor: colors.line2 },
-  scheduleTitle: { fontWeight: "600", fontSize: 17, color: colors.ink },
-  section: { paddingHorizontal: space.page, paddingVertical: 40, gap: 18 },
-  sectionSheet: { backgroundColor: colors.sheet },
-  sectionInk: { backgroundColor: colors.ink },
-  feature: { gap: 10, paddingTop: 4 },
-  featureArt: { width: 168, borderWidth: 1, borderColor: colors.line },
-  status: { flexDirection: "row", alignItems: "center", gap: 8 },
-  statusDot: { width: 9, height: 9, borderRadius: 5 },
-  statusOpen: { backgroundColor: colors.ok },
-  statusSoon: { backgroundColor: colors.line2 },
-  statusText: { fontWeight: "600", fontSize: 14, color: colors.ink2 },
-  featureCard: { borderWidth: 1, borderColor: colors.line, borderRadius: radius.lg, overflow: "hidden", backgroundColor: colors.paper },
-  checklistCard: { borderWidth: 1, borderColor: colors.line, borderRadius: radius.lg, padding: 20, gap: 14, backgroundColor: colors.paper },
-  inkItem: { flexDirection: "row", gap: 10, alignItems: "flex-start" },
-  inkItemText: { flex: 1, fontWeight: "500", fontSize: 16, lineHeight: 23, color: colors.paper },
+  page: { gap: 24 },
+  // No wider, so that the orange block is on the first screen of the smallest iPhone too.
+  house: { maxWidth: 300, alignSelf: "center" },
+  match: { minHeight: 64, justifyContent: "center", gap: 4, padding: 16, borderRadius: radius.lg, backgroundColor: colors.brand },
+  matchPressed: { backgroundColor: colors.brandDeep },
+  matchTitle: type.heading,
+  matchDetail: { ...type.second, color: colors.ink },
+  progress: { gap: 8 },
+  loading: { minHeight: 68, justifyContent: "center", paddingHorizontal: 16, paddingVertical: 12 },
+  // The button stands beside the words where there is room for both.
+  problem: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 12, rowGap: 10, paddingHorizontal: 16, paddingVertical: 12 },
+  problemText: { flexGrow: 1, flexShrink: 1 },
+  shrinks: { flexShrink: 1 },
 });

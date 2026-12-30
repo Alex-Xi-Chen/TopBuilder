@@ -9,6 +9,11 @@ import { useOldNav } from "./nav/old-names";
 // it shows.
 export const AppContext = createContext(null);
 
+// What Home says of the request begun in today's form, { started, service, step }: a new
+// object only when one of the three has changed, so that a key pressed in the form does
+// not draw Home. Until Task 14 gives the request a store of its own.
+export const BegunRequest = createContext(null);
+
 // All of it, and the way to other pages for the page that asks (see
 // nav/old-names.js).
 export function useApp() {

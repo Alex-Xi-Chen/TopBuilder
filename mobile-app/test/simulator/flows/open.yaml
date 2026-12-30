@@ -3,7 +3,7 @@
 appId: com.topbuilderhome.app
 ---
 - runFlow: parts/start.yaml
-- assertVisible: "Renovate with a plan and the right contractor."
+- assertVisible: "TopBuilder helps you plan a renovation.*"
 - waitForAnimationToEnd
 - takeScreenshot: home
 
