@@ -491,11 +491,11 @@ Collected from the packages' source, a trial app, the emulator and Expo's and Ap
 - A sheet closed from JavaScript sends no `transitionEnd`: its page is gone before the slide ends.* What has to wait for it waits a fixed time. A page name the library does not know shows the first page, or nothing, without a word, and `state.routeNames` does not exist before a stack has been drawn; so names are checked against the app's own table.
 - EAS builds SDK 57 with Xcode 26.6 (iOS 26.5 SDK) unless told otherwise; `eas.json` names that image, `macos-tahoe-26.5-xcode-26.6`. The one with Xcode 27.1 is `macos-tahoe-26.6-xcode-27.1`. SDK 57 supports Xcode 27 with `ios.enableSceneSupport`, which the app already has. Apps built with either get iOS 26's new look for sheets, search fields and bar buttons on iOS 26 and later.
 - GitHub's standard Mac machines, free for public repositories, at most five at a time: `macos-15` (iOS 18.5 and 18.6), `macos-26` (Xcode 26.6; iOS 26.2 to 26.5) and `xcode-27` (Xcode 27.1; iOS 27.0 and 27.2). An app built on one can be installed on the simulator of another. All have Node 24 and Java 21.
-- Maestro 2.14 drives the simulators from a script (press, type, swipe, picture). It is known to fail at typing on iOS 27.2, so the run uses 27.0. If it is not reliable there, a small XCUITest project takes its place. Starting it takes about two minutes on these machines, so all flows run in one go. It cannot type into a hidden password field where iOS offers to fill it in; the eye button is pressed first.
+- Maestro 2.14 drives the simulators from a script (press, type, swipe, picture). It is known to fail at typing on iOS 27.2, so the run uses 27.0, where it does not. Starting it takes about two minutes on these machines, so all flows run in one go. It cannot type into a hidden password field where iOS offers to fill it in; the eye button is pressed first. Its finger jumps, and iOS does not take it for one that comes from the edge of the screen; that swipe is tried by a small XCUITest after the flows (`test/simulator/swipe/`).
 
 ## Decided on the simulators
 
-December 30, 2026. The first build step had to settle three things by looking: the tab bar, the bars at the top of the pages, and the Xcode for the release.
+December 30, 2026. The first build step had to settle three things by looking: the tab bar, the bars at the top of the pages, and the Xcode for the release. It also tried the swipe from the left edge.
 
 A test build held both tab bars and the kinds of bars named below; the later kinds came in a second and a third one. A script walked through them on an iPhone SE (3rd generation) with iOS 18.6, an iPhone 17 with iOS 26.5, another with iOS 27.0, and an iPad Air 11-inch with iOS 26.5, held upright. Below they are called 18.6, 26.5, 27.0 and iPad. Each was built with Xcode 26.6 and again with 27.1, and what came from 27.1 was looked at on all four in the first run and on 27.0 in the later ones. Where nothing else is said, a picture is of the app from 26.6.
 
@@ -691,3 +691,14 @@ With `ink` (and `edge`) on 26.5 and the iPad the first few points of the page be
 | `ink`, the chosen one | nothing, `ink-guides-middle`, `ink-guides-end` | nothing, `ink-guides-middle`, `ink-guides-end` |
 
 So the text behind small titles that was reported for apps from Xcode 26.6 shows with either Xcode, and with neither once the bar has a colour. Nothing else set the two builds apart: of the 115 pictures that the first run took of both, 78 on 18.6, 80 on 26.5, 80 on 27.0 and 86 on the iPad are the same in every point but the clock's. In most of the others the finger had drawn the page a little more or less far; in ten the caret, a word the keyboard proposed or the glass of iOS's own bar differs.
+
+### The swipe from the left edge
+
+After the flows of every simulator run a small test of Xcode's own (`mobile-app/test/simulator/swipe/`) puts a finger down at the very edge, draws it across, and holds it still before it is lifted. First tried in run 52666181661; the log tells how each test ended.
+
+| The finger is drawn | 18.6 | 26.5 | 27.0 | iPad |
+| --- | --- | --- | --- | --- |
+| from the edge across a guide, and across the 3D tour | back to Home | back to Home | back to Home | back to Home |
+| from the edge only a quarter of the way, on both | the page stays | the page stays | the page stays | the page stays |
+| from the middle of the screen across the 3D tour | the page stays | the page stays | the page stays | the page stays |
+| from the middle of the screen across a guide (tried that once) | the page stays | back to Home | back to Home | back to Home |

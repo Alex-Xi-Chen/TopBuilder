@@ -60,6 +60,11 @@
 // log names the step it failed on but not why. test/simulator.test.mjs holds
 // the flows to that, and to how they begin.
 //
+// After the flows a finger is drawn in from the left edge of the screen, which
+// goes one page back. Maestro's finger jumps, and iOS does not take it for one
+// that comes from there. So this is a test for Xcode itself, in swipe/, and
+// counts as one more flow, `swipe-from-edge`.
+//
 // flows/parts/ is for what several flows share; nothing there runs by itself.
 // first.yaml runs before all others. A mistake in how one flow is written stops
 // all of them: `maestro check-syntax <file>` finds it on any computer with Java
@@ -90,6 +95,9 @@ const { startStandIn } = require("../app-check/assistant-stand-in.cjs");
 const { AUTH, clearEmulators, createPerson, FIRESTORE, jobPlan, PASSWORD, people, requestPlan, seed, seedRequests } = require("../app-check/data.cjs");
 
 const FLOWS = path.join(__dirname, "flows");
+// The one test that Xcode does and not Maestro, by the name it has beside the flows.
+const SWIPE = "swipe-from-edge";
+const SWIPE_FOLDER = path.join(__dirname, "swipe");
 const SHOTS = path.join(__dirname, "..", "shots");
 // Where the workflow puts the app it has built.
 const APP = path.join(__dirname, "..", "..", "build", "TopBuilderHome.app");
@@ -143,12 +151,13 @@ const SWITCHES = "/var/tmp";
 // How long things may take, in ms: many times what they need. `quiet` is for
 // Maestro, which prints a line when its driver runs, after about two minutes,
 // and one when a flow has ended: without any for this long, it hangs. `open` is
-// how long the app must stay open to have started. `all` is for all flows
-// together, which take about a minute each. It is less than the workflow gives
-// the job, so that the run still tells how each flow ended and shuts the
-// simulator down: with one running, a Mac may never hand over the job's log.
+// how long the app must stay open to have started. `xcode` is for the swipe from
+// the edge, which takes about three minutes with being built. `all` is for all
+// of it, with about a minute for a flow. It is less than the workflow gives the
+// job, so that the run still tells how each flow ended and shuts the simulator
+// down: with one running, a Mac may never hand over the job's log.
 const MINUTE = 60000;
-const LIMITS = { call: 5 * MINUTE, boot: 8 * MINUTE, open: 10000, quiet: 8 * MINUTE, all: 50 * MINUTE };
+const LIMITS = { call: 5 * MINUTE, boot: 8 * MINUTE, open: 10000, quiet: 8 * MINUTE, xcode: 10 * MINUTE, all: 50 * MINUTE };
 const NO_TIME = "the time for all flows is up";
 
 // Something the flows need is not there: the run ends, and says so in one line.
@@ -227,6 +236,7 @@ function idsOf(runtimes, system, device) {
 //   off()              how many of iOS's own jobs it runs without
 //   textSize(size)     sets the size of the text, in simctl's words
 //   restart()          shuts it down and starts it again, with all that is on it
+//   reinstall()        puts the app on it anew, without what it has stored
 //   log(since, until)  the errors of the app and of its connections, by line
 //   close()            shuts it down and deletes it
 async function openPhone({ name, system, device, app, switches, limits }) {
@@ -314,6 +324,10 @@ ${OFF.map((job) => `\t<key>com.apple.${job}</key><true/>\n`).join("")}</dict>
       await start().catch((error) => {
         throw new Error(`the simulator did not start again: ${error.message}`);
       });
+    },
+    reinstall: async () => {
+      await simctl(["uninstall", udid, APP_ID]);
+      await simctl(["install", udid, app]);
     },
     // A release build of React Native writes nothing else into it. In whole
     // seconds, as `log` wants them, but none in which the flow before may still
@@ -459,6 +473,30 @@ async function callMaestro(flows, { folder, phone, system, pictures, limits, end
   }
 }
 
+// -------------------------------------------------- the swipe from the edge
+
+// Lets Xcode build the test in swipe/ and run it on the phone. Resolves to how
+// it ended, as callMaestro does.
+async function swipe([name], { phone, limits, end, tell }) {
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), "walk-"));
+  const began = Date.now();
+  try {
+    await phone.reinstall(); // nothing is stored, and nobody still logged in
+    const args = ["test", "-project", path.join(SWIPE_FOLDER, "Swipe.xcodeproj"), "-scheme", "Swipe", "-destination", `id=${phone.udid}`, "-derivedDataPath", work];
+    const { all } = await run("xcodebuild", args, { limit: limits.xcode, end });
+    const time = `${Math.round((Date.now() - began) / 1000)}s`;
+    // Only what it tells of as passed has passed, as with the flows.
+    const tests = [...fs.readFileSync(path.join(SWIPE_FOLDER, "SwipeTests.swift"), "utf8").matchAll(/func (test\w+)/g)].map(([, test]) => test);
+    const left = tests.find((test) => !all.some((line) => line.includes(`${test}]' passed`)));
+    const [, reason] = all.join("\n").match(/ error: (?:-\[.*?\] : )?(.*)/) || [];
+    const from = Math.max(0, all.findIndex((line) => line.startsWith("Test Suite"))); // all of it, if it was not built
+    tell(name, [...all.slice(from).slice(-200), ...(left ? await phone.log(began, Date.now()).catch(() => []) : [])]);
+    return { [name]: { good: !left, time, why: left && (reason || `Xcode did not tell how ${left} ended: ${lastOf(all)}`) } };
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+}
+
 // ------------------------------------------------------------ the pictures
 
 // Prints the pictures small and as text, in case their folder cannot be had
@@ -498,27 +536,31 @@ async function walk({ name, os: system, device, app = APP, flows: folder = FLOWS
   const is = await phone.is().catch((error) => `simctl does not tell what: ${error.message}`);
   const off = await phone.off().catch(() => 0);
   print(`It runs (${is}), with ${off} of iOS's own jobs switched off${off ? "" : ": expect it to be slow (see OFF in run.cjs)"}`);
-  // Resolves to how each flow ended, as callMaestro does, and never fails itself.
-  const attempt = async (left, size, second) => {
+  // Resolves to how each flow ended, as `call` does, and never fails itself.
+  const attempt = async (call, left, size, second) => {
     // GitHub folds away what stands between these marks.
     const tell = (what, lines) => print([`::group::${what}, ${second ? "second" : "first"} try`, ...lines.map((line) => line.slice(0, 400)), "::endgroup::"].join("\n"));
     try {
       if (Date.now() >= end) throw new Error(NO_TIME);
       if (second) await phone.restart();
       await phone.textSize(size);
-      return await callMaestro(left, { folder, phone, system, pictures, limits, end, tell });
+      return await call(left, { folder, phone, system, pictures, limits, end, tell });
     } catch (error) {
       return Object.fromEntries(left.map((flow) => [flow, { good: false, why: error.message }]));
     }
   };
   try {
     // "large" is the size an iPhone comes with.
-    for (const [size, part] of [["large", flows.filter((flow) => !isLarge(flow))], ["accessibility-large", flows.filter(isLarge)]]) {
+    for (const [call, part, size] of [
+      [callMaestro, flows.filter((flow) => !isLarge(flow)), "large"],
+      [callMaestro, flows.filter(isLarge), "accessibility-large"],
+      [swipe, [SWIPE], "large"],
+    ]) {
       let left = part;
       for (const second of [false, true]) {
         if (!left.length) break;
-        print(`Maestro: ${left.join(", ")} at the text size ${size} (the Mac's load is ${os.loadavg()[0].toFixed(0)})`);
-        const results = await attempt(left, size, second);
+        print(`${call === swipe ? "Xcode" : "Maestro"}: ${left.join(", ")} at the text size ${size} (the Mac's load is ${os.loadavg()[0].toFixed(0)})`);
+        const results = await attempt(call, left, size, second);
         const last = second || Date.now() >= end;
         for (const flow of left) {
           const { good, time, why } = results[flow];
@@ -538,8 +580,8 @@ async function walk({ name, os: system, device, app = APP, flows: folder = FLOWS
     await phone.close();
   }
   await printPictures(pictures, { limits, print });
-  print(`\n${passed.size}/${flows.length} flows passed`);
-  return flows.length > 0 && passed.size === flows.length;
+  print(`\n${passed.size}/${flows.length + 1} flows passed`);
+  return flows.length > 0 && passed.size === flows.length + 1;
 }
 
 // Puts everyone and everything of data.cjs into the emulators.
@@ -593,6 +635,6 @@ function start(args, parts) {
   });
 }
 
-module.exports = { FLOWS, flowsIn, start, walk };
+module.exports = { FLOWS, flowsIn, start, SWIPE, walk };
 
 if (require.main === module) start(process.argv.slice(2));

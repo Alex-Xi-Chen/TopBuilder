@@ -9,7 +9,7 @@ appId: com.topbuilderhome.app
 # place where it was left. (Scrolled faster, a small phone would pass by the
 # row.) Before iOS 26 it has to come from the edge, and iOS does not take
 # Maestro's finger for one that does, in Apple's own Settings no more than here:
-# there the arrow goes back, and the swipe is for a person to try.
+# there the arrow goes back, and ../swipe/ tries the swipe from the edge.
 - scrollUntilVisible:
     element: "How to set a realistic whole-home renovation budget.*"
     centerElement: true

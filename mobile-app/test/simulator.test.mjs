@@ -1,10 +1,10 @@
 // How the simulator run gives the flows to Maestro and tells their results
 // (simulator/run.cjs), and how its pictures come back out of a job's log
-// (simulator/pictures.mjs). No simulator here: xcrun, maestro and sips are
-// stand-ins found first on the PATH, which write down how they are called, do
-// what a test tells them to, and print and save what the real ones do. Also
-// when the command refuses to start and with what it exits, and what every flow
-// has to keep to, because the pictures and logs are public.
+// (simulator/pictures.mjs). No simulator here: xcrun, maestro, xcodebuild and
+// sips are stand-ins found first on the PATH, which write down how they are
+// called, do what a test tells them to, and print and save what the real ones
+// do. Also when the command refuses to start and with what it exits, and what
+// every flow has to keep to, because the pictures and logs are public.
 // Runs with the other app tests: npm run test:app.
 import { after, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
@@ -17,7 +17,7 @@ import { fileURLToPath } from "node:url";
 import { parseAllDocuments } from "yaml"; // comes with Metro
 
 const require = createRequire(import.meta.url);
-const { FLOWS, flowsIn, walk } = require("./simulator/run.cjs");
+const { FLOWS, flowsIn, SWIPE, walk } = require("./simulator/run.cjs");
 const { AUTH, BUSINESS, FIRESTORE, jobPlan, people, texts } = require("./app-check/data.cjs");
 const RUN = fileURLToPath(new URL("simulator/run.cjs", import.meta.url));
 const PICTURES = fileURLToPath(new URL("simulator/pictures.mjs", import.meta.url));
@@ -32,7 +32,7 @@ const app = path.join(base, "Made up.app");
 const switches = path.join(base, "switches"); // the folder with what simulators have switched off
 const spare = path.join(base, "spare"); // the folder for what the run makes for itself
 
-// One program under three names. `plan` says what goes wrong:
+// One program under four names. `plan` says what goes wrong:
 //
 //   boots    how often the simulator starts before it no longer does
 //   crashes  the app's last words, if it closes as soon as it is opened
@@ -48,6 +48,8 @@ const spare = path.join(base, "spare"); // the folder for what the run makes for
 //   talks    the calls that go on talking after the first flow, and do not end
 //   holds    the calls that end and leave a program behind, which holds their output open
 //   twice    the calls that tell each result twice
+//   swipes   for each call of xcodebuild in turn, the tests of the swipe that fail and why,
+//            or that do not run (null), or "no build"
 //
 // What a private flow must not tell is a contractor's name: it stands in the
 // reasons that a test gives, in that flow's steps and in the phone's log.
@@ -60,7 +62,7 @@ const args = process.argv.slice(2);
 const calls = path.join(tools, "calls");
 const before = fs.readFileSync(calls, "utf8").split("\\n").filter((line) => line.startsWith(JSON.stringify([name, ...args.slice(0, 2)]).slice(0, -1))).length;
 fs.appendFileSync(calls, JSON.stringify([name, ...args]) + "\\n");
-const { boots = 99, crashes, unnamed, is, ignores, fails = [], cuts = [], dies = [], silent = [], breaks = [], stops = [], talks = [], holds = [], twice = [] } = JSON.parse(fs.readFileSync(path.join(tools, "plan"), "utf8"));
+const { boots = 99, crashes, unnamed, is, ignores, fails = [], cuts = [], dies = [], silent = [], breaks = [], stops = [], talks = [], holds = [], twice = [], swipes = [] } = JSON.parse(fs.readFileSync(path.join(tools, "plan"), "utf8"));
 const save = (file, text) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); };
 const forever = () => setInterval(() => {}, 1000);
 // A program of its own that goes on for a minute.
@@ -159,6 +161,31 @@ const programs = {
     if (holds.includes(call)) leave({ stdio: "inherit", detached: true });
     process.exit(failed ? 1 : 0);
   },
+  // Builds the test that is in the project's folder, and runs what is written there.
+  xcodebuild: () => {
+    const project = path.dirname(args[args.indexOf("-project") + 1]);
+    const file = path.join(project, "SwipeTests.swift");
+    const plan = swipes[before] || {};
+    console.log("Command line invocation:\\n    /Applications/Xcode.app/Contents/Developer/usr/bin/xcodebuild " + args.join(" "));
+    if (plan === "no build") {
+      console.log(file + ":9:7: error: cannot find 'finger' in scope\\n** TEST FAILED **");
+      process.exit(65);
+    }
+    console.log("Test Suite 'SwipeTests' started at 2026-12-24 12:40:01.000.");
+    let failed = 0;
+    for (const [, test] of fs.readFileSync(file, "utf8").matchAll(/func (test\\w+)/g)) {
+      if (plan[test] === null) continue;
+      const name = "'-[Swipe.SwipeTests " + test + "]'";
+      console.log("Test Case " + name + " started.");
+      if (plan[test]) {
+        failed += 1;
+        console.log(file + ":25: error: " + name.slice(1, -1) + " : " + plan[test]);
+      }
+      console.log("Test Case " + name + (plan[test] ? " failed" : " passed") + " (31.700 seconds).");
+    }
+    console.log(failed ? "** TEST FAILED **" : "** TEST SUCCEEDED **");
+    process.exit(failed ? 65 : 0);
+  },
   // A JPEG begins and ends with these bytes.
   sips: () => save(args[args.indexOf("--out") + 1], Buffer.concat([Buffer.from([0xff, 0xd8]), Buffer.from(args.join(" ") + "\\n" + fs.readFileSync(args.find((arg) => arg.endsWith(".png")), "utf8")), Buffer.from([0xff, 0xd9])])),
 };
@@ -167,7 +194,7 @@ else programs[name]();
 `;
 
 fs.mkdirSync(tools);
-for (const name of ["xcrun", "maestro", "sips"]) fs.writeFileSync(path.join(tools, name), PROGRAM, { mode: 0o755 });
+for (const name of ["xcrun", "maestro", "xcodebuild", "sips"]) fs.writeFileSync(path.join(tools, name), PROGRAM, { mode: 0o755 });
 fs.mkdirSync(app);
 fs.mkdirSync(spare);
 const { PATH, TMPDIR } = process.env;
@@ -197,8 +224,9 @@ beforeEach(() => write({ home: ["home"], first: [], "request-large": ["request-l
 
 // Walks through the flows on the made-up simulator. Resolves to what the run
 // said, by line, whether it was good, and how the programs were called. Holds
-// what is true whatever goes wrong: each flow has one line, the number at the
-// end and the result are what these lines say, and nothing is left behind.
+// what is true whatever goes wrong: each flow has one line, and so has the swipe
+// from the edge, which comes last, the number at the end and the result are what
+// these lines say, and nothing is left behind.
 async function run(plan = {}, options = {}) {
   fs.writeFileSync(path.join(tools, "calls"), "");
   fs.writeFileSync(path.join(tools, "plan"), JSON.stringify(plan));
@@ -209,7 +237,7 @@ async function run(plan = {}, options = {}) {
       .split("\n")
       .filter(Boolean)
       .map((line) => JSON.parse(line));
-  const limits = { call: 5000, boot: 1500, open: 100, quiet: 1500, all: 60000, ...options.limits };
+  const limits = { call: 5000, boot: 1500, open: 100, quiet: 1500, xcode: 5000, all: 60000, ...options.limits };
   // What another test's run left behind is that test's fault.
   for (const folder of [switches, spare]) fs.rmSync(folder, { recursive: true, force: true });
   fs.mkdirSync(spare);
@@ -222,12 +250,15 @@ async function run(plan = {}, options = {}) {
   }
   const results = printed.filter((line) => /^(PASS|FAIL) /.test(line));
   assert.deepEqual(fs.readdirSync(spare), []);
+  let swipe;
   if (!error) {
     const names = flowsIn(flows);
-    assert.deepEqual(results.map((line) => line.match(/^\w+ {2}pretend > ([\w-]+)/)?.[1]).sort(), [...names].sort());
     const passed = results.filter((line) => line.startsWith("PASS")).length;
-    assert.equal(printed.at(-1), `${passed}/${names.length} flows passed`);
-    assert.equal(good, passed > 0 && passed === names.length);
+    assert.equal(printed.at(-1), `${passed}/${names.length + 1} flows passed`);
+    assert.equal(good, names.length > 0 && passed === names.length + 1);
+    swipe = results.pop();
+    assert.ok(swipe.slice(6).startsWith(`pretend > ${SWIPE}`), swipe);
+    assert.deepEqual(results.map((line) => line.match(/^\w+ {2}pretend > ([\w-]+)/)?.[1]).sort(), [...names].sort());
   }
   // What Maestro was given, call by call, and what was done with the simulator.
   const given = calls()
@@ -239,7 +270,7 @@ async function run(plan = {}, options = {}) {
     .map(([, , ...rest]) => rest.filter((arg) => !arg.startsWith("--stderr=")).join(" "));
   const simctl = all.filter((call) => !call.startsWith("spawn"));
   const inside = all.filter((call) => call.startsWith("spawn"));
-  return { good, error, printed, results, given, simctl, inside, calls: calls() };
+  return { good, error, printed, results, swipe, given, simctl, inside, calls: calls() };
 }
 
 // ----------------------------------------------------------------- the run
@@ -259,6 +290,9 @@ test("all flows go to Maestro in one call, first.yaml before the others, and tho
     "list devices --json",
     "ui UDID-1 content_size large",
     "ui UDID-1 content_size accessibility-large",
+    "ui UDID-1 content_size large",
+    "uninstall UDID-1 com.topbuilderhome.app",
+    `install UDID-1 ${app}`,
     "shutdown UDID-1",
     "delete UDID-1",
   ]);
@@ -450,7 +484,7 @@ test("a result that Maestro tells twice counts once", async () => {
   const fails = [{ home: "Element not found: Log in" }, { home: "Element not found: Log in" }];
   const { good, printed } = await run({ fails, twice: [0, 1, 2] });
   assert.equal(good, false);
-  assert.equal(printed.at(-1), "2/3 flows passed");
+  assert.equal(printed.at(-1), "3/4 flows passed");
 });
 
 test("a simulator that does not come back fails the flows that waited for it, and never passes one", async () => {
@@ -472,7 +506,7 @@ test("a run without flows is no good one", async () => {
   write({});
   const { good, printed } = await run();
   assert.equal(good, false);
-  assert.equal(printed.at(-1), "0/0 flows passed");
+  assert.equal(printed.at(-1), "1/1 flows passed", "which is the swipe");
 });
 
 test("what is no flow among the flows ends the run at once: it would never run, or its result would not be understood", async () => {
@@ -494,7 +528,7 @@ test("nothing of a private flow is kept or told: no picture, and a step instead 
   assert.deepEqual(fs.readdirSync(pictures), ["home-failed.png", "home.png"]);
   // Neither its steps nor what the phone's log says of its time: both name the contractor here.
   assert.doesNotMatch(printed.join("\n"), /Contractor/);
-  assert.deepEqual(printed.filter((line) => line.startsWith("::group::")), ["::group::home, first try", "::group::home, second try"]);
+  assert.deepEqual(printed.filter((line) => line.startsWith("::group::")), ["::group::home, first try", "::group::home, second try", "::group::swipe-from-edge, first try"]);
   assert.equal(printed.filter((line) => line.includes("BEGIN PICTURE")).length, 2);
 });
 
@@ -504,6 +538,48 @@ test("nothing of a private flow is told as the last words of a Maestro that brok
   const { results, printed } = await run({ fails: [{ "private-reviews": why }, { "private-reviews": why }], breaks: [0, 1] });
   assert.equal(results.at(-1), "FAIL  pretend > search (second try): Maestro did not tell how it ended (its last words are not told, as this log is public)");
   assert.doesNotMatch(printed.join("\n"), /Contractor/);
+});
+
+// ----------------------------------------------- the swipe from the edge
+
+// The tests in swipe/, as the real xcodebuild finds them.
+const [GUIDE, TOUR] = [...fs.readFileSync(new URL("simulator/swipe/SwipeTests.swift", import.meta.url), "utf8").matchAll(/func (test\w+)/g)].map(([, name]) => name);
+
+test("after the flows Xcode draws a finger in from the edge, on the same simulator and with nothing stored in the app", async () => {
+  const { good, swipe, calls, printed } = await run();
+  assert.equal(good, true);
+  assert.match(swipe, /^PASS {2}pretend > swipe-from-edge \(\d+s\)$/);
+  const after = calls.slice(calls.findLastIndex(([program]) => program === "maestro") + 1);
+  const [reset, removed, installed, drawn] = after.map((call) => call.join(" "));
+  assert.equal(reset, "xcrun simctl ui UDID-1 content_size large");
+  assert.equal(removed, "xcrun simctl uninstall UDID-1 com.topbuilderhome.app");
+  assert.equal(installed, `xcrun simctl install UDID-1 ${app}`);
+  assert.match(drawn, /^xcodebuild test -project \S+\/swipe\/Swipe\.xcodeproj -scheme Swipe -destination id=UDID-1 /);
+  // Folded away, what each test did.
+  const from = printed.indexOf("::group::swipe-from-edge, first try");
+  assert.ok(printed.slice(from, printed.indexOf("::endgroup::", from)).includes(`Test Case '-[Swipe.SwipeTests ${TOUR}]' passed (31.700 seconds).`));
+});
+
+test("a swipe that does not go back is tried once more after a restart, and fails the run with its reason", async () => {
+  const why = { [GUIDE]: "XCTAssertTrue failed - a swipe from the edge did not leave the guide" };
+  const once = await run({ swipes: [why] });
+  assert.equal(once.good, true);
+  assert.match(once.swipe, /^PASS {2}pretend > swipe-from-edge \(\d+s, second try\)$/);
+  const anew = ["ui UDID-1 content_size large", "uninstall UDID-1 com.topbuilderhome.app", `install UDID-1 ${app}`];
+  assert.deepEqual(once.simctl.slice(-11, -2), [...anew, "shutdown UDID-1", "boot UDID-1", "bootstatus UDID-1", ...anew]);
+  const always = await run({ swipes: [why, why] });
+  assert.equal(always.good, false);
+  assert.match(always.swipe, /^FAIL {2}pretend > swipe-from-edge \(\d+s, second try\): XCTAssertTrue failed - a swipe from the edge did not leave the guide$/);
+  assert.equal(always.printed.at(-1), "3/4 flows passed");
+});
+
+test("a swipe of which Xcode does not tell that it went back has not passed", async () => {
+  const left = await run({ swipes: [{ [TOUR]: null }, { [TOUR]: null }] });
+  assert.equal(left.good, false);
+  assert.match(left.swipe, new RegExp(`: Xcode did not tell how ${TOUR} ended`));
+  const broken = await run({ swipes: ["no build", "no build"] });
+  assert.equal(broken.good, false);
+  assert.match(broken.swipe, /: cannot find 'finger' in scope$/);
 });
 
 // ------------------------------------------------------------- the command
@@ -593,8 +669,10 @@ test("the command walks through the flows of this app, unless a test puts someth
     const { code, said } = start();
     const large = (flow) => flow.endsWith("-large");
     const names = flowsIn(FLOWS).sort((a, b) => large(a) - large(b));
-    assert.deepEqual(said.filter((line) => /^(PASS|FAIL) /.test(line)), names.map((flow) => `PASS  pretend > ${flow} (12s)`));
-    assert.deepEqual(said.slice(-2), [`${names.length}/${names.length} flows passed`, "closed the stand-in"]);
+    const results = said.filter((line) => /^(PASS|FAIL) /.test(line));
+    assert.match(results.pop(), /^PASS {2}pretend > swipe-from-edge \(/);
+    assert.deepEqual(results, names.map((flow) => `PASS  pretend > ${flow} (12s)`));
+    assert.deepEqual(said.slice(-2), [`${names.length + 1}/${names.length + 1} flows passed`, "closed the stand-in"]);
     assert.equal(code, 0);
     assert.ok(fs.readdirSync(taken).length > 0, "with the pictures where the workflow looks for them");
   } finally {
