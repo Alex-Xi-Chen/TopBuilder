@@ -7,7 +7,7 @@ import { checklists, stageNames } from "../web/checklists";
 import { serviceKeys } from "../web/data";
 import { houseSection } from "../web/drawing";
 import { useApp } from "../app-context";
-import { colors, fonts, radius, space, type } from "../theme";
+import { colors, fonts, leading, radius, space, type } from "../theme";
 import { Actions, Button, Check, Chip, ChipRow, Faq, FeatureArt, H2, H3, HouseDrawing, LinkText, ListLink, P, Photo, Progress, Screen, Steps, Tag } from "../ui";
 import { checkId, serviceImage } from "./shared";
 
@@ -171,5 +171,5 @@ const styles = StyleSheet.create({
   featureCard: { borderWidth: 1, borderColor: colors.line, borderRadius: radius.lg, overflow: "hidden", backgroundColor: colors.paper },
   checklistCard: { borderWidth: 1, borderColor: colors.line, borderRadius: radius.lg, padding: 20, gap: 14, backgroundColor: colors.paper },
   inkItem: { flexDirection: "row", gap: 10, alignItems: "flex-start" },
-  inkItemText: { flex: 1, fontFamily: fonts.medium, fontSize: 16, lineHeight: 23, color: colors.paper },
+  inkItemText: { flex: 1, fontFamily: fonts.medium, fontSize: 16, lineHeight: leading(23), color: colors.paper },
 });

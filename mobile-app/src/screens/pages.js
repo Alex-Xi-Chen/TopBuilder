@@ -8,7 +8,7 @@ import { helpItems } from "../help-answers";
 import { open } from "../nav/open";
 import { TourCard } from "./tour";
 import { sendDocument, displayName } from "../services";
-import { colors, fonts, radius, type } from "../theme";
+import { colors, fonts, leading, radius, type } from "../theme";
 import { Actions, Button, Card, Chip, Faq, Field, H2, H3, LinkText, MessageArt, moveFocusTo, Options, P, PageHead, Screen, SidePanel, Small, Steps } from "../ui";
 import { LegalLinks } from "./match";
 import { isEmail, showFieldErrors } from "./shared";
@@ -487,5 +487,5 @@ const styles = StyleSheet.create({
   sheetBlock: { gap: 16, marginHorizontal: -20, paddingHorizontal: 20, paddingVertical: 28, backgroundColor: colors.sheet },
   appNote: { borderWidth: 1, borderColor: colors.line, borderRadius: radius.md, backgroundColor: colors.sheet, padding: 14 },
   bullet: { flexDirection: "row", gap: 10 },
-  bulletMark: { fontFamily: fonts.bold, fontSize: 16, lineHeight: 25, color: colors.ink },
+  bulletMark: { fontFamily: fonts.bold, fontSize: 16, lineHeight: leading(25), color: colors.ink },
 });

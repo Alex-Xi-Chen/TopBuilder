@@ -45,15 +45,23 @@ export const fonts = {
   display: "Archivo-Display",
 };
 
+// Every line height in the app goes through here. It takes a hundredth of a point
+// off, or an iPhone with a 3x screen can lose the last line of a text: React Native
+// rounds where a text begins and ends to whole pixels, in 32-bit numbers, and one
+// that lies over point 2048 of a long page, say, can get a frame 0.0001 too low.
+// Lines of whole points fill the frame and then do not fit. These leave it some
+// room, and it stays as tall as it was (test/styles.test.mjs works it out).
+export const leading = (points) => points - 0.01;
+
 export const type = {
-  display: { fontFamily: fonts.display, fontSize: 36, lineHeight: 38, letterSpacing: -0.6, color: colors.ink },
-  h1: { fontFamily: fonts.bold, fontSize: 30, lineHeight: 34, letterSpacing: -0.35, color: colors.ink },
-  h2: { fontFamily: fonts.bold, fontSize: 23, lineHeight: 27, letterSpacing: -0.25, color: colors.ink },
-  h3: { fontFamily: fonts.semibold, fontSize: 18, lineHeight: 23, color: colors.ink },
-  lead: { fontFamily: fonts.regular, fontSize: 17, lineHeight: 26, color: colors.ink2 },
-  body: { fontFamily: fonts.regular, fontSize: 16, lineHeight: 25, color: colors.ink },
-  small: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, color: colors.ink3 },
-  label: { fontFamily: fonts.semibold, fontSize: 15, lineHeight: 20, color: colors.ink },
+  display: { fontFamily: fonts.display, fontSize: 36, lineHeight: leading(38), letterSpacing: -0.6, color: colors.ink },
+  h1: { fontFamily: fonts.bold, fontSize: 30, lineHeight: leading(34), letterSpacing: -0.35, color: colors.ink },
+  h2: { fontFamily: fonts.bold, fontSize: 23, lineHeight: leading(27), letterSpacing: -0.25, color: colors.ink },
+  h3: { fontFamily: fonts.semibold, fontSize: 18, lineHeight: leading(23), color: colors.ink },
+  lead: { fontFamily: fonts.regular, fontSize: 17, lineHeight: leading(26), color: colors.ink2 },
+  body: { fontFamily: fonts.regular, fontSize: 16, lineHeight: leading(25), color: colors.ink },
+  small: { fontFamily: fonts.regular, fontSize: 14, lineHeight: leading(20), color: colors.ink3 },
+  label: { fontFamily: fonts.semibold, fontSize: 15, lineHeight: leading(20), color: colors.ink },
 };
 
 // The phone's text size, as React Native gives it (useWindowDimensions()

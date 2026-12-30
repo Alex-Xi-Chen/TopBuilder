@@ -3,7 +3,7 @@ import { Image, StyleSheet, Text, View, useWindowDimensions } from "react-native
 import { useIsFocused } from "@react-navigation/native";
 import { copy } from "../web/content";
 import { useApp } from "../app-context";
-import { colors, fonts, radius } from "../theme";
+import { colors, fonts, leading, radius } from "../theme";
 import { Button, Chip, ChipRow, H2, PageHead, Screen, Small } from "../ui";
 import { TourView } from "../tour-view";
 
@@ -147,5 +147,5 @@ const styles = StyleSheet.create({
   noteNumber: { width: 24, height: 24, borderRadius: 12, borderWidth: 1.5, borderColor: colors.ink, backgroundColor: colors.brand, alignItems: "center", justifyContent: "center", marginTop: 1 },
   noteNumberText: { fontFamily: fonts.bold, fontSize: 12, color: colors.ink },
   noteTitle: { fontFamily: fonts.semibold, fontSize: 16, color: colors.ink },
-  noteText: { fontFamily: fonts.regular, fontSize: 15, lineHeight: 22, color: colors.ink2 },
+  noteText: { fontFamily: fonts.regular, fontSize: 15, lineHeight: leading(22), color: colors.ink2 },
 });

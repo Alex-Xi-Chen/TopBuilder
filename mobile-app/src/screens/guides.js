@@ -5,7 +5,7 @@ import { copy } from "../web/content";
 import { guides, guidesUpdated } from "../web/guides";
 import { serviceKeys } from "../web/data";
 import { useApp } from "../app-context";
-import { colors, fonts, radius, type } from "../theme";
+import { colors, fonts, leading, radius, type } from "../theme";
 import { Actions, Button, Chip, ChipRow, H2, H3, ListLink, P, PageHead, Photo, Screen, Vignette } from "../ui";
 import { serviceImage } from "./shared";
 
@@ -125,8 +125,8 @@ export function GuideScreen({ route }) {
       </View>
       {guide.sections.map(([heading, body]) => (
         <View key={heading} style={{ gap: 8 }}>
-          <H2 style={{ fontSize: 21, lineHeight: 26 }}>{heading}</H2>
-          <P style={{ fontSize: 17, lineHeight: 27 }}>{body}</P>
+          <H2 style={{ fontSize: 21, lineHeight: leading(26) }}>{heading}</H2>
+          <P style={{ fontSize: 17, lineHeight: leading(27) }}>{body}</P>
         </View>
       ))}
       <View style={styles.takeaways}>
@@ -172,7 +172,7 @@ const styles = StyleSheet.create({
   meta: { fontFamily: fonts.medium, fontSize: 14, color: colors.ink3 },
   toc: { borderLeftWidth: 3, borderLeftColor: colors.brand, paddingLeft: 14, gap: 6 },
   tocTitle: { fontFamily: fonts.semibold, fontSize: 13, letterSpacing: 0.6, textTransform: "uppercase", color: colors.ink3 },
-  tocItem: { fontFamily: fonts.medium, fontSize: 15, lineHeight: 21, color: colors.ink2 },
+  tocItem: { fontFamily: fonts.medium, fontSize: 15, lineHeight: leading(21), color: colors.ink2 },
   takeaways: { gap: 12, padding: 20, borderRadius: radius.lg, backgroundColor: colors.sheet, borderWidth: 1, borderColor: colors.line },
   takeaway: { flexDirection: "row", gap: 10, alignItems: "flex-start" },
 });

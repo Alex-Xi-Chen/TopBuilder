@@ -11,7 +11,7 @@ import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { AppContext } from "../app-context";
 import { toWrite } from "../review-parts";
-import { colors, fonts } from "../theme";
+import { colors, fonts, leading } from "../theme";
 import { copy } from "../web/content";
 import { guides } from "../web/guides";
 import { AccountScreen, AuthScreen } from "../screens/account";
@@ -24,9 +24,6 @@ import { MatchScreen } from "../screens/match";
 import { AboutScreen, ContactScreen, HelpScreen, HowScreen, LegalScreen, ProsScreen, ReviewScreen } from "../screens/pages";
 import { WriteReviewScreen } from "../screens/reviews";
 import { TourScreen } from "../screens/tour";
-import { TrialScreen, trialBadges } from "../screens/trial";
-import { useStore } from "../stores/use-store";
-import { emulatorHost } from "../test-build";
 import { bar, close, largeTitle, theme } from "./header";
 import { navigationRef, unknown } from "./open";
 import { pages, sheetPages, tabs, titles } from "./routes";
@@ -157,15 +154,7 @@ const stacks = Object.fromEntries(
   tabs.map(({ tab, first }) => {
     const Stack = createNativeStackNavigator();
     const screensOfTab = pagesOf(Stack, [first, ...pages], screens);
-    return [
-      tab,
-      () => (
-        <Stack.Navigator screenOptions={bar}>
-          {screensOfTab}
-          {emulatorHost ? <Stack.Screen name="Trial" component={TrialScreen} options={largeTitle(colors.sheet)} /> : null}
-        </Stack.Navigator>
-      ),
-    ];
+    return [tab, () => <Stack.Navigator screenOptions={bar}>{screensOfTab}</Stack.Navigator>];
   }),
 );
 
@@ -186,13 +175,12 @@ function Message() {
 const Tabs = createBottomTabNavigator();
 function TabsScreen() {
   const { reviewsWaiting } = useContext(AppContext);
-  const trial = useStore(trialBadges);
   return (
     <View style={styles.fill}>
       <Tabs.Navigator screenOptions={{ headerShown: false, tabBarInactiveTintColor: colors.ink3 }}>
         {tabs.map(({ tab, first, label, icon, iconOn }) => {
           // The reviews the person can write now.
-          const waiting = first === "Account" ? reviewsWaiting : trial[first] || 0;
+          const waiting = first === "Account" ? reviewsWaiting : 0;
           return (
             <Tabs.Screen
               key={tab}
@@ -270,5 +258,5 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 12,
   },
-  messageText: { fontFamily: fonts.medium, fontSize: 15, lineHeight: 21, color: colors.paper },
+  messageText: { fontFamily: fonts.medium, fontSize: 15, lineHeight: leading(21), color: colors.paper },
 });

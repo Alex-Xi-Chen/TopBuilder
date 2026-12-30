@@ -9,7 +9,7 @@ import { useRoute, useScrollToTop } from "@react-navigation/native";
 import { SvgXml } from "react-native-svg";
 import { featureArt, messageArt, vignette } from "./web/drawing";
 import { nativeSvg } from "./svg";
-import { colors, fonts, radius, space, type } from "./theme";
+import { colors, fonts, leading, radius, space, type } from "./theme";
 
 export const photos = {
   hero: require("../assets/hero-renovation.webp"),
@@ -379,7 +379,7 @@ export function Check({ checked, onToggle, children, small, ...rest }) {
     <Pressable onPress={onToggle} accessibilityRole="checkbox" aria-checked={!!checked} style={styles.check} hitSlop={4} {...rest}>
       <View style={[styles.box, checked && styles.boxOn]}>{checked ? <Ionicons name="checkmark" size={16} color={colors.ink} /> : null}</View>
       <View style={{ flex: 1 }}>
-        {typeof children === "string" ? <Text style={[small ? type.small : styles.checkText, small && { color: colors.ink }, checked && !small && styles.checkDone]}>{children}</Text> : children}
+        {typeof children === "string" ? <Text style={[small ? type.small : type.body, small && { color: colors.ink }, checked && !small && styles.checkDone]}>{children}</Text> : children}
       </View>
     </Pressable>
   );
@@ -570,7 +570,7 @@ const styles = StyleSheet.create({
   linkOnInk: { color: colors.paper, textDecorationColor: colors.inkSoft },
   // A link on its own (see LinkText): 44 points tall at the least, its words centred in it.
   linkAlone: { alignSelf: "flex-start", minHeight: 44, justifyContent: "center" },
-  linkAloneText: { fontSize: 16, lineHeight: 22 },
+  linkAloneText: { fontSize: 16, lineHeight: leading(22) },
   chipScroll: { flexGrow: 0, marginHorizontal: -space.page },
   chipRow: { gap: 8, paddingHorizontal: space.page },
   chip: { minHeight: 40, borderWidth: 1.5, borderColor: colors.line2, borderRadius: radius.md, paddingHorizontal: 14, justifyContent: "center", backgroundColor: colors.paper },
@@ -617,7 +617,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     backgroundColor: colors.brand,
   },
-  badgeText: { fontFamily: fonts.bold, fontSize: 12, lineHeight: 16, color: colors.ink },
+  badgeText: { fontFamily: fonts.bold, fontSize: 12, lineHeight: leading(16), color: colors.ink },
   tag: {
     alignSelf: "flex-start",
     borderWidth: 1,
@@ -630,13 +630,13 @@ const styles = StyleSheet.create({
     color: colors.ink2,
     fontFamily: fonts.semibold,
     fontSize: 13,
-    lineHeight: 20,
+    lineHeight: leading(20),
   },
   card: { borderWidth: 1, borderColor: colors.line, borderRadius: radius.lg, backgroundColor: colors.paper, padding: 20, gap: 16 },
   sidePanel: { borderTopWidth: 3, borderTopColor: colors.ink, paddingTop: 18, gap: 14 },
   notice: { flexDirection: "row", gap: 10, alignItems: "flex-start", borderWidth: 1, borderColor: colors.brandLine, borderRadius: radius.md, backgroundColor: colors.brandWash, padding: 12 },
   noticeOk: { borderColor: "#a8d8bf", backgroundColor: colors.okWash },
-  noticeText: { fontFamily: fonts.regular, fontSize: 15, lineHeight: 22, color: colors.ink },
+  noticeText: { fontFamily: fonts.regular, fontSize: 15, lineHeight: leading(22), color: colors.ink },
   field: { gap: 6 },
   input: {
     minHeight: 50,
@@ -653,9 +653,9 @@ const styles = StyleSheet.create({
   textarea: { minHeight: 150 },
   inputError: { borderColor: colors.danger },
   inputDisabled: { borderColor: colors.line, backgroundColor: colors.sheet, color: colors.ink3 },
-  hint: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, color: colors.ink3 },
+  hint: { fontFamily: fonts.regular, fontSize: 14, lineHeight: leading(20), color: colors.ink3 },
   fieldError: { flexDirection: "row", gap: 6, alignItems: "flex-start", marginTop: 2 },
-  fieldErrorText: { flex: 1, fontFamily: fonts.semibold, fontSize: 15, lineHeight: 21, color: colors.danger },
+  fieldErrorText: { flex: 1, fontFamily: fonts.semibold, fontSize: 15, lineHeight: leading(21), color: colors.danger },
   options: { borderWidth: 1.5, borderColor: colors.field, borderRadius: radius.md, overflow: "hidden" },
   option: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 48, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: colors.paper },
   optionDivider: { borderTopWidth: 1, borderTopColor: colors.line },
@@ -667,10 +667,6 @@ const styles = StyleSheet.create({
   check: { flexDirection: "row", gap: 12, alignItems: "flex-start", paddingVertical: 2 },
   box: { width: 24, height: 24, marginTop: 1, borderWidth: 1.5, borderColor: colors.ink, borderRadius: radius.sm, alignItems: "center", justifyContent: "center", backgroundColor: colors.paper },
   boxOn: { backgroundColor: colors.brand },
-  // For one run on the simulators: is it the frame's missing hair that costs this
-  // row its second line on a 3x screen? The frame stays as it is, the lines take
-  // two hundredths of a point less.
-  checkText: { ...type.body, lineHeight: 24.99 },
   checkDone: { color: colors.ink3, textDecorationLine: "line-through", textDecorationColor: colors.line2 },
   progress: { gap: 8 },
   progressBar: { height: 10, borderRadius: 5, borderWidth: 1.5, borderColor: colors.ink, backgroundColor: colors.paper, overflow: "hidden" },
@@ -686,12 +682,12 @@ const styles = StyleSheet.create({
   faq: { borderTopWidth: 1, borderTopColor: colors.line },
   faqItem: { borderBottomWidth: 1, borderBottomColor: colors.line },
   faqSummary: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 16 },
-  faqQuestion: { flex: 1, fontFamily: fonts.semibold, fontSize: 17, lineHeight: 23, color: colors.ink },
+  faqQuestion: { flex: 1, fontFamily: fonts.semibold, fontSize: 17, lineHeight: leading(23), color: colors.ink },
   faqAnswer: { paddingBottom: 16, color: colors.ink2 },
   listLink: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: colors.line },
   listLinkCompact: { paddingVertical: 12 },
-  listLinkTitle: { fontFamily: fonts.semibold, fontSize: 17, lineHeight: 23, color: colors.ink },
-  listLinkSummary: { fontFamily: fonts.regular, fontSize: 15, lineHeight: 22, color: colors.ink3 },
+  listLinkTitle: { fontFamily: fonts.semibold, fontSize: 17, lineHeight: leading(23), color: colors.ink },
+  listLinkSummary: { fontFamily: fonts.regular, fontSize: 15, lineHeight: leading(22), color: colors.ink3 },
   drawing: { width: "100%", borderRadius: radius.md, overflow: "hidden", backgroundColor: colors.sheet },
   photo: { width: "100%", aspectRatio: 16 / 9, borderRadius: radius.lg, overflow: "hidden", backgroundColor: colors.sheet },
   photoImage: { position: "absolute", top: 0, left: 0, width: "100%", height: "100%" },

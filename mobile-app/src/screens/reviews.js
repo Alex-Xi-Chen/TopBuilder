@@ -13,7 +13,7 @@ import { clientRatingOf, liveStage } from "../reviews-data";
 import { BlockedSide, ClientRatingCard, NoReview, plain, ReviewPair, ReviewSide, scoreLabels, StarInput, useReportOrBlock } from "../review-parts";
 import { agreeActions, draftErrors, reviewStored, TEXT_MAX, writeCopy } from "../review-writing";
 import { STALE_AFTER } from "../reviews-store";
-import { colors, fonts, radius, type } from "../theme";
+import { colors, fonts, leading, radius, type } from "../theme";
 import { Button, Card, Check, Field, FieldError, LinkText, ListLink, Notice, P, Screen } from "../ui";
 import { formatDate, serviceLabel } from "./shared";
 
@@ -386,10 +386,10 @@ const styles = StyleSheet.create({
   group: { gap: 14 },
   empty: { gap: 14, alignItems: "flex-start", padding: 20, borderWidth: 1.5, borderStyle: "dashed", borderColor: colors.line2, borderRadius: radius.lg },
   card: { gap: 12, padding: 16 },
-  title: { fontFamily: fonts.semibold, fontSize: 19, lineHeight: 25, color: colors.ink },
+  title: { fontFamily: fonts.semibold, fontSize: 19, lineHeight: leading(25), color: colors.ink },
   meta: { gap: 4 },
-  metaText: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, color: colors.ink3 },
-  party: { fontFamily: fonts.regular, fontSize: 16, lineHeight: 22, color: colors.ink },
+  metaText: { fontFamily: fonts.regular, fontSize: 14, lineHeight: leading(20), color: colors.ink3 },
+  party: { fontFamily: fonts.regular, fontSize: 16, lineHeight: leading(22), color: colors.ink },
   partyPress: { alignSelf: "flex-start" },
   partyLabel: { fontFamily: fonts.regular, color: colors.ink2 },
   partyName: { fontFamily: fonts.semibold, color: colors.ink },
@@ -397,8 +397,8 @@ const styles = StyleSheet.create({
   writeHead: { gap: 8, paddingTop: 8 },
   areas: { gap: 8 },
   textField: { gap: 4 },
-  count: { alignSelf: "flex-end", fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, color: colors.ink3, fontVariant: ["tabular-nums"] },
-  note: { fontFamily: fonts.regular, fontSize: 15, lineHeight: 22, color: colors.ink2 },
+  count: { alignSelf: "flex-end", fontFamily: fonts.regular, fontSize: 14, lineHeight: leading(20), color: colors.ink3, fontVariant: ["tabular-nums"] },
+  note: { fontFamily: fonts.regular, fontSize: 15, lineHeight: leading(22), color: colors.ink2 },
   agree: { gap: 6 },
   // At the accessibility text sizes the two buttons no longer fit side by side: the second goes below.
   formActions: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 12, marginTop: 4 },

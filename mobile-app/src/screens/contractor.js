@@ -18,7 +18,7 @@ import { useApp } from "../app-context";
 import { onReturnToForeground } from "../foreground";
 import { moderationCopy } from "../moderation";
 import { plain, ReportButton, ScoreBars, Stars, useReportOrBlock } from "../review-parts";
-import { colors, fonts, LARGE_TEXT_SCALE, radius, space, type } from "../theme";
+import { colors, fonts, LARGE_TEXT_SCALE, leading, radius, space, type } from "../theme";
 import { Button, H2, H3, P, Screen } from "../ui";
 import { formatMonth, serviceLabel } from "./shared";
 
@@ -380,17 +380,17 @@ const styles = StyleSheet.create({
   total: { gap: 4 },
   average: { alignSelf: "flex-start" },
   averageRow: { flexDirection: "row", alignItems: "center", gap: 10 },
-  averageText: { fontFamily: fonts.display, fontSize: 30, lineHeight: 36, color: colors.ink },
-  count: { fontFamily: fonts.medium, fontSize: 15, lineHeight: 21, color: colors.ink2 },
+  averageText: { fontFamily: fonts.display, fontSize: 30, lineHeight: leading(36), color: colors.ink },
+  count: { fontFamily: fonts.medium, fontSize: 15, lineHeight: leading(21), color: colors.ink2 },
   breakdown: { gap: 10 },
-  miniTitle: { fontFamily: fonts.bold, fontSize: 16, lineHeight: 21, color: colors.ink },
+  miniTitle: { fontFamily: fonts.bold, fontSize: 16, lineHeight: leading(21), color: colors.ink },
   intro: { gap: 14 },
   facts: { gap: 16, borderTopWidth: 3, borderTopColor: colors.ink, paddingTop: 18 },
   fact: { gap: 4 },
-  factLabel: { fontFamily: fonts.semibold, fontSize: 14, lineHeight: 19, color: colors.ink3 },
-  factValue: { fontFamily: fonts.medium, fontSize: 16, lineHeight: 23, color: colors.ink },
+  factLabel: { fontFamily: fonts.semibold, fontSize: 14, lineHeight: leading(19), color: colors.ink3 },
+  factValue: { fontFamily: fonts.medium, fontSize: 16, lineHeight: leading(23), color: colors.ink },
   how: { gap: 10, padding: 18, borderRadius: radius.lg, backgroundColor: colors.sheet },
-  howText: { fontFamily: fonts.regular, fontSize: 15, lineHeight: 22, color: colors.ink2 },
+  howText: { fontFamily: fonts.regular, fontSize: 15, lineHeight: leading(22), color: colors.ink2 },
   // At least 44 points tall to touch: the room above and below its words
   // reaches into the box's gap and padding, short of the text above.
   howLink: { alignSelf: "flex-start", minHeight: 44, justifyContent: "center", marginTop: -6, marginBottom: -10 },
@@ -399,9 +399,9 @@ const styles = StyleSheet.create({
   list: { borderBottomWidth: 1, borderBottomColor: colors.line2 },
   review: { gap: 10, paddingVertical: 20, borderTopWidth: 1, borderTopColor: colors.line2 },
   reviewBody: { gap: 10 },
-  hiddenText: { fontFamily: fonts.regular, fontSize: 15, lineHeight: 22, color: colors.ink2 },
-  reviewText: { fontFamily: fonts.regular, fontSize: 16, lineHeight: 25, color: colors.ink },
-  by: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, color: colors.ink3 },
+  hiddenText: { fontFamily: fonts.regular, fontSize: 15, lineHeight: leading(22), color: colors.ink2 },
+  reviewText: { fontFamily: fonts.regular, fontSize: 16, lineHeight: leading(25), color: colors.ink },
+  by: { fontFamily: fonts.regular, fontSize: 14, lineHeight: leading(20), color: colors.ink3 },
   byName: { fontFamily: fonts.bold, color: colors.ink },
   request: { gap: 8 },
   bar: { borderTopWidth: 1, borderTopColor: colors.line, backgroundColor: colors.paper },

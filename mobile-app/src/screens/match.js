@@ -5,7 +5,7 @@ import { copy } from "../web/content";
 import { MATCH_ID, parsePostal, serviceKeys } from "../web/data";
 import { useApp } from "../app-context";
 import { sendDocument, displayName } from "../services";
-import { colors, fonts, radius, type } from "../theme";
+import { colors, fonts, leading, radius, type } from "../theme";
 import { Actions, Button, Card, Field, FieldError, H2, LinkText, Notice, Options, P, PageHead, Screen, SidePanel, Small, Vignette } from "../ui";
 import { isEmail } from "./shared";
 
@@ -281,7 +281,7 @@ export function MatchScreen() {
         </View>
       </Card>
       <SidePanel>
-        <H2 style={{ fontSize: 20, lineHeight: 25 }}>{copy.match.asideTitle}</H2>
+        <H2 style={{ fontSize: 20, lineHeight: leading(25) }}>{copy.match.asideTitle}</H2>
         {copy.match.aside.map((text, index) => (
           <View key={text} style={styles.miniStep}>
             <Text style={styles.miniNumber}>{index + 1}</Text>
@@ -318,7 +318,7 @@ function MatchDone() {
             <Button variant="secondary" onPress={() => nav.push("register")}>{copy.auth.freeSignup}</Button>
           </View>
         ) : null}
-        <H2 style={{ fontSize: 20, lineHeight: 25 }}>{copy.match.doneNext}</H2>
+        <H2 style={{ fontSize: 20, lineHeight: leading(25) }}>{copy.match.doneNext}</H2>
         <View style={{ gap: 12 }}>
           <Button block onPress={() => nav.openTab("checklists", { service })}>{copy.match.doneChecklist(name)}</Button>
           <Button block variant="secondary" onPress={() => nav.openTab("guides", { service })}>{copy.match.doneGuides(name)}</Button>
@@ -343,12 +343,12 @@ const styles = StyleSheet.create({
   choiceGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   choice: { width: "48.3%", borderWidth: 1.5, borderColor: colors.line2, borderRadius: radius.lg, padding: 8, gap: 4, backgroundColor: colors.paper },
   choiceSelected: { borderColor: colors.ink, backgroundColor: colors.brandWash, borderWidth: 2 },
-  choiceTitle: { fontFamily: fonts.semibold, fontSize: 15, lineHeight: 20, color: colors.ink, marginTop: 6 },
-  choiceBlurb: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 18, color: colors.ink3 },
+  choiceTitle: { fontFamily: fonts.semibold, fontSize: 15, lineHeight: leading(20), color: colors.ink, marginTop: 6 },
+  choiceBlurb: { fontFamily: fonts.regular, fontSize: 13, lineHeight: leading(18), color: colors.ink3 },
   // At the accessibility text sizes the two buttons no longer fit side by side: the second goes below.
   formActions: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 12, marginTop: 4 },
   miniStep: { flexDirection: "row", gap: 12, alignItems: "flex-start" },
-  miniNumber: { width: 26, height: 26, borderRadius: 13, overflow: "hidden", textAlign: "center", lineHeight: 26, backgroundColor: colors.sheet, fontFamily: fonts.bold, fontSize: 14, color: colors.ink },
+  miniNumber: { width: 26, height: 26, borderRadius: 13, overflow: "hidden", textAlign: "center", lineHeight: leading(26), backgroundColor: colors.sheet, fontFamily: fonts.bold, fontSize: 14, color: colors.ink },
   doneCard: { gap: 18, marginTop: 12 },
   doneAccount: { gap: 12, alignItems: "flex-start", padding: 16, borderRadius: radius.md, backgroundColor: colors.sheet },
   doneMark: { width: 56, height: 56, borderRadius: 28, borderWidth: 1.5, borderColor: colors.ink, backgroundColor: colors.brand, alignItems: "center", justifyContent: "center" },
