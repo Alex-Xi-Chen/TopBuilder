@@ -162,7 +162,7 @@ function Loading({ children }) {
 const styles = StyleSheet.create({
   page: { gap: 24 },
   // No wider, so that the orange block is on the first screen of the smallest iPhone too.
-  house: { maxWidth: 300, alignSelf: "center" },
+  house: { width: "100%", maxWidth: 300, alignSelf: "center" },
   match: { minHeight: 64, justifyContent: "center", gap: 4, padding: 16, borderRadius: radius.lg, backgroundColor: colors.brand },
   matchPressed: { backgroundColor: colors.brandDeep },
   matchTitle: type.heading,

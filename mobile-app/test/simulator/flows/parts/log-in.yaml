@@ -1,15 +1,22 @@
 # Logs in as WHO, one of the people in test/app-check/data.cjs, from any page
-# with the tabs, and ends on Account. Nobody may be logged in, and Account must
-# be at its first page.
+# with the tabs, and ends on Account, with their name in sight. Nobody may be
+# logged in, and Account must be at its first page. At a large text size most of
+# it has to be scrolled to; what stands well in sight is not scrolled at all.
 appId: com.topbuilderhome.app
 ---
 - tapOn:
     id: tab-Account
+- scrollUntilVisible:
+    element: "Log in"
+    centerElement: true
 - tapOn: "Log in"
 - extendedWaitUntil:
     visible: "Log in to TopBuilder"
     timeout: 15000
 # So that type.yaml can see what it has typed.
+- scrollUntilVisible:
+    element: "Show password"
+    centerElement: true
 - tapOn: "Show password"
 - runFlow:
     file: type.yaml
@@ -26,9 +33,18 @@ appId: com.topbuilderhome.app
 - pressKey: Enter
 # The button: the page's title is the same, and so is the button on Account,
 # which lies under the sheet.
+- scrollUntilVisible:
+    element:
+      text: "Log in"
+      below: "Forgot password?"
 - tapOn:
     text: "Log in"
     below: "Forgot password?"
+# The sheet closes once they are in, and Account keeps its place under it.
 - extendedWaitUntil:
-    visible: ${JSON.parse(PEOPLE)[WHO].name}
+    notVisible: "Forgot password?"
+    timeout: 30000
+- scrollUntilVisible:
+    element: ${JSON.parse(PEOPLE)[WHO].name}
+    direction: UP
     timeout: 30000

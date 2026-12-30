@@ -57,18 +57,24 @@ final class SwipeTests: XCTestCase {
   // The browser check measures the pages in the web build, and a phone lays some of
   // them out by other rules. Twice that went wrong on Home, unseen until a person looked
   // at the pictures: the drawing stood in the room of one as wide as the page, and the
-  // link beside a title ten points lower than the title.
+  // link beside a title ten points lower than the title. The drawing is there as long as
+  // no list is begun. Xcode takes the tests by name, so this one is before that.
   @MainActor
   func testHomeIsLaidOutAsInTheWebBuild() {
     let app = start()
     let words = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "TopBuilder helps you plan")).firstMatch
     XCTAssertTrue(words.waitForExistence(timeout: 15), "Home does not say what the app is for")
+    // 250 points on every phone; it was 273 on the smallest one, and 569 on an iPad.
     let title = app.navigationBars[home].staticTexts[home].firstMatch
-    XCTAssertLessThan(words.frame.minY - title.frame.maxY, 300, "the drawing takes more room than it has")
+    XCTAssertLessThan(words.frame.minY - title.frame.maxY, 260, "the drawing takes more room than it has")
+    // XCTest lists a title twice, and the tab has the same name: a title begins where
+    // the page's words do.
     let link = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "See all")).firstMatch.frame
-    let beside = app.staticTexts.matching(NSPredicate(format: "label == %@", "Guides")).allElementsBoundByIndex.map(\.frame).filter { $0.maxY > link.minY && $0.minY < link.maxY }
-    XCTAssertEqual(beside.count, 1, "beside \"See all\" there is not one title: \(beside), \(link)")
-    XCTAssertEqual(beside.first?.midY ?? 0, link.midY, accuracy: 1, "\"See all\" does not stand level with its title")
+    let titles = app.staticTexts.matching(NSPredicate(format: "label == %@", "Guides")).allElementsBoundByIndex.map(\.frame).filter { abs($0.minX - words.frame.minX) < 1 }
+    XCTAssertFalse(titles.isEmpty, "the guides have no title")
+    for one in titles {
+      XCTAssertEqual(one.midY, link.midY, accuracy: 1, "\"See all\" does not stand level with its title")
+    }
   }
 
   @MainActor

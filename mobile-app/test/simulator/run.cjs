@@ -63,7 +63,8 @@
 // After the flows a finger is drawn in from the left edge of the screen, which
 // goes one page back. Maestro's finger jumps, and iOS does not take it for one
 // that comes from there. So this is a test for Xcode itself, in swipe/, and
-// counts as one more flow, `swipe-from-edge`.
+// counts as one more flow, `swipe-from-edge`. What has to be measured on a phone,
+// because a browser lays it out by other rules, is measured there too.
 //
 // flows/parts/ is for what several flows share; nothing there runs by itself.
 // first.yaml runs before all others. A mistake in how one flow is written stops

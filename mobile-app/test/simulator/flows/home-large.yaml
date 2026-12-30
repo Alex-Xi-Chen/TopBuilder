@@ -1,6 +1,6 @@
 # Home at the text size accessibility-large, at which every flow runs whose name
-# ends in -large (see run.cjs): for somebody new from its top to its end, and
-# with a list in use, whose row holds all that a row can hold.
+# ends in -large (see run.cjs): for somebody new from its top to its end, with a
+# list in use, whose row holds all that a row can hold, and signed in.
 appId: com.topbuilderhome.app
 ---
 - runFlow: parts/start.yaml
@@ -40,4 +40,24 @@ appId: com.topbuilderhome.app
     centerElement: true
     timeout: 60000
 - waitForAnimationToEnd
+# The orange block and its dark words lie beneath the bar here. On iOS 26.5 the clock
+# was white on this picture, twice out of two times, when nothing kept it dark (clock
+# in src/nav/navigator.js), and at the ordinary text size on none: so look at it.
 - takeScreenshot: home-large-list
+
+# The homeowner without jobs, and their two requests, whose rows have a value beside
+# their name, or beneath it where there is no room.
+- runFlow:
+    file: parts/log-in.yaml
+    env:
+      WHO: planning
+- tapOn:
+    id: tab-Home
+- tapOn:
+    id: tab-Home
+- scrollUntilVisible:
+    element: ".*, Replied, Sent .*"
+    centerElement: true
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: home-large-signed-in

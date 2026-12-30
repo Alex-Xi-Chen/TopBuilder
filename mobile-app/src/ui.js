@@ -227,7 +227,8 @@ export const InGroup = createContext(false);
 //
 // The link is 44 points tall to be touched, and takes the room of its words only: what
 // it has above and below them lies over the empty room around, or a title with a link
-// would stand further from its rows than one without.
+// would stand further from its rows than one without. (A phone forgets such a margin
+// for what stands at the start of a line that can wrap: hence `titleLink`.)
 export function Group({ title, action, note, children }) {
   const rows = React.Children.toArray(children);
   const { fontScale } = useWindowDimensions();
@@ -237,7 +238,7 @@ export function Group({ title, action, note, children }) {
       {title || action ? (
         <View style={styles.groupHead}>
           {title ? <Heading style={styles.groupTitle}>{title}</Heading> : null}
-          {action?.[1] ? <LinkText onPress={action[1]} style={[styles.shrinks, { marginVertical: around }]}>{action[0]}</LinkText> : action ? <Text style={[type.second, styles.shrinks]}>{action[0]}</Text> : null}
+          {action?.[1] ? <LinkText onPress={action[1]} style={[styles.titleLink, { marginVertical: around }]}>{action[0]}</LinkText> : action ? <Text style={[type.second, styles.shrinks]}>{action[0]}</Text> : null}
         </View>
       ) : null}
       {rows.length ? (
@@ -387,8 +388,14 @@ export function MessageArt({ style }) {
 }
 
 const house = houseWithoutWords(houseSection(() => "", () => ""));
+// `style` says how wide it is, with a `maxWidth` too. That needs a view of its own: a
+// phone works out a view's height from the width it had before its `maxWidth`.
 export function HouseDrawing({ style }) {
-  return <Drawing svg={house} style={[{ aspectRatio: 580 / 384 }, style]} />;
+  return (
+    <View style={style}>
+      <Drawing svg={house} style={{ aspectRatio: 580 / 384 }} />
+    </View>
+  );
 }
 
 // The frame sets the size; the image fills it. (Sized directly, an image can
@@ -702,6 +709,7 @@ const styles = StyleSheet.create({
   group: { gap: 8 },
   groupHead: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 12 },
   groupTitle: { flexGrow: 1, flexShrink: 1 },
+  titleLink: { flexShrink: 1, alignSelf: "center" },
   // The hair of a line around the box is for a white page.
   rows: { borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, overflow: "hidden", backgroundColor: colors.paper },
   rowLine: { height: StyleSheet.hairlineWidth, marginLeft: 16, backgroundColor: colors.line2 },
