@@ -21,6 +21,7 @@ const live = copy.liveReviews;
 const request = (text, daysAgo) => ({ service: "home", postal: "", message: `Test request: ${text}`, status: "new", daysAgo });
 const later = request("a new back door, sent from another phone.", 0);
 const another = request("a wider gate for the garden.", 2);
+const slow = "Test request: a new floor for the hall.";
 // What Your requests shows of them, by their first lines, newest first.
 const planned = requestPlan.planning.map(({ message }) => message.split("\n")[0]).reverse();
 const requestsShown = async (page) => (await lines(page)).filter((line) => line.startsWith("Test request: "));
@@ -90,6 +91,14 @@ const passTime = (page, ms) =>
   page.evaluate((more) => {
     const { now } = Date;
     Date.now = () => now() + more;
+  }, ms);
+
+// What the app would wait for `ms` it waits for half a second, until it is
+// loaded again.
+const hurry = (page, ms) =>
+  page.evaluate((long) => {
+    const { setTimeout: wait } = window;
+    window.setTimeout = (run, time, ...rest) => wait(run, time === long ? 500 : time, ...rest);
   }, ms);
 
 module.exports = {
@@ -319,6 +328,29 @@ module.exports = {
       await signIn(page, people.second);
       await requestsAre(page, [another.message]);
       for (const text of [later.message, ...planned]) assert.equal(await appHolds(page, text), false, text);
+    }],
+
+    ["a request that takes long to arrive is in the list once it has", async ({ page, net }) => {
+      const form = page.locator(shown("RequestProject"));
+      const press = (name) => form.getByRole("button", { name, exact: true }).click();
+      await page.evaluate(() => globalThis.__app.open.request("bathroom"));
+      await press(copy.match.next);
+      await form.getByLabel(copy.match.description, { exact: true }).fill(slow);
+      await press(copy.match.next);
+      // After fifteen seconds the form says that it takes longer than usual.
+      await hurry(page, 15000);
+      net.hold = toFirestore;
+      try {
+        await press(copy.match.submit);
+        await toast(page, copy.errors.sendSlow.replace("this page", "the app"));
+        await close(page).click();
+        await requestsAre(page, [another.message]);
+      } finally {
+        net.hold = null;
+        await net.letGo();
+      }
+      await requestsAre(page, [slow, another.message]);
+      await page.reload();
     }],
 
     ["what one person typed in a form is not there for the next", async ({ page, people }) => {

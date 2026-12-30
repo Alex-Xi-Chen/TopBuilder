@@ -36,12 +36,15 @@ function withTimeout(promise, ms) {
 // content again waits for the same write, so a retry never makes two requests.
 const waitingWrites = new Map();
 
-/** Stores one submission. Resolves to { ok: true } or { ok: false, message }. */
+/**
+ * Stores one submission. Resolves to { ok: true } or { ok: false, message }, with
+ * `arrival` if it is only slow: a promise that ends once it has been stored.
+ */
 export async function sendDocument(collectionName, fields) {
   const user = auth.currentUser;
   const key = `${collectionName}|${user?.uid || ""}|${JSON.stringify(fields)}`;
+  let write = waitingWrites.get(key);
   try {
-    let write = waitingWrites.get(key);
     if (!write) {
       const payload = { ...fields, source: "app", createdAt: serverTimestamp() };
       if (user) payload.uid = user.uid;
@@ -59,7 +62,8 @@ export async function sendDocument(collectionName, fields) {
     return { ok: true };
   } catch (error) {
     console.warn(`Could not send ${collectionName}`, error?.code || error);
-    return { ok: false, message: error?.code === "app/timeout" ? copy.errors.sendSlow.replace("this page", "the app") : copy.errors.sendFailed };
+    if (error?.code !== "app/timeout") return { ok: false, message: copy.errors.sendFailed };
+    return { ok: false, message: copy.errors.sendSlow.replace("this page", "the app"), arrival: write.promise };
   }
 }
 
