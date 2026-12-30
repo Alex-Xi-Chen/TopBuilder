@@ -8,6 +8,7 @@
 //
 // It imports nothing from React Native, so Node tests cover it
 // (test/review-writing.test.mjs).
+import { plain } from "./format.js";
 import { copy } from "./web/content.js";
 import { reviewDeadline, reviewTextProblem, validateReview } from "./web/reviews.js";
 import { SEND_TIMEOUT, sendErrorKind, waitingCount } from "./reviews-data.js";
@@ -52,9 +53,6 @@ export const writeCopy = {
     return sentence.endsWith(".") ? sentence : `${sentence}.`;
   },
 };
-
-// Typed by staff in the console: anything but text is no name.
-const plain = (value) => (typeof value === "string" ? value.trim() : "");
 
 // Homeowners rate the contractor in five areas, contractors the client in four.
 const scoreCount = (role) => (role === "homeowner" ? copy.reviews.categories : copy.reviews.clientCategories).length;

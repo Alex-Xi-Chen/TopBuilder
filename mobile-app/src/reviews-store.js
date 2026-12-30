@@ -44,7 +44,7 @@ import { reviewDeadline, toMillis } from "./web/reviews";
 
 // Shown again after this, the Reviews tab loads again (quietly), so a tab left
 // open does not go on showing what was true then.
-export const STALE_AFTER = 30000;
+export { STALE_AFTER } from "./stores/requests";
 
 // The site's clock, for a contractor profile's list (see loadPublishedReviews
 // in reviews-data.js): the Date header of a request to the website, in whole

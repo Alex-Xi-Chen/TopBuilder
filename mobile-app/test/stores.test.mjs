@@ -393,30 +393,40 @@ test("refresh tells of a change in the same user object", () => {
 // -------------------------------------------------------------- the messages
 
 test("a second message replaces the first and stays its own time", (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout"] });
+  // The times running, which here are over when the test says so.
+  const times = new Set();
+  t.mock.method(globalThis, "setTimeout", (run, ms) => {
+    const time = { run, ms };
+    times.add(time);
+    return time;
+  });
+  t.mock.method(globalThis, "clearTimeout", (time) => times.delete(time));
+  // Lets the only one be over, and gives its length.
+  const over = () => {
+    const [time, ...others] = times;
+    assert.deepEqual(others, [], "that of an older message has stopped");
+    times.clear();
+    time.run();
+    return time.ms;
+  };
   const announced = [];
   const { store, say } = createMessages({ announce: (text) => announced.push(text) });
   assert.deepEqual(store.get(), { text: "", id: 0 });
-  const first = "You are logged out."; // 19 characters: 2200 + 19 * 35 = 2865 ms
+  const first = "You are logged out.";
   say(first);
   assert.deepEqual(store.get(), { text: first, id: 1 });
-  t.mock.timers.tick(2800);
-  const second = "Clear ticks: done."; // 18 characters: 2830 ms
+  const second = "Clear ticks: done.";
   say(second);
   assert.deepEqual(store.get(), { text: second, id: 2 });
-  t.mock.timers.tick(2829); // long after the first one's time
-  assert.equal(store.get().text, second);
-  t.mock.timers.tick(1);
+  assert.equal(over(), 2200 + 18 * 35, "18 characters");
   assert.deepEqual(store.get(), { text: "", id: 2 });
   // The same words again are a new message, and no message stays longer than 7 seconds.
   say(second);
   assert.deepEqual(store.get(), { text: second, id: 3 });
   const long = "x".repeat(400);
   say(long);
-  t.mock.timers.tick(6999);
-  assert.equal(store.get().text, long);
-  t.mock.timers.tick(1);
-  assert.equal(store.get().text, "");
+  assert.equal(over(), 7000);
+  assert.deepEqual([store.get().text, times.size], ["", 0]);
   assert.deepEqual(announced, [first, second, second, long], "each is said once");
 });
 

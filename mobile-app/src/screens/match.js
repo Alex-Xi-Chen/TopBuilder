@@ -21,8 +21,9 @@ export const newMatch = (service = "") => ({
   phone: "",
   errors: {},
   done: null,
-  // Set when "Log in or create an account" on step 3 is pressed, until the
-  // account signed in to has filled in the name and email (see MatchScreen).
+  // Set when "Log in or create an account" on step 3 is pressed, or step 2 is
+  // left while a sign-in is on its way, until the account signed in to has
+  // filled in the name and email (see MatchScreen).
   signingIn: false,
 });
 
@@ -66,10 +67,11 @@ export function MatchScreen() {
   const [sending, setSending] = useState(false);
   const user = app.user;
 
-  // Signed in from step 3 (see below): the account fills in the name and email
-  // left empty, as it does on the way to step 3 when signed in already. Only
-  // once the sign-in is complete (`busy`, see AuthScreen): an account just made
-  // gets its name a moment after it is signed in, wherever the person is then.
+  // Signed in from step 3, or while step 2 was left (see below): the account
+  // fills in the name and email left empty, as it does on the way to step 3 when
+  // signed in already. Only once the sign-in is complete (`busy`, see
+  // AuthScreen): an account just made gets its name a moment after it is signed
+  // in, wherever the person is then.
   const { busy } = app.authDraft;
   useEffect(() => {
     if (busy || !match.signingIn || !user) return;
