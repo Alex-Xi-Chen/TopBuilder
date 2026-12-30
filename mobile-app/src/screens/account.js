@@ -462,16 +462,18 @@ const registerChecked = ["name", "email", "password", "confirm", "agree"];
 // Log in and Create account. The name, email and Terms tick are kept at app
 // level (`authDraft`, see App.js), shared by the two, so that Back or Close
 // does not lose them and the email typed in one is there in the other. There
-// too: whether a sign-in is on its way (`busy`), as one of the two can take the
-// other's place before it ends. The passwords are kept only here, with the page
-// they were typed in: they last while it lies under the Terms, and go with it
-// (Back, Close, the switch between Log in and Create account, a sign-in). A
-// password left in a page given up on is not filled in the next one, where
-// whoever opens it could show it, and the two pages never pass one to the other.
+// too: whether a sign-in is on its way (`busy`) and why the last one failed
+// (`failed`), as the form can be closed, or the other one take its place, before
+// it ends. The passwords are kept only here, with the page they were typed in:
+// they last while it lies under the Terms, and go with it (Back, Close, the
+// switch between Log in and Create account, a sign-in). A password left in a
+// page given up on is not filled in the next one, where whoever opens it could
+// show it, and the two pages never pass one to the other.
 // Sent with a field to fix, the form scrolls to the first and focuses it, and
 // VoiceOver and TalkBack say how many fields need attention; a sign-in that
-// fails says why, at the top. Signed in, it goes back to where it was opened:
-// Account, or the request form's step 3 (see MatchScreen).
+// fails says why, at the top of the form that is open by then, until the next
+// change or try. Signed in, it goes back to where it was opened: Account, or
+// the request form's step 3 (see MatchScreen).
 export function AuthScreen({ route }) {
   const app = useApp();
   const { nav, authDraft, setAuthDraft } = app;
@@ -480,8 +482,8 @@ export function AuthScreen({ route }) {
   const values = { name: "", email: "", agree: false, ...authDraft, ...passwords };
   const [visible, setVisible] = useState(false);
   const [errors, setErrors] = useState({});
-  const busy = Boolean(authDraft.busy);
-  const setBusy = (is) => setAuthDraft((draft) => ({ ...draft, busy: is }));
+  const { busy = false, failed = "" } = authDraft;
+  const keep = (patch) => setAuthDraft((draft) => ({ ...draft, ...patch }));
   // The scroll view, and each field's place in it and its input (or, for the
   // Terms, the check box), by key.
   const scrollRef = useRef(null);
@@ -496,8 +498,8 @@ export function AuthScreen({ route }) {
 
   const set = (key) => (value) => {
     if (key in passwords) setPasswords((current) => ({ ...current, [key]: value }));
-    else setAuthDraft((draft) => ({ ...draft, [key]: value }));
-    setErrors((current) => ({ ...current, [key]: undefined, form: undefined }));
+    keep(key in passwords ? { failed: "" } : { [key]: value, failed: "" });
+    setErrors((current) => ({ ...current, [key]: undefined }));
   };
   const field = (key) => ({ value: values[key], onChangeText: set(key), error: errors[key], inputRef: inputOf(key) });
 
@@ -508,7 +510,13 @@ export function AuthScreen({ route }) {
     if (app.user && !busy) nav.back();
   }, [app.user, busy, nav]);
 
+  // The reason is shown at the top of the form, which may be out of sight.
+  useEffect(() => {
+    if (failed) scrollRef.current?.scrollToTop();
+  }, [failed]);
+
   function showErrors(next) {
+    keep({ failed: "" });
     setErrors(next);
     showFieldErrors(next, isLogin ? loginChecked : registerChecked, {
       scrollRef,
@@ -530,7 +538,8 @@ export function AuthScreen({ route }) {
       showErrors(next);
       return;
     }
-    setBusy(true);
+    let reason = "";
+    keep({ busy: true, failed: "" });
     try {
       if (isLogin) {
         await signInWithEmailAndPassword(auth, email, values.password);
@@ -542,20 +551,17 @@ export function AuthScreen({ route }) {
         await updateProfile(credential.user, { displayName: name }).catch(() => {});
         // Its record, read at the sign-in, may have come with the email's name in
         // place of this one, which the form beneath is about to take over.
-        app.setProfile((profile) => ({ ...profile, name }));
+        app.setProfile({ uid: credential.user.uid, name });
         saveUserProfile(credential.user, { name }).then(app.setProfile).catch(() => {});
         sendEmailVerification(credential.user).catch(() => {});
         app.refreshUser();
         app.toast(copy.auth.registerSuccess);
       }
     } catch (error) {
-      const message = authErrorMessage(error);
-      setErrors({ form: message });
-      // The reason is shown at the top of the form, which may be out of sight.
-      scrollRef.current?.scrollToTop();
-      AccessibilityInfo.announceForAccessibility(message);
+      reason = authErrorMessage(error);
+      AccessibilityInfo.announceForAccessibility(reason);
     }
-    setBusy(false);
+    keep({ busy: false, failed: reason });
   }
 
   async function reset() {
@@ -573,11 +579,17 @@ export function AuthScreen({ route }) {
     }
   }
 
+  // To the other of the two. A reason that was read here stays behind.
+  function change() {
+    keep({ failed: "" });
+    nav.replace(isLogin ? "register" : "login");
+  }
+
   return (
     <Screen scrollRef={scrollRef}>
       <Image source={require("../../assets/logo.png")} style={styles.logo} accessibilityLabel="TopBuilder" />
       <Text style={type.h1} accessibilityRole="header">{isLogin ? copy.auth.loginTitle : copy.auth.registerTitle}</Text>
-      {errors.form ? <Notice icon="alert-circle-outline">{errors.form}</Notice> : null}
+      {failed ? <Notice icon="alert-circle-outline">{failed}</Notice> : null}
       {!isLogin ? <Field label={copy.auth.name} {...field("name")} onLayout={placeAt("name")} autoComplete="name" textContentType="name" maxLength={100} /> : null}
       <Field
         label={copy.auth.email}
@@ -612,10 +624,7 @@ export function AuthScreen({ route }) {
           <Check
             small
             checked={values.agree}
-            onToggle={() => {
-              setAuthDraft((draft) => ({ ...draft, agree: !draft.agree }));
-              setErrors((current) => ({ ...current, agree: undefined }));
-            }}
+            onToggle={() => set("agree")(!values.agree)}
             ref={inputOf("agree")}
             onLayout={placeAt("agree")}
             accessibilityHint={errors.agree}
@@ -631,7 +640,7 @@ export function AuthScreen({ route }) {
       <Button block onPress={submit} busy={busy}>{busy ? copy.auth.working : isLogin ? copy.auth.login : copy.auth.register}</Button>
       <P>
         {`${isLogin ? copy.auth.noAccount : copy.auth.hasAccount} `}
-        <LinkText inline onPress={() => nav.replace(isLogin ? "register" : "login")}>{isLogin ? copy.auth.freeSignup : copy.auth.login}</LinkText>
+        <LinkText inline onPress={change}>{isLogin ? copy.auth.freeSignup : copy.auth.login}</LinkText>
       </P>
       <Small>Google sign-in is not in the app yet. If you created your account with Google on topbuilderhome.com, keep using it there.</Small>
     </Screen>

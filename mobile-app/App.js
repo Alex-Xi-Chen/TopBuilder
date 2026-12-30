@@ -145,6 +145,13 @@ function TopBuilderApp() {
     [],
   );
 
+  // What an account's profile says, taken only for the account it belongs to: a
+  // new account's name is set after it is signed in, and by then it may have
+  // logged out and somebody else be there. What is not said stays as it was.
+  const takeProfile = useCallback((given) => {
+    if (given.uid === auth.currentUser?.uid) setProfile((held) => ({ ...held, ...given }));
+  }, []);
+
   // A message shown for a few seconds over the tab bar, or in the sheet while
   // that is open (nav/navigator.js draws it). VoiceOver and TalkBack say it
   // too, as it appears where the person may not be looking (or able to look).
@@ -201,7 +208,7 @@ function TopBuilderApp() {
       setUserVersion((n) => n + 1);
     },
     profile,
-    setProfile,
+    setProfile: takeProfile,
     authReady,
     match,
     setMatch,

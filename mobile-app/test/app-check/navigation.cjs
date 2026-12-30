@@ -126,8 +126,10 @@ async function newAccount(page, name, email) {
   const form = on(page, "CreateAccount");
   const typed = { [copy.auth.name]: name, [copy.auth.email]: email, [copy.auth.password]: PASSWORD, [copy.auth.confirmPassword]: PASSWORD };
   for (const [label, text] of Object.entries(typed)) await form.getByLabel(label, { exact: true }).fill(text);
-  // The box itself: the middle of its label is the link to the Terms.
-  await form.getByRole("checkbox").click({ position: { x: 12, y: 12 } });
+  // The box itself: the middle of its label is the link to the Terms. A tick
+  // from before stays, as what was typed does.
+  const agree = form.getByRole("checkbox");
+  if ((await agree.getAttribute("aria-checked")) !== "true") await agree.click({ position: { x: 12, y: 12 } });
   return form.getByRole("button", { name: copy.auth.register, exact: true });
 }
 
@@ -674,6 +676,119 @@ module.exports = {
       await isAt(page, "Account", []);
       await account.getByRole("heading", { name: people.homeowner.name, exact: true }).waitFor();
       await signOut(page);
+    }],
+
+    ["a sign-in that fails late says why in the form that is open by then", async ({ page, net, people, shot }) => {
+      const account = on(page, "Account");
+      const button = (name, text) => on(page, name).getByRole("button", { name: text, exact: true });
+      const why = (name, text) => on(page, name).getByText(text, { exact: true });
+      const wrong = copy.authErrors["auth/wrong-password"];
+      const password = on(page, "LogIn").getByLabel(copy.auth.password, { exact: true });
+      await openAccount(page);
+      await account.getByRole("button", { name: copy.auth.login, exact: true }).click();
+      await on(page, "LogIn").getByLabel(copy.auth.email, { exact: true }).fill(people.homeowner.email);
+      await password.fill("not-the-password");
+
+      // Its form closed, and opened again.
+      await pressAndHold(net, signingIn, button("LogIn", copy.auth.login));
+      await close(page).click();
+      await account.getByRole("button", { name: copy.auth.login, exact: true }).click();
+      await button("LogIn", copy.auth.working).waitFor();
+      await letGo(net);
+      await why("LogIn", wrong).waitFor();
+      await button("LogIn", copy.auth.login).waitFor();
+      await shot("why-the-log-in-failed");
+      // The next change takes the reason away, a password as well, and so does
+      // the next try.
+      await password.fill("not-the-password");
+      assert.equal(await why("LogIn", wrong).count(), 0, "gone with a change");
+      await button("LogIn", copy.auth.login).click();
+      await why("LogIn", wrong).waitFor();
+      await pressAndHold(net, signingIn, button("LogIn", copy.auth.login));
+      assert.equal(await why("LogIn", wrong).count(), 0, "gone with a try");
+
+      // The other form of the two, opened in its place.
+      await on(page, "LogIn").getByRole("link", { name: copy.auth.freeSignup, exact: true }).click();
+      await isAt(page, "Account", [], ["CreateAccount"]);
+      await letGo(net);
+      await why("CreateAccount", wrong).waitFor();
+      // And the other way round, with no form open when it fails: the next one
+      // that opens says so.
+      const taken = copy.authErrors["auth/email-already-in-use"];
+      await pressAndHold(net, signingIn, await newAccount(page, "Taken Tester", people.homeowner.email));
+      assert.equal(await why("CreateAccount", wrong).count(), 0);
+      await close(page).click();
+      await isAt(page, "Account", []);
+      await letGo(net);
+      await page.waitForTimeout(500);
+      await account.getByRole("button", { name: copy.auth.login, exact: true }).click();
+      await why("LogIn", taken).waitFor();
+      // Read here, it is not said again over the form that the person goes to.
+      await on(page, "LogIn").getByRole("link", { name: copy.auth.freeSignup, exact: true }).click();
+      await isAt(page, "Account", [], ["CreateAccount"]);
+      assert.equal(await why("CreateAccount", taken).count(), 0, "told once");
+      await close(page).click();
+    }],
+
+    ["a name that is set late is that of its own account only", async ({ page, net, people, own }) => {
+      // The account is there, and its name on the way. By the time that has
+      // been set, the person has closed the form and logged out, and somebody
+      // else has logged in.
+      const account = on(page, "Account");
+      const heading = (name) => account.getByRole("heading", { name, exact: true });
+      await openAccount(page);
+      await account.getByRole("button", { name: copy.auth.freeSignup, exact: true }).click();
+      await pressAndHold(net, settingName, await newAccount(page, "First Tester", own("first@example.test")));
+      await close(page).click();
+      await signOut(page);
+      await signIn(page, people.homeowner);
+      await page.waitForTimeout(500);
+      await letGo(net);
+      await toast(page, copy.auth.registerSuccess);
+      await page.waitForTimeout(500);
+      assert.equal(await heading("First Tester").count(), 0, "not the first one's name");
+      await heading(people.homeowner.name).waitFor();
+      await signOut(page);
+    }],
+
+    ["the request waits for the name of an account that is being made", async ({ page, net, own }) => {
+      const form = on(page, "RequestProject");
+      const name = form.getByLabel(copy.match.name, { exact: true });
+      const email = form.getByLabel(copy.match.email, { exact: true });
+      const next = form.getByRole("button", { name: copy.match.next, exact: true });
+      const ways = [
+        // Made from the request's last page: back to it, and to the page before.
+        async (made) => {
+          await requestUpToContact(page);
+          await track(form).click();
+          await on(page, "LogIn").getByRole("link", { name: copy.auth.freeSignup, exact: true }).click();
+          await made();
+          await back(page).click();
+          await isAt(page, "Home", [], ["RequestProject"]);
+          await form.getByRole("button", { name: copy.match.back, exact: true }).click();
+          await next.click();
+        },
+        // Made from Account, and the request opened meanwhile.
+        async (made) => {
+          await openAccount(page);
+          await on(page, "Account").getByRole("button", { name: copy.auth.freeSignup, exact: true }).click();
+          await made();
+          await close(page).click();
+          await requestUpToContact(page);
+        },
+      ];
+      for (const [n, way] of ways.entries()) {
+        const address = own(`waiting-${n + 1}@example.test`);
+        await way(async () => pressAndHold(net, settingName, await newAccount(page, `Waiting Tester ${n + 1}`, address)));
+        await name.waitFor();
+        await page.waitForTimeout(500);
+        assert.equal(await name.inputValue(), "", "not the start of the email address");
+        await letGo(net);
+        await holds(name, `Waiting Tester ${n + 1}`);
+        await holds(email, address);
+        await close(page).click();
+        await signOut(page);
+      }
     }],
 
     ["what a covered page does late leaves the page in front alone", async ({ page, net, people, own, shot }) => {

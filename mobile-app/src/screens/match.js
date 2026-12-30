@@ -99,9 +99,14 @@ export function MatchScreen() {
     if (match.step === 2) {
       patch.description = match.description.trim();
       if (patch.description.length < 10) errors.description = copy.match.errors.description;
-      // Fill in what the account already knows; the person can change it.
-      if (!match.name && user) patch.name = displayName(user, app.profile);
-      if (!match.email && user?.email) patch.email = user.email;
+      // Fill in what the account already knows; the person can change it. While
+      // a sign-in is on its way, the effect above does it once that is complete.
+      if (busy) {
+        patch.signingIn = true;
+      } else if (user) {
+        patch.name = match.name || displayName(user, app.profile);
+        patch.email = match.email || user.email || "";
+      }
     }
     if (match.step === 3) {
       patch.name = match.name.trim();
