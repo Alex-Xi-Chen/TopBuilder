@@ -56,6 +56,7 @@ const session = {
   flow: null,
   quietUntil: 0, // no calls to the service before this time
   told: false, // the person has been told the model is not available
+  show: null, // shows the messages on the screen in view, while there is one
 };
 
 const canCall = () => Boolean(ASSISTANT_SERVICE) && Date.now() >= session.quietUntil;
@@ -161,13 +162,16 @@ export function AssistantScreen() {
   // Two of these screens can be there at once, in the tab and in the sheet over
   // it. The one that comes into view reads the conversation again. The one that
   // is left ends a call under way, and what the phone would have replied stands
-  // in, as does a reply that was about to be shown.
+  // in, as does a reply that was about to be shown: by then the other one may
+  // be in view, so whatever is added is shown on the one that is.
   useFocusEffect(
     useCallback(() => {
       live.current = true;
+      session.show = setMessages;
       setMessages(session.messages);
       return () => {
         live.current = false;
+        if (session.show === setMessages) session.show = null;
         cancel.current?.();
         due.current?.();
       };
@@ -178,7 +182,7 @@ export function AssistantScreen() {
 
   function add(message) {
     session.messages = [...session.messages, message];
-    if (live.current) setMessages(session.messages);
+    session.show?.(session.messages);
   }
 
   function finish(flow, reply) {

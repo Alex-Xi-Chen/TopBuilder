@@ -461,12 +461,13 @@ const registerChecked = ["name", "email", "password", "confirm", "agree"];
 
 // Log in and Create account. The name, email and Terms tick are kept at app
 // level (`authDraft`, see App.js), shared by the two, so that Back or Close
-// does not lose them and the email typed in one is there in the other. The
-// passwords are kept only here, with the page they were typed in: they last
-// while it lies under the Terms, and go with it (Back, Close, the switch
-// between Log in and Create account, a sign-in). A password left in a page
-// given up on is not filled in the next one, where whoever opens it could show
-// it, and the two pages never pass one to the other.
+// does not lose them and the email typed in one is there in the other. There
+// too: whether a sign-in is on its way (`busy`), as one of the two can take the
+// other's place before it ends. The passwords are kept only here, with the page
+// they were typed in: they last while it lies under the Terms, and go with it
+// (Back, Close, the switch between Log in and Create account, a sign-in). A
+// password left in a page given up on is not filled in the next one, where
+// whoever opens it could show it, and the two pages never pass one to the other.
 // Sent with a field to fix, the form scrolls to the first and focuses it, and
 // VoiceOver and TalkBack say how many fields need attention; a sign-in that
 // fails says why, at the top. Signed in, it goes back to where it was opened:
@@ -479,7 +480,8 @@ export function AuthScreen({ route }) {
   const values = { name: "", email: "", agree: false, ...authDraft, ...passwords };
   const [visible, setVisible] = useState(false);
   const [errors, setErrors] = useState({});
-  const [busy, setBusy] = useState(false);
+  const busy = Boolean(authDraft.busy);
+  const setBusy = (is) => setAuthDraft((draft) => ({ ...draft, busy: is }));
   // The scroll view, and each field's place in it and its input (or, for the
   // Terms, the check box), by key.
   const scrollRef = useRef(null);
@@ -498,6 +500,14 @@ export function AuthScreen({ route }) {
     setErrors((current) => ({ ...current, [key]: undefined, form: undefined }));
   };
   const field = (key) => ({ value: values[key], onChangeText: set(key), error: errors[key], inputRef: inputOf(key) });
+
+  // The sign-in is complete: the page goes, and the passwords with it, also when
+  // it was the other of the two that sent it. A page closed or left in the
+  // meantime is not there any more, and nothing that is open by then moves.
+  useEffect(() => {
+    if (app.user && !busy) nav.back();
+  }, [app.user, busy, nav]);
+
   function showErrors(next) {
     setErrors(next);
     showFieldErrors(next, isLogin ? loginChecked : registerChecked, {
@@ -527,14 +537,17 @@ export function AuthScreen({ route }) {
         app.toast(copy.auth.loginSuccess);
       } else {
         const credential = await createUserWithEmailAndPassword(auth, email, values.password);
-        await updateProfile(credential.user, { displayName: name });
+        // The account is there even if its name could not be set: that can be
+        // put right in Profile.
+        await updateProfile(credential.user, { displayName: name }).catch(() => {});
+        // Its record, read at the sign-in, may have come with the email's name in
+        // place of this one, which the form beneath is about to take over.
+        app.setProfile((profile) => ({ ...profile, name }));
         saveUserProfile(credential.user, { name }).then(app.setProfile).catch(() => {});
         sendEmailVerification(credential.user).catch(() => {});
         app.refreshUser();
         app.toast(copy.auth.registerSuccess);
       }
-      // The passwords, used, go with the page.
-      nav.back();
     } catch (error) {
       const message = authErrorMessage(error);
       setErrors({ form: message });

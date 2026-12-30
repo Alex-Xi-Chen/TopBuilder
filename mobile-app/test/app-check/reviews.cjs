@@ -67,9 +67,11 @@ module.exports = {
       for (const text of [texts.pairHomeowner, texts.pairContractor]) await pair.getByText(text, { exact: true }).waitFor();
       assert.equal(await reportButtons(pair).count(), 1);
       await pair.getByRole("button", { name: moderationCopy.reportLabel(BUSINESS), exact: true }).waitFor();
-      // Two reviews to write: on the Reviews tab and on the Account tab.
+      // Two reviews to write: on the Reviews tab and on the Account tab, which
+      // says so in words and draws the number.
       await page.getByRole("tab", { name: withBadge(copy.account.reviews, 2), exact: true }).waitFor();
-      await page.getByRole("tab", { name: withBadge(copy.nav.account, 2), exact: true }).waitFor();
+      const accountTab = page.getByRole("tab", { name: withBadge(copy.nav.account, 2), exact: true });
+      await accountTab.getByText("2", { exact: true }).waitFor();
       await shot("stages-write");
       for (const title of [live.sentTitle, copy.reviews.publishedTitle, live.closedTitle]) {
         await toTop(page.getByRole("heading", { name: title, exact: true }));

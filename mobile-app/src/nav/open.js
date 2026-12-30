@@ -8,7 +8,7 @@ import { auth } from "../firebase";
 import { reportMessage } from "../moderation";
 import { emulatorHost } from "../test-build";
 import { decide, viewOf } from "./decide";
-import { fromWebsite, lastPages, pages, sheetPages, tabs } from "./routes";
+import { fromWebsite, lastPages, pages, requestPages, sheetPages, tabs } from "./routes";
 
 export const navigationRef = createNavigationContainerRef();
 
@@ -73,7 +73,7 @@ const actions = {
 
 // A name that is in no table is a mistake in the app: while the app is built or
 // tested it stops there, and a released app writes it down and does nothing.
-function unknown(name) {
+export function unknown(name) {
   const text = `No page is called "${name}"`;
   if (emulatorHost || __DEV__) throw new Error(text);
   console.error(text);
@@ -109,7 +109,7 @@ export const open = {
   },
   // Until Task 14 one page holds the whole form, at the step of its draft.
   requestAt(name) {
-    if (sheetPages.includes(name)) openForm("RequestProject");
+    if (requestPages.includes(name)) openForm("RequestProject");
     else unknown(name);
   },
   // Not for someone who is signed in already.
@@ -177,5 +177,6 @@ export const open = {
   },
 };
 
-// For the checks: where the app says it is.
-if (emulatorHost) globalThis.__app = { view: () => viewOf(root()) };
+// For the checks: where the app says it is, and the functions that move it, for
+// what no button does yet and for names that are wrong.
+if (emulatorHost) globalThis.__app = { view: () => viewOf(root()), open };

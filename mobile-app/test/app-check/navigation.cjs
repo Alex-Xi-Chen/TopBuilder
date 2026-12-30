@@ -1,15 +1,22 @@
 // Moving around, by the design's rules: tabs with a stack of pages each, and one
-// sheet over them. Nobody is signed in. A group of the browser check: see
-// run.cjs. What iOS itself draws and does (bars, swipes, the sheet's slide) is
-// looked at on simulators: see ../simulator/flows/navigation.yaml.
+// sheet over them. The first steps have nobody signed in; the last ones sign in
+// and out, or make an account, and leave the app signed out. A group of the
+// browser check: see run.cjs. What iOS itself draws and does (bars, swipes, the
+// sheet's slide) is looked at on simulators: see
+// ../simulator/flows/navigation.yaml.
 "use strict";
 
 const assert = require("node:assert/strict");
 const { tabs, titles } = require("../../src/nav/routes.js");
 const { copy } = require("../../src/web/content.js");
 const { guides } = require("../../src/web/guides.js");
-const { appTab, back, close, measure, onScreen, shown, until, view } = require("./page.cjs");
+const { all, BUSINESS, drafts, jobPlan, PASSWORD } = require("./data.cjs");
+const {
+  back, card, close, fillReview, groupsShown, listLink, measure, onScreen, openAccount, openReviews, sendReview, shown, signIn, signOut,
+  toast, toAuth, toFirestore, until, view, writeButton,
+} = require("./page.cjs");
 
+const live = copy.liveReviews;
 const titleOf = (id) => guides.find((guide) => guide.id === id).title;
 // The tabs in their order, each named like its first screen, and what that says
 // at its top. Not read from routes.js: that is where the app has them from.
@@ -23,10 +30,11 @@ const question = (page) => on(page, "Ask").getByRole("textbox", { name: copy.ass
 const guideLink = (scope, id) => scope.getByRole("link").filter({ hasText: titleOf(id) }).first();
 
 // Waits until the person is there: the tab, the pages in its stack and those in
-// the sheet, by name and, for a guide, by its id. What the app says of itself
-// is not enough, so the page in front has to be on the screen as well.
+// the sheet, by name; a guide by its id, and a page for one type of project with
+// that type ("Checklist kitchen"). What the app says of itself is not enough, so
+// the page in front has to be on the screen as well.
 async function isAt(page, first, stack, sheet = null) {
-  const nameOf = ({ name, params }) => (name === "Guide" ? params.id : name);
+  const nameOf = ({ name, params }) => (name === "Guide" ? params.id : [name, params?.service].filter(Boolean).join(" "));
   const { tab: name } = tabs.find((item) => item.first === first);
   const wanted = { tab: name, stack: [first, ...stack], sheet };
   let is;
@@ -36,8 +44,16 @@ async function isAt(page, first, stack, sheet = null) {
     return JSON.stringify(is) === JSON.stringify(wanted);
   }, { timeout: 5000, what: "the page" }).catch(() => assert.deepEqual(is, wanted));
   const front = (sheet || [first, ...stack]).at(-1);
-  if (front in titles) await on(page, front).waitFor();
-  else await on(page, "Guide").getByRole("heading", { name: titleOf(front), exact: true }).waitFor();
+  const guide = guides.find(({ id }) => id === front);
+  if (guide) await on(page, "Guide").getByRole("heading", { name: guide.title, exact: true }).waitFor();
+  else await on(page, front.split(" ")[0]).waitFor();
+}
+
+// Waits until the page of that name says it is that one: its title in the bar,
+// and in the page a heading that belongs to it.
+async function says(page, name, title, heading) {
+  await page.getByRole("heading", { name: title, exact: true }).and(page.locator('[aria-level="1"]')).waitFor();
+  await on(page, name).getByRole("heading", { name: heading, exact: true }).first().waitFor();
 }
 
 // The part of a page that scrolls: the page itself, or what is in it.
@@ -82,7 +98,59 @@ async function askAssistant(page, assistant, text, answer) {
   await on(page, "Ask").getByText(answer.text, { exact: true }).last().waitFor();
 }
 
+// Waits until a field holds exactly this.
+async function holds(field, text) {
+  await until(async () => (await field.inputValue()) === text, { timeout: 5000, what: "the field" }).catch(() => {});
+  assert.equal(await field.inputValue(), text);
+}
+
+// The request, opened on Home and filled in up to its last page but for who
+// sends it. Gives the form.
+async function requestUpToContact(page) {
+  const form = on(page, "RequestProject");
+  const next = form.getByRole("button", { name: copy.match.next, exact: true });
+  await tab(page, "Home").click();
+  await on(page, "Home").getByRole("button", { name: copy.home.primary, exact: true }).click();
+  await form.getByRole("radio", { name: new RegExp(`^${copy.services.bathroom}`) }).click();
+  await next.click();
+  await form.getByLabel(copy.match.description, { exact: true }).fill("Test request: new floor tiles.");
+  await next.click();
+  return form;
+}
+// The link on that page for somebody who is signed out (trackPrompt in
+// src/screens/match.js).
+const track = (form) => form.getByRole("link", { name: "Log in or create an account to track this request", exact: true });
+
+// Fills in Create your account, and gives its button.
+async function newAccount(page, name, email) {
+  const form = on(page, "CreateAccount");
+  const typed = { [copy.auth.name]: name, [copy.auth.email]: email, [copy.auth.password]: PASSWORD, [copy.auth.confirmPassword]: PASSWORD };
+  for (const [label, text] of Object.entries(typed)) await form.getByLabel(label, { exact: true }).fill(text);
+  // The box itself: the middle of its label is the link to the Terms.
+  await form.getByRole("checkbox").click({ position: { x: 12, y: 12 } });
+  return form.getByRole("button", { name: copy.auth.register, exact: true });
+}
+
+// What a page asks for just before the person leaves it: presses `button`, and
+// keeps the request of that kind on its way until letGo(), which can keep back
+// the one of another kind that follows it.
+async function pressAndHold(net, kind, button) {
+  net.hold = kind;
+  await button.click();
+  await until(() => net.held.length, { what: "the request" });
+}
+async function letGo(net, next = null) {
+  net.hold = next;
+  await net.letGo();
+  if (next) await until(() => net.held.length, { what: "the request after it" });
+}
+const signingIn = (request, url) => toAuth(request, url) && /accounts:(signInWithPassword|signUp)$/.test(url.pathname);
+const settingName = (request, url) => toAuth(request, url) && /accounts:update$/.test(url.pathname);
+const sendingReview = (request, url) => toFirestore(request, url) && /:commit$/.test(url.pathname);
+
 module.exports = {
+  people: ["homeowner", "contractor"],
+  jobs: { "job-write": jobPlan["job-write"] },
   steps: [
     ["each tab opens its first screen", async ({ page, shot }) => {
       const names = Object.keys(greetings);
@@ -317,6 +385,355 @@ module.exports = {
       await tab(page, "Ask").click();
       await isAtEnd(on(page, "Ask"));
       assert.equal(await question(page).inputValue(), "Half a question", "what was typed stays");
+    }],
+
+    ["a type of project goes along: its guides, its checklist, the request", async ({ page, own, shot }) => {
+      // The line over a guide's title leads to the guides of its type.
+      await tab(page, "Guides").click();
+      await guideLink(on(page, "Guides"), "kitchen-layout").click();
+      await isAt(page, "Guides", ["kitchen-layout"]);
+      await on(page, "Guide").getByRole("link").filter({ hasText: copy.services.kitchen }).first().click();
+      await isAt(page, "Guides", ["GuideType kitchen"]);
+      await says(page, "GuideType", "Kitchen guides", copy.guides.title);
+      const ofType = guides.filter(({ category }) => category === "kitchen");
+      await on(page, "GuideType").getByText(copy.guides.count(ofType.length, guides.length), { exact: true }).waitFor();
+      await shot("kitchen-guides");
+
+      // A guide's two buttons: the checklist of its type, and the request.
+      await guideLink(on(page, "GuideType"), "kitchen-layout").click();
+      await isAt(page, "Guides", ["GuideType kitchen", "kitchen-layout"]);
+      await on(page, "Guide").getByRole("button", { name: copy.guides.nextChecklist("kitchen"), exact: true }).click();
+      await isAt(page, "Checklists", ["Checklist kitchen"]);
+      await says(page, "Checklist", "Kitchen checklist", copy.services.kitchen);
+      await tab(page, "Guides").click();
+      await on(page, "Guide").getByRole("button", { name: copy.guides.nextMatch, exact: true }).click();
+      await isAt(page, "Guides", ["GuideType kitchen", "kitchen-layout"], ["RequestProject"]);
+
+      // The type is chosen there, in place of the one of an earlier guide: the
+      // web build does not say so, but the request that arrives does. Its last
+      // page leads to the same places.
+      const form = on(page, "RequestProject");
+      const email = own("type@example.test");
+      const next = form.getByRole("button", { name: copy.match.next, exact: true });
+      await next.click();
+      await form.getByLabel(copy.match.description, { exact: true }).fill("Test request: a longer counter.");
+      await next.click();
+      await form.getByLabel(copy.match.name, { exact: true }).fill("Type Tester");
+      await form.getByLabel(copy.match.email, { exact: true }).fill(email);
+      await form.getByRole("button", { name: copy.match.submit, exact: true }).click();
+      await form.getByRole("heading", { name: copy.match.doneTitle, exact: true }).waitFor();
+      assert.deepEqual((await all("inquiries", email)).map(({ service }) => service), ["kitchen"]);
+      await form.getByRole("button", { name: copy.match.doneGuides(copy.services.kitchen.toLowerCase()), exact: true }).click();
+      await isAt(page, "Guides", ["GuideType kitchen"]);
+    }],
+
+    ["a form further back in the sheet is gone back to, Close closes the whole sheet", async ({ page }) => {
+      const contactUs = (name) => on(page, name).getByRole("link", { name: copy.contact.title, exact: true });
+      const message = on(page, "Contact").getByLabel(copy.contact.message, { exact: true });
+      await openAccount(page);
+      await listLink(page, copy.contact.title).click();
+      await message.fill("Half a message");
+      await on(page, "Contact").getByRole("link", { name: copy.auth.privacy, exact: true }).click();
+      await isAt(page, "Account", [], ["Contact", "Privacy"]);
+      await contactUs("Privacy").click();
+      await isAt(page, "Account", [], ["Contact"]);
+      assert.equal(await message.inputValue(), "Half a message");
+      assert.equal(await back(page).count(), 0, "nothing beneath it");
+      await close(page).click();
+      await isAt(page, "Account", []);
+
+      // Three pages: the same form, not in the sheet yet, opens on top.
+      await on(page, "Account").getByRole("button", { name: copy.auth.freeSignup, exact: true }).click();
+      await on(page, "CreateAccount").getByRole("link", { name: copy.auth.terms, exact: true }).click();
+      await contactUs("Terms").click();
+      await isAt(page, "Account", [], ["CreateAccount", "Terms", "Contact"]);
+      await close(page).click();
+      await isAt(page, "Account", []);
+      assert.equal(await close(page).count(), 0, "the sheet is gone");
+    }],
+
+    ["an answer that Close cuts off stands in the Ask tab", async ({ page, assistant, shot }) => {
+      const use = on(page, "Ask").getByRole("button", { name: copy.assistant.useDraft, exact: true });
+      const toAssistant = on(page, "RequestProject").getByRole("link", { name: copy.assistant.launcher, exact: true });
+      // A request made ready in the tab: the form opens over it, and the
+      // assistant in the form goes on with the same conversation.
+      await tab(page, "Ask").click();
+      assistant.next("/draft", { draft: { postal: "M5V", timeline: "asap", budget: "25-75" } });
+      await question(page).fill("I want to renovate my kitchen: new cabinets, a longer counter and better light.");
+      await question(page).press("Enter");
+      await use.click();
+      await isAt(page, "Ask", [], ["RequestProject"]);
+      await toAssistant.click();
+      await isAt(page, "Ask", [], ["RequestProject", "Ask"]);
+      await use.click();
+      await isAt(page, "Ask", [], ["RequestProject"]);
+      await toAssistant.click();
+
+      // Asked there, and closed before the answer: the phone's own stands in.
+      const answer = assistant.next("/chat", "hold");
+      const asked = assistant.received.length;
+      await question(page).fill("How long does a building permit take?");
+      await question(page).press("Enter");
+      await until(() => assistant.received.length > asked, { what: "the question to be asked" });
+      await close(page).click();
+      await isAt(page, "Ask", []);
+      await on(page, "Ask").getByText(copy.assistant.fromGuide(titleOf("permit-timeline")), { exact: true }).waitFor({ timeout: 5000 });
+      await isAtEnd(on(page, "Ask"));
+      await shot("answer-after-close");
+      answer();
+    }],
+
+    ["each page opens under its name, with a heading of its own", async ({ page, people, shot }) => {
+      // From Account, signed out: pages in the tab, forms in the sheet.
+      const rows = [
+        [copy.nav.how, "How", copy.how.title],
+        [copy.help.title, "Help", copy.help.title],
+        [copy.pros.formTitle, "ForContractors", copy.pros.title],
+        [copy.review.title, "HowWeReview", copy.review.title],
+        ["About", "About", copy.about.title],
+        [copy.legal.privacy.title, "Privacy", copy.legal.privacy.title],
+        [copy.legal.terms.title, "Terms", copy.legal.terms.title],
+      ];
+      await openAccount(page);
+      for (const [row, name, heading] of rows) {
+        await listLink(page, row).click();
+        await isAt(page, "Account", [name]);
+        await says(page, name, titles[name], heading);
+        await back(page).click();
+        await isAt(page, "Account", []);
+      }
+      const button = (name) => on(page, "Account").getByRole("button", { name, exact: true });
+      const forms = [
+        [button(copy.auth.login), "LogIn", copy.auth.loginTitle],
+        [button(copy.auth.freeSignup), "CreateAccount", copy.auth.registerTitle],
+        [listLink(page, copy.contact.title), "Contact", copy.contact.title],
+      ];
+      for (const [opens, name, heading] of forms) {
+        await opens.click();
+        await isAt(page, "Account", [], [name]);
+        await says(page, name, titles[name], heading);
+        await close(page).click();
+        await isAt(page, "Account", []);
+      }
+
+      // From Home: the tour, and the request with what opens inside the sheet.
+      await tab(page, "Home").click();
+      await tab(page, "Home").click();
+      await on(page, "Home").getByRole("link", { name: copy.home.featuresLink.tour[0], exact: true }).click();
+      await isAt(page, "Home", ["Tour"]);
+      await says(page, "Tour", titles.Tour, copy.how.tourTitle);
+      await back(page).click();
+      await on(page, "Home").getByRole("button", { name: copy.home.primary, exact: true }).click();
+      await isAt(page, "Home", [], ["RequestProject"]);
+      await says(page, "RequestProject", titles.RequestProject, copy.match.title);
+      await on(page, "RequestProject").getByRole("link", { name: copy.assistant.launcher, exact: true }).click();
+      await isAt(page, "Home", [], ["RequestProject", "Ask"]);
+      await says(page, "Ask", titles.Ask, copy.assistant.title);
+      await close(page).click();
+
+      // Signed in. The first three are tabs of Account today: no button leads to
+      // each of them yet.
+      await signIn(page, people.homeowner);
+      const parts = [
+        ["requests", "Requests", copy.account.messagesTitle],
+        ["reviews", "Reviews", copy.account.reviewsTitle],
+        ["profile", "Profile", copy.account.profileTitle],
+      ];
+      for (const [open, name, heading] of parts) {
+        await page.evaluate((does) => globalThis.__app.open[does](), open);
+        await isAt(page, "Account", [name]);
+        await says(page, name, titles[name], heading);
+        await back(page).click();
+        await isAt(page, "Account", []);
+      }
+      await openReviews(page);
+      await card(page, "job-write").getByRole("link", { name: BUSINESS, exact: true }).click();
+      await isAt(page, "Account", ["Contractor"]);
+      await says(page, "Contractor", BUSINESS, BUSINESS);
+      await back(page).click();
+      await writeButton(page, "job-write").click();
+      await isAt(page, "Account", [], ["WriteReview"]);
+      await says(page, "WriteReview", titles.WriteReview, copy.reviews.write);
+      await shot("write-your-review");
+      await close(page).click();
+      await signOut(page);
+    }],
+
+    ["the request takes the name and email of an account made from its last page", async ({ page, net, own, shot }) => {
+      const form = await requestUpToContact(page);
+      const name = form.getByLabel(copy.match.name, { exact: true });
+      const toSignUp = on(page, "LogIn").getByRole("link", { name: copy.auth.freeSignup, exact: true });
+      const email = own("request@example.test");
+      await track(form).click();
+      await toSignUp.click();
+      // The account is there before its name is, and its record is read
+      // meanwhile, which has the email's name in it: neither counts yet.
+      await pressAndHold(net, settingName, await newAccount(page, "Request Tester", email));
+      await page.waitForTimeout(500);
+      await isAt(page, "Home", [], ["RequestProject", "CreateAccount"]);
+      await letGo(net);
+      await isAt(page, "Home", [], ["RequestProject"]);
+      await holds(name, "Request Tester");
+      await holds(form.getByLabel(copy.match.email, { exact: true }), email);
+      await shot("request-after-signing-up");
+      await form.getByRole("button", { name: copy.match.submit, exact: true }).click();
+      await form.getByRole("link", { name: copy.match.doneAccount, exact: true }).click();
+      await isAt(page, "Account", ["Requests"]);
+      await on(page, "Requests").getByText("Test request: new floor tiles.", { exact: false }).waitFor();
+      assert.deepEqual((await all("inquiries", email)).map((request) => request.name), ["Request Tester"]);
+      await signOut(page);
+
+      // Log in, opened in the form's place meanwhile, waits for the name as well.
+      await requestUpToContact(page);
+      await track(form).click();
+      await toSignUp.click();
+      await pressAndHold(net, signingIn, await newAccount(page, "Second Tester", own("request-2@example.test")));
+      await on(page, "CreateAccount").getByRole("link", { name: copy.auth.login, exact: true }).click();
+      await isAt(page, "Home", [], ["RequestProject", "LogIn"]);
+      await letGo(net, settingName);
+      await page.waitForTimeout(500);
+      await isAt(page, "Home", [], ["RequestProject", "LogIn"]);
+      await letGo(net);
+      await isAt(page, "Home", [], ["RequestProject"]);
+      await holds(name, "Second Tester");
+      await close(page).click();
+      await signOut(page);
+    }],
+
+    ["an account whose name could not be set counts all the same", async ({ page, net, own }) => {
+      await openAccount(page);
+      await on(page, "Account").getByRole("button", { name: copy.auth.freeSignup, exact: true }).click();
+      net.fail = settingName;
+      try {
+        await (await newAccount(page, "Nameless Tester", own("nameless@example.test"))).click();
+        await toast(page, copy.auth.registerSuccess);
+        await isAt(page, "Account", []);
+      } finally {
+        net.fail = null;
+      }
+      // The name typed is in the account's record all the same.
+      await on(page, "Account").getByRole("heading", { name: "Nameless Tester", exact: true }).waitFor();
+      await signOut(page);
+    }],
+
+    ["a sign-in that ends late closes its own form, and no other", async ({ page, net, people, own, shot }) => {
+      const account = on(page, "Account");
+      async function logInAndHold() {
+        await openAccount(page);
+        await account.getByRole("button", { name: copy.auth.login, exact: true }).click();
+        const form = on(page, "LogIn");
+        await form.getByLabel(copy.auth.email, { exact: true }).fill(people.homeowner.email);
+        await form.getByLabel(copy.auth.password, { exact: true }).fill(PASSWORD);
+        await pressAndHold(net, signingIn, form.getByRole("button", { name: copy.auth.login, exact: true }));
+      }
+
+      // Its form closed, and another one opened and typed in by then.
+      await logInAndHold();
+      await close(page).click();
+      await listLink(page, copy.contact.title).click();
+      const message = on(page, "Contact").getByLabel(copy.contact.message, { exact: true });
+      await message.fill("Typed while the sign-in was on its way");
+      await letGo(net);
+      await toast(page, copy.auth.loginSuccess);
+      await page.waitForTimeout(500);
+      await isAt(page, "Account", [], ["Contact"]);
+      assert.equal(await message.inputValue(), "Typed while the sign-in was on its way");
+      await shot("contact-after-a-late-sign-in", { toast: true });
+      await close(page).click();
+      await account.getByRole("heading", { name: people.homeowner.name, exact: true }).waitFor();
+      await signOut(page);
+
+      // The same with a new account, and in another tab.
+      await account.getByRole("button", { name: copy.auth.freeSignup, exact: true }).click();
+      await pressAndHold(net, signingIn, await newAccount(page, "Late Tester", own("late@example.test")));
+      await close(page).click();
+      await tab(page, "Home").click();
+      await on(page, "Home").getByRole("button", { name: copy.home.primary, exact: true }).click();
+      const postal = on(page, "RequestProject").getByLabel(copy.match.postal, { exact: true });
+      await postal.fill("M5V");
+      await letGo(net);
+      await toast(page, copy.auth.registerSuccess);
+      await page.waitForTimeout(500);
+      await isAt(page, "Home", [], ["RequestProject"]);
+      assert.equal(await postal.inputValue(), "M5V");
+      await close(page).click();
+      await signOut(page);
+
+      // The other form of the two, opened in its place, is done with as well.
+      await logInAndHold();
+      await on(page, "LogIn").getByRole("link", { name: copy.auth.freeSignup, exact: true }).click();
+      await isAt(page, "Account", [], ["CreateAccount"]);
+      await letGo(net);
+      await isAt(page, "Account", []);
+      await account.getByRole("heading", { name: people.homeowner.name, exact: true }).waitFor();
+      await signOut(page);
+    }],
+
+    ["what a covered page does late leaves the page in front alone", async ({ page, net, people, own, shot }) => {
+      // An account is there while its Terms are read: its form goes from under
+      // them, and they stay, alone in the sheet or on the request.
+      await openAccount(page);
+      await on(page, "Account").getByRole("button", { name: copy.auth.freeSignup, exact: true }).click();
+      await pressAndHold(net, signingIn, await newAccount(page, "Terms Tester", own("terms@example.test")));
+      await on(page, "CreateAccount").getByRole("link", { name: copy.auth.terms, exact: true }).click();
+      await isAt(page, "Account", [], ["CreateAccount", "Terms"]);
+      await letGo(net);
+      await isAt(page, "Account", [], ["Terms"]);
+      await close(page).click();
+      await signOut(page);
+
+      const form = await requestUpToContact(page);
+      await track(form).click();
+      await on(page, "LogIn").getByRole("link", { name: copy.auth.freeSignup, exact: true }).click();
+      await pressAndHold(net, signingIn, await newAccount(page, "Terms Tester", own("terms-2@example.test")));
+      await on(page, "CreateAccount").getByRole("link", { name: copy.auth.terms, exact: true }).click();
+      await isAt(page, "Home", [], ["RequestProject", "CreateAccount", "Terms"]);
+      await letGo(net);
+      await isAt(page, "Home", [], ["RequestProject", "Terms"]);
+      await back(page).click();
+      await isAt(page, "Home", [], ["RequestProject"]);
+      await holds(form.getByLabel(copy.match.name, { exact: true }), "Terms Tester");
+      await close(page).click();
+      await signOut(page);
+
+      // A review is stored while its Terms are read: the form gives way to the
+      // reviews once it is in view again, and not before.
+      await signIn(page, people.homeowner);
+      await openReviews(page);
+      await writeButton(page, "job-write").click();
+      await fillReview(page, "homeowner", drafts.homeowner);
+      net.hold = sendingReview;
+      await sendReview(page);
+      await until(() => net.held.length, { what: "the review on its way" });
+      await on(page, "WriteReview").getByRole("link", { name: copy.auth.terms, exact: true }).first().click();
+      await isAt(page, "Account", [], ["WriteReview", "Terms"]);
+      await letGo(net);
+      await toast(page, live.sentToast);
+      await page.waitForTimeout(500);
+      await isAt(page, "Account", [], ["WriteReview", "Terms"]);
+      await shot("terms-after-the-review", { toast: true });
+      await back(page).click();
+      await isAt(page, "Account", ["Reviews"]);
+      assert.deepEqual(await groupsShown(page), [[live.sentTitle, ["job-write"]]]);
+      await signOut(page);
+    }],
+
+    ["a name that is in no table stops a test build", async ({ page }) => {
+      const wrong = [["tab", "Nope"], ["tab", "GuidesTab", { name: "Contact" }], ["requestAt", "Contact"], ["last", "Contact"], ["website", "garage"]];
+      const before = await view(page);
+      for (const [does, ...given] of wrong) {
+        const said = await page.evaluate(([name, args]) => {
+          try {
+            globalThis.__app.open[name](...args);
+            return "nothing";
+          } catch (error) {
+            return error.message;
+          }
+        }, [does, given]);
+        const name = given.at(-1).name || given.at(-1);
+        assert.equal(said, `No page is called "${name}"`, `open.${does}(${JSON.stringify(given).slice(1, -1)})`);
+      }
+      assert.deepEqual(await view(page), before, "and nobody was moved");
     }],
   ],
 };

@@ -95,3 +95,37 @@ test("each page stands in its place once, and has a title", () => {
   const own = ["GuideType", "Guide", "Checklist", "Contractor"];
   assert.deepEqual([...first, ...pages, ...sheetPages].filter((name) => !titles[name]), own);
 });
+
+// Written out here once more, so that a title does not change unnoticed.
+test("the titles are the design's words", () => {
+  assert.deepEqual(titles, {
+    Home: "Your renovation",
+    Guides: "Guides",
+    Checklists: "Checklists",
+    Ask: "Ask",
+    Account: "Account",
+    Requests: "Your requests",
+    Reviews: "Reviews",
+    Profile: "Profile",
+    Help: "Help centre",
+    How: "How it works",
+    ForContractors: "For contractors",
+    HowWeReview: "How we review contractors",
+    About: "About TopBuilder",
+    Privacy: "Privacy Policy",
+    Terms: "Terms of Service",
+    Tour: "3D tour",
+    RequestProject: "Get matched",
+    RequestDetails: "Details",
+    RequestContact: "Contact",
+    LogIn: "Log in",
+    CreateAccount: "Create your account",
+    WriteReview: "Write your review",
+    Contact: "Contact us",
+    Report: "Report a review",
+    Apply: "Apply to join",
+    RequestSent: "Request sent",
+    ContactSent: "Message sent",
+    ApplySent: "Application sent",
+  });
+});

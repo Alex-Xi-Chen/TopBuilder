@@ -55,10 +55,13 @@ export function useOldNav() {
       back() {
         const { routes, index } = navigation.getState();
         const place = routes.findIndex((route) => route.key === key);
+        const parent = navigation.getParent();
         if (place > 0) own(StackActions.pop());
-        else if (place === 0 && navigation.getParent()?.getState().routes.at(-1).name === "Sheet") {
+        else if (place === 0 && parent?.getState().routes.at(-1).name === "Sheet" && parent.isFocused()) {
           // The sheet's first page: with it the sheet closes, unless the
-          // person is on another page over it by now, who goes on there.
+          // person is on another page over it by now, who goes on there. (It
+          // has to be this page's own sheet: a page that is gone is still told
+          // its old stack, and another sheet may be open by then.)
           if (index === 0) open.close();
           else own(CommonActions.reset({ index: index - 1, routes: routes.slice(1) }));
         }

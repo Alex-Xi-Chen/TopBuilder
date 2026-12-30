@@ -25,7 +25,7 @@ import { AboutScreen, ContactScreen, HelpScreen, HowScreen, LegalScreen, ProsScr
 import { WriteReviewScreen } from "../screens/reviews";
 import { TourScreen } from "../screens/tour";
 import { bar, close, largeTitle, theme } from "./header";
-import { navigationRef } from "./open";
+import { navigationRef, unknown } from "./open";
 import { pages, sheetPages, tabs, titles } from "./routes";
 
 // How far down the screen the sheet begins; 0 in the tabs.
@@ -89,8 +89,6 @@ const screens = {
   Terms: Legal,
 };
 
-// The pages of the sheet that Tasks 14 and 15 build are not here yet: today's
-// forms hold all their pages in one.
 const sheetScreens = {
   RequestProject: today(MatchScreen),
   LogIn: Auth,
@@ -130,8 +128,15 @@ const options = {
   Tour: { fullScreenGestureEnabled: false },
 };
 
-const pagesOf = (Stack, names, components) =>
-  names
+// The pages of the sheet that Tasks 14 and 15 build: today's forms hold all
+// their pages in one. Any other name without a page is a mistake, as links to
+// it would do nothing, and shows as soon as the app starts (see unknown()).
+const toCome = ["RequestDetails", "RequestContact", "RequestSent", "Report", "ContactSent", "Apply", "ApplySent"];
+
+const pagesOf = (Stack, names, components) => {
+  const missing = names.find((name) => !components[name] && !toCome.includes(name));
+  if (missing) unknown(missing);
+  return names
     .filter((name) => components[name])
     .map((name) => (
       <Stack.Screen
@@ -141,6 +146,7 @@ const pagesOf = (Stack, names, components) =>
         options={(props) => ({ title: titles[name], ...(typeof options[name] === "function" ? options[name](props) : options[name]) })}
       />
     ));
+};
 
 // Each tab has its own stack, with its first screen and the pages that open in
 // any tab.
