@@ -23,7 +23,11 @@
 // The people blocked on this phone are kept here too (see moderation.js): the
 // reviews they wrote are hidden wherever the app shows reviews. The list is
 // the phone's, not an account's: it stays whoever signs in or out.
-import { useCallback, useEffect, useRef, useState } from "react";
+//
+// The screens get it in two parts, useReviews() and useReviewDrafts(), each a
+// new object only when something in it has changed: a key pressed in a review
+// changes the drafts, and not what the lists show.
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { AppState } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { WEBSITE } from "./app-context";
@@ -33,6 +37,8 @@ import { keepBlocked } from "./moderation";
 import { createReviewsData, sendErrorKind } from "./reviews-data";
 import { draftsKey, markStored, readDraft, reportSend, reviewsToWrite, sendFailedText, spentDraftJobs, writeCopy } from "./review-writing";
 import { readJson, writeJson } from "./storage";
+import { account, messages } from "./stores";
+import { useStore } from "./stores/use-store";
 import { copy } from "./web/content";
 import { reviewDeadline, toMillis } from "./web/reviews";
 
@@ -75,6 +81,22 @@ const noDrafts = (uid) => ({ uid, saved: {}, ready: false });
 const draftOf = (saved, jobId) => (Object.prototype.hasOwnProperty.call(saved, jobId) ? saved[jobId] : undefined);
 const without = (saved, jobIds) => Object.fromEntries(Object.entries(saved).filter(([jobId]) => !jobIds.includes(jobId)));
 
+const ReviewsContext = createContext(null);
+const DraftsContext = createContext(null);
+export const useReviews = () => useContext(ReviewsContext);
+export const useReviewDrafts = () => useContext(DraftsContext);
+
+// Holds it all for the account signed in, and stands around every screen.
+export function ReviewsProvider({ children }) {
+  const uid = useStore(account.store, (now) => now.uid);
+  const [reviews, drafts] = useReviewsStore(uid, messages.say);
+  return (
+    <ReviewsContext.Provider value={reviews}>
+      <DraftsContext.Provider value={drafts}>{children}</DraftsContext.Provider>
+    </ReviewsContext.Provider>
+  );
+}
+
 // `reviews.status`: "idle" or "loading" until a load comes back, then "ready",
 // or "error" when the last load failed, unless it was a quiet one, which
 // keeps the list (see reloadReviews). `items` are those of the last load
@@ -83,10 +105,8 @@ const without = (saved, jobIds) => Object.fromEntries(Object.entries(saved).filt
 // need them), cleared only when the user changes. `loadedAt`: when they came.
 // `stored`: the jobs whose review a send from here has stored since then (see
 // markStored), kept the same way; the next load that comes back shows them.
-// `toast` shows the result of a send, and a reload that failed when asked
-// for (App's).
-export function useReviewsStore(user, toast) {
-  const uid = user?.uid || null;
+// `toast` shows the result of a send, and a reload that failed when asked for.
+function useReviewsStore(uid, toast) {
   const [state, setState] = useState(() => blank(uid));
   // The latest state, for changes made one after the other before a redraw
   // (as draftsNow, below).
@@ -99,34 +119,38 @@ export function useReviewsStore(user, toast) {
   const signedIn = useRef(uid);
   const newest = useRef(0);
 
-  // A quiet reload keeps the list on screen until the new one comes, and
-  // when the load fails (the app back in the foreground before its
-  // connection is, say), as a contractor's profile does (ContractorScreen). A
-  // load the person asked for (`asked`: pull-to-refresh on the Reviews tab)
-  // then says so in a toast, as nothing on screen changes. Any other load
-  // shows that it is loading, then the list or the error. Resolves once the
-  // load is over.
+  // A quiet reload keeps what is on the screen, the list or the error, until
+  // the new list comes, and when the load fails (the app back in the
+  // foreground before its connection is, say), as a contractor's profile does
+  // (ContractorScreen). A load the person asked for (`asked`: pull-to-refresh
+  // on the Reviews tab) then says so in a toast, as nothing on screen changes.
+  // Any other load shows that it is loading, then the list or the error.
+  // Resolves, once the load is over, to whether it went well. It counts as well
+  // if nobody is signed in, or if something newer has taken its place: then
+  // there is nothing to tell of it.
   const reloadReviews = useCallback(
     async ({ quiet = false, asked = false } = {}) => {
       const forUid = signedIn.current;
-      if (!forUid) return;
+      if (!forUid) return true;
       const load = (newest.current += 1);
       const current = () => newest.current === load && signedIn.current === forUid;
       const own = () => (stateNow.current.uid === forUid ? stateNow.current : blank(forUid));
-      const keep = quiet && stateNow.current.uid === forUid && stateNow.current.status === "ready";
+      const keep = quiet && ["ready", "error"].includes(own().status);
       if (!keep) show({ ...own(), status: "loading" });
       try {
         const { isContractor, items } = await reviewsData.loadReviews(forUid);
         // The newest load, so begun with or after each mark of `stored` (each
         // comes with a reload, see sendReviewDraft): it shows those reviews itself.
         if (current()) show({ status: "ready", uid: forUid, isContractor, items, loadedAt: Date.now(), stored: [] });
+        return true;
       } catch (error) {
-        if (!current()) return;
+        if (!current()) return true;
         console.warn("Could not load reviews", error?.code || error);
         // Kept, the list is still the newest load's (none began since), and
         // its `loadedAt` unchanged: shown again once old, the tab loads again.
         if (!keep) show({ ...own(), status: "error" });
         else if (asked) toast(copy.liveReviews.loadFailed);
+        return false;
       }
     },
     [show, toast],
@@ -150,17 +174,23 @@ export function useReviewsStore(user, toast) {
   );
 
   // A job's stage follows the clock (liveStage): it can be reviewed from its
-  // completion until its deadline. The tab and the count are drawn again at
-  // the next of those times, without a reload; what the server has by then
-  // is read at the next load. A timer waits at most about 24 days.
-  const [tick, setTick] = useState(0);
+  // completion until its deadline. `now` is the time that the list and the count
+  // go by: when the list came, then the last time that the clock changed
+  // something in it. That is a job's move to another group, or the moment a
+  // review of the user's own is public (past already when it comes, unless the
+  // phone's clock is slow). So they are drawn again right then, without a reload;
+  // what the server has by then is read at the next load. A timer waits at most
+  // about 24 days.
+  const [moved, setMoved] = useState(() => Date.now());
+  const now = Math.max(state.loadedAt, moved);
   useEffect(() => {
-    const now = Date.now();
-    const times = state.items.flatMap(({ job }) => [toMillis(job.completedAt), reviewDeadline(job)]).filter((time) => time > now);
+    const times = state.items
+      .flatMap(({ job, own }) => [toMillis(job.completedAt), reviewDeadline(job), toMillis(own?.visibleFrom)])
+      .filter((time) => time > now);
     if (!times.length) return undefined;
-    const timer = setTimeout(() => setTick((n) => n + 1), Math.min(Math.min(...times) - now + 100, 2147483647));
+    const timer = setTimeout(() => setMoved(Date.now()), Math.min(Math.min(...times) - Date.now() + 100, 2147483647));
     return () => clearTimeout(timer);
-  }, [state.items, tick]);
+  }, [state.items, moved]);
 
   // The drafts of the account signed in: { uid, saved, ready }, `saved` being
   // each draft as it was saved, by job id. `ready` once what the phone keeps
@@ -223,6 +253,10 @@ export function useReviewsStore(user, toast) {
   );
   const clearReviewDraft = useCallback((jobId) => changeDrafts((saved) => without(saved, [jobId])), [changeDrafts]);
 
+  // A send begins and ends in reviewsData, where React does not see it: counted,
+  // so that what shows it (`sending`, below) is drawn again at both.
+  const [sends, countSend] = useReducer((n) => n + 1, 0);
+
   // Sends the review of `item` (one of `reviews.items`) from its checked draft
   // (`entered`: rating, scores, text), as the website's submitLiveReview: the
   // screen waits for it at most SEND_TIMEOUT, and the result is handled the
@@ -246,7 +280,10 @@ export function useReviewsStore(user, toast) {
       if (!forUid) return false;
       const jobId = item.job.id;
       setReviewDraft(jobId, { sentAt: Date.now() });
-      return reportSend(reviewsData.sendReview(forUid, item, entered), {
+      const send = reviewsData.sendReview(forUid, item, entered);
+      countSend();
+      send.promise.then(countSend, countSend);
+      return reportSend(send, {
         stillHere: () => signedIn.current === forUid,
         slow: () => toast(writeCopy.slow),
         stored: (published, late) => {
@@ -276,23 +313,29 @@ export function useReviewsStore(user, toast) {
   const block = useCallback((authorUid) => blockedList.current?.block(authorUid), []);
   const unblockAll = useCallback(() => blockedList.current?.unblockAll(), []);
 
-  const reviews = state.uid === uid ? state : blank(uid);
+  const reviews = useMemo(() => (state.uid === uid ? state : blank(uid)), [state, uid]);
   // The draft of the review of `jobId`, or a new one (see readDraft).
-  const reviewDraft = (jobId) => {
-    const item = reviews.items.find((entry) => entry.job.id === jobId);
-    return readDraft(drafts.uid === uid ? draftOf(drafts.saved, jobId) : undefined, item?.role);
-  };
-  return {
-    reviews,
-    reloadReviews,
-    reviewsWaiting: reviewsToWrite(reviews, Date.now()),
-    reviewsData,
-    reviewDraft,
-    setReviewDraft,
-    clearReviewDraft,
-    sendReviewDraft,
-    blocked,
-    block,
-    unblockAll,
-  };
+  const reviewDraft = useCallback(
+    (jobId) => {
+      const item = reviews.items.find((entry) => entry.job.id === jobId);
+      return readDraft(drafts.uid === uid ? draftOf(drafts.saved, jobId) : undefined, item?.role);
+    },
+    [reviews.items, drafts, uid],
+  );
+  // The jobs whose review is on its way, by id, also once the screen has stopped
+  // waiting for it.
+  const sending = useMemo(
+    () => reviews.items.filter((item) => reviewsData.isSending(uid, item)).map(({ job }) => job.id),
+    [reviews.items, uid, sends],
+  );
+  return [
+    useMemo(
+      () => ({ reviews, reloadReviews, reviewsWaiting: reviewsToWrite(reviews, now), reviewsData, sending, now, blocked, block, unblockAll }),
+      [reviews, reloadReviews, sending, now, blocked, block, unblockAll],
+    ),
+    useMemo(
+      () => ({ reviewDraft, setReviewDraft, clearReviewDraft, sendReviewDraft }),
+      [reviewDraft, setReviewDraft, clearReviewDraft, sendReviewDraft],
+    ),
+  ];
 }

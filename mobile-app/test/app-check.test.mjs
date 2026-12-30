@@ -201,6 +201,14 @@ test("a page reaches 127.0.0.1 only, the website is answered in its place, and a
   const told = ["A request for another host, stopped: GET https://elsewhere.test/x", "A request for another host, stopped: POST https://topbuilderhome.com/form"];
   assert.deepEqual(problems.splice(0), told);
 
+  // Where Firestore's client looks for a network once its channel has failed:
+  // stopped like the rest, but no mistake of the app's. Only that one picture.
+  assert.equal(await ask("GET", "https://www.google.com/images/cleardot.gif?zx=made-up"), "stopped");
+  assert.deepEqual(problems.splice(0), []);
+  assert.equal(await ask("GET", "https://www.google.com/images/other.gif"), "stopped");
+  assert.equal(await ask("POST", "https://www.google.com/images/cleardot.gif"), "stopped");
+  assert.equal(problems.splice(0).length, 2);
+
   // Without a connection the website does not answer either, and what may not
   // be asked is told all the same.
   net.fail = () => true;

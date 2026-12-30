@@ -1,0 +1,85 @@
+// The requests the signed-in person has sent, newest first, for every screen
+// that shows them: { uid, status, items, loadedAt }.
+//
+// `status`: "idle" while nobody is signed in, "loading", "ready", or "failed"
+// when they could not be loaded. `items` are those of the last load that came
+// back for this account, also while the next one is on its way and after it
+// failed; `loadedAt` is when they came.
+//
+// They load when somebody signs in, once a request has arrived, and on "Try
+// again". And quietly, with what the screen says staying there until the answer
+// has come: when the list is pulled down, and when a screen that shows it comes
+// into view, or the app back to the foreground, and the list is old or could not
+// be loaded. One lost connection is enough for that (see loadInquiries in
+// services.js), and nobody should have to press a button to get over it.
+//
+// Nothing from one account is shown for another: what comes back for an account
+// no longer signed in, or after a newer load began, is dropped.
+import { copy } from "../web/content.js";
+import { createStore } from "./store.js";
+
+// A list older than this loads again when somebody looks at it, in ms.
+export const STALE_AFTER = 30000;
+
+const nobody = { uid: null, status: "idle", items: [], loadedAt: 0 };
+
+// `load(uid)` resolves to the requests of an account, `now()` is the time, and
+// `tell(text)` shows a message.
+export function createRequests({ load, now, tell }) {
+  const store = createStore(nobody);
+  // The newest load, whose answer is the one that counts, and whether it is
+  // still on its way.
+  let newest = 0;
+  let waiting = false;
+
+  // One load, for whoever is signed in. Resolves to whether that went well. It
+  // counts as well if nobody is signed in, or if something newer has taken its
+  // place: then there is nothing to tell of it.
+  async function begin() {
+    const { uid } = store.get();
+    if (!uid) return true;
+    const mine = (newest += 1);
+    waiting = true;
+    const items = await load(uid).catch(() => null);
+    if (mine !== newest) return true;
+    waiting = false;
+    if (items) store.set({ uid, status: "ready", items, loadedAt: now() });
+    // A list that is there stays, as old as it was.
+    else store.set((held) => (held.status === "ready" ? held : { ...held, status: "failed" }));
+    return Boolean(items);
+  }
+
+  // Shows that it loads.
+  function again() {
+    store.set((held) => (held.uid ? { ...held, status: "loading" } : held));
+    begin();
+  }
+
+  return {
+    store,
+    // Somebody else is signed in by now, or nobody (null).
+    signedIn(uid) {
+      newest += 1;
+      waiting = false;
+      store.set(uid ? { ...nobody, uid, status: "loading" } : nobody);
+      begin();
+    },
+    // The list was pulled down. Resolves to false if it could not be loaded,
+    // which a message says, unless the screen has words of its own for it.
+    async pull({ tell: say = true } = {}) {
+      const loaded = await begin();
+      if (!loaded && say) tell(copy.account.messagesFailed);
+      return loaded;
+    },
+    again,
+    // A request has arrived.
+    arrived: again,
+    // A screen that shows them has come into view, or the app is back in the
+    // foreground.
+    seen() {
+      const { status, loadedAt } = store.get();
+      if (waiting) return;
+      if (status === "failed" || (status === "ready" && now() - loadedAt > STALE_AFTER)) begin();
+    },
+  };
+}

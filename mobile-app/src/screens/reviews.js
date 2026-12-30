@@ -26,7 +26,7 @@ const order = ["write", "sent", "published", "closed", "upcoming"];
 // does (submitLiveReview), since other jobs may still be waiting above it.
 // `onShown` then, or when the job is not in the list that came.
 export function ReviewsPanel({ showJob, scrollTo, onShown }) {
-  const { nav, reviews, reloadReviews } = useApp();
+  const { nav, reviews, reloadReviews, now } = useApp();
   const live = copy.liveReviews;
   // Where the panel is in the scroll view, the card's group in the panel,
   // and the card in its group: the card's place is their sum.
@@ -78,7 +78,6 @@ export function ReviewsPanel({ showJob, scrollTo, onShown }) {
       </View>
     );
   }
-  const now = Date.now();
   const groups = Object.fromEntries(order.map((stage) => [stage, []]));
   items.forEach((item) => groups[liveStage(item, now)].push(item));
   const titles = { write: copy.reviews.waitingTitle, sent: live.sentTitle, published: copy.reviews.publishedTitle, closed: live.closedTitle, upcoming: live.upcomingTitle };
@@ -108,7 +107,7 @@ export function ReviewsPanel({ showJob, scrollTo, onShown }) {
 }
 
 function JobCard({ item, stage, now, roleLabel, onLayout }) {
-  const { nav, reviews, reviewDraft, reviewsData } = useApp();
+  const { nav, reviewDraft, sending } = useApp();
   const { hidden, canReport, reportOrBlock } = useReportOrBlock();
   const live = copy.liveReviews;
   const { job, role, own, other } = item;
@@ -146,7 +145,7 @@ function JobCard({ item, stage, now, roleLabel, onLayout }) {
     // before the send was through (a refusal takes the mark away, see
     // sendReviewDraft in reviews-store.js). Not while it is still on its way,
     // which the app has said. The button opens the draft.
-    const unsent = reviewDraft(job.id).sentAt !== null && !reviewsData.isSending(reviews.uid, item);
+    const unsent = reviewDraft(job.id).sentAt !== null && !sending.includes(job.id);
     body = (
       <>
         {other.state === "hidden" ? (

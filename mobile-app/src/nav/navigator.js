@@ -158,9 +158,9 @@ const stacks = Object.fromEntries(
   }),
 );
 
-// The short message (App.js says it). A native sheet covers everything that is
-// drawn beneath it, so the message is drawn over the tabs and again in the
-// sheet; only the one in front shows. It is not a live region as well: toast()
+// The short message (stores/messages.js). A native sheet covers everything that
+// is drawn beneath it, so the message is drawn over the tabs and again in the
+// sheet; only the one in front shows. It is not a live region as well: the store
 // has it said, and TalkBack would say it twice.
 function Message() {
   const { toastText } = useContext(AppContext);

@@ -9,6 +9,7 @@ import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-na
 import Svg, { Path } from "react-native-svg";
 import { copy } from "./web/content";
 import { useApp } from "./app-context";
+import { plain } from "./format";
 import { authorOf, blockedAuthor, blockNotice, moderationCopy, reportable, senderName } from "./moderation";
 import { open } from "./nav/open";
 import { wellFormed } from "./reviews-data";
@@ -22,9 +23,8 @@ export const scoreLabels = (side) => (side === "homeowner" ? copy.reviews.catego
 // The count on the Account and Reviews tabs, in words, for VoiceOver and TalkBack.
 export const toWrite = (n) => (n === 1 ? "1 review to write" : `${n} reviews to write`);
 
-// Staff type jobs, and can change a review, in the console: a value meant as
-// text that is anything else is shown as nothing, never handed to React.
-export const plain = (value) => (typeof value === "string" ? value.trim() : "");
+// Where the screens take it from until they are rebuilt (see format.js).
+export { plain };
 
 // The website's star icon: brand orange with an ink outline when on, white
 // with a grey one when off.

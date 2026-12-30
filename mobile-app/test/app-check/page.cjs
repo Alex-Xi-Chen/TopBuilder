@@ -17,6 +17,9 @@ const live = copy.liveReviews;
 
 const LOCAL = new Set(["127.0.0.1", "localhost"]);
 const SITE = new Set(["topbuilderhome.com", "www.topbuilderhome.com"]);
+// The picture by which Firestore's full client finds out whether there is any
+// network, once its channel has failed.
+const NETWORK_TEST = "https://www.google.com/images/cleardot.gif";
 // Where a test build asks the assistant service.
 const ASSISTANT = new URL(serviceAddress("127.0.0.1")).host;
 
@@ -29,10 +32,11 @@ const liteRead = (request, url) => toFirestore(request, url) && /:(batchGet|runQ
 
 // Every request of the page goes through here. Only 127.0.0.1 is reached: a
 // request for anywhere else is stopped, and is one of the `problems` that fail
-// the step. The website, which the app asks for the time (siteTime in
-// src/reviews-store.js), is answered here, and what the app asks the assistant
-// service goes to `assistant`, the group's own stand-in. Resolves to what a step
-// can do to the connection, nothing at first:
+// the step (all but NETWORK_TEST, which is no mistake of the app's). The
+// website, which the app asks for the time (siteTime in src/reviews-store.js),
+// is answered here, and what the app asks the assistant service goes to
+// `assistant`, the group's own stand-in. Resolves to what a step can do to the
+// connection, nothing at first:
 //
 //   net.fail     which requests fail, as without a connection: one of the kinds
 //                above, or any other test of (request, url)
@@ -68,7 +72,7 @@ async function connect(context, { assistant, problems }) {
     // The website may be read. Whatever is sent to it is stopped like the rest.
     const site = SITE.has(url.hostname) && ["GET", "HEAD"].includes(request.method());
     if (!site && !LOCAL.has(url.hostname)) {
-      stopped(request.method(), url);
+      if (request.method() !== "GET" || url.origin + url.pathname !== NETWORK_TEST) stopped(request.method(), url);
       return handled.abort("blockedbyclient");
     }
     if (net.fail?.(request, url)) return handled.abort("connectionrefused");
@@ -218,7 +222,7 @@ const pageShows = async (page, text) => (await (await inFront(page)).innerText()
 // may lie under another, or in a tab that is not shown.
 const appHolds = (page, text) => page.evaluate((wanted) => document.body.textContent.includes(wanted), text);
 
-// A date as the app shows it (formatDate in src/screens/shared.js), in the browser's time zone.
+// A date as the app shows it (formatDate in src/format.js), in the browser's time zone.
 const day = (page, ms) => page.evaluate((time) => new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "short", day: "numeric" }).format(new Date(time)), ms);
 
 // A value the app keeps on the phone (src/storage.js).
@@ -275,6 +279,17 @@ async function openAccount(page) {
   await back(page).waitFor({ state: "detached" });
 }
 
+// The app goes to the background and is back on the screen: the web build's
+// AppState follows the page's visibility.
+const awayAndBack = (page) =>
+  page.evaluate(() => {
+    for (const state of ["hidden", "visible"]) {
+      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }
+    delete document.visibilityState;
+  });
+
 async function signIn(page, person) {
   await openAccount(page);
   await page.getByRole("button", { name: copy.auth.login, exact: true }).click();
@@ -317,7 +332,7 @@ async function fillReview(page, side, { rating, scores, text }) {
 const sendReview = (page) => page.getByRole("button", { name: live.send, exact: true }).click();
 
 module.exports = {
-  accountOf, appHolds, appTab, back, bodyOf, camera, card, close, connect, day, dialog, fillReview, fromStorage, groupsShown, inFront,
-  lines, listLink, liteRead, measure, onScreen, openAccount, openReviews, pageShows, readsSettled, reportButtons, sendReview, shown,
-  signIn, signOut, toast, toAssistant, toAuth, toFirestore, toTop, until, view, withBadge, writeButton,
+  accountOf, appHolds, appTab, awayAndBack, back, bodyOf, camera, card, close, connect, day, dialog, fillReview, fromStorage, groupsShown,
+  inFront, lines, listLink, liteRead, measure, onScreen, openAccount, openReviews, pageShows, readsSettled, reportButtons, sendReview,
+  shown, signIn, signOut, toast, toAssistant, toAuth, toFirestore, toTop, until, view, withBadge, writeButton,
 };

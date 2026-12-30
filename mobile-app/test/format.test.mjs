@@ -1,0 +1,40 @@
+// How the app writes dates, names and counts, and tells an email address
+// (src/format.js). Runs with the other app tests: npm run test:app.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { checkId, formatDate, formatMonth, isEmail, needAttention, plain, serviceLabel } from "../src/format.js";
+import { copy } from "../src/web/content.js";
+import { serviceKeys } from "../src/web/data.js";
+
+test("a checklist item's id is the one 1.2.0 saved", () => {
+  assert.equal(checkId("kitchen", 1, 2), "kitchen-1-2");
+});
+
+test("a type of project by its key, and nothing for any other text", () => {
+  assert.deepEqual(serviceKeys.map(serviceLabel), serviceKeys.map((key) => copy.services[key]));
+  assert.ok(serviceKeys.map(serviceLabel).every(Boolean));
+  for (const typed of ["garage", "constructor", "Kitchen", "", undefined, null, {}]) assert.equal(serviceLabel(typed), "", String(typed));
+});
+
+test("dates as people here write them, and nothing for what is no date", () => {
+  const noon = new Date(2026, 11, 23, 12);
+  assert.equal(formatDate(noon), "Dec 23, 2026");
+  assert.equal(formatDate(noon.getTime()), "Dec 23, 2026");
+  assert.equal(formatMonth(noon), "December 2026");
+  for (const none of [undefined, null, "", 0, NaN, "yesterday", new Date(NaN)]) assert.deepEqual([formatDate(none), formatMonth(none)], ["", ""], String(none));
+});
+
+test("what looks like an email address", () => {
+  for (const good of ["anna@example.test", "a.b+c@mail.example.test"]) assert.ok(isEmail(good), good);
+  for (const bad of ["", "anna", "anna@example", "anna@ example.test", "anna@@example.test", "anna@example.test and more"]) assert.ok(!isEmail(bad), bad);
+});
+
+test("how many fields need attention", () => {
+  assert.equal(needAttention(1), "1 field needs attention.");
+  assert.equal(needAttention(3), "3 fields need attention.");
+});
+
+test("text that staff typed, and nothing for anything else", () => {
+  assert.equal(plain("  Kitchen cabinets "), "Kitchen cabinets");
+  for (const other of [undefined, null, 7, {}, ["Kitchen"]]) assert.equal(plain(other), "");
+});

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Alert, Image, Platform, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "@react-navigation/native";
@@ -18,12 +18,13 @@ import { MATCH_ID } from "../web/data";
 import { useApp } from "../app-context";
 import { auth } from "../firebase";
 import { deleteAccount, deletionCheck, moderationCopy, senderName } from "../moderation";
-import { authErrorMessage, deleteUserProfile, displayName, loadInquiries, providerLabel, saveUserProfile, sendNow } from "../services";
+import { authErrorMessage, deleteUserProfile, displayName, providerLabel, saveUserProfile, sendNow } from "../services";
+import { account, requests } from "../stores";
+import { useStore } from "../stores/use-store";
 import { colors, fonts, radius, type } from "../theme";
 import { ask, Button, Card, Check, Field, H2, H3, LinkText, moveFocusTo, Notice, P, Photo, Screen, Small, Tabs } from "../ui";
 import { toWrite } from "../review-parts";
 import { draftsKey } from "../review-writing";
-import { STALE_AFTER } from "../reviews-store";
 import { removeKey } from "../storage";
 import { versionLine } from "../test-build";
 import { LegalLinks } from "./match";
@@ -69,7 +70,6 @@ export function AccountScreen({ route }) {
   const app = useApp();
   const { nav, user } = app;
   const { params } = route;
-  const requests = useRef(null);
   const scrollRef = useRef(null);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -117,7 +117,7 @@ export function AccountScreen({ route }) {
   // scroll position and the focus on the tab just chosen.
   function refresh() {
     setRefreshing(true);
-    Promise.all([app.reloadReviews({ quiet: true, asked: tab === "reviews" }), tab === "requests" ? requests.current?.reload() : null]).finally(() => setRefreshing(false));
+    Promise.all([app.reloadReviews({ quiet: true, asked: tab === "reviews" }), tab === "requests" ? requests.pull() : null]).finally(() => setRefreshing(false));
   }
   return (
     <Screen
@@ -138,7 +138,7 @@ export function AccountScreen({ route }) {
       {!user.emailVerified && providerLabel(user) !== "Google" ? <VerifyBanner /> : null}
       <Tabs items={tabs} value={tab} onChange={(key) => nav.setParams({ tab: key, jobId: undefined })} />
       <H2>{tabTitles[tab]}</H2>
-      {tab === "requests" ? <Requests ref={requests} /> : null}
+      {tab === "requests" ? <Requests /> : null}
       {/* After a review is sent, `params.jobId` is its job: the panel shows its card once, then forgets it. */}
       {tab === "reviews" ? (
         <ReviewsPanel
@@ -191,7 +191,7 @@ function BlockedPeople() {
 function LogOut() {
   const app = useApp();
   function logOut() {
-    signOut(auth).then(() => app.toast(copy.auth.logoutSuccess)).catch(() => app.toast(copy.errors.generic));
+    account.leave(() => signOut(auth)).then(() => app.toast(copy.auth.logoutSuccess)).catch(() => app.toast(copy.errors.generic));
   }
   function confirm() {
     if (Platform.OS === "web") {
@@ -248,79 +248,34 @@ function VerifyBanner() {
   );
 }
 
-// The requests sent from this account, newest first. `ref.current.reload()`
-// loads them again for pull-to-refresh, keeping the list on screen until the
-// new one comes, and when they cannot be loaded, which a toast then says (as
-// on the Reviews tab, see reloadReviews); it resolves once the load is over.
-// The page stays alive while another is in front: when it is in view again,
-// a list that failed is loaded again, and quietly one that is old by then.
-function Requests({ ref }) {
-  const app = useApp();
-  const { toast } = app;
-  const [state, setState] = useState({ status: "loading", items: [] });
-  const uid = app.user.uid;
-  // The newest load: what any other brings back is dropped. `shown`: the
-  // latest state, for a load begun before a redraw.
-  const newest = useRef(0);
-  const shown = useRef(state);
-  const show = useCallback((next) => {
-    shown.current = next;
-    setState(next);
-  }, []);
+// The requests sent from this account, newest first (see stores/requests.js,
+// which also knows when they load again). The page stays alive while another is
+// in front of it.
+function Requests() {
+  const { nav } = useApp();
+  const list = useStore(requests.store);
+  useFocusEffect(useCallback(() => requests.seen(), []));
 
-  const load = useCallback(
-    async ({ quiet = false, asked = false } = {}) => {
-      const id = (newest.current += 1);
-      const keep = quiet && shown.current.status === "ready";
-      if (!keep) show({ ...shown.current, status: "loading" });
-      try {
-        const items = await loadInquiries(uid);
-        if (newest.current === id) show({ status: "ready", items, loadedAt: Date.now() });
-      } catch {
-        if (newest.current !== id) return;
-        if (!keep) show({ status: "error", items: [] });
-        else if (asked) toast(copy.account.messagesFailed);
-      }
-    },
-    [uid, show, toast],
-  );
-
-  useEffect(() => {
-    load();
-    return () => {
-      newest.current += 1; // gone, or loading again: what was on its way is dropped
-    };
-  }, [load, app.requestsVersion]);
-  useFocusEffect(
-    useCallback(() => {
-      const { status, loadedAt } = shown.current;
-      if (status === "error") load();
-      else if (status === "ready" && Date.now() - loadedAt > STALE_AFTER) load({ quiet: true });
-    }, [load]),
-  );
-
-  useImperativeHandle(ref, () => ({ reload: () => load({ quiet: true, asked: true }) }), [load]);
-
-  if (state.status === "loading") return <P>{copy.account.messagesLoading}</P>;
-  if (state.status === "error") {
+  if (list.status === "failed") {
     return (
       <View style={styles.empty}>
         <P>{copy.account.messagesFailed}</P>
-        <Button variant="secondary" onPress={app.requestsChanged}>Try again</Button>
+        <Button variant="secondary" onPress={requests.again}>Try again</Button>
       </View>
     );
   }
-  if (!state.items.length) {
+  if (list.status !== "ready") return <P>{copy.account.messagesLoading}</P>;
+  if (!list.items.length) {
     return (
       <View style={styles.empty}>
         <P>{copy.account.messagesEmpty}</P>
-        <Button onPress={() => app.nav.openTab("match")}>{copy.account.messagesEmptyButton}</Button>
+        <Button onPress={() => nav.openTab("match")}>{copy.account.messagesEmptyButton}</Button>
       </View>
     );
   }
   return (
     <View style={{ gap: 12 }}>
-      {state.items.map((item) => {
+      {list.items.map((item) => {
         const title = item.contractorId === MATCH_ID ? copy.account.matchRequest : copy.account.requestTo(item.contractorName);
         const status = copy.account.status[item.status] ? item.status : "new";
         const meta = [copy.services[item.service], formatDate(item.createdAt?.toDate?.())].filter(Boolean).join("  ·  ");
@@ -382,11 +337,11 @@ function ProfileForm() {
     </Card>
   );
 
-  // A token Firebase issues for `account`'s session now (a forced refresh),
+  // A token Firebase issues for the session of `current` now (a forced refresh),
   // for its claims: the server's own times (see deletionCheck in
   // moderation.js).
-  function tokenClaims(account) {
-    return () => getIdTokenResult(account, true).then((result) => result.claims);
+  function tokenClaims(current) {
+    return () => getIdTokenResult(current, true).then((result) => result.claims);
   }
 
   // What a deletion, or the check before its question, came to.
@@ -418,7 +373,7 @@ function ProfileForm() {
         tokenClaims: tokenClaims(current),
         send: (message) => sendNow("contactMessages", { name: senderName(app.profile?.name || current.displayName), email: current.email || "", message }),
         deleteProfile: deleteUserProfile,
-        deleteSignIn: deleteUser,
+        deleteSignIn: (signedIn) => account.leave(() => deleteUser(signedIn)),
         forgetDrafts: (uid) => removeKey(draftsKey(uid)),
       });
       tell(result);

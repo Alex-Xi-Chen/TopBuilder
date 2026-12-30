@@ -1,9 +1,6 @@
-// Small values kept on the phone: checklist ticks and the list being worked on.
-// The keys match the web app's localStorage keys.
+// Small values kept on the phone, as JSON: the checklist ticks and the list
+// being worked on (stores/checklists.js), and review drafts (reviews-store.js).
 import AsyncStorage from "@react-native-async-storage/async-storage";
-
-export const CHECKS_KEY = "topbuilder:checks";
-export const LIST_KEY = "topbuilder:checklist";
 
 export async function readJson(key, fallback) {
   try {

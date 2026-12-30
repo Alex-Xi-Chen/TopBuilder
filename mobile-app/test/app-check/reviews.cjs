@@ -13,9 +13,9 @@ const { copy } = require("../../src/web/content.js");
 const { reviewDocument } = require("../../src/web/reviews.js");
 const { accountExists, all, BUSINESS, completedOf, deadlineOf, drafts, jobPlan, MINUTE, signedInAgo, stored, texts, titleOf } = require("./data.cjs");
 const {
-  accountOf, appHolds, appTab, bodyOf, card, close, day, dialog, fillReview, fromStorage, groupsShown, lines, listLink, liteRead, onScreen,
-  openAccount, openReviews, pageShows, readsSettled, reportButtons, sendReview, shown, signIn, signOut, toast, toAuth, toFirestore, toTop,
-  until, withBadge, writeButton,
+  accountOf, appHolds, appTab, awayAndBack, bodyOf, card, close, day, dialog, fillReview, fromStorage, groupsShown, lines, listLink, liteRead,
+  onScreen, openAccount, openReviews, pageShows, readsSettled, reportButtons, sendReview, shown, signIn, signOut, toast, toAuth, toFirestore,
+  toTop, until, withBadge, writeButton,
 } = require("./page.cjs");
 
 const live = copy.liveReviews;
@@ -335,15 +335,10 @@ module.exports = {
       assert.ok(listed.length > 0, "the jobs are shown");
       net.fail = toFirestore;
       try {
-        // Back in the foreground (the web build's AppState follows the page's
-        // visibility), the jobs are loaded again, quietly: that load fails.
+        // Back in the foreground the jobs are loaded again, quietly: that load
+        // fails.
         const failed = page.waitForEvent("console", { predicate: (message) => message.text().startsWith("Could not load reviews"), timeout: 15000 });
-        await page.evaluate(() => {
-          for (const state of ["hidden", "visible"]) {
-            Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
-            document.dispatchEvent(new Event("visibilitychange"));
-          }
-        });
+        await awayAndBack(page);
         await failed;
         await page.waitForTimeout(500);
         // The list stays, with nothing on screen saying it could not be loaded.
@@ -353,7 +348,6 @@ module.exports = {
         await shot("reload-failed-kept");
       } finally {
         net.fail = null;
-        await page.evaluate(() => delete document.visibilityState);
       }
     }],
 
