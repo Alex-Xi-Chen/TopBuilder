@@ -14,11 +14,10 @@
 // services.js), and nobody should have to press a button to get over it.
 //
 // A load that fails is followed by one more a moment later, quietly too, and
-// then by none until somebody looks again. The connection often comes back
-// together with the person, and what their look begins fails all the same: until
-// Firestore's client has heard from the server again it takes itself for offline
-// and answers at once. A look while a load is on its way counts as well: what
-// was asked for before the app was left may be lost.
+// then by none until somebody looks again: the connection often comes back a
+// moment after the person, and what their look began has failed by then. A look
+// while a load is on its way counts as well: what was asked for before the app
+// was left may be lost.
 //
 // Nothing from one account is shown for another: what comes back for an account
 // no longer signed in, or after a newer load began, is dropped.

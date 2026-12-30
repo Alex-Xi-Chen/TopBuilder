@@ -13,8 +13,8 @@ const { copy } = require("../../src/web/content.js");
 const { REVIEW_DAYS } = require("../../src/web/reviews.js");
 const { completedOf, DAY, drafts, jobPlan, NOW, requestPlan, seed, seedRequests, stored, titleOf } = require("./data.cjs");
 const {
-  appHolds, appTab, awayAndBack, bodyOf, card, close, dialog, fillReview, fromStorage, groupsShown, lines, liteRead, openReviews, pageShows,
-  sendReview, shown, signIn, signOut, toast, toAuth, toFirestore, until, withBadge, writeButton,
+  appHolds, appTab, awayAndBack, bodyOf, card, close, dialog, fillReview, forRequests, forReviews, fromStorage, groupsShown, lines, liteRead,
+  openReviews, pageShows, sendReview, shown, signIn, signOut, toast, toAuth, toFirestore, until, withBadge, writeButton,
 } = require("./page.cjs");
 
 const live = copy.liveReviews;
@@ -38,11 +38,6 @@ async function lookAway(page) {
   await openTab(page, copy.nav.account);
 }
 
-// The requests come over the channel of Firestore's full client, the reviews
-// over lite.
-const overChannel = (sent, url) => toFirestore(sent, url) && !liteRead(sent, url);
-const forRequests = (sent, url) => overChannel(sent, url) && bodyOf(sent).includes('"addTarget"') && bodyOf(sent).includes('"inquiries"');
-
 // What the app writes down when one of the two lists could not be loaded.
 const notLoaded = (page, list, options) =>
   page.waitForEvent("console", { predicate: (message) => message.text().startsWith(`Could not load ${list}`), ...options });
@@ -50,9 +45,7 @@ const notLoaded = (page, list, options) =>
 const loadsInVain = (page, list, begin) => Promise.all([notLoaded(page, list), begin()]);
 
 // Until nothing brings the requests any more by itself: the one more that
-// follows a failure two seconds later has failed too. Only while Firestore's
-// client waits in vain for an answer: it takes itself for offline then, and a
-// load fails at once. (Refused, it tries again more and more slowly.)
+// follows a failure two seconds later has failed too.
 async function leftAtThat(page) {
   for (let more = 0; more < 4; more += 1) {
     if (!(await notLoaded(page, "requests", { timeout: 3000 }).catch(() => null))) return;
@@ -87,7 +80,7 @@ function countLoads(page) {
   page.on("request", (sent) => {
     const url = new URL(sent.url());
     if (forRequests(sent, url)) loads.requests += 1;
-    if (liteRead(sent, url) && bodyOf(sent).includes('"homeownerUid"')) loads.reviews += 1;
+    if (forReviews(sent, url) && bodyOf(sent).includes('"homeownerUid"')) loads.reviews += 1;
   });
   return loads;
 }
@@ -126,13 +119,21 @@ module.exports = {
     ["lists that could not be loaded come by themselves once the app is back on the screen", async (phone) => {
       const { page, net, people } = phone;
       await signOut(page);
-      // The requests get no answer at all, for which Firestore's client waits ten
+      // The requests get no answer at all, which counts as a failure after ten
       // seconds. The reviews fail at once.
-      net.fail = liteRead;
-      net.hold = toFirestore;
+      net.fail = forReviews;
+      net.hold = forRequests;
       try {
-        await signIn(page, people.homeowner);
-        await page.getByText(copy.account.messagesFailed, { exact: true }).waitFor({ timeout: 20000 });
+        const [asked, failed] = await Promise.all([
+          page.waitForRequest((sent) => forRequests(sent, new URL(sent.url()))).then(() => Date.now()),
+          notLoaded(page, "requests", { timeout: 20000 }).then(() => Date.now()),
+          signIn(page, people.homeowner),
+        ]);
+        assert.ok(failed - asked > 9000, `given up after ${failed - asked} ms`);
+        await page.getByText(copy.account.messagesFailed, { exact: true }).waitFor();
+        // From now on they are refused as well.
+        net.fail = liteRead;
+        await lose(net);
         await leftAtThat(page);
         // The button tries, too early as well.
         await loadsInVain(page, "requests", () => page.getByRole("button", { name: "Try again", exact: true }).click());
@@ -140,13 +141,15 @@ module.exports = {
         // The connection comes back with the person, a moment after them: what
         // that look asks for has failed by then, and one more follows.
         await loadsInVain(page, "requests", () => awayAndBack(page));
-        await quietly(phone, forRequests, copy.account.messagesFailed, () => net.letGo());
+        await quietly(phone, forRequests, copy.account.messagesFailed, () => {
+          net.fail = forReviews;
+        });
         await requestsAre(page, planned);
         // Reviews tries as it comes into view, and says so. Once that has failed:
         await loadsInVain(page, "reviews", () => toReviews(page));
         await page.getByText(live.loadFailed, { exact: true }).waitFor();
         net.fail = null;
-        await quietly(phone, liteRead, live.loadFailed, () => awayAndBack(page));
+        await quietly(phone, forReviews, live.loadFailed, () => awayAndBack(page));
         await groupsAre(page, jobs);
       } finally {
         net.fail = null;
@@ -157,7 +160,7 @@ module.exports = {
 
     ["requests that were on their way as the app was left, and got lost, come by themselves", async ({ page, net, people }) => {
       await signOut(page);
-      net.hold = overChannel;
+      net.hold = forRequests;
       try {
         await signIn(page, people.homeowner);
         await until(() => net.held.length > 0, { what: "the requests to be asked for" });
@@ -167,6 +170,27 @@ module.exports = {
       }
       await page.getByText(copy.account.messagesFailed, { exact: true }).waitFor();
       await requestsAre(page, planned);
+    }],
+
+    ["the requests come with the connection, however often they were looked at in vain before", async ({ page, net, people }) => {
+      await signOut(page);
+      net.fail = toFirestore;
+      try {
+        await signIn(page, people.homeowner);
+        await leftAtThat(page);
+        // Three looks, each as soon as the one more of the last has failed.
+        for (let look = 0; look < 3; look += 1) {
+          await loadsInVain(page, "requests", () => awayAndBack(page));
+          await notLoaded(page, "requests");
+        }
+      } finally {
+        net.fail = null;
+      }
+      const connected = Date.now();
+      await awayAndBack(page);
+      await requestsAre(page, planned);
+      const waited = Date.now() - connected;
+      assert.ok(waited < 3000, `the requests came ${waited} ms after the connection`);
     }],
 
     ["a list older than half a minute loads again when it is looked at, a younger one does not", async (phone) => {

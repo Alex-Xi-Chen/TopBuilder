@@ -13,9 +13,9 @@ const { copy } = require("../../src/web/content.js");
 const { reviewDocument } = require("../../src/web/reviews.js");
 const { accountExists, all, BUSINESS, completedOf, deadlineOf, drafts, jobPlan, MINUTE, signedInAgo, stored, texts, titleOf } = require("./data.cjs");
 const {
-  accountOf, appHolds, appTab, awayAndBack, bodyOf, card, close, day, dialog, fillReview, fromStorage, groupsShown, lines, listLink, liteRead,
-  onScreen, openAccount, openReviews, pageShows, readsSettled, reportButtons, sendReview, shown, signIn, signOut, toast, toAuth, toFirestore,
-  toTop, until, withBadge, writeButton,
+  accountOf, appHolds, appTab, awayAndBack, bodyOf, card, close, day, dialog, fillReview, forReviews, fromStorage, groupsShown, lines,
+  listLink, onScreen, openAccount, openReviews, pageShows, readsSettled, reportButtons, sendReview, shown, signIn, signOut, toast, toAuth,
+  toFirestore, toTop, until, withBadge, writeButton,
 } = require("./page.cjs");
 
 const live = copy.liveReviews;
@@ -371,7 +371,7 @@ module.exports = {
       // load began. `name`: a screenshot of the load, if any.
       const switchWhileLoading = async (held, ready, name) => {
         await signOut(page);
-        net.hold = (request, url) => liteRead(request, url) && accountOf(request) === uid.homeowner && held(request);
+        net.hold = (request, url) => forReviews(request, url) && accountOf(request) === uid.homeowner && held(request);
         const began = Date.now();
         try {
           await signIn(page, people.homeowner);
@@ -422,7 +422,7 @@ module.exports = {
         await net.letGo();
         await readsSettled(net);
         await page.waitForTimeout(500);
-        const refused = net.answers.filter((response) => liteRead(response.request(), new URL(response.url())) && response.status() === 403 && accountOf(response.request()) === uid.second);
+        const refused = net.answers.filter((response) => forReviews(response.request(), new URL(response.url())) && response.status() === 403 && accountOf(response.request()) === uid.second);
         assert.ok(refused.length > 0, "the homeowner's load went on as the second homeowner, and was refused");
       } finally {
         net.answers = null;

@@ -1,6 +1,9 @@
 // Reading and writing the same Firestore collections as the web app.
-import { addDoc, collection, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, setDoc, where } from "firebase/firestore";
-import { addDoc as addLiteDoc, collection as liteCollection, serverTimestamp as liteServerTimestamp } from "firebase/firestore/lite";
+import { addDoc, collection, deleteDoc, doc, getDoc, serverTimestamp, setDoc } from "firebase/firestore";
+import {
+  addDoc as addLiteDoc, collection as liteCollection, getDocs as getLiteDocs, query as liteQuery, serverTimestamp as liteServerTimestamp,
+  where as liteWhere,
+} from "firebase/firestore/lite";
 import { auth, db, liteDb } from "./firebase";
 import { copy } from "./web/content";
 
@@ -8,6 +11,11 @@ import { copy } from "./web/content";
 // not wait with it, so a write that has not gone through in this time is
 // reported as slow (it is still sent when the connection returns).
 const SEND_TIMEOUT = 15000;
+
+// How long the requests are waited for. Lite gives a request no time limit of
+// its own: see LOAD_TIMEOUT in reviews-data.js, where a load is several
+// requests, one after another.
+const LOAD_TIMEOUT = 10000;
 
 class AppError extends Error {
   constructor(code) {
@@ -79,11 +87,16 @@ export async function sendNow(collectionName, fields) {
   }
 }
 
-/** The requests the signed-in person has sent, newest first. */
+/**
+ * The requests the signed-in person has sent, newest first. With Firestore lite
+ * (see firebase.js), which asks the server at once, every time. The full client
+ * lets more time pass before each new try while there is no connection, up to a
+ * minute, and a load waits for the next one: the list would come long after the
+ * connection. Throws without a connection, and without an answer in time.
+ */
 export async function loadInquiries(uid) {
-  const snapshot = await getDocs(query(collection(db, "inquiries"), where("uid", "==", uid)));
-  // Without a connection the SDK answers from an empty local copy; that is not "no requests".
-  if (snapshot.metadata?.fromCache) throw new AppError("app/offline");
+  const sent = liteQuery(liteCollection(liteDb, "inquiries"), liteWhere("uid", "==", uid));
+  const snapshot = await withTimeout(getLiteDocs(sent), LOAD_TIMEOUT);
   return snapshot.docs
     .map((item) => ({ id: item.id, ...item.data() }))
     .sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0));

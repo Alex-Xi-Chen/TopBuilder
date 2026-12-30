@@ -10,9 +10,9 @@ import { copy } from "../src/web/content.js";
 
 const kitchen = { id: "r1", service: "kitchen" };
 const bathroom = { id: "r2", service: "bathroom" };
-// What loadInquiries (src/services.js) throws without a connection: Firestore
-// gave up and answered from the phone's own, empty copy.
-const offline = Object.assign(new Error("app/offline"), { code: "app/offline" });
+// What loadInquiries (src/services.js) throws without a connection, in the words
+// of Firestore lite.
+const offline = Object.assign(new Error("HTTP error has no status"), { code: "unknown" });
 
 // What the store leaves for later, whose time comes when the test says so.
 let later = [];
@@ -102,7 +102,7 @@ test("seen after a failure tries again, and says failed until it has come", asyn
   signedIn("anna");
   await failed(loads[0]);
   assert.deepEqual(now(), notLoaded);
-  assert.deepEqual(warned.calls.at(-1).arguments, ["Could not load requests", "app/offline"]);
+  assert.deepEqual(warned.calls.at(-1).arguments, ["Could not load requests", "unknown"]);
   // At once: a failure is not half a minute old first.
   seen();
   assert.equal(loads.length, 2);
@@ -115,8 +115,8 @@ test("seen after a failure tries again, and says failed until it has come", asyn
   assert.deepEqual(told, [], "the screen says it, no message");
 });
 
-// The first load after a lost connection fails at once, also when the
-// connection is back, as Firestore's client has not heard from the server yet.
+// The connection often comes back a moment after the person: what their look
+// began has failed by then.
 test("a load that failed is followed by one more two seconds later, whoever asked for it, and by no third", async () => {
   const { now, loads, told, signedIn, seen, again, arrived, pull } = sent();
   for (const ask of [() => signedIn("anna"), seen, again, arrived, pull]) {

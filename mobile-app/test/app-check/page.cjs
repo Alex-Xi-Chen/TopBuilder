@@ -27,8 +27,12 @@ const ASSISTANT = new URL(serviceAddress("127.0.0.1")).host;
 const toFirestore = (request, url) => url.host === FIRESTORE;
 const toAuth = (request, url) => url.host === AUTH;
 const toAssistant = (request, url) => url.host === ASSISTANT;
-// The reviews' requests: Firestore lite's reads, each a request of its own.
+// Firestore lite's reads, each a request of its own: those for the requests a
+// person has sent (loadInquiries in src/services.js), and those for the reviews,
+// with the jobs and contractors they need (src/reviews-data.js).
 const liteRead = (request, url) => toFirestore(request, url) && /:(batchGet|runQuery)$/.test(url.pathname);
+const forRequests = (request, url) => liteRead(request, url) && bodyOf(request).includes('"inquiries"');
+const forReviews = (request, url) => liteRead(request, url) && !forRequests(request, url);
 
 // Every request of the page goes through here. Only 127.0.0.1 is reached: a
 // request for anywhere else is stopped, and is one of the `problems` that fail
@@ -139,7 +143,7 @@ async function readsSettled(net, calm = 1000) {
   await until(() => {
     if (net.reads.size) since = Date.now();
     return Date.now() - since >= calm;
-  }, { timeout: 40000, what: "the reviews' requests to end" });
+  }, { timeout: 40000, what: "the reads to end" });
 }
 
 // Takes one phone's screenshots, numbered in the order taken: `${place}-01-…`.
@@ -332,7 +336,7 @@ async function fillReview(page, side, { rating, scores, text }) {
 const sendReview = (page) => page.getByRole("button", { name: live.send, exact: true }).click();
 
 module.exports = {
-  accountOf, appHolds, appTab, awayAndBack, back, bodyOf, camera, card, close, connect, day, dialog, fillReview, fromStorage, groupsShown,
-  inFront, lines, listLink, liteRead, measure, onScreen, openAccount, openReviews, pageShows, readsSettled, reportButtons, sendReview,
-  shown, signIn, signOut, toast, toAssistant, toAuth, toFirestore, toTop, until, view, withBadge, writeButton,
+  accountOf, appHolds, appTab, awayAndBack, back, bodyOf, camera, card, close, connect, day, dialog, fillReview, forRequests, forReviews,
+  fromStorage, groupsShown, inFront, lines, listLink, liteRead, measure, onScreen, openAccount, openReviews, pageShows, readsSettled,
+  reportButtons, sendReview, shown, signIn, signOut, toast, toAssistant, toAuth, toFirestore, toTop, until, view, withBadge, writeButton,
 };
