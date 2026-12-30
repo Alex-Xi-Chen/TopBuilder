@@ -690,7 +690,7 @@ With `ink` (and `edge`) on 26.5 and the iPad the first few points of the page be
 | `hard` | **blurred words, 1.2**, `hard-guides-middle` | **blurred words, 1.2**, `hard-guides-middle` |
 | `ink`, the chosen one | nothing, `ink-guides-middle`, `ink-guides-end` | nothing, `ink-guides-middle`, `ink-guides-end` |
 
-So the text behind small titles that was reported for apps from Xcode 26.6 shows with either Xcode, and with neither once the bar has a colour. Nothing else set the two builds apart: of the 115 pictures that the first run took of both, 78 on 18.6, 80 on 26.5, 80 on 27.0 and 86 on the iPad are the same in every point but the clock's. In most of the others the finger had drawn the page a little more or less far; in ten the caret, a word the keyboard proposed or the glass of iOS's own bar differs.
+So the text behind small titles that was reported for apps from Xcode 26.6 shows with either Xcode, and with neither once the bar has a colour. Nothing else set the two builds apart: of the 115 pictures that the first run took of both, 78 on 18.6, 80 on 26.5, 80 on 27.0 and 86 on the iPad are the same. That count leaves out the clock, the strip at the right edge where the scroll mark fades, and differences of up to 2 of 255 in how bright a point is. In most of the others the finger had drawn the page a little more or less far; in ten the caret, a word the keyboard proposed or the glass of iOS's own bar differs.
 
 ### The swipe from the left edge
 

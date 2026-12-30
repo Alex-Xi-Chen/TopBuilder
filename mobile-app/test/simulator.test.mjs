@@ -49,7 +49,8 @@ const spare = path.join(base, "spare"); // the folder for what the run makes for
 //   holds    the calls that end and leave a program behind, which holds their output open
 //   twice    the calls that tell each result twice
 //   swipes   for each call of xcodebuild in turn, the tests of the swipe that fail and why,
-//            or that do not run (null), or "no build"
+//            or that do not run (null), or "no build", or "no end": it hangs, or "bad end":
+//            all its tests pass, and it fails
 //
 // What a private flow must not tell is a contractor's name: it stands in the
 // reasons that a test gives, in that flow's steps and in the phone's log.
@@ -100,9 +101,11 @@ const programs = {
     spawn: () => {
       if (args[3] === "log") {
         // The app has written two lines in each flow: in its last second, and right before the next begins.
+        // And one while Xcode drew its finger.
         const at = (option, otherwise) => (args.includes(option) ? Number(args[args.indexOf(option) + 1].slice(1)) * 1000 : otherwise);
         const flows = called().findLast(([program]) => program === "maestro").filter((arg) => arg.endsWith(".yaml")).map((file) => path.basename(file, ".yaml"));
-        const lines = flows.flatMap((flow, index) => [26100, 29900].map((after) => [began(index) + after, "the app's own error" + (isPrivate(flow) ? " about Test Contractor Co." : "")])).filter(([time]) => time >= at("--start", 0) && time <= at("--end", Infinity));
+        const swiped = fs.existsSync(path.join(tools, "swiped")) ? [[Number(fs.readFileSync(path.join(tools, "swiped"), "utf8")), "the app's own error in the swipe"]] : [];
+        const lines = [...flows.flatMap((flow, index) => [26100, 29900].map((after) => [began(index) + after, "the app's own error" + (isPrivate(flow) ? " about Test Contractor Co." : "")])), ...swiped].filter(([time]) => time >= at("--start", 0) && time <= at("--end", Infinity));
         console.log(["Timestamp                       Ty Process[PID:TID]", ...lines.map(([time, text]) => new Date(time).toISOString().replace("T", " ").slice(0, 23) + " E  TopBuilderHome[7:8] [com.facebook.react.log:javascript] " + text)].join("\\n"));
       }
       if (args[3] !== "launchctl") return;
@@ -166,13 +169,19 @@ const programs = {
     const project = path.dirname(args[args.indexOf("-project") + 1]);
     const file = path.join(project, "SwipeTests.swift");
     const plan = swipes[before] || {};
+    save(path.join(tools, "swiped"), String(Math.ceil(Date.now() / 1000) * 1000)); // the log is asked for in whole seconds
     console.log("Command line invocation:\\n    /Applications/Xcode.app/Contents/Developer/usr/bin/xcodebuild " + args.join(" "));
     if (plan === "no build") {
       console.log(file + ":9:7: error: cannot find 'finger' in scope\\n** TEST FAILED **");
       process.exit(65);
     }
+    if (plan === "no end") {
+      leave({ stdio: "inherit" }); // what runs the tests
+      console.log("Testing started");
+      return forever();
+    }
     console.log("Test Suite 'SwipeTests' started at 2026-12-24 12:40:01.000.");
-    let failed = 0;
+    let failed = plan === "bad end" ? 1 : 0;
     for (const [, test] of fs.readFileSync(file, "utf8").matchAll(/func (test\\w+)/g)) {
       if (plan[test] === null) continue;
       const name = "'-[Swipe.SwipeTests " + test + "]'";
@@ -573,6 +582,57 @@ test("a swipe that does not go back is tried once more after a restart, and fail
   assert.equal(always.printed.at(-1), "3/4 flows passed");
 });
 
+test("a swipe that fails tells what Xcode said, and what the app wrote into the phone's log meanwhile", async () => {
+  const why = { [TOUR]: "XCTAssertFalse failed - a finger drawn across the model went back to Home" };
+  const told = ({ printed }, attempt) => {
+    const from = printed.indexOf(`::group::swipe-from-edge, ${attempt} try`);
+    assert.notEqual(from, -1, attempt);
+    return printed.slice(from + 1, printed.indexOf("::endgroup::", from)).join("\n");
+  };
+  const always = await run({ swipes: [why, why] });
+  for (const attempt of ["first", "second"]) {
+    assert.match(told(always, attempt), new RegExp(`${TOUR}\\]' failed \\(31\\.700 seconds\\)`));
+    assert.match(told(always, attempt), /the app's own error in the swipe$/);
+  }
+  const once = await run({ swipes: [why] });
+  assert.match(told(once, "first"), /the app's own error in the swipe$/);
+  assert.doesNotMatch(told(once, "second"), /the app's own error/, "nothing to look for once it passes");
+});
+
+test("an Xcode that hangs is stopped with all it has started, and the swipe is tried once more", async () => {
+  const once = await run({ swipes: ["no end"] }, { limits: { xcode: 1500 } });
+  assert.equal(once.good, true);
+  assert.match(once.swipe, /^PASS {2}pretend > swipe-from-edge \(\d+s, second try\)$/);
+  assert.equal(runs(Number(fs.readFileSync(path.join(tools, "driver"), "utf8"))), false);
+  const always = await run({ swipes: ["no end", "no end"] }, { limits: { xcode: 1500 } });
+  assert.equal(always.good, false);
+  assert.match(always.swipe, /^FAIL {2}pretend > swipe-from-edge \(second try\): it took longer than 1\.5 s: .*Testing started$/);
+  assert.equal(always.printed.at(-1), "3/4 flows passed");
+});
+
+test("an Xcode that hangs until the time for all flows is up is not tried again", async () => {
+  const { good, swipe, calls, simctl } = await run({ swipes: ["no end"] }, { limits: { xcode: 60000, all: 6000 } });
+  assert.equal(good, false);
+  assert.match(swipe, /^FAIL {2}pretend > swipe-from-edge: the time for all flows is up$/);
+  assert.equal(calls.filter(([program]) => program === "xcodebuild").length, 1);
+  assert.deepEqual(simctl.slice(-2), ["shutdown UDID-1", "delete UDID-1"]);
+});
+
+test("a swipe has not passed if Xcode ends badly, though it told of all tests as passed", async () => {
+  const { good, swipe } = await run({ swipes: ["bad end", "bad end"] });
+  assert.equal(good, false);
+  assert.match(swipe, /^FAIL .*: Xcode ended with 65: .*\*\* TEST FAILED \*\*$/);
+});
+
+test("a swipe has not passed if there is no test of it", async () => {
+  const empty = path.join(base, "swipe");
+  fs.mkdirSync(empty, { recursive: true });
+  fs.writeFileSync(path.join(empty, "SwipeTests.swift"), "final class SwipeTests: XCTestCase {}\n");
+  const { good, swipe } = await run({}, { swipeFolder: empty });
+  assert.equal(good, false);
+  assert.match(swipe, /^FAIL .*: there is no test in swipe\/: .*\*\* TEST SUCCEEDED \*\*$/);
+});
+
 test("a swipe of which Xcode does not tell that it went back has not passed", async () => {
   const left = await run({ swipes: [{ [TOUR]: null }, { [TOUR]: null }] });
   assert.equal(left.good, false);
@@ -753,7 +813,10 @@ test("the app that is walked through is built with the Xcode that eas.json names
   const image = JSON.parse(read("../eas.json")).build.production.ios?.image;
   const version = image?.split("-xcode-")[1];
   assert.ok(version, "eas.json names none, so it could change by itself");
-  assert.ok(read("../../.github/workflows/app-simulators.yml").includes(`/Applications/Xcode_${version}.app`), `not with ${image}`);
+  // The lines that choose one, and not those that only speak of it.
+  const lines = read("../../.github/workflows/app-simulators.yml").split("\n").filter((line) => !/^\s*#/.test(line));
+  const chosen = lines.flatMap((line) => [...line.matchAll(/xcode-select (?:-s|--switch) (\S+)/g)].map(([, app]) => app));
+  assert.deepEqual(chosen, [`/Applications/Xcode_${version}.app`], `not with ${image}`);
 });
 
 // ---------------------------------------------------------------- the flows

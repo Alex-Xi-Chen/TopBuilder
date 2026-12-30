@@ -475,23 +475,26 @@ async function callMaestro(flows, { folder, phone, system, pictures, limits, end
 
 // -------------------------------------------------- the swipe from the edge
 
-// Lets Xcode build the test in swipe/ and run it on the phone. Resolves to how
-// it ended, as callMaestro does.
-async function swipe([name], { phone, limits, end, tell }) {
+// Lets Xcode build the tests in swipe/ and run them on the phone. Resolves to how
+// it ended, as callMaestro does. It is good only if Xcode ended well, and there
+// is a test, and each was told of as passed: any of the three can be missing
+// without the others.
+async function swipe([name], { swipeFolder, phone, limits, end, tell }) {
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "walk-"));
   const began = Date.now();
   try {
     await phone.reinstall(); // nothing is stored, and nobody still logged in
-    const args = ["test", "-project", path.join(SWIPE_FOLDER, "Swipe.xcodeproj"), "-scheme", "Swipe", "-destination", `id=${phone.udid}`, "-derivedDataPath", work];
-    const { all } = await run("xcodebuild", args, { limit: limits.xcode, end });
+    const args = ["test", "-project", path.join(swipeFolder, "Swipe.xcodeproj"), "-scheme", "Swipe", "-destination", `id=${phone.udid}`, "-derivedDataPath", work];
+    const { code, all } = await run("xcodebuild", args, { limit: limits.xcode, end });
     const time = `${Math.round((Date.now() - began) / 1000)}s`;
-    // Only what it tells of as passed has passed, as with the flows.
-    const tests = [...fs.readFileSync(path.join(SWIPE_FOLDER, "SwipeTests.swift"), "utf8").matchAll(/func (test\w+)/g)].map(([, test]) => test);
+    const tests = [...fs.readFileSync(path.join(swipeFolder, "SwipeTests.swift"), "utf8").matchAll(/func (test\w+)/g)].map(([, test]) => test);
     const left = tests.find((test) => !all.some((line) => line.includes(`${test}]' passed`)));
+    const good = code === 0 && tests.length > 0 && !left;
     const [, reason] = all.join("\n").match(/ error: (?:-\[.*?\] : )?(.*)/) || [];
+    const missing = left ? `Xcode did not tell how ${left} ended` : tests.length ? `Xcode ended with ${code}` : "there is no test in swipe/";
     const from = Math.max(0, all.findIndex((line) => line.startsWith("Test Suite"))); // all of it, if it was not built
-    tell(name, [...all.slice(from).slice(-200), ...(left ? await phone.log(began, Date.now()).catch(() => []) : [])]);
-    return { [name]: { good: !left, time, why: left && (reason || `Xcode did not tell how ${left} ended: ${lastOf(all)}`) } };
+    tell(name, [...all.slice(from).slice(-200), ...(good ? [] : await phone.log(began, Date.now()).catch(() => []))]);
+    return { [name]: { good, time, why: good ? undefined : reason || `${missing}: ${lastOf(all)}` } };
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
   }
@@ -523,7 +526,7 @@ async function printPictures(folder, { limits, print }) {
 
 // Runs the flows of a folder on a new simulator and tells how each ended.
 // Resolves to whether there were any and all of them passed.
-async function walk({ name, os: system, device, app = APP, flows: folder = FLOWS, pictures = path.join(SHOTS, name), switches = SWITCHES, limits = LIMITS, print = console.log }) {
+async function walk({ name, os: system, device, app = APP, flows: folder = FLOWS, swipeFolder = SWIPE_FOLDER, pictures = path.join(SHOTS, name), switches = SWITCHES, limits = LIMITS, print = console.log }) {
   const flows = flowsIn(folder);
   fs.rmSync(pictures, { recursive: true, force: true });
   fs.mkdirSync(pictures, { recursive: true });
@@ -544,7 +547,7 @@ async function walk({ name, os: system, device, app = APP, flows: folder = FLOWS
       if (Date.now() >= end) throw new Error(NO_TIME);
       if (second) await phone.restart();
       await phone.textSize(size);
-      return await call(left, { folder, phone, system, pictures, limits, end, tell });
+      return await call(left, { folder, swipeFolder, phone, system, pictures, limits, end, tell });
     } catch (error) {
       return Object.fromEntries(left.map((flow) => [flow, { good: false, why: error.message }]));
     }
