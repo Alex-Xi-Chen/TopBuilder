@@ -147,6 +147,25 @@ async function readsSettled(net, calm = 1000) {
   }, { timeout: 40000, what: "the reads to end" });
 }
 
+// Runs in each page before the app does. Then __given(element) are the props that the
+// app gave the part which drew an element (a View, a Text or the like), its styles in one:
+// React keeps them with the element. A phone gets the same ones. They hold what the web
+// build leaves out, and say it as a phone understands it, before a browser has worked
+// anything out.
+function showProps() {
+  const [ELEMENT, PART] = [5, 11]; // React's tags for an element of the page and for such a part
+  const flat = (style) => (Array.isArray(style) ? Object.assign({}, ...style.map(flat)) : style || {});
+  const kept = (element, name) => element[Object.keys(element).find((key) => key.startsWith(name))];
+  globalThis.__given = (element) => {
+    // React has everything twice, as it is drawn and as it was before that, and the element
+    // may lead to either. The props kept with the element are those that are drawn.
+    const either = kept(element, "__reactFiber$");
+    let part = [either, either?.alternate].find((one) => one?.memoizedProps === kept(element, "__reactProps$"))?.return;
+    while (part && ![ELEMENT, PART].includes(part.tag)) part = part.return;
+    return part?.tag === PART ? { ...part.memoizedProps, style: flat(part.memoizedProps.style) } : { style: {} };
+  };
+}
+
 // The icons are signs of a font, from a part of Unicode that is nobody's: a screen
 // reader would say such a sign, or something strange for it, as a word of the
 // button it stands in. So no spoken name has one, and every name is the words that
@@ -163,16 +182,10 @@ async function iconsAreSilent(page) {
 // begin with (singleFlexChild in its CalculateLayout.cpp), so that the line is never
 // full, and the words end up one letter below the other. With a second part that can
 // shrink it measures them all. A browser always measures. So this goes by the styles as
-// the parts were given them, which React keeps with each element.
+// the parts were given them.
 async function linesWrap(page) {
   const stuck = await page.evaluate(() => {
-    const [ELEMENT, PART] = [5, 11]; // React's tags for an element of the page and for a View, Text or the like
-    const flat = (style) => (Array.isArray(style) ? Object.assign({}, ...style.map(flat)) : style || {});
-    const styleOf = (element) => {
-      let part = element[Object.keys(element).find((key) => key.startsWith("__reactFiber$"))]?.return;
-      while (part && ![ELEMENT, PART].includes(part.tag)) part = part.return;
-      return part?.tag === PART ? flat(part.memoizedProps.style) : {};
-    };
+    const styleOf = (element) => __given(element).style;
     const grows = ({ flex = 0, flexGrow = Math.max(flex, 0) }) => flexGrow > 0;
     const shrinks = ({ flex = 0, flexShrink = Math.max(-flex, 0) }) => flexShrink > 0;
     const wraps = (line) => {
@@ -188,19 +201,104 @@ async function linesWrap(page) {
   assert.deepEqual(stuck, [], "a line that does not wrap on a phone");
 }
 
+// The parts of 1.2.0 that the screens not yet rebuilt still have, by their styles, under
+// what they fall short of below. They stay as they were, and go with those screens.
+const chip = { borderWidth: 1.5, paddingHorizontal: 14, paddingVertical: 6 };
+const question = { gap: 12, paddingVertical: 16 }; // in Help and on Home
+const report = { minHeight: 44, marginTop: -10, marginBottom: -12 }; // under a review
+const crumbs = { columnGap: 6, paddingVertical: 4 }; // over a guide's title
+const oldTick = { gap: 12, paddingVertical: 2 };
+const OLD = { breaks: [chip, question, report], low: [chip, crumbs, oldTick] };
+
+// What a picture of the web build does not show, as text never grows or shrinks there,
+// or what is easily overlooked in one. Asked of all that the app draws on the page in
+// front, also further down than the picture goes, and in a message or a question over it:
+//
+//   cut     a text without the sliver of room beneath it, without which an iPhone can
+//           leave out its last line (withRoom in src/theme.js)
+//   breaks  a heading, or what a button, a row or a choice says first, that may grow with
+//           the phone's text size until a word no longer fits on a line and breaks in the
+//           middle (WholeWords in src/ui.js). A row's second line may
+//   fixed   what is pressed, has words, and a height of its own that does not grow
+//   pale    a text with less contrast than 4.5 to 1 to what it stands on, or the words that
+//           stand in a field while it is empty
+//   low     what is pressed and is less than 44 points tall, counting the room around it
+//           that takes a press as well (hitSlop). Not a link within a sentence
+async function fitsAPhone(page) {
+  const look = () => page.evaluate((OLD) => {
+    const pages = [...document.querySelectorAll('[data-testid^="screen-"], [role="alert"], [role="alertdialog"]')].filter((part) => !part.closest('[aria-hidden="true"]'));
+    const drawn = (selector, places = pages) =>
+      [...new Set(places.flatMap((place) => [place, ...place.querySelectorAll("*")]))].filter((element) => element.matches(selector) && element.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
+    const textsIn = (...places) => drawn('[dir="auto"]:not(input, textarea)', places).filter((text) => text.textContent.trim());
+    const inWords = (text) => /\p{L}/u.test(text.textContent);
+    const isOld = (kind, element) => OLD[kind].some((look) => Object.entries(look).every(([key, value]) => __given(element).style[key] === value));
+    const nameOf = (element) => (element.ariaLabel || element.textContent || element.placeholder).trim().slice(0, 60);
+
+    const headings = drawn('[role="heading"]').flatMap((heading) => textsIn(heading).filter(inWords));
+    const buttons = drawn('[role="button"], [role="radio"]').filter((button) => !isOld("breaks", button)).flatMap((button) => textsIn(button).filter(inWords).slice(0, 1));
+    const pressed = drawn('[role="button"], [role="link"], [role="checkbox"], [role="radio"], [role="tab"]').filter((part) => getComputedStyle(part).display !== "inline");
+    const heightOf = (part) => {
+      const { hitSlop: around = 0 } = __given(part);
+      const { top = 0, bottom = 0 } = typeof around === "number" ? { top: around, bottom: around } : around || {};
+      return part.getBoundingClientRect().height + top + bottom;
+    };
+
+    // Colours, [red, green, blue, how much of it], laid over each other down to the first
+    // that hides what is beneath; under them all the page is white.
+    const color = (css) => (css[0] === "#" ? css.match(/\w\w/g).map((part) => parseInt(part, 16)) : css.match(/[\d.]+/g).map(Number));
+    const over = ([r, g, b, much = 1], ground) => [r, g, b].map((part, index) => part * much + ground[index] * (1 - much));
+    const groundOf = (element) => (element ? over(color(getComputedStyle(element).backgroundColor), groundOf(element.parentElement)) : [255, 255, 255]);
+    const muchOf = (element) => (element ? getComputedStyle(element).opacity * muchOf(element.parentElement) : 1);
+    const light = (parts) => {
+      const [r, g, b] = parts.map((part) => (part <= 0.04045 * 255 ? part / 255 / 12.92 : ((part / 255 + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const contrast = (element, ink = getComputedStyle(element).color) => {
+      const [r, g, b, much = 1] = color(ink);
+      const ground = groundOf(element);
+      const both = [light(ground), light(over([r, g, b, much * muchOf(element)], ground))];
+      return (Math.max(...both) + 0.05) / (Math.min(...both) + 0.05);
+    };
+    // Each text within a text by itself: a link has a colour of its own.
+    const written = textsIn(...pages).filter((text) => /[\p{L}\p{N}]/u.test(text.textContent)).flatMap((text) => [text, ...text.querySelectorAll("*")]).filter((part) => [...part.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.data.trim()));
+    // The words of an empty field have a colour of their own, by what the app gave: the
+    // browser tells it only while there are such words. Without one iOS takes a pale grey.
+    const fields = drawn("input, textarea");
+    const inkOfEmpty = (field) => __given(field).placeholderTextColor ?? (field.placeholder ? "rgba(60, 60, 67, 0.3)" : undefined);
+    const inks = [...[...written, ...fields].map((part) => [part, contrast(part)]), ...fields.map((field) => [field, contrast(field, inkOfEmpty(field))])];
+
+    const found = {
+      cut: textsIn(...pages).filter((text) => Math.round((parseFloat(getComputedStyle(text).paddingBottom) % 1) * 1000) !== 10).map(nameOf),
+      // (A word of three letters fits at any size.)
+      breaks: [...headings, ...buttons].filter((text) => /\p{L}{4}/u.test(text.textContent) && !(__given(text).maxFontSizeMultiplier >= 1)).map(nameOf),
+      fixed: pressed.filter((part) => inWords(part) && ["height", "maxHeight"].some((key) => typeof __given(part).style[key] === "number")).map(nameOf),
+      pale: inks.filter(([, much]) => !(much >= 4.5)).map(([part, much]) => `${much.toFixed(2)}: ${nameOf(part)}`),
+      low: pressed.filter((part) => heightOf(part) < 43.99 && !isOld("low", part)).map((part) => `${heightOf(part).toFixed(1)}: ${nameOf(part)}`),
+    };
+    if (!written.length) found.unread = ["no text at all"];
+    return Object.fromEntries(Object.entries(found).filter(([, names]) => names.length).map(([kind, names]) => [kind, [...new Set(names)]]));
+  }, OLD);
+  // What has just been pressed is paler for a moment.
+  let found;
+  await until(async () => !Object.keys((found = await look())).length, { timeout: 1000 }).catch(() => {});
+  const told = Object.entries(found).map(([kind, names]) => `${kind}: ${names.slice(0, 8).join(" | ")}${names.length > 8 ? ` | and ${names.length - 8} more` : ""}`);
+  assert.ok(!told.length, ["it does not fit a phone (see fitsAPhone)", ...told].join("\n"));
+}
+
 // Takes one phone's screenshots, numbered in the order taken: `${place}-01-…`.
 // Each waits until the toast is gone (up to 7 s), unless it shows the toast.
 // What is in the picture is also asked for what a picture of the web build does not
-// show: icons that are read out, and lines that would not wrap on a phone.
-function camera(page, place) {
+// show: icons that are read out, lines that would not wrap on a phone, and the rest
+// of what a phone needs (see fitsAPhone). What is wrong there goes to `problems`: it
+// fails the step, which goes on, so that the next ones have what it leaves them.
+function camera(page, place, problems) {
   let count = 0;
   return async (name, { toast: keep = false } = {}) => {
     if (!keep) await page.getByRole("alert").first().waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
     count += 1;
     await page.screenshot({ path: `${place}-${String(count).padStart(2, "0")}-${name}.png` });
     if (name.startsWith("failed-")) return;
-    await iconsAreSilent(page);
-    await linesWrap(page);
+    for (const ask of [iconsAreSilent, linesWrap, fitsAPhone]) await ask(page).catch((error) => problems.push(`In the picture "${name}": ${error.message}`));
   };
 }
 
@@ -397,6 +495,6 @@ const sendReview = (page) => page.getByRole("button", { name: live.send, exact: 
 module.exports = {
   accountOf, appHolds, appTab, awayAndBack, back, bodyOf, camera, card, close, connect, day, dialog, fillReview, forRequests, forReviews,
   fromStorage, groupsShown, inFront, lines, listLink, liteRead, measure, onScreen, openAccount, openReviews, pageShows, pullDown,
-  readsSettled, reportButtons, sendReview, shown, signIn, signOut, toast, toAssistant, toAuth, toFirestore, toTop, until, view, withBadge,
-  writeButton,
+  readsSettled, reportButtons, sendReview, shown, showProps, signIn, signOut, toast, toAssistant, toAuth, toFirestore, toTop, until, view,
+  withBadge, writeButton,
 };

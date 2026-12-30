@@ -6,6 +6,7 @@
 
 const assert = require("node:assert/strict");
 const { Timestamp } = require("firebase/firestore/lite");
+const { colors } = require("../../src/colors.js");
 const { BLOCKED_KEY, blockNotice, deletionRequest, moderationCopy, reportMessage } = require("../../src/moderation.js");
 const { draftsKey, writeCopy } = require("../../src/review-writing.js");
 const { LOAD_TIMEOUT } = require("../../src/reviews-data.js");
@@ -36,6 +37,14 @@ function assertStoredAsBuilt(review, job, role, uid, draft, second) {
   }
   assert.ok(Math.abs(review.createdAt.toMillis() - Date.now()) < MINUTE, "createdAt is the time of the send");
 }
+
+// What VoiceOver reads after the name of a text field (its accessibilityHint, which the
+// web build does not pass on), and the colour of its border.
+const fieldTells = (page, label) =>
+  page.getByRole("textbox", { name: label, exact: true }).evaluate((field) => ({
+    hint: __given(field).accessibilityHint,
+    border: `#${getComputedStyle(field).borderColor.match(/\d+/g).map((part) => Number(part).toString(16).padStart(2, "0")).join("")}`,
+  }));
 
 module.exports = {
   people: ["homeowner", "contractor", "second", "leaving"],
@@ -95,8 +104,13 @@ module.exports = {
     ["write: errors for empty form and for a phone number", async ({ page, uid, own, shot }) => {
       await writeButton(page, "job-write").click();
       await page.locator(shown("WriteReview")).getByRole("heading", { name: copy.reviews.write, exact: true }).waitFor();
+      assert.deepEqual(await fieldTells(page, copy.reviews.text), { hint: copy.reviews.textHint, border: colors.field });
       await sendReview(page);
       for (const message of [errors.rating, errors.scores, errors.text, writeCopy.agreeError]) await page.getByText(message, { exact: true }).waitFor();
+      // A field's error stands where its hint did, is read out in its place, and turns the
+      // border red.
+      assert.deepEqual(await fieldTells(page, copy.reviews.text), { hint: errors.text, border: colors.danger });
+      assert.equal(await page.getByText(copy.reviews.textHint, { exact: true }).count(), 0, "the hint has given way");
       // Each under its field, and the form scrolled to the first.
       await until(() => onScreen(page.getByText(errors.rating, { exact: true })), { what: "the first error on the screen" });
       await page.waitForTimeout(300);

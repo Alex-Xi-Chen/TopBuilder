@@ -48,7 +48,7 @@ const path = require("node:path");
 const { copy } = require("../../src/web/content.js");
 const { startStandIn } = require("./assistant-stand-in.cjs");
 const { AUTH, clearEmulators, createPerson, FIRESTORE, people: everyone, seed } = require("./data.cjs");
-const { appTab, camera, connect } = require("./page.cjs");
+const { appTab, camera, connect, showProps } = require("./page.cjs");
 
 const APP = path.join(__dirname, "..", "..");
 const ROOT = path.join(APP, "dist-test");
@@ -262,7 +262,8 @@ function newerThan(bundle, app = APP) {
 //   jobs       its jobs, by id
 //   own        the id a job or review of data.cjs has in this group: own("job-write")
 //   assistant  its stand-in for the assistant service (see assistant-stand-in.cjs)
-//   shot       takes a screenshot: shot("name")
+//   shot       takes a screenshot: shot("name"). It also asks the page for what a phone
+//              would show or read out wrong, which fails the step (see camera in page.cjs)
 //
 // The runner also gets `problems`, what went wrong on the page, `settle`, which
 // gives the page the moment after a step, and `close`.
@@ -280,11 +281,12 @@ async function openPhone(browser, address, { mark, people: names = [], jobs: pla
   const problems = [];
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, timezoneId: "America/Toronto" });
   const net = await connect(context, { assistant, problems });
+  await context.addInitScript(showProps);
   const page = await context.newPage();
   page.setDefaultTimeout(15000);
   page.on("pageerror", (error) => problems.push(`An error on the page: ${error.message}`));
   page.on("crash", () => problems.push("The page crashed."));
-  const shot = camera(page, path.join(SHOTS, mark));
+  const shot = camera(page, path.join(SHOTS, mark), problems);
   const settle = () => page.evaluate((ms) => new Promise((resolve) => setTimeout(resolve, ms)), MOMENT);
   const close = () => Promise.all([context.close(), assistant.close()]);
   try {
@@ -292,7 +294,7 @@ async function openPhone(browser, address, { mark, people: names = [], jobs: pla
     await appTab(page, copy.nav.account).waitFor({ timeout: 30000 });
   } catch (error) {
     // Why is more likely in what went wrong on the page than in the error here.
-    await shot("did-not-open").catch(() => {});
+    await shot("failed-to-open").catch(() => {});
     await within(CLOSE_LIMIT, close()).catch(() => {});
     throw new Error(["The app did not open.", ...problems, error].map((reason) => reason.message || reason).join("\n"));
   }

@@ -15,7 +15,7 @@ import { setTimeout as delay } from "node:timers/promises";
 
 const require = createRequire(import.meta.url);
 const { chosen, finish, newerThan, runGroups, tally, tryAlarms } = require("./app-check/run.cjs");
-const { connect } = require("./app-check/page.cjs");
+const { camera, connect } = require("./app-check/page.cjs");
 
 const passes = ["passes", async () => {}];
 const fails = ["fails", async () => assert.fail("wrong")];
@@ -87,6 +87,23 @@ test("what goes wrong on the page fails the step it happens in", async () => {
   }];
   const { told } = await run({ a: [passes, passes, breaks, both, passes] }, { open: () => phone });
   assert.deepEqual(told.a, ["passes: as the app started", "passes", "breaks: one: two", "fails: wrong: meanwhile", "passes"]);
+});
+
+test("what is wrong in a picture is told with its step, which goes on", async () => {
+  const taken = [];
+  const page = {
+    getByRole: () => ({ first: () => ({ waitFor: async () => {} }) }),
+    screenshot: async ({ path: file }) => taken.push(file),
+    locator: () => ({ ariaSnapshot: async () => '- button "\u{E000} Share"' }), // an icon that is read out
+    evaluate: async () => [], // and nothing else
+  };
+  const problems = [];
+  const shot = camera(page, "shots/a", problems);
+  await shot("home");
+  await shot("failed-step"); // of a step that has failed: it is only taken
+  assert.deepEqual(taken, ["shots/a-01-home.png", "shots/a-02-failed-step.png"]);
+  assert.equal(problems.length, 1);
+  assert.match(problems[0], /^In the picture "home": an icon is read out/);
 });
 
 test("what breaks a moment after a step is still told with it, also after the last one", async () => {

@@ -1,7 +1,8 @@
 // The colours and the type (src/colors.js, src/theme.js): what can be read and
 // seen, the sizes and fonts, and that the words of a heading stay whole. (That no
-// text loses a line is in styles.test.mjs.) Nothing here needs the emulator; it runs
-// with the other app tests: npm run test:app.
+// text loses a line is in styles.test.mjs. What the screens make of the colours and
+// of such words, the browser check asks: fitsAPhone in app-check/page.cjs.) Nothing here
+// needs the emulator; it runs with the other app tests: npm run test:app.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
