@@ -574,12 +574,34 @@ async function walk({ name, os: system, device, app = APP, flows: folder = FLOWS
         if (last) break;
       }
     }
+    if (process.env.SWIPE) {
+      await phone.textSize("large").catch(() => {});
+      const began = Date.now();
+      const result = await swipeFromEdge(phone, { end, tell: (lines) => print(["::group::The swipe from the edge", ...lines.map((line) => line.slice(0, 400)), "::endgroup::"].join("\n")) }).catch((error) => error.message);
+      print(`${result ? "FAIL" : "PASS"}  ${name} > swipe-from-edge (${Math.round((Date.now() - began) / 1000)}s)${result ? `: ${result}` : ""}`);
+    }
   } finally {
     await phone.close();
   }
   await printPictures(pictures, { limits, print });
   print(`\n${passed.size}/${flows.length} flows passed`);
   return flows.length > 0 && passed.size === flows.length;
+}
+
+// Resolves to why it failed, or to "".
+async function swipeFromEdge(phone, { end, tell }) {
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), "walk-"));
+  try {
+    const project = path.join(__dirname, "swipe", "Swipe.xcodeproj");
+    const version = await run("xcodebuild", ["-version"], { limit: MINUTE });
+    const args = ["test", "-project", project, "-scheme", "Swipe", "-destination", `platform=iOS Simulator,id=${phone.udid}`, "-derivedDataPath", work, "-parallel-testing-enabled", "NO"];
+    const { code, all } = await run("xcodebuild", args, { limit: 12 * MINUTE, end });
+    tell([...version.all, `xcodebuild ended with ${code}`, ...all.filter((line) => /error|warning:|Test Case|Executed|\*\*|    t = /.test(line)).slice(-220)]);
+    if (code === 0) return "";
+    return all.filter((line) => /error: /.test(line)).map((line) => line.replace(/^.*error: (-\[\S+ (\w+)\] : )?/, "$2: ")).slice(0, 3).join(" / ") || lastOf(all);
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
 }
 
 // Puts everyone and everything of data.cjs into the emulators.

@@ -193,7 +193,7 @@ appId: com.topbuilderhome.app
 - waitForAnimationToEnd
 - takeScreenshot: plain-link-guide
 - tapOn:
-    text: "Guides .+"
+    text: "Guides, .+"
     above: ".*min read.*"
     optional: true
 - extendedWaitUntil:

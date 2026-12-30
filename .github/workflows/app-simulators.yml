@@ -206,6 +206,7 @@ jobs:
           NAME: ${{ matrix.name }}
           OS: ${{ matrix.os }}
           DEVICE: ${{ matrix.device }}
+          SWIPE: "1"
         run: |
           started="$RUNNER_TEMP/started"
           if ! node_modules/.bin/firebase emulators:exec --only firestore,auth --project demo-topbuilder \
@@ -303,6 +304,7 @@ jobs:
           NAME: ${{ matrix.name }}
           OS: ${{ matrix.os }}
           DEVICE: ${{ matrix.device }}
+          SWIPE: "1"
           ONLY: ^(first|trial-)
         run: |
           started="$RUNNER_TEMP/started"
