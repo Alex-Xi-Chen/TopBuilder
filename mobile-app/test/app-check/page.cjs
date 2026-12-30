@@ -218,7 +218,8 @@ const OLD = { breaks: [chip, question, report], low: [chip, crumbs, oldTick] };
 //           leave out its last line (withRoom in src/theme.js)
 //   breaks  a heading, or what a button, a row or a choice says first, that may grow with
 //           the phone's text size until a word no longer fits on a line and breaks in the
-//           middle (WholeWords in src/ui.js). A row's second line may
+//           middle (WholeWords in src/ui.js). A row's second line may. What is a link is
+//           not asked, so the rows of 1.2.0 (ListLink) are not either: they still break
 //   fixed   what is pressed, has words, and a height of its own that does not grow
 //   pale    a text with less contrast than 4.5 to 1 to what it stands on, or the words that
 //           stand in a field while it is empty
@@ -279,8 +280,12 @@ async function fitsAPhone(page) {
     return Object.fromEntries(Object.entries(found).filter(([, names]) => names.length).map(([kind, names]) => [kind, [...new Set(names)]]));
   }, OLD);
   // What has just been pressed is paler for a moment.
-  let found;
-  await until(async () => !Object.keys((found = await look())).length, { timeout: 1000 }).catch(() => {});
+  const end = Date.now() + 1000;
+  let found = await look();
+  while (Object.keys(found).length && Date.now() < end) {
+    await page.waitForTimeout(100);
+    found = await look();
+  }
   const told = Object.entries(found).map(([kind, names]) => `${kind}: ${names.slice(0, 8).join(" | ")}${names.length > 8 ? ` | and ${names.length - 8} more` : ""}`);
   assert.ok(!told.length, ["it does not fit a phone (see fitsAPhone)", ...told].join("\n"));
 }

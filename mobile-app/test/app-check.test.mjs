@@ -104,6 +104,13 @@ test("what is wrong in a picture is told with its step, which goes on", async ()
   assert.deepEqual(taken, ["shots/a-01-home.png", "shots/a-02-failed-step.png"]);
   assert.equal(problems.length, 1);
   assert.match(problems[0], /^In the picture "home": an icon is read out/);
+
+  // A page that cannot be asked is told with the reason.
+  problems.length = 0;
+  page.locator = () => ({ ariaSnapshot: async () => "" });
+  page.evaluate = async () => assert.fail("The page is gone.");
+  await shot("guides");
+  assert.deepEqual(new Set(problems), new Set(['In the picture "guides": The page is gone.']));
 });
 
 test("what breaks a moment after a step is still told with it, also after the last one", async () => {
