@@ -27,9 +27,10 @@
 //
 // Nothing reaches the real project, the website or the assistant service: the
 // page may reach only 127.0.0.1. A request for anywhere else is stopped and
-// fails the step, and so does an error on the page, up to a MOMENT after the
-// step (the first one answers for the app's start too), and a page that crashes
-// or no longer answers. Before the first group the check tries whether it still
+// fails the step (all but one that is Firestore's own, see NETWORK_TEST in
+// page.cjs), and so does an error on the page, up to a MOMENT after the step
+// (the first one answers for the app's start too), and a page that crashes or no
+// longer answers. Before the first group the check tries whether it still
 // notices all but the last of these, and stops if it does not.
 //
 // Each step prints PASS or FAIL. A step that fails stops nobody; one that never
