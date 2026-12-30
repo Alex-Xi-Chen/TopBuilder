@@ -10,7 +10,7 @@ import { SvgXml } from "react-native-svg";
 import { copy } from "./web/content";
 import { featureArt, messageArt, vignette } from "./web/drawing";
 import { nativeSvg } from "./svg";
-import { colors, LARGE_TEXT_SCALE, radius, roomBeneath, space, type, wholeWords } from "./theme";
+import { colors, LARGE_TEXT_SCALE, radius, space, type, wholeWords, withRoom } from "./theme";
 
 export const photos = {
   hero: require("../assets/hero-renovation.webp"),
@@ -22,7 +22,6 @@ export const photos = {
 };
 
 // Every text in the app: React Native's own can lose its last line on an iPhone.
-const withRoom = (style) => [style, roomBeneath(StyleSheet.flatten(style))];
 export function Text({ style, ...rest }) {
   return <PlainText {...rest} style={withRoom(style)} />;
 }
@@ -209,6 +208,17 @@ export function Pictured({ picture, children }) {
   );
 }
 
+// Rows below each other with a thin line between them, and the look of one that can be
+// pressed: in a Group, and where one of a few is chosen (ChoiceRows in fields.js).
+export const lined = (rows) =>
+  rows.map((row, index) => (
+    <Fragment key={row.key ?? index}>
+      {index ? <View style={styles.rowLine} /> : null}
+      {row}
+    </Fragment>
+  ));
+export const rowLook = ({ pressed }) => [styles.row, pressed && styles.rowPressed];
+
 // Tells a tick that it is a row in a group (see CheckRow in fields.js).
 export const InGroup = createContext(false);
 
@@ -227,14 +237,7 @@ export function Group({ title, action, note, children }) {
       ) : null}
       {rows.length ? (
         <InGroup.Provider value>
-          <View style={styles.rows}>
-            {rows.map((row, index) => (
-              <Fragment key={row.key ?? index}>
-                {index ? <View style={styles.rowLine} /> : null}
-                {row}
-              </Fragment>
-            ))}
-          </View>
+          <View style={styles.rows}>{lined(rows)}</View>
         </InGroup.Provider>
       ) : null}
       {note ? <SmallPrint>{note}</SmallPrint> : null}
@@ -267,7 +270,7 @@ export function Row({ title, detail, value, left, badge, onPress, opens = true, 
   const spoken = label || [title, value, detail, badge].filter(Boolean).join(", ");
   if (!onPress) return <View accessible accessibilityLabel={spoken} style={styles.row}>{inside}</View>;
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={spoken} style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={spoken} style={rowLook}>
       {inside}
     </Pressable>
   );
@@ -659,8 +662,10 @@ export function Divider() {
 const styles = StyleSheet.create({
   screen: { width: "100%", maxWidth: PAGE_WIDTH, alignSelf: "center", padding: space.page, paddingBottom: 48, gap: 20 },
   wide: { maxWidth: "100%" },
-  // With its words on one line a button is 50 points tall, a small one 44.
+  // A button is 50 points tall, a small one 44, also where the phone's text is small and
+  // its lines are low; with large text, or words on more lines than one, it is taller.
   button: {
+    minHeight: 50,
     maxWidth: "100%",
     alignSelf: "flex-start",
     flexDirection: "row",
@@ -671,7 +676,7 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     borderRadius: radius.md,
   },
-  buttonSmall: { paddingHorizontal: 14, paddingVertical: 12 },
+  buttonSmall: { minHeight: 44, paddingHorizontal: 14, paddingVertical: 12 },
   buttonText: { ...type.row, flexShrink: 1, fontWeight: "600", textAlign: "center" },
   buttonTextSmall: { fontSize: 15, lineHeight: 20 },
   primary: { backgroundColor: colors.brand },

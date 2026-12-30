@@ -15,7 +15,7 @@ import { authorOf, blockedAuthor, blockNotice, moderationCopy, reportable, sende
 import { open } from "./nav/open";
 import { wellFormed } from "./reviews-data";
 import { sendDocument } from "./services";
-import { colors, fonts, LARGE_TEXT_SCALE, radius, type } from "./theme";
+import { colors, LARGE_TEXT_SCALE, radius, type } from "./theme";
 import { ask, H3, Text } from "./ui";
 
 // Homeowners rate the contractor in five areas, contractors the client in four.
@@ -285,7 +285,7 @@ const styles = StyleSheet.create({
   clientMain: { flexDirection: "row", alignItems: "center", gap: 16 },
   clientStacked: { flexDirection: "column", alignItems: "flex-start" },
   bigRating: { flexDirection: "row", alignItems: "center", gap: 6 },
-  bigRatingText: { fontFamily: fonts.display, fontSize: 38, lineHeight: 42, color: colors.ink },
+  bigRatingText: { fontWeight: "700", fontSize: 38, lineHeight: 42, color: colors.ink },
   clientWords: { gap: 4 },
   clientWordsBeside: { flex: 1 },
   clientText: { fontSize: 15, lineHeight: 21, color: colors.ink2 },

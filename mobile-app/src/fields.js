@@ -4,7 +4,7 @@
 import React, { useContext } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import { colors, radius, type } from "./theme";
-import { Beside, Icon, InGroup, Pictured, Text, WholeWords } from "./ui";
+import { Beside, Icon, InGroup, lined, Pictured, rowLook, Text, WholeWords } from "./ui";
 
 // A labelled text field. `inputRef` is its TextInput's ref (to focus it), and
 // `onLayout` is its whole block's (to scroll to it). `button` stands in the field, at
@@ -53,14 +53,14 @@ export function ChoiceRows({ label, options, value, onChange, error, ...rest }) 
     <View {...rest} style={[styles.field, rest.style]}>
       <Text style={type.label} accessibilityLabel={error ? `${label}, ${error}` : undefined}>{label}</Text>
       <View style={[styles.choices, error && styles.wrong]} accessibilityRole="radiogroup" accessibilityLabel={label}>
-        {options.map(({ value: own, title, detail, left }, index) => (
+        {lined(options.map(({ value: own, title, detail, left }) => (
           <Pressable
             key={own}
             onPress={() => onChange(own)}
             accessibilityRole="radio"
             aria-checked={own === value}
             accessibilityLabel={[title, detail].filter(Boolean).join(", ")}
-            style={({ pressed }) => [styles.choice, index > 0 && styles.choiceLine, pressed && styles.pressed]}
+            style={rowLook}
           >
             <Pictured picture={left}>
               <WholeWords less={2 * 16 + 12 + 22} style={type.row}>{title}</WholeWords>
@@ -68,7 +68,7 @@ export function ChoiceRows({ label, options, value, onChange, error, ...rest }) 
             </Pictured>
             <View style={styles.mark}>{own === value ? <Icon name="checkmark" size={22} color={colors.ink} /> : null}</View>
           </Pressable>
-        ))}
+        )))}
       </View>
       {error ? <FieldError>{error}</FieldError> : null}
     </View>
@@ -127,8 +127,6 @@ const styles = StyleSheet.create({
   error: { flexDirection: "row", gap: 6, alignItems: "flex-start" },
   errorText: { ...type.second, flex: 1, fontWeight: "600", color: colors.danger },
   choices: { borderWidth: 1, borderColor: colors.field, borderRadius: radius.lg, overflow: "hidden", backgroundColor: colors.paper },
-  choice: { minHeight: 52, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 12 },
-  choiceLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line2 },
   pressed: { backgroundColor: colors.sheet },
   words: { flex: 1 },
   mark: { width: 22 },

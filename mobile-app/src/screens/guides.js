@@ -8,6 +8,9 @@ import { colors, radius, type } from "../theme";
 import { Actions, Button, Chip, ChipRow, H2, H3, Icon, ListLink, P, PageHead, PageTitle, Photo, Screen, Text, Vignette } from "../ui";
 import { serviceImage } from "./shared";
 
+// How wide the drawing is that stands beside a type of project.
+const ART = 96;
+
 function matchingGuides(queryText, category) {
   const words = queryText.toLowerCase().split(/\s+/).filter(Boolean);
   return guides.filter((guide) => {
@@ -68,7 +71,7 @@ export function GuidesScreen({ route }) {
             <View style={styles.groupHead}>
               <Vignette service={key} style={styles.groupArt} />
               <View style={{ flex: 1, gap: 4 }}>
-                <H3>{copy.services[key]}</H3>
+                <H3 beside={ART + 14}>{copy.services[key]}</H3>
                 <Text style={type.small}>{copy.serviceBlurb[key]}</Text>
               </View>
             </View>
@@ -163,7 +166,7 @@ const styles = StyleSheet.create({
   empty: { gap: 14, alignItems: "flex-start", padding: 20, borderWidth: 1, borderColor: colors.line, borderRadius: radius.lg, backgroundColor: colors.sheet },
   group: { gap: 6, paddingTop: 8 },
   groupHead: { flexDirection: "row", gap: 14, alignItems: "center", paddingBottom: 8, borderBottomWidth: 2, borderBottomColor: colors.ink },
-  groupArt: { width: 96 },
+  groupArt: { width: ART },
   groupLink: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 12 },
   groupLinkText: { fontWeight: "600", fontSize: 15, color: colors.link },
   crumbs: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 6, alignSelf: "flex-start", paddingVertical: 4 },

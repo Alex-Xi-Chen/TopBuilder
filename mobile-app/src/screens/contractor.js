@@ -383,7 +383,7 @@ const styles = StyleSheet.create({
   total: { gap: 4 },
   average: { alignSelf: "flex-start" },
   averageRow: { flexDirection: "row", alignItems: "center", gap: 10 },
-  averageText: { fontFamily: fonts.display, fontSize: 30, lineHeight: 36, color: colors.ink },
+  averageText: { fontWeight: "700", fontSize: 30, lineHeight: 36, color: colors.ink },
   count: { fontWeight: "500", fontSize: 15, lineHeight: 21, color: colors.ink2 },
   breakdown: { gap: 10 },
   intro: { gap: 14 },

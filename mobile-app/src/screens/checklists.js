@@ -5,9 +5,12 @@ import { guides } from "../web/guides";
 import { checklists, stageNames } from "../web/checklists";
 import { serviceKeys } from "../web/data";
 import { useApp } from "../app-context";
-import { colors, LARGE_TEXT_SCALE, radius, type } from "../theme";
+import { colors, LARGE_TEXT_SCALE, type } from "../theme";
 import { Actions, ask, Button, Check, Chip, ChipRow, H2, H3, ListLink, PageHead, Progress, Screen, SidePanel, Text, Vignette } from "../ui";
 import { checkId } from "./shared";
+
+// How wide the drawing is that stands beside the type of project.
+const ART = 96;
 
 export function ChecklistsScreen({ route }) {
   const app = useApp();
@@ -60,7 +63,7 @@ export function ChecklistsScreen({ route }) {
       <View style={styles.top}>
         <Vignette service={service} style={styles.art} />
         <View style={{ flex: 1, gap: 6 }}>
-          <H2>{copy.services[service]}</H2>
+          <H2 beside={ART + 14}>{copy.services[service]}</H2>
         </View>
       </View>
       <Text style={type.body}>{list.intro}</Text>
@@ -98,9 +101,9 @@ export function ChecklistsScreen({ route }) {
 
 const styles = StyleSheet.create({
   top: { flexDirection: "row", alignItems: "center", gap: 14, marginTop: 4 },
-  art: { width: 96 },
+  art: { width: ART },
   stage: { gap: 14, paddingTop: 18, borderTopWidth: 1, borderTopColor: colors.line },
   stageHead: { flexDirection: "row", alignItems: "center", gap: 10 },
-  stageNumber: { width: 28, height: 28, borderRadius: radius.md, backgroundColor: colors.ink, alignItems: "center", justifyContent: "center" },
+  stageNumber: { width: 28, height: 28, borderRadius: 14, backgroundColor: colors.ink, alignItems: "center", justifyContent: "center" },
   stageNumberText: { fontWeight: "700", fontSize: 15, color: colors.paper },
 });

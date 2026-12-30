@@ -36,7 +36,6 @@ export const texts = {
   guides: {
     title: (type) => `${type} guides`,
     byProject: "By project",
-    count: (count) => `${count} guides`,
     note: guidesNote,
     noteOf: (month) => `${guidesNote} Updated ${month}.`,
   },
@@ -75,13 +74,14 @@ export const texts = {
   sending: {
     request: "Sending your request…",
     requestFailed: "Your request was not sent. Open it to try again.",
+    // The website has these two words as well (copy.inquiry.sent). They stand here beside
+    // the two messages like them, which it has not.
     requestSent: "Request sent.",
     messageSent: "Message sent.",
     applicationSent: "Application sent.",
     unsure: "We could not confirm that this was sent. Check your connection and send it again. It cannot arrive twice.",
   },
   request: {
-    step: (step) => `Step ${step} of 3`,
     started: (type) => `You have started a request for ${project(type)}.`,
     continue: "Continue it",
     startNew: "Start a new one",

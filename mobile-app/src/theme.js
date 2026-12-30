@@ -34,6 +34,8 @@ export const fonts = {
 // (test/styles.test.mjs works it out). An icon is a text of one line and gets the same,
 // though no phone was seen to lose one.
 export const roomBeneath = ({ padding = 0, paddingVertical = padding, paddingBottom = paddingVertical } = {}) => ({ paddingBottom: paddingBottom + 0.01 });
+// The style of a text, a list of styles or none, with that room.
+export const withRoom = (style) => [style, roomBeneath(Object.assign({}, ...[style].flat(Infinity)))];
 
 const body = { fontSize: 17, lineHeight: 25, color: colors.ink };
 const row = { ...body, lineHeight: 22 };

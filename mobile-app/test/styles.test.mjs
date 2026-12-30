@@ -14,7 +14,7 @@ const parts = read("src/ui.js");
 // The theme names the font files, which Metro packs into the app; here their
 // paths are enough.
 globalThis.require = (path) => path;
-const { roomBeneath } = await import("../src/theme.js");
+const { roomBeneath, withRoom } = await import("../src/theme.js");
 
 // React Native 0.86 has dropped it, so that on a phone `...StyleSheet.absoluteFillObject`
 // adds nothing, without an error: what should lie over a page stands in the middle of it.
@@ -78,6 +78,13 @@ test("a text has room for all its lines, wherever it lies, however long and larg
 });
 
 test("every text has that room", () => {
+  // What a phone gets, for a style of any shape: a style, a list of styles with lists in
+  // it, or none. What it has beneath already stays, and the rest of it too.
+  const got = (style) => Object.assign({}, ...[withRoom(style)].flat(Infinity));
+  const { paddingBottom: sliver } = roomBeneath();
+  assert.deepEqual([undefined, null, false, {}, [false, undefined, [null]]].map(got), Array(5).fill({ paddingBottom: sliver }));
+  assert.deepEqual(got({ color: "red", paddingBottom: 16 }), { color: "red", paddingBottom: 16 + sliver });
+  assert.deepEqual(got([{ fontSize: 17, paddingBottom: 1 }, [false, [{ paddingBottom: 16 }]]]), { fontSize: 17, paddingBottom: 16 + sliver });
   assert.deepEqual(using(/import \{[^}]*\bText\b[^}]*\} from "react-native"/), ["src/ui.js"]);
   assert.deepEqual(using(/Animated\.Text/), []);
   assert.deepEqual(parts.match(/<PlainText[^>]*>/g), ["<PlainText {...rest} style={withRoom(style)} />"]);
@@ -93,6 +100,17 @@ test("no text has a height of its own", () => {
     return names.filter((name) => new RegExp(`^  ${name}: \\{[^}]*\\b(height|maxHeight): `, "m").test(source)).map((name) => `${name} in ${file}`);
   });
   assert.deepEqual(fixed, []);
+});
+
+// Its lines get lower too: with the smallest text size of iOS they have 0.823 of their
+// height, and nothing stops them. A part that is as tall as its words and the room around
+// them is then too small to be touched, so every part that is pressed says how tall it is
+// at the least. (The browser check asks for 44 points as well, but there text never gets
+// smaller.)
+test("what is pressed is tall enough with small text too", () => {
+  const least = (file, name) => Number(read(file).match(new RegExp(`^  ${name}: \\{[^}]*\\bminHeight: (\\d+)`, "m"))?.[1] ?? 0);
+  assert.deepEqual(Object.fromEntries(["button", "buttonSmall", "linkAlone", "row"].map((name) => [name, least("src/ui.js", name)])), { button: 50, buttonSmall: 44, linkAlone: 44, row: 52 });
+  assert.deepEqual(Object.fromEntries(["input", "tick", "tickRow"].map((name) => [name, least("src/fields.js", name)])), { input: 50, tick: 44, tickRow: 52 });
 });
 
 // An icon is a sign of a font, and would be read out with the words of the row or
