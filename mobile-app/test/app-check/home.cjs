@@ -36,8 +36,11 @@ const tryAgain = (page) => button(page, live.retry);
 // Waits until Home says exactly this, line by line.
 async function says(page, ...parts) {
   const wanted = parts.flat();
-  let is = [];
-  await until(async () => (is = await lines(page)).join("\n") === wanted.join("\n"), { timeout: 10000 }).catch(() => assert.deepEqual(is, wanted));
+  let is;
+  await until(async () => (is = await lines(page)).join("\n") === wanted.join("\n"), { timeout: 10000 }).catch((error) => {
+    assert.deepEqual(is, wanted);
+    throw error;
+  });
 }
 
 // Waits until the person is there, by the names of the pages, and gives the page in front.
@@ -143,6 +146,7 @@ module.exports = {
       await says(page, home.lead, match, noList, general, tour);
       const { y, height } = await house(page).boundingBox();
       assert.ok(y + height <= (await onHome(page).getByText(home.lead).boundingBox()).y, "the drawing stands over the sentence");
+      assert.ok(await house(page).evaluate((drawing) => drawing.closest('[aria-hidden="true"]') !== null), "a drawing is nothing to be read out");
       await shot("new");
       await toEnd(page);
       await shot("new-below");
@@ -414,11 +418,13 @@ module.exports = {
           await failed();
           await shot(`not-loaded-${name.replaceAll(" ", "-")}`);
           // Nobody presses anything: Home tries again as it comes into view, what is missing
-          // and nothing else, and goes on saying what it says.
+          // and nothing else, once however often it is looked at meanwhile, and goes on saying
+          // what it says.
           net.fail = null;
           net.hold = liteRead;
           await lookAway(page);
           await until(() => asked(net).join() === loads.join(), { what: "another try" });
+          await lookAway(page);
           await page.waitForTimeout(300);
           assert.deepEqual([asked(net), await lines(page)], [loads, words]);
           net.fail = kind;

@@ -368,8 +368,9 @@ async function onScreen(locator) {
 }
 
 // The text of the page in front, by lines, without the bars, and without its icons,
-// which are signs of a font.
-const lines = async (page) => (await (await inFront(page)).innerText()).split("\n").map((line) => line.replace(/[\u{E000}-\u{F8FF}]/gu, "").trim()).filter(Boolean);
+// which are signs of a font. It is read at once, or there are no lines: the page may have
+// been left since it was the one in front, and would be waited for in vain.
+const lines = async (page) => (await (await inFront(page)).allInnerTexts()).join("\n").split("\n").map((line) => line.replace(/[\u{E000}-\u{F8FF}]/gu, "").trim()).filter(Boolean);
 
 // Whether the page in front shows `text` anywhere, on the screen or scrolled out of it.
 const pageShows = async (page, text) => (await (await inFront(page)).innerText()).includes(text);
