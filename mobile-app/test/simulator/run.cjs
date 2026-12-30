@@ -148,7 +148,7 @@ const SWITCHES = "/var/tmp";
 // the job, so that the run still tells how each flow ended and shuts the
 // simulator down: with one running, a Mac may never hand over the job's log.
 const MINUTE = 60000;
-const LIMITS = { call: 5 * MINUTE, boot: 8 * MINUTE, open: 10000, quiet: 10 * MINUTE, all: 80 * MINUTE };
+const LIMITS = { call: 5 * MINUTE, boot: 8 * MINUTE, open: 10000, quiet: 8 * MINUTE, all: 50 * MINUTE };
 const NO_TIME = "the time for all flows is up";
 
 // Something the flows need is not there: the run ends, and says so in one line.
@@ -371,35 +371,6 @@ function stepsOf(folder) {
   }
 }
 
-// Temporary, for the trial (src/nav/trial.js): what stood on the screen at each
-// step called "tree of …", as iOS tells it to VoiceOver, one thing to a line.
-const isTrial = (flow) => flow.startsWith("trial-");
-function treesOf(folder) {
-  return JSON.parse(fs.readFileSync(path.join(folder, "commands.json"), "utf8")).flatMap(({ command, metadata }) => {
-    const label = JSON.stringify(command).match(/"label":"(tree of [^"]*)"/)?.[1];
-    if (!label) return [];
-    // A file's name counts the steps from 1, the list from 0.
-    const number = String(metadata.sequenceNumber + 1).padStart(3, "0");
-    const saved = path.join(folder, "screen-hierarchy");
-    const file = fs.existsSync(saved) && fs.readdirSync(saved).find((name) => name.startsWith(`step-${number}`) && name.endsWith(".json"));
-    if (!file) return [`== ${label}: no file (${metadata.status}, ${JSON.stringify(metadata.artifacts)})`];
-    const lines = [`== ${label}`];
-    const box = (text) => (text || "").match(/-?\d+/g)?.map(Number) || [];
-    let screen;
-    const look = (node, depth) => {
-      const { accessibilityText, title, value, text, hintText, "resource-id": id, bounds, selected } = node.attributes || {};
-      const [left, top, right, bottom] = box(bounds);
-      if (!screen && right > 0 && bottom > 0) screen = [right, bottom];
-      const said = Object.entries({ accessibilityText, title, value, text, hintText, id }).filter(([, words]) => words);
-      const inView = !screen || (right > 0 && bottom > 0 && left < screen[0] && top < screen[1]);
-      if (inView && said.length) lines.push(`${" ".repeat(depth)}${bounds}${selected === "true" ? " SELECTED" : ""} ${said.map(([key, words]) => `${key}=${JSON.stringify(words.slice(0, 90))}`).join(" ")}`);
-      for (const child of node.children || []) look(child, depth + 1);
-    };
-    look(JSON.parse(fs.readFileSync(path.join(saved, file), "utf8")), 0);
-    return lines;
-  });
-}
-
 // Copies the pictures a flow has taken. A slash in a name makes a folder of it.
 // That is an error here, whatever a system does when it is told to copy one.
 function keepPictures(from, to) {
@@ -445,7 +416,6 @@ async function callMaestro(flows, { folder, phone, system, pictures, limits, end
     // The report itself is of no use: it comes last, and never if Maestro breaks off.
     ...["--format", "JUNIT", "--output", path.join(work, "report.xml")],
     ...["-e", `PEOPLE=${JSON.stringify(people)}`, "-e", `PASSWORD=${PASSWORD}`, "-e", `OS=${system}`],
-    ...(flows.some(isTrial) ? ["-e", `PAD=${/iPad/.test(process.env.DEVICE) ? "yes" : "no"}`] : []),
     ...flows.map((flow) => path.join(folder, `${flow}.yaml`)),
   ];
   const env = { ...process.env, MAESTRO_CLI_NO_ANALYTICS: "1", MAESTRO_DRIVER_STARTUP_TIMEOUT: String(4 * MINUTE) };
@@ -476,14 +446,6 @@ async function callMaestro(flows, { folder, phone, system, pictures, limits, end
       }
       const list = steps.map(({ name, on, status, seconds }) => [`${seconds.toFixed(1).padStart(7)} s `, name, on, status !== "COMPLETED" && status].filter(Boolean).join(" "));
       if (!list.length) list.push("(Maestro left no list of its steps that can be read)");
-      if (isTrial(flow) && steps.length) {
-        try {
-          tell(`${flow}, trees`, treesOf(own));
-        } catch (error) {
-          tell(`${flow}, trees`, [`(they could not be read: ${error.stack})`]);
-        }
-        tell(`${flow}, the phone's log`, await phone.log(steps[0].began, steps.at(-1).ended).catch((error) => [`(The phone's log could not be read: ${error.message})`]));
-      }
       tell(flow, [...list, ...(step ? await phone.log(steps[0].began, steps.at(-1).ended).catch((error) => [`(The phone's log could not be read: ${error.message})`]) : [])]);
     }
     // Not even the first flow was told of: perhaps its driver did not start.
@@ -505,7 +467,6 @@ async function printPictures(folder, { limits, print }) {
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "walk-"));
   const small = path.join(work, "small.jpg");
   for (const file of fs.readdirSync(folder).sort()) {
-    if (/^(native|plain|clear|hard|solid|paper)-/.test(file)) continue; // the trial's: there are too many for a log
     const { code, all } = await run("sips", ["-Z", "900", "-s", "format", "jpeg", "-s", "formatOptions", "60", path.join(folder, file), "--out", small], { limit: limits.call });
     if (code !== 0) {
       print(`(${file} could not be made small: ${lastOf(all)})`);
@@ -525,8 +486,7 @@ async function printPictures(folder, { limits, print }) {
 // Runs the flows of a folder on a new simulator and tells how each ended.
 // Resolves to whether there were any and all of them passed.
 async function walk({ name, os: system, device, app = APP, flows: folder = FLOWS, pictures = path.join(SHOTS, name), switches = SWITCHES, limits = LIMITS, print = console.log }) {
-  // For the trial's second build, which only the trial's flows walk through.
-  const flows = flowsIn(folder).filter((flow) => new RegExp(process.env.ONLY || "").test(flow));
+  const flows = flowsIn(folder);
   fs.rmSync(pictures, { recursive: true, force: true });
   fs.mkdirSync(pictures, { recursive: true });
   // The number at the end and the result are read off this and nothing else.
@@ -574,34 +534,12 @@ async function walk({ name, os: system, device, app = APP, flows: folder = FLOWS
         if (last) break;
       }
     }
-    if (process.env.SWIPE) {
-      await phone.textSize("large").catch(() => {});
-      const began = Date.now();
-      const result = await swipeFromEdge(phone, { end, tell: (lines) => print(["::group::The swipe from the edge", ...lines.map((line) => line.slice(0, 400)), "::endgroup::"].join("\n")) }).catch((error) => error.message);
-      print(`${result ? "FAIL" : "PASS"}  ${name} > swipe-from-edge (${Math.round((Date.now() - began) / 1000)}s)${result ? `: ${result}` : ""}`);
-    }
   } finally {
     await phone.close();
   }
   await printPictures(pictures, { limits, print });
   print(`\n${passed.size}/${flows.length} flows passed`);
   return flows.length > 0 && passed.size === flows.length;
-}
-
-// Resolves to why it failed, or to "".
-async function swipeFromEdge(phone, { end, tell }) {
-  const work = fs.mkdtempSync(path.join(os.tmpdir(), "walk-"));
-  try {
-    const project = path.join(__dirname, "swipe", "Swipe.xcodeproj");
-    const version = await run("xcodebuild", ["-version"], { limit: MINUTE });
-    const args = ["test", "-project", project, "-scheme", "Swipe", "-destination", `platform=iOS Simulator,id=${phone.udid}`, "-derivedDataPath", work, "-parallel-testing-enabled", "NO"];
-    const { code, all } = await run("xcodebuild", args, { limit: 12 * MINUTE, end });
-    tell([...version.all, `xcodebuild ended with ${code}`, ...all.filter((line) => /error|warning:|Test Case|Executed|\*\*|    t = /.test(line)).slice(-220)]);
-    if (code === 0) return "";
-    return all.filter((line) => /error: /.test(line)).map((line) => line.replace(/^.*error: (-\[\S+ (\w+)\] : )?/, "$2: ")).slice(0, 3).join(" / ") || lastOf(all);
-  } finally {
-    fs.rmSync(work, { recursive: true, force: true });
-  }
 }
 
 // Puts everyone and everything of data.cjs into the emulators.

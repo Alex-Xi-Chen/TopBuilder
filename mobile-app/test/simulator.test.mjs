@@ -668,6 +668,16 @@ test("a log cannot put a file anywhere else, and a name that is none for a file 
   assert.deepEqual(files, ["here/home.jpg"]);
 });
 
+// ------------------------------------------------- what the walk is made with
+
+test("the app that is walked through is built with the Xcode that eas.json names for the release", () => {
+  const read = (file) => fs.readFileSync(fileURLToPath(new URL(file, import.meta.url)), "utf8");
+  const image = JSON.parse(read("../eas.json")).build.production.ios?.image;
+  const version = image?.split("-xcode-")[1];
+  assert.ok(version, "eas.json names none, so it could change by itself");
+  assert.ok(read("../../.github/workflows/app-simulators.yml").includes(`/Applications/Xcode_${version}.app`), `not with ${image}`);
+});
+
 // ---------------------------------------------------------------- the flows
 
 // All that stands under a name in what YAML makes of a file, however deep.

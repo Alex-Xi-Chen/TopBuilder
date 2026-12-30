@@ -78,7 +78,7 @@ People open an app for a reason: to go on with their renovation. The redesign ke
 | Expo Router | The same native parts, with screens as files | A restructuring of the whole project and more native modules, for links into the app that we do not have |
 | Rewrite in Swift | The most native | Months of work, and the website's shared code (reviews, assistant, drawings) would be written twice |
 
-**The tab bar.** The iPhone's own tab bar, the floating glass one on iOS 26 and later, fits the other native parts best, but the library still marks it unstable. The first build step tries it on simulators. It is used on iOS if all of this works without workarounds: the badge shows and iOS reads it with the tab's name, on iOS 26 and 27 too; pressing the tab again goes to its first screen, then to its top; each tab keeps its place; the last row of every page and Ask's input are not covered; opening and closing a sheet leaves it as it was. Otherwise the library's own plain bar is used on iOS too, as it is in the web build, and the owner is told that the flat bar stays for now.
+**The tab bar.** The iPhone's own tab bar, the floating glass one on iOS 26 and later, fits the other native parts best, but the library still marks it unstable. The first build step tries it on simulators. It is used on iOS if all of this works without workarounds: the badge shows and iOS reads it with the tab's name, on iOS 26 and 27 too; pressing the tab again goes to its first screen, then to its top; each tab keeps its place; the last row of every page and Ask's input are not covered; opening and closing a sheet leaves it as it was. Otherwise the library's own plain bar is used on iOS too, as it is in the web build, and the owner is told that the flat bar stays for now. **Tried on December 30: it does not all work, so the plain bar stays** (see "Decided on the simulators").
 
 ## Structure
 
@@ -335,7 +335,7 @@ The corners, sizes and spacing above are the target; the builder adjusts them on
 
 - `app.json`: version 1.3.0 and build number 12, one above the last one used, so that a build made with Xcode on the owner's Mac, where nothing raises it, is right as it stands. `eas.json` says that the number in `app.json` counts (`appVersionSource: local`). `ios/` and `android/`, which a build on the Mac generates, are ignored by git.
 - The only new native part is the vibration module, so a new build is needed (no over-the-air path exists).
-- **Which Xcode** is decided in the first build step, by looking: an app built with Xcode 26.6, which SDK 57 gets by default, has a reported fault on iPhones with iOS 27: text shows behind the small title of a screen that has a large one. It is not reported for builds made with Xcode 27. The same app is built with both and looked at on iOS 27; if the fault shows, the release uses Xcode 27.1. (A second fault, a large title that vanishes when a swipe back begins, cannot happen here: only the tabs' first screens have large titles.) `eas.json` then names the image, so that it cannot change by itself, and `app-store-checklist.md` names the version for a build on the Mac, with the steps (`npx expo prebuild --clean --platform ios`, check version and number, archive): a folder left from 1.2.0 would build 1.2.0 again. From April 2027 Apple wants Xcode 27 for every upload anyway.
+- **Which Xcode** is decided in the first build step, by looking: an app built with Xcode 26.6, which SDK 57 gets by default, has a reported fault on iPhones with iOS 27: text shows behind the small title of a screen that has a large one. It is not reported for builds made with Xcode 27. The same app is built with both and looked at on iOS 27; if the fault shows, the release uses Xcode 27.1. **It uses 26.6:** the text shows with either Xcode as long as the bar is left to iOS, and with neither now that the bar has a colour (see "Decided on the simulators"). (A second fault, a large title that vanishes when a swipe back begins, cannot happen here: only the tabs' first screens have large titles.) `eas.json` then names the image, so that it cannot change by itself, and `app-store-checklist.md` names the version for a build on the Mac, with the steps (`npx expo prebuild --clean --platform ios`, check version and number, archive): a folder left from 1.2.0 would build 1.2.0 again. From April 2027 Apple wants Xcode 27 for every upload anyway.
 - `app-store-metadata.md`: What's New for 1.3.0, and the review notes: what is new, Ask as a tab, Blocked people on Account's first screen, "Report a review" as a sheet, what the assistant sends. No sign-in details.
 - `app-store-checklist.md` gets a section for 1.3.0. It includes what App Review needs again, because the accounts and jobs made for 1.2.0 were removed after the approval: two test accounts, one job to review with a recent completion date, one published pair of reviews. The owner makes them as for 1.2.0 and looks through the review screens on TestFlight with them.
 - `README.md`, `docs/reviews-admin.zh-CN.md` and the root `README.md` are corrected where they describe screens. The staff guide gives the way for 1.2.0 and for 1.3.0 while both are in use.
@@ -444,8 +444,8 @@ What people will notice:
 
 How it is built and checked:
 
-12. The iPhone's own glass tab bar is used only if it passes the trial described above.
-13. The release may have to be built with Xcode 27 instead of 26.6; the first build step decides.
+12. The iPhone's own glass tab bar is used only if it passes the trial described above. It did not; the plain bar stays.
+13. The release may have to be built with Xcode 27 instead of 26.6; the first build step decides. It decided for 26.6.
 14. For checking on a real iPhone system, the build uses simulators on GitHub's Mac machines: one workflow file in the repository, running only on pushes to the work branch that touch the app, or by hand. It is free for a public repository, uses no secrets and only test data. Its logs and pictures are public like the repository, so it takes no pictures of screens with a contractor or a review.
 15. After the navigation and Home are in place, I send pictures from the simulator. That is a message, not a stop: the work goes on, and changes are made when the owner answers. These pictures replace the drawings sent earlier.
 16. The trial with two roles in the live database is not repeated: the code that reads and writes reviews does not change, and the new screens are walked through on simulators with test data. The owner sees them on TestFlight with the accounts App Review needs anyway.
@@ -462,33 +462,232 @@ Done means: all four levels pass; every line of "Where everything goes" has been
 ## Left to the builder
 
 - File layout, names of routes and stores, and how the shell in `App.js` is divided.
-- Whether the bars of opened screens and of the sheet are solid, in the page's colour, or see-through as iOS 26 draws them. Both are compared in the first build step on iOS 18, 26 and 27. What counts: the title is readable at every scroll position, nothing shows through it, and no page starts underneath it.
+- Whether the bars of opened screens and of the sheet are solid, in the page's colour, or see-through as iOS 26 draws them. Both are compared in the first build step on iOS 18, 26 and 27. What counts: the title is readable at every scroll position, nothing shows through it, and no page starts underneath it. Decided: solid (see "Decided on the simulators").
 - Exact spacing, icons, and which existing components are changed or replaced.
 
 ## What is known about the parts (for the builder)
 
-Collected from the packages' source, a trial app, the emulator and Expo's and Apple's pages in December 2026. Points marked * are read from source or reports and not yet seen on an iPhone.
+Collected from the packages' source, a trial app, the emulator and Expo's and Apple's pages in December 2026. Points marked * are read from source or reports and not yet seen on an iPhone. What the first runs on simulators showed is worked in (iOS 18.6, 26.5 and 27.0 on iPhones, 26.5 on an iPad).
 
 - Install with `npx expo install @react-navigation/native @react-navigation/native-stack @react-navigation/bottom-tabs @react-navigation/elements expo-haptics` (7.x and ~57.0.3). No installed package changes. Do not let react-native-screens move to 4.31, which the current native-stack is developed against; `letterSpacing` in titles and a few newer options do nothing with 4.26.
 - A tab and its first screen must not have the same name. The tab navigator needs `headerShown: false`.
 - `navigate` to the screen type already on top changes it in place; `push` opens another. Do not use `getId` against double presses: a guide that is already open further back would be pulled to the front, scrolled to where it was left, without a slide. Compare with `navigationRef.getCurrentRoute()` instead; it is right immediately after a push. Parameters are replaced unless `merge: true`.
 - One root screen for the sheet, presentation `modal`, with a stack inside. Pushed with `{ state: { routes: [{ name }, …] } }` it opens at a later page with the earlier ones behind it. To leave it use `popTo("Tabs")`; `navigate` would open a second set of tabs above the sheet. A page for the tab beneath is pushed in that tab's own stack after closing: given to `popTo` as `screen` it changes a page of the same kind in place, and the guide the person was reading is gone. To show a tab from the top, give it a new route with `reset`; new pages in its old stack slide in like one more page.* For rule 8, reset the state but keep the key of the Tabs screen, or the whole app slides in like a new screen.*
 - `formSheet` stretches the scroll view under a fixed button.* Showing or hiding a sheet's bar while it is open rebuilds the page and loses what was typed. A second sheet opened while the first is closing may never appear and block everything, and removing two open sheets at once leaves a black screen.*
-- Large titles need a ScrollView or FlatList as the first view of the screen, there from the first drawing (loading and empty states go inside it), with `contentInsetAdjustmentBehavior="automatic"`.*
-  - On iOS 26 and later: no background colour on the bar, no `headerTransparent: false` (either hides the title, and one combination freezes the app), and no `headerBlurEffect` together with `scrollEdgeEffects`.*
-  - Below iOS 26, on these screens only: `headerTransparent: true`, `headerBlurEffect: "systemChromeMaterial"`, `headerLargeStyle: { backgroundColor: "transparent" }`, or text shows through the small title.*
-  - The resting place is above 0. `scrollTo({ y: 0 })` and `useScrollToTop` stop with the title collapsed; going to the top needs `scrollToOverflowEnabled` and the offset seen at rest.* Under a see-through bar every other place on the page counts from there too.* Eleven scroll calls in today's screens assume 0 is the top.
+- Large titles need a ScrollView or FlatList as the very first view of the screen, for as long as it is open, with `contentInsetAdjustmentBehavior="automatic"`. With any view around it, even the one that makes room for the keyboard, the title stays large and lies over the text; that room stands beneath the page instead, empty (`titled` in `src/nav/navigator.js`). The ScrollView has to be there from the first drawing (loading and empty states go inside it).*
+  - Behind the small title the bar needs a colour (`headerStyle`), or on iOS 26 and later the page's words show there. The large title then needs `headerLargeStyle: { backgroundColor: "transparent" }`, or it is not to be seen from iOS 26 on. Both together do on iOS 18.6 as well, without the blur that was planned there.
+  - On iOS 26 and later no `headerTransparent: false` (one combination freezes the app), and no `headerBlurEffect` together with `scrollEdgeEffects`.*
+  - The resting place is above 0. What scrolls to 0 stops with the title collapsed, 52 points short; going to the top needs `scrollToOverflowEnabled` and the offset seen at rest. Under a see-through bar every other place on the page counts from there too.* Eleven scroll calls in today's screens assume 0 is the top.
   - iOS cuts off a large title that does not fit on one line. "Your renovation" is 303 points wide at 34; the narrowest iPhone has about 343.
 - Search in the bar: text arrives as `event.nativeEvent.text`. Set `placement: "stacked"`, or iOS 26 may move the field to the bottom of the screen and iOS 27 may lose the clear button's event;* `hideWhenScrolling: false`, or the field starts hidden and may have no height on the Help centre;* `autoCapitalize: "none"`. Autocorrect, which is off today, cannot be switched off there. Try words such as "curbless"; if the phone changes them, show the guides with most of the words when none has them all.* The field keeps its own text: `cancelSearch()` through its `ref` empties it and tells the app, `blur()` closes its keyboard; `clearText()` tells nobody, and `Keyboard.dismiss()` does not reach it.
 - Buttons in a bar are iOS's own (`unstable_headerLeftItems`, `unstable_headerRightItems`) and their options never change while the screen is open: a changed option can swallow a press, and on iOS 27 a button drawn by the app also scrolls the page to the top. With VoiceOver on, closing a sheet with a button drawn by the app and then opening a tab for the first time can hang the app.* The browser build needs `headerLeft` and `headerRight` beside them.
-- The keyboard: on an iPhone the sheet ends at the bottom of the screen, so the fixed bar is lifted by the keyboard's height as iOS reports it and by nothing else. `KeyboardAvoidingView` lifts too little there, by the sheet's distance from the top.* In a tab the page ends at the library's tab bar, which stays under the keyboard, so Ask's input is lifted by the height of that bar less. On an iPad, and on an iPhone that unfolds, the sheet stands in the middle and moves, so the button is in the page.* `automaticallyAdjustKeyboardInsets` has a known fault in React Native 0.86.3 that can leave empty space in another screen.
+- The keyboard: on an iPhone the sheet ends at the bottom of the screen, so the fixed bar is lifted by the keyboard's height as iOS reports it and by nothing else. `KeyboardAvoidingView` lifts too little in a sheet, by the sheet's distance from the top, unless it is told that distance (`SheetTop` in `src/nav/navigator.js`). In a tab the page ends at the library's tab bar, which stays under the keyboard, so Ask's input is lifted by the height of that bar less. On an iPad held upright the sheet is as wide as the window and goes down to its end, not in the middle as was thought. In a smaller window, and on an iPhone that unfolds, it may stand in the middle and move.* So on an iPad and on such an iPhone the button is in the page. `automaticallyAdjustKeyboardInsets` has a known fault in React Native 0.86.3 that can leave empty space in another screen.
 - The message is an ordinary view, drawn over the tabs and again inside the sheet, because a native sheet covers the app's root view; only the one in front shows. react-native-screens' `FullWindowOverlay` is not used: it takes VoiceOver to itself whenever it appears, and one that stays in place lies under any sheet opened later.*
-- The clock over an open sheet: today the app sets one colour for everything, which leaves dark text on a dark background. With `UIViewControllerBasedStatusBarAppearance` on in `app.json` and no `StatusBar` component on iOS, react-native-screens answers iOS for each screen: always dark unless a screen says otherwise, never "choose yourself". While a sheet is open the screen beneath it is asked. Before iOS 26 an iPhone draws that screen back on black, so there `Tabs` has `statusBarStyle` "light" for that time. From iOS 26 on the screen stays where it is and is only dimmed, to a light grey on which a light clock has 1.6 to 1 and a dark one 13 to 1; on an iPad it was never drawn back. So the clock stays dark there.
-- The native tab bar (`@react-navigation/bottom-tabs/unstable`) works with react-native-screens 4.26 by its imports, throws in the web build, wants SF Symbols, and has no option for a spoken name. iOS reads the badge by itself, as the tab's value; on iOS 26 it is reported to leave it out.* It lies over the page, and the library does not tell a page how much it covers. Giving the open tab a new route makes it report a tab that no longer exists.* With the JavaScript bar `tabBarAccessibilityLabel` has to be set.
+- The clock over an open sheet: today the app sets one colour for everything, which leaves dark text on a dark background. With `UIViewControllerBasedStatusBarAppearance` on in `app.json` and no `StatusBar` component on iOS, react-native-screens answers iOS for each screen, by its source with dark unless a screen says otherwise. iOS 26.5 still turned the clock white by itself over a dark part of a page, white on the white bar, until `Tabs` said "dark" (`statusBarStyle`). While a sheet is open the screen beneath it is asked. Before iOS 26 an iPhone draws that screen back on black, so there `Tabs` says "light" for that time. From iOS 26 on the screen stays where it is and is only dimmed, to a light grey on which a light clock has 1.6 to 1 and a dark one 13 to 1; on an iPad it was never drawn back. So the clock stays dark there.
+- The native tab bar (`@react-navigation/bottom-tabs/unstable`) works with react-native-screens 4.26, throws in the web build, wants SF Symbols, passes no test id on, and has no option for a spoken name. iOS reads the badge by itself, as the tab's value; iOS 26.5 leaves it out. It lies over the page, on an iPad at the top, and the library does not tell a page how much it covers. Giving the open tab a new route makes it report a tab that no longer exists. The app uses the JavaScript bar (see "Decided on the simulators"); there `tabBarAccessibilityLabel` has to be set.
 - Sending: Firestore lite writes once and keeps no queue (`sendNow` in `src/services.js` and the reviews use it). A document written a second time under the same id is refused by the rules (`permission-denied`) and changes nothing; tried on the emulator with this repository's rules, for requests and messages, signed in and signed out. A refusal after an earlier try without an answer therefore means that the earlier one arrived.
 - The web build draws a 64-pixel bar with the title as a heading and a back link named "{title}, back"; sheets are full pages; large titles, haptics and slides have no effect; tabs visited before stay in the page behind the current one, hidden from roles but not from plain text searches.
 - Vibration calls reject when the installed build lacks the module, so they are always caught.
 - A sheet closed from JavaScript sends no `transitionEnd`: its page is gone before the slide ends.* What has to wait for it waits a fixed time. A page name the library does not know shows the first page, or nothing, without a word, and `state.routeNames` does not exist before a stack has been drawn; so names are checked against the app's own table.
-- EAS builds SDK 57 with Xcode 26.6 (iOS 26.5 SDK) unless told otherwise; the image with Xcode 27.1 is `macos-tahoe-26.6-xcode-27.1`. SDK 57 supports Xcode 27 with `ios.enableSceneSupport`, which the app already has. Apps built with either get iOS 26's new look for sheets, search fields and bar buttons on iOS 26 and later.
+- EAS builds SDK 57 with Xcode 26.6 (iOS 26.5 SDK) unless told otherwise; `eas.json` names that image, `macos-tahoe-26.5-xcode-26.6`. The one with Xcode 27.1 is `macos-tahoe-26.6-xcode-27.1`. SDK 57 supports Xcode 27 with `ios.enableSceneSupport`, which the app already has. Apps built with either get iOS 26's new look for sheets, search fields and bar buttons on iOS 26 and later.
 - GitHub's standard Mac machines, free for public repositories, at most five at a time: `macos-15` (iOS 18.5 and 18.6), `macos-26` (Xcode 26.6; iOS 26.2 to 26.5) and `xcode-27` (Xcode 27.1; iOS 27.0 and 27.2). An app built on one can be installed on the simulator of another. All have Node 24 and Java 21.
 - Maestro 2.14 drives the simulators from a script (press, type, swipe, picture). It is known to fail at typing on iOS 27.2, so the run uses 27.0. If it is not reliable there, a small XCUITest project takes its place. Starting it takes about two minutes on these machines, so all flows run in one go. It cannot type into a hidden password field where iOS offers to fill it in; the eye button is pressed first.
+
+## Decided on the simulators
+
+December 30, 2026. The first build step had to settle three things by looking: the tab bar, the bars at the top of the pages, and the Xcode for the release.
+
+A test build held both tab bars and the kinds of bars named below; the later kinds came in a second and a third one. A script walked through them on an iPhone SE (3rd generation) with iOS 18.6, an iPhone 17 with iOS 26.5, another with iOS 27.0, and an iPad Air 11-inch with iOS 26.5, held upright. Below they are called 18.6, 26.5, 27.0 and iPad. Each was built with Xcode 26.6 and again with 27.1, and what came from 27.1 was looked at on all four in the first run and on 27.0 in the later ones. Where nothing else is said, a picture is of the app from 26.6.
+
+The names in code font in the tables, such as `plain-account`, are pictures, and those with `film` short films, from the simulator runs 52661903443 (tab bars; bars `clear`, `hard`, `solid`, `paper`), 52668159315 (`chrome`, `strip`, `edge`) and 52673445638 (`crisp`, `ink`). GitHub keeps them for a week. **Bold** marks what does not hold. "Not seen" means that no picture shows it. Numbers are contrasts, so many to 1; text needs 4.5.
+
+### The decisions
+
+1. **The library's plain tab bar stays, on iPhones and iPads too.** iOS's own had to hold at every point without workarounds, and it does not: on iOS 26.5 the number on the badge is not read out; the open tab pressed again stops short of the top; on iPhones Ask's field lies beneath the bar; a link within the open tab leaves an error; on an iPad the bar takes the place of the small titles. The owner is told, with the pictures of Home, that the flat bar stays for now.
+2. **On pages with a large title** nothing lies behind the large title, and the page's colour with a thin line behind the small one (`ink`). Of the nine kinds tried it is the only one that holds at every point on all four.
+3. **On every other page and in the sheet** the bar has the page's colour and a thin line (`solid`), as before.
+4. **The clock is dark, and the app says so.** Left to itself, iOS 26.5 turns it white over a dark part of a page, white on the white bar. Only over an iPhone's open sheet before iOS 26 is it light.
+5. **Xcode 26.6 builds the release** (`eas.json` names its image) and the simulator run. With the chosen bars nothing shows behind a small title on iOS 27.0; with the bar left to iOS the page's words show there whichever Xcode built the app.
+
+### What follows for the pages
+
+- With the plain bar no page needs an inset: it ends where the bar begins, so neither its last line nor what stands at its foot is ever covered. The bar's height, 49 points and the safe area beneath it, is 49 on the iPhone SE, 83 on the iPhone 17 and 69 on the iPad. A page learns it from the library's `TabBarLayoutContext`, which is empty in the sheet.
+- The keyboard covers the bar, and the bar stays where it is. What stands at the foot of a tab's page therefore goes up by the keyboard's height less the whole height of the bar.
+- A page with a large title begins with its ScrollView, with no view around it, and keeps `scrollToOverflowEnabled` (see the notes above).
+- No page with a large title has a button in its bar yet. Over a dark part of a page iOS 26.5 turned clocks and titles white by itself: whoever adds a button there looks at it on that system first.
+- No check notices when the options of the bars are changed back, only a picture from a simulator does. The walk takes `home-dark`, `guides-scrolled`, `guides-end`, `checklists-scrolled`, `account-scrolled`, `request-sheet` and `sheet-closed` for that.
+
+### The two tab bars
+
+| Point | On | iOS's own bar | The plain bar |
+| --- | --- | --- | --- |
+| The badge shows the number (2) | 18.6 | yes, `native-account` | yes, `plain-account` |
+| | 26.5 | yes, `native-account` | yes, `plain-account` |
+| | 27.0 | yes, `native-account` | yes, `plain-account` |
+| | iPad | yes, `native-account` | yes, `plain-account` |
+| iOS reads the number with the tab's name (printed in the run's log) | 18.6 | "Account", value "2 items" | "Account, 2 reviews to write" |
+| | 26.5 | **only "Account"** | "Account, 2 reviews to write" |
+| | 27.0 | "Account", value "2 items" | "Account, 2 reviews to write" |
+| | iPad | **only "Account"** | "Account, 2 reviews to write" |
+| The open tab pressed again goes to its first screen | 18.6 | yes, `native-again-first`, `native-home-again-first` | yes, `plain-again-first`, `plain-home-again-first` |
+| | 26.5 | yes, `native-again-first`, `native-home-again-first` | yes, `plain-again-first`, `plain-home-again-first` |
+| | 27.0 | yes, `native-again-first`, `native-home-again-first` | yes, `plain-again-first`, `plain-home-again-first` |
+| | iPad | yes, `native-again-first`, `native-home-again-first` | yes, `plain-again-first`, `plain-home-again-first` |
+| Pressed once more, it goes to the top | 18.6 | **52 points short, the title stays small**, `native-again-top`, `native-home-again-top` | yes, with the large title, `plain-again-top`, `plain-home-again-top` |
+| | 26.5 | **52 points short, the title stays small**, `native-again-top`, `native-home-again-top` | yes, with the large title, `plain-again-top`, `plain-home-again-top` |
+| | 27.0 | **52 points short, the title stays small**, `native-again-top`, `native-home-again-top` | yes, with the large title, `plain-again-top`, `plain-home-again-top` |
+| | iPad | **52 points short, no title to be seen**, `native-again-top`, `native-home-again-top` | yes, with the large title, `plain-again-top`, `plain-home-again-top` |
+| Each tab keeps its place (the two pictures of each pair are alike) | 18.6 | yes, `native-home-guide` and `native-home-kept`, `native-place-left` and `native-place-kept` | yes, `plain-home-guide` and `plain-home-kept`, `plain-place-left` and `plain-place-kept` |
+| | 26.5 | yes, the same pairs | yes, the same pairs |
+| | 27.0 | yes, the same pairs | yes, the same pairs |
+| | iPad | yes, the same pairs | yes, the same pairs |
+| Account's last line is not covered | 18.6 | 48 points above the bar, `native-account-end` | 48 points above the bar, `plain-account-end` |
+| | 26.5 | 48 points above the bar, `native-account-end` | 48 points above the bar, `plain-account-end` |
+| | 27.0 | 48 points above the bar, `native-account-end` | 48 points above the bar, `plain-account-end` |
+| | iPad | no bar at the foot, `native-account-end` | 48 points above the bar, `plain-account-end` |
+| Ask's field is not covered | 18.6 | **beneath the bar**, `native-none-ask`; a press on it opened Checklists | 10 points above the bar, `plain-ask` |
+| | 26.5 | **beneath the bar**, `native-none-ask`; a press on it opened Checklists | 10 points above the bar, `plain-ask` |
+| | 27.0 | **beneath the bar**, `native-none-ask`; a press on it opened Guides | 10 points above the bar, `plain-ask` |
+| | iPad | at the very foot of the screen, `native-none-ask` | 10 points above the bar, `plain-ask` |
+| While typing, the field stands on the keyboard | 18.6 | with an inset, `native-ask-typing` | yes, `plain-ask-typing` |
+| | 26.5 | with an inset, `native-ask-typing` | yes, `plain-ask-typing` |
+| | 27.0 | with an inset, `native-ask-typing` | yes, `plain-ask-typing` |
+| | iPad | yes, `native-none-ask-typing` | yes, `plain-ask-typing` |
+| A sheet opened and closed leaves the bar as it was | 18.6 | yes, `native-account` and `native-sheet-closed` are alike | yes, `plain-account` and `plain-sheet-closed` are alike |
+| | 26.5 | yes, the same pair | yes, the same pair |
+| | 27.0 | yes, the same pair | yes, the same pair |
+| | iPad | yes, the same pair | yes, the same pair |
+| A link shows another tab from the top | 18.6 | yes, `native-link` | yes, `plain-link` |
+| | 26.5 | yes, `native-link` | yes, `plain-link` |
+| | 27.0 | yes, `native-link` | yes, `plain-link` |
+| | iPad | yes, `native-link` | yes, `plain-link` |
+| A link shows the tab that is open, from the top | 18.6 | yes, `native-link-open-tab`, **but iOS's bar reports a tab that no longer exists** (the phone's log) | yes, `plain-link-open-tab` |
+| | 26.5 | yes, `native-link-open-tab`, **with the same error** | yes, `plain-link-open-tab` |
+| | 27.0 | yes, `native-link-open-tab`, **with the same error** | yes, `plain-link-open-tab` |
+| | iPad | yes, `native-link-open-tab`, **with the same error** | yes, `plain-link-open-tab` |
+| The names are whole at the text size accessibility-large | 18.6 | yes, `native-large`, `native-large-account` | yes, `plain-large`, `plain-large-account` |
+| | 26.5 | yes, `native-large`, `native-large-account` | yes, `plain-large`, `plain-large-account` |
+| | 27.0 | yes, `native-large`, `native-large-account` | yes, `plain-large`, `plain-large-account` |
+| | iPad | yes, but the badge touches the last letter of "Account", `native-large-account` | yes, `plain-large`, `plain-large-account` |
+| The small title of a scrolled page with a large one shows | 18.6 | yes, `native-guides-left` | yes, `plain-guides-left` |
+| | 26.5 | yes, `native-guides-left` | yes, `plain-guides-left` |
+| | 27.0 | yes, `native-guides-left` | yes, `plain-guides-left` |
+| | iPad | **no: the bar stands at the top, in its place**, `native-guides-left`; opened pages get a second line for their title, `native-home-guide` | yes, `plain-guides-left` |
+
+Should iOS's own bar be tried again: with the safe area measured inside the tab as padding (`native-ask`, or react-native-screens' own view for it, `native-screens-ask`) Ask's field ends 10 points above the bar on the iPhones; a link within the open tab leaves no error when the stack inside the tab is reset and not the tab (`native-stack-link-open-tab`); and the bar passes no test id on, so a script has to press the tabs by their names.
+
+### Bars of the pages with a large title
+
+| Name | Behind the large title | Behind the small title |
+| --- | --- | --- |
+| `clear` | nothing | what iOS 26 and later draw by themselves; before that iOS's blur |
+| `hard` | nothing | iOS 26's harder edge; before that as `clear` |
+| `solid` | nothing; before iOS 26 the page's colour | from iOS 26 on a strip in the page's colour, drawn by the app; before that a bar in that colour |
+| `paper` | the page's colour | the page's colour |
+| `chrome` | nothing | iOS's blur, on every system |
+| `strip` | nothing | as `solid`, over the harder edge; before iOS 26 as `clear` |
+| `edge` | nothing | the page's colour, as the colour of the bar itself |
+| `crisp` | nothing | as `edge`, over the harder edge |
+| `ink` | nothing | as `edge`, and the app tells iOS that the clock is dark |
+
+`paper` was out at once: from iOS 26 on the large title is not to be seen, only a thin line (`paper-home`, `paper-guides`; on 18.6 it is). In the tables "words, 4.0" means that words of the page can be made out behind clock and title, at the most with that contrast, and "nothing" that every point there has one colour. The dark part is the invitation to contractors on Home; on the iPad, where Home ends before that reaches the bar, it is the photo of the first guide.
+
+| Point | On | `clear` | `hard` | `solid` |
+| --- | --- | --- | --- | --- |
+| At the top the large title can be read, and the page begins below it | 18.6 | yes, `clear-home`, `clear-guides` | yes, `hard-home`, `hard-guides` | yes, with a line beneath, `solid-home`, `solid-guides` |
+| | 26.5 | yes, `clear-home`, `clear-guides` | yes, `hard-home`, `hard-guides` | yes, `solid-home`, `solid-guides` |
+| | 27.0 | yes, `clear-home`, `clear-guides` | yes, `hard-home`, `hard-guides` | yes, `solid-home`, `solid-guides` |
+| | iPad | yes, `clear-home`, `clear-guides` | yes, `hard-home`, `hard-guides` | yes, `solid-home`, `solid-guides` |
+| Half way, behind the small title | 18.6 | an even tint, `clear-guides-middle` | an even tint, `hard-guides-middle` | nothing, `solid-guides-middle` |
+| | 26.5 | **words, 4.0**, `clear-guides-middle` | **a pale smear, 1.1**, `hard-guides-middle` | nothing, `solid-guides-middle` |
+| | 27.0 | **blurred words, 1.2**, `clear-guides-middle` | **blurred words, 1.2**, `hard-guides-middle` | nothing, `solid-guides-middle` |
+| | iPad | **words, 1.2**, `clear-guides-middle` | **a pale smear, 1.1**, `hard-guides-middle` | nothing, `solid-guides-middle` |
+| At the end, behind the small title | 18.6 | an even tint, `clear-guides-end` | an even tint, `hard-guides-end` | nothing, `solid-guides-end` |
+| | 26.5 | **words, 1.2**, `clear-guides-end` | **a pale smear**, `hard-guides-end` | nothing, `solid-guides-end` |
+| | 27.0 | **blurred words, 1.1**, `clear-guides-end` | **blurred words, 1.1**, `hard-guides-end` | nothing, `solid-guides-end` |
+| | iPad | **words, 3.9**, `clear-guides-end` | **a pale smear, 1.1**, `hard-guides-end` | nothing, `solid-guides-end` |
+| Clock and title over a dark part | 18.6 | 13.0 and 12.5, `clear-dark` | 12.4 and 13.2, `hard-dark` | 21 and 16.4, `solid-dark` |
+| | 26.5 | both white, 12.6 and 17.5, **among the page's words**, `clear-dark` | 17.6 and 17.3, `hard-dark` | **both white on white, 1.0**, `solid-dark` |
+| | 27.0 | 8.2 and 7.6, **among the page's words**, `clear-dark` | 8.3 and 7.8, **among the page's words**, `hard-dark` | both 21, `solid-dark` |
+| | iPad | **date white on grey, 1.9**, title white on the photo, `clear-photo-higher` | 20.8 and 17.3, `hard-photo-higher` | both 21, `solid-photo-higher` (built with 27.1) |
+| Clock and title over an orange part | 18.6 | not seen | not seen | not seen |
+| | 26.5 | 19.0 and 20.8, **among the page's words**, `account-scrolled` | not seen | not seen |
+| | 27.0 | 16.7 and 20.4, **among the page's words**, `account-scrolled` | not seen | not seen |
+| | iPad | 21 and 17.6, **over Account's picture**, `account-scrolled` | not seen | not seen |
+
+None of the three holds everywhere, so five more were tried.
+
+| Point | On | `chrome` | `strip` | `edge` | `crisp` | `ink` (chosen) |
+| --- | --- | --- | --- | --- | --- | --- |
+| At the top the large title can be read, and the page begins below it | 18.6 | yes, `chrome-home`, `chrome-guides` | yes, `strip-home`, `strip-guides` | yes, `edge-home`, `edge-guides` | yes, `crisp-home`, `crisp-guides` | yes, `ink-home`, `ink-guides` |
+| | 26.5 | yes, the same two | yes, the same two | yes, the same two | yes, the same two | yes, the same two |
+| | 27.0 | yes, the same two | yes, the same two | yes, the same two | yes, the same two | yes, the same two |
+| | iPad | yes, the same two | yes, the same two | yes, the same two | yes, the same two | yes, the same two |
+| Half way, behind the small title | 18.6 | an even tint, `chrome-guides-middle` | an even tint, `strip-guides-middle` | nothing, `edge-guides-middle` | nothing, `crisp-guides-middle` | nothing, `ink-guides-middle` |
+| | 26.5 | an even tint, the same | nothing, the same | nothing, the same | nothing, the same | nothing, the same |
+| | 27.0 | an even tint, the same | nothing, the same | nothing, the same | nothing, the same | nothing, the same |
+| | iPad | an even tint, the same | nothing, the same | nothing, the same | nothing, the same | nothing, the same |
+| At the end, behind the small title | 18.6 | an even tint, `chrome-guides-end` | an even tint, `strip-guides-end` | nothing, `edge-guides-end` | nothing, `crisp-guides-end` | nothing, `ink-guides-end` |
+| | 26.5 | an even tint, the same | nothing, the same | nothing, the same | nothing, the same | nothing, the same |
+| | 27.0 | an even tint, the same | nothing, the same | nothing, the same | nothing, the same | nothing, the same |
+| | iPad | an even tint, the same | nothing, the same | nothing, the same | nothing, the same | nothing, the same |
+| Clock and title over a dark part | 18.6 | 12.9 and 13.1, `chrome-dark` | 13.0 and 13.2, `strip-dark` | 21 and 16.4, `edge-dark` | 21 and 16.4, `crisp-dark` | 21 and 16.4, `ink-dark` |
+| | 26.5 | **both white on grey, 1.7**, `chrome-dark` | both 21, `strip-dark` | **clock white on white, 1.0**, title 16.4, `edge-dark` | 21 and 16.4, `crisp-dark` | 21 and 16.4, `ink-dark` |
+| | 27.0 | 20.5 and 20.1, `chrome-dark` | both 21, `strip-dark` | 21 and 16.4, `edge-dark` | 21 and 16.4, `crisp-dark-lower` | 21 and 16.4, `ink-dark` |
+| | iPad | not seen | not seen | not seen | 21 and 16.4, `crisp-photo-higher` | 21 and 16.4, `ink-photo-higher` |
+| Clock and title over an orange part | 18.6 | both 19.7, `chrome-orange` | both 19.7, `strip-orange` | 21 and 16.4, `edge-orange` | 21 and 16.4, `crisp-orange` | 21 and 16.4, `ink-orange` |
+| | 26.5 | 19.9 and 20.2, `chrome-orange` | both 21, `strip-orange` | 21 and 16.4, `edge-orange` | 21 and 16.4, `crisp-orange` | 21 and 16.4, `ink-orange` |
+| | 27.0 | 19.9 and 20.3, `chrome-orange` | both 21, `strip-orange` | 21 and 16.4, `edge-orange` | 21 and 16.4, `crisp-orange` | 21 and 16.4, `ink-orange` |
+| | iPad | both 19.7, `chrome-home-orange-higher` | both 21, `strip-home-orange-higher` | 21 and 16.4, `edge-home-orange-higher` | 21 and 16.4, `crisp-home-orange-higher` | 21 and 16.4, `ink-home-orange-higher` |
+| A slow finger: from the large title to the small one and back | 18.6 | the large one slides under the bar, then the small one comes: iOS's way there, `chrome-film-home` | the same, `strip-film-home` | the same, `edge-film-home` | the same, `crisp-film-home` | the same, `ink-film-home` |
+| | 26.5 | whole all the way, `chrome-film-home` | **cut off, and for a moment no title**, `strip-film-home` | whole all the way, `edge-film-home` | **cut off and smeared**, `crisp-film-home` | whole all the way, `ink-film-home` |
+| | 27.0 | whole all the way, `chrome-film-home` | **cut off, and for a moment no title**, `strip-film-home` | whole all the way, `edge-film-home` | whole all the way, `crisp-film-home` | whole all the way, `ink-film-home` |
+| | iPad | whole all the way, `chrome-film-home` | **cut off**, `strip-film-home` | whole all the way, `edge-film-home` | **cut off**, `crisp-film-home` | whole all the way, `ink-film-home` |
+| The tab pressed again brings the large title back | 18.6 | yes, `chrome-guides-again` | yes, `strip-guides-again` | yes, `edge-guides-again` | yes, `crisp-guides-again` | yes, `ink-guides-again` |
+| | 26.5 | yes, the same | yes, the same | yes, the same | yes, the same | yes, the same |
+| | 27.0 | yes, the same | yes, the same | yes, the same | yes, the same; built with 27.1, a thin line stays above it | yes, the same |
+| | iPad | yes, the same | yes, the same | yes, the same | yes, the same | yes, the same |
+
+With `ink` (and `edge`) on 26.5 and the iPad the first few points of the page below the bar are a little paler: iOS's own soft edge.
+
+### Bars of opened pages and of the sheet
+
+`hard` looks like `clear` here, probably because these pages do not begin with their ScrollView. At the top the title can be read with every kind on all four, and the page begins below the bar (`clear-guide`, `solid-guide`, `clear-sheet`, `solid-sheet`).
+
+| Point | On | `clear` and `hard` | `solid` (chosen) |
+| --- | --- | --- | --- |
+| An opened page, half way | 18.6 | an even tint, `clear-guide-middle`, `hard-guide-middle` | nothing, `solid-guide-middle` |
+| | 26.5 | **the page's words run through the title**, the same two | nothing, `solid-guide-middle` |
+| | 27.0 | **blurred words**, the same two | nothing, `solid-guide-middle` |
+| | iPad | **the page's words run through the title**, the same two | nothing, `solid-guide-middle` |
+| An opened page, at its end | 18.6 | an even tint, `clear-guide-end`, `hard-guide-end` | nothing, `solid-guide-end` |
+| | 26.5 | **the page's words run through the title**, the same two | nothing, `solid-guide-end` |
+| | 27.0 | **blurred words**, the same two | nothing, `solid-guide-end` |
+| | iPad | **the page's words run through the title**, the same two | nothing, `solid-guide-end` |
+| The sheet, half way | 18.6 | an even tint, `clear-sheet-middle`, `hard-sheet-middle` | nothing, `solid-sheet-middle` |
+| | 26.5 | **the drawings show behind the title**, the same two | nothing, `solid-sheet-middle` |
+| | 27.0 | **the drawings show, blurred**, the same two | nothing, `solid-sheet-middle` |
+| | iPad | **drawings and words show behind the title**, the same two | nothing, `solid-sheet-middle` |
+| The sheet, at its end | 18.6 | an even tint, `clear-sheet-end`, `hard-sheet-end` | nothing, `solid-sheet-end` |
+| | 26.5 | **words show behind the title**, the same two | nothing, `solid-sheet-end` |
+| | 27.0 | **blurred words**, the same two | nothing, `solid-sheet-end` |
+| | iPad | **words show behind the title**, the same two | nothing, `solid-sheet-end` |
+
+### The clock and an open sheet
+
+| On | Over the open sheet, `request-sheet` | After it was closed, `sheet-closed` |
+| --- | --- | --- |
+| 18.6 | white on black, 21 | black on white, 21 |
+| 26.5 | black on light grey, 13.1 | black on white, 21 |
+| 27.0 | black on light grey, 13.1 | black on white, 21 |
+| iPad | black on light grey, 13.1 | black on white, 21 |
+
+### iOS 27.0 and the two Xcodes
+
+| Behind the small title on 27.0 | Built with 26.6 | Built with 27.1 |
+| --- | --- | --- |
+| `clear`, the bar left to iOS | **blurred words, 1.2**, `clear-guides-middle` | **blurred words, 1.2**, `clear-guides-middle` |
+| `hard` | **blurred words, 1.2**, `hard-guides-middle` | **blurred words, 1.2**, `hard-guides-middle` |
+| `ink`, the chosen one | nothing, `ink-guides-middle`, `ink-guides-end` | nothing, `ink-guides-middle`, `ink-guides-end` |
+
+So the text behind small titles that was reported for apps from Xcode 26.6 shows with either Xcode, and with neither once the bar has a colour. Nothing else set the two builds apart: of the 115 pictures that the first run took of both, 78 on 18.6, 80 on 26.5, 80 on 27.0 and 86 on the iPad are the same in every point but the clock's. In most of the others the finger had drawn the page a little more or less far; in ten the caret, a word the keyboard proposed or the glass of iOS's own bar differs.

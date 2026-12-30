@@ -8,14 +8,13 @@ import { serviceKeys } from "../web/data.js";
 import { guides } from "../web/guides.js";
 
 // The tabs in their order. A tab and its first screen must not have the same
-// name. `icon` and `iconOn` (for the tab one is in) are Ionicons; `symbol` is
-// Apple's symbol for the same thing, for the iPhone's own tab bar.
+// name. `icon` and `iconOn` (for the tab one is in) are Ionicons.
 export const tabs = [
-  { tab: "HomeTab", first: "Home", label: "Home", icon: "home-outline", iconOn: "home", symbol: "house" },
-  { tab: "GuidesTab", first: "Guides", label: copy.nav.guides, icon: "book-outline", iconOn: "book", symbol: "book" },
-  { tab: "ChecklistsTab", first: "Checklists", label: copy.nav.checklists, icon: "checkbox-outline", iconOn: "checkbox", symbol: "checklist" },
-  { tab: "AskTab", first: "Ask", label: "Ask", icon: "chatbubble-ellipses-outline", iconOn: "chatbubble-ellipses", symbol: "ellipsis.bubble" },
-  { tab: "AccountTab", first: "Account", label: copy.nav.account, icon: "person-outline", iconOn: "person", symbol: "person" },
+  { tab: "HomeTab", first: "Home", label: "Home", icon: "home-outline", iconOn: "home" },
+  { tab: "GuidesTab", first: "Guides", label: copy.nav.guides, icon: "book-outline", iconOn: "book" },
+  { tab: "ChecklistsTab", first: "Checklists", label: copy.nav.checklists, icon: "checkbox-outline", iconOn: "checkbox" },
+  { tab: "AskTab", first: "Ask", label: "Ask", icon: "chatbubble-ellipses-outline", iconOn: "chatbubble-ellipses" },
+  { tab: "AccountTab", first: "Account", label: copy.nav.account, icon: "person-outline", iconOn: "person" },
 ];
 
 // These open in the tab the person is in, on top of what is there.
