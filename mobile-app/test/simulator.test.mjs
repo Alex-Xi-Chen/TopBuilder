@@ -561,7 +561,7 @@ test("after the flows Xcode draws a finger in from the edge, on the same simulat
 });
 
 test("a swipe that does not go back is tried once more after a restart, and fails the run with its reason", async () => {
-  const why = { [GUIDE]: "XCTAssertTrue failed - a swipe from the edge did not leave the guide" };
+  const why = { [GUIDE]: "XCTAssertTrue failed - a swipe from the edge did not go back to Home" };
   const once = await run({ swipes: [why] });
   assert.equal(once.good, true);
   assert.match(once.swipe, /^PASS {2}pretend > swipe-from-edge \(\d+s, second try\)$/);
@@ -569,7 +569,7 @@ test("a swipe that does not go back is tried once more after a restart, and fail
   assert.deepEqual(once.simctl.slice(-11, -2), [...anew, "shutdown UDID-1", "boot UDID-1", "bootstatus UDID-1", ...anew]);
   const always = await run({ swipes: [why, why] });
   assert.equal(always.good, false);
-  assert.match(always.swipe, /^FAIL {2}pretend > swipe-from-edge \(\d+s, second try\): XCTAssertTrue failed - a swipe from the edge did not leave the guide$/);
+  assert.match(always.swipe, /^FAIL {2}pretend > swipe-from-edge \(\d+s, second try\): XCTAssertTrue failed - a swipe from the edge did not go back to Home$/);
   assert.equal(always.printed.at(-1), "3/4 flows passed");
 });
 
