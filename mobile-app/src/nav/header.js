@@ -33,11 +33,13 @@ export const bar = ({ navigation, route }) => ({
   }),
 });
 
+// iOS 26 brought bars of glass, and a page that stays where it is under a sheet.
+export const glass = Platform.OS === "ios" && parseInt(Platform.Version, 10) >= 26;
+
 // The title begins large above the page and shrinks into the bar as the page is
 // scrolled. The page has to begin with its ScrollView for that. From iOS 26 on
 // the bar may have no background of its own, or the title is not to be seen;
 // before that the text of the page shows through the small title without these.
-const glass = Platform.OS === "ios" && parseInt(Platform.Version, 10) >= 26;
 export const largeTitle = {
   headerLargeTitleEnabled: true,
   ...(Platform.OS === "ios" &&

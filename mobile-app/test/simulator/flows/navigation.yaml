@@ -14,6 +14,8 @@ appId: com.topbuilderhome.app
     element: "How to set a realistic whole-home renovation budget.*"
     centerElement: true
     timeout: 90000
+- waitForAnimationToEnd
+- takeScreenshot: home-left # to compare swipe-back with
 - tapOn: "How to set a realistic whole-home renovation budget.*"
 - extendedWaitUntil:
     visible: ".*min read.*"
@@ -114,3 +116,20 @@ appId: com.topbuilderhome.app
     timeout: 15000
 - waitForAnimationToEnd
 - takeScreenshot: guides-again
+
+# The other two pages with a large title, scrolled until it is small.
+- tapOn:
+    id: tab-Checklists
+- scrollUntilVisible:
+    element: "Approve every change in writing.*"
+    centerElement: true
+    timeout: 90000
+- waitForAnimationToEnd
+- takeScreenshot: checklists-scrolled
+- tapOn:
+    id: tab-Account
+- scrollUntilVisible:
+    element: "TopBuilder .* \\(test\\)"
+    speed: 80
+- waitForAnimationToEnd
+- takeScreenshot: account-scrolled

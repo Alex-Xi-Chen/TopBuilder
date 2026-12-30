@@ -24,7 +24,7 @@ import { MatchScreen } from "../screens/match";
 import { AboutScreen, ContactScreen, HelpScreen, HowScreen, LegalScreen, ProsScreen, ReviewScreen } from "../screens/pages";
 import { WriteReviewScreen } from "../screens/reviews";
 import { TourScreen } from "../screens/tour";
-import { bar, close, largeTitle, theme } from "./header";
+import { bar, close, glass, largeTitle, theme } from "./header";
 import { navigationRef, unknown } from "./open";
 import { pages, sheetPages, tabs, titles } from "./routes";
 
@@ -220,10 +220,12 @@ function SheetScreen() {
   );
 }
 
-// The clock at the top of the screen: dark, but light over an iPhone's open
-// sheet, where the page beneath is drawn back on black. iOS asks the page under
-// the sheet for it, not the sheet, so it is the tabs that say so.
-const clock = ({ navigation }) => (Platform.OS === "ios" && !Platform.isPad ? { statusBarStyle: navigation.getState().index ? "light" : "dark" } : null);
+// The clock at the top of the screen is dark. Before iOS 26 it is light over an
+// iPhone's open sheet, as the page beneath is then drawn back on black. From iOS
+// 26 on that page stays where it is, as on an iPad, and is only dimmed to a light
+// grey, on which a light clock could not be read. iOS asks the page under the
+// sheet for the colour, not the sheet, so it is the tabs that say so.
+const clock = ({ navigation }) => (Platform.OS === "ios" && !Platform.isPad && !glass ? { statusBarStyle: navigation.getState().index ? "light" : "dark" } : null);
 
 const Root = createNativeStackNavigator();
 export function Navigator({ onReady }) {
