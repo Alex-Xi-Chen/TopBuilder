@@ -1,0 +1,201 @@
+# For one run: every new part, by name and in pictures. It goes again.
+appId: com.topbuilderhome.app
+---
+- runFlow: parts/start.yaml
+- tapOn:
+    id: tab-Account
+- waitForAnimationToEnd
+- takeScreenshot: large-account
+- scrollUntilVisible:
+    element: "Log in"
+    timeout: 60000
+- tapOn: "Log in"
+- extendedWaitUntil:
+    visible: "Close"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: large-log-in
+- swipe:
+    start: "50%, 78%"
+    end: "50%, 24%"
+    duration: 1100
+- waitForAnimationToEnd
+- takeScreenshot: large-log-in-02
+- swipe:
+    start: "50%, 78%"
+    end: "50%, 24%"
+    duration: 1100
+- waitForAnimationToEnd
+- takeScreenshot: large-log-in-03
+- tapOn: "Close"
+- extendedWaitUntil:
+    notVisible: "Close"
+    timeout: 15000
+- tapOn:
+    id: tab-Account
+- scrollUntilVisible:
+    element: "Trial"
+    speed: 80
+    timeout: 60000
+- tapOn: "Trial"
+- extendedWaitUntil:
+    visible: "To do"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: large-trial-01
+- swipe:
+    start: "50%, 78%"
+    end: "50%, 24%"
+    duration: 1100
+- waitForAnimationToEnd
+- takeScreenshot: large-trial-02
+- swipe:
+    start: "50%, 78%"
+    end: "50%, 24%"
+    duration: 1100
+- waitForAnimationToEnd
+- takeScreenshot: large-trial-03
+- swipe:
+    start: "50%, 78%"
+    end: "50%, 24%"
+    duration: 1100
+- waitForAnimationToEnd
+- takeScreenshot: large-trial-04
+- swipe:
+    start: "50%, 78%"
+    end: "50%, 24%"
+    duration: 1100
+- waitForAnimationToEnd
+- takeScreenshot: large-trial-05
+- swipe:
+    start: "50%, 78%"
+    end: "50%, 24%"
+    duration: 1100
+- waitForAnimationToEnd
+- takeScreenshot: large-trial-06
+- swipe:
+    start: "50%, 78%"
+    end: "50%, 24%"
+    duration: 1100
+- waitForAnimationToEnd
+- takeScreenshot: large-trial-07
+- swipe:
+    start: "50%, 78%"
+    end: "50%, 24%"
+    duration: 1100
+- waitForAnimationToEnd
+- takeScreenshot: large-trial-08
+- swipe:
+    start: "50%, 78%"
+    end: "50%, 24%"
+    duration: 1100
+- waitForAnimationToEnd
+- takeScreenshot: large-trial-09
+- swipe:
+    start: "50%, 78%"
+    end: "50%, 24%"
+    duration: 1100
+- waitForAnimationToEnd
+- takeScreenshot: large-trial-10
+- swipe:
+    start: "50%, 78%"
+    end: "50%, 24%"
+    duration: 1100
+- waitForAnimationToEnd
+- takeScreenshot: large-trial-11
+- swipe:
+    start: "50%, 78%"
+    end: "50%, 24%"
+    duration: 1100
+- waitForAnimationToEnd
+- takeScreenshot: large-trial-12
+- swipe:
+    start: "50%, 78%"
+    end: "50%, 24%"
+    duration: 1100
+- waitForAnimationToEnd
+- takeScreenshot: large-trial-13
+- swipe:
+    start: "50%, 78%"
+    end: "50%, 24%"
+    duration: 1100
+- waitForAnimationToEnd
+- takeScreenshot: large-trial-14
+- swipe:
+    start: "50%, 78%"
+    end: "50%, 24%"
+    duration: 1100
+- waitForAnimationToEnd
+- takeScreenshot: large-trial-15
+- swipe:
+    start: "50%, 78%"
+    end: "50%, 24%"
+    duration: 1100
+- waitForAnimationToEnd
+- takeScreenshot: large-trial-16
+- swipe:
+    start: "50%, 78%"
+    end: "50%, 24%"
+    duration: 1100
+- waitForAnimationToEnd
+- takeScreenshot: large-trial-17
+- swipe:
+    start: "50%, 78%"
+    end: "50%, 24%"
+    duration: 1100
+- waitForAnimationToEnd
+- takeScreenshot: large-trial-18
+- swipe:
+    start: "50%, 78%"
+    end: "50%, 24%"
+    duration: 1100
+- waitForAnimationToEnd
+- takeScreenshot: large-trial-19
+- swipe:
+    start: "50%, 78%"
+    end: "50%, 24%"
+    duration: 1100
+- waitForAnimationToEnd
+- takeScreenshot: large-trial-20
+- swipe:
+    start: "50%, 78%"
+    end: "50%, 24%"
+    duration: 1100
+- waitForAnimationToEnd
+- takeScreenshot: large-trial-21
+- swipe:
+    start: "50%, 78%"
+    end: "50%, 24%"
+    duration: 1100
+- waitForAnimationToEnd
+- takeScreenshot: large-trial-22
+- swipe:
+    start: "50%, 78%"
+    end: "50%, 24%"
+    duration: 1100
+- waitForAnimationToEnd
+- takeScreenshot: large-trial-23
+- swipe:
+    start: "50%, 78%"
+    end: "50%, 24%"
+    duration: 1100
+- waitForAnimationToEnd
+- takeScreenshot: large-trial-24
+- swipe:
+    start: "50%, 78%"
+    end: "50%, 24%"
+    duration: 1100
+- waitForAnimationToEnd
+- takeScreenshot: large-trial-25
+- swipe:
+    start: "50%, 78%"
+    end: "50%, 24%"
+    duration: 1100
+- waitForAnimationToEnd
+- takeScreenshot: large-trial-26
+- swipe:
+    start: "50%, 78%"
+    end: "50%, 24%"
+    duration: 1100
+- waitForAnimationToEnd
+- takeScreenshot: large-trial-27
