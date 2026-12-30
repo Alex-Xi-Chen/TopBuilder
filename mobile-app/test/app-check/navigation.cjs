@@ -583,21 +583,28 @@ module.exports = {
       assert.deepEqual((await all("inquiries", email)).map((request) => request.name), ["Request Tester"]);
       await signOut(page);
 
-      // Log in, opened in the form's place meanwhile, waits for the name as well.
-      await requestUpToContact(page);
-      await track(form).click();
-      await toSignUp.click();
-      await pressAndHold(net, signingIn, await newAccount(page, "Second Tester", own("request-2@example.test")));
-      await on(page, "CreateAccount").getByRole("link", { name: copy.auth.login, exact: true }).click();
-      await isAt(page, "Home", [], ["RequestProject", "LogIn"]);
-      await letGo(net, settingName);
-      await page.waitForTimeout(500);
-      await isAt(page, "Home", [], ["RequestProject", "LogIn"]);
-      await letGo(net);
-      await isAt(page, "Home", [], ["RequestProject"]);
-      await holds(name, "Second Tester");
-      await close(page).click();
-      await signOut(page);
+      // The same when the person goes on before the account is there: to Log in,
+      // which waits for the name as well, or back to the request.
+      const ways = [
+        [on(page, "CreateAccount").getByRole("link", { name: copy.auth.login, exact: true }), ["RequestProject", "LogIn"]],
+        [back(page), ["RequestProject"]],
+      ];
+      for (const [n, [way, sheet]] of ways.entries()) {
+        await requestUpToContact(page);
+        await track(form).click();
+        await toSignUp.click();
+        await pressAndHold(net, signingIn, await newAccount(page, `Tester ${n + 2}`, own(`request-${n + 2}@example.test`)));
+        await way.click();
+        await isAt(page, "Home", [], sheet);
+        await letGo(net, settingName);
+        await page.waitForTimeout(500);
+        await isAt(page, "Home", [], sheet);
+        await letGo(net);
+        await isAt(page, "Home", [], ["RequestProject"]);
+        await holds(name, `Tester ${n + 2}`);
+        await close(page).click();
+        await signOut(page);
+      }
     }],
 
     ["an account whose name could not be set counts all the same", async ({ page, net, own }) => {

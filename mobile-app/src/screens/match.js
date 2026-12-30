@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { useIsFocused } from "@react-navigation/native";
 import { copy } from "../web/content";
 import { MATCH_ID, parsePostal, serviceKeys } from "../web/data";
 import { useApp } from "../app-context";
@@ -69,11 +68,11 @@ export function MatchScreen() {
 
   // Signed in from step 3 (see below): the account fills in the name and email
   // left empty, as it does on the way to step 3 when signed in already. Only
-  // once this page is in view again: it lies under the log-in page meanwhile,
-  // and an account just made gets its name a moment after it is signed in.
-  const inView = useIsFocused();
+  // once the sign-in is complete (`busy`, see AuthScreen): an account just made
+  // gets its name a moment after it is signed in, wherever the person is then.
+  const { busy } = app.authDraft;
   useEffect(() => {
-    if (!inView || !match.signingIn || !user) return;
+    if (busy || !match.signingIn || !user) return;
     setMatch((current) => ({
       ...current,
       signingIn: false,
@@ -81,7 +80,7 @@ export function MatchScreen() {
       email: current.email || user.email || "",
       errors: { ...current.errors, name: undefined, email: undefined },
     }));
-  }, [inView, match.signingIn, user]);
+  }, [busy, match.signingIn, user]);
 
   if (match.done) return <MatchDone />;
 
