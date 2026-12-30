@@ -515,7 +515,7 @@ The names in code font in the tables, such as `plain-account`, are pictures, and
 - The keyboard covers the bar, and the bar stays where it is. What stands at the foot of a tab's page therefore goes up by the keyboard's height less the whole height of the bar.
 - A page with a large title begins with its ScrollView, with no view around it, and keeps `scrollToOverflowEnabled` (see the notes above).
 - No page with a large title has a button in its bar yet. Over a dark part of a page iOS 26.5 turned clocks and titles white by itself: whoever adds a button there looks at it on that system first.
-- No check notices when the options of the bars are changed back, only a picture from a simulator does. The walk takes `home-dark`, `guides-scrolled`, `guides-end`, `checklists-scrolled`, `account-scrolled`, `request-sheet` and `sheet-closed` for that.
+- No check notices when the options of the bars are changed back, only a picture from a simulator does. Every simulator run takes `home-dark`, `guides-scrolled`, `guides-end`, `checklists-scrolled`, `account-scrolled`, `request-sheet` and `sheet-closed` for that.
 
 ### The two tab bars
 

@@ -43,16 +43,22 @@ appId: com.topbuilderhome.app
 - assertVisible: "How to set a realistic whole-home renovation budget.*"
 - takeScreenshot: swipe-back
 
-# Further down a part of Home is dark, and the title and the clock above it can
-# still be read. (On an iPad Home ends before that part reaches the bar.)
+# Further down a part of Home is dark, and with that part beneath the bar title
+# and clock can still be read. It lies there once its heading has left the screen
+# at the top. (On an iPad Home ends before that.)
 - scrollUntilVisible:
     element: "Do you run a renovation company\\?"
     centerElement: true
     timeout: 90000
-- swipe:
-    start: "50%, 65%"
-    end: "50%, 20%"
-    duration: 4000
+- repeat:
+    times: 5
+    while:
+      visible: "Do you run a renovation company\\?"
+    commands:
+      - swipe:
+          start: "50%, 60%"
+          end: "50%, 40%"
+          duration: 2000
 - waitForAnimationToEnd
 - takeScreenshot: home-dark
 
