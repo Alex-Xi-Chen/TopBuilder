@@ -310,14 +310,18 @@ function ProfileForm() {
       setError("Enter your name.");
       return;
     }
+    // The name is `user`'s all the way. Before it is saved that person may have
+    // logged out, and somebody else be there, who is told nothing of it.
+    const say = (text) => {
+      if (auth.currentUser?.uid === user.uid) app.toast(text);
+    };
     setDoing("save");
     try {
-      await updateProfile(auth.currentUser, { displayName: clean });
-      const profile = await saveUserProfile(auth.currentUser, { name: clean });
-      app.setProfile(profile);
-      app.toast(copy.account.profileSaved);
+      await updateProfile(user, { displayName: clean });
+      app.setProfile(await saveUserProfile(user, { name: clean }));
+      say(copy.account.profileSaved);
     } catch {
-      app.toast(copy.errors.sendFailed);
+      say(copy.errors.sendFailed);
     }
     setDoing(null);
   }
@@ -510,7 +514,8 @@ export function AuthScreen({ route }) {
         saveUserProfile(credential.user, { name }).then(app.setProfile).catch(() => {});
         sendEmailVerification(credential.user).catch(() => {});
         app.refreshUser();
-        app.toast(copy.auth.registerSuccess);
+        // By now the person may have logged out again, and somebody else be there.
+        if (auth.currentUser?.uid === credential.user.uid) app.toast(copy.auth.registerSuccess);
       }
     } catch (error) {
       reason = authErrorMessage(error);

@@ -730,7 +730,7 @@ module.exports = {
       await close(page).click();
     }],
 
-    ["a name that is set late is that of its own account only", async ({ page, net, people, own }) => {
+    ["a name that is set late is that of its own account only, and nobody else is told of it", async ({ page, net, people, own }) => {
       // The account is there, and its name on the way. By the time that has
       // been set, the person has closed the form and logged out, and somebody
       // else has logged in.
@@ -742,10 +742,13 @@ module.exports = {
       await close(page).click();
       await signOut(page);
       await signIn(page, people.homeowner);
-      await page.waitForTimeout(500);
+      await page.getByRole("alert").waitFor({ state: "detached" });
+      // The last thing asked for once the name is set: the email to that address.
+      const email = page.waitForRequest((sent) => sent.url().includes("accounts:sendOobCode"));
       await letGo(net);
-      await toast(page, copy.auth.registerSuccess);
+      await email;
       await page.waitForTimeout(500);
+      assert.deepEqual(await page.getByRole("alert").allInnerTexts(), [], "it is not their account");
       assert.equal(await heading("First Tester").count(), 0, "not the first one's name");
       await heading(people.homeowner.name).waitFor();
       await signOut(page);
