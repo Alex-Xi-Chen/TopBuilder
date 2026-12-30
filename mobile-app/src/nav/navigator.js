@@ -8,7 +8,7 @@ import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { useHeaderHeight } from "@react-navigation/elements";
 import { NavigationContainer, useIsFocused } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppContext } from "../app-context";
 import { toWrite } from "../review-parts";
 import { colors, fonts } from "../theme";
@@ -24,9 +24,10 @@ import { MatchScreen } from "../screens/match";
 import { AboutScreen, ContactScreen, HelpScreen, HowScreen, LegalScreen, ProsScreen, ReviewScreen } from "../screens/pages";
 import { WriteReviewScreen } from "../screens/reviews";
 import { TourScreen } from "../screens/tour";
-import { bar, close, glass, largeTitle, theme } from "./header";
+import { bar, close, glass, largeTitle, seeThrough, strip, theme } from "./header";
 import { navigationRef, unknown } from "./open";
 import { pages, sheetPages, tabs, titles } from "./routes";
+import { trial } from "./trial";
 
 // How far down the screen the sheet begins; 0 in the tabs.
 const SheetTop = createContext(0);
@@ -35,10 +36,12 @@ const SheetTop = createContext(0);
 // keyboard as it did: in a KeyboardAvoidingView, which has to be told how far
 // down the screen it begins.
 const behavior = Platform.OS === "ios" ? "padding" : undefined;
-const today = (Screen) =>
+const today = (Screen, solid) =>
   function Page({ route }) {
     const top = useContext(SheetTop);
-    const barHeight = useHeaderHeight();
+    const headerHeight = useHeaderHeight();
+    // The trial: under a bar it is seen through, the page begins at the very top.
+    const barHeight = seeThrough && !solid ? 0 : headerHeight;
     return (
       <KeyboardAvoidingView style={styles.fill} behavior={behavior} keyboardVerticalOffset={top + barHeight}>
         <Screen route={route} />
@@ -57,12 +60,34 @@ const titled = (Screen) =>
     return (
       <>
         <Screen route={route} />
+        {strip ? <Strip /> : null}
         <KeyboardAvoidingView behavior={behavior} />
       </>
     );
   };
 
-const Ask = today(AssistantScreen);
+// The trial: the page's colour under the clock and the small title.
+function Strip() {
+  const { top } = useSafeAreaInsets();
+  return <View pointerEvents="none" style={[styles.strip, { height: top + (Platform.isPad ? 50 : 54) }]} />;
+}
+
+// The trial: what keeps Ask's input above iOS's own tab bar. Ask does not begin
+// with a ScrollView, so its bar stays as it is in every variant.
+const Ask = today(AssistantScreen, true);
+const askBar = seeThrough ? { headerTransparent: undefined, headerBlurEffect: undefined, scrollEdgeEffects: undefined } : undefined;
+const inset = {
+  own: (page) => (
+    <SafeAreaProvider>
+      <SafeAreaView edges={["bottom"]} style={styles.fill}>{page}</SafeAreaView>
+    </SafeAreaProvider>
+  ),
+  screens(page) {
+    const { SafeAreaView: Inside } = require("react-native-screens/experimental");
+    return <Inside edges={{ bottom: true }} style={styles.fill}>{page}</Inside>;
+  },
+}[trial.inset];
+const AskInTab = inset ? (props) => inset(<Ask {...props} />) : Ask;
 const Account = today(AccountScreen);
 const Auth = today(AuthScreen);
 const Legal = today(LegalScreen);
@@ -70,7 +95,7 @@ const screens = {
   Home: titled(HomeScreen),
   Guides: titled(GuidesScreen),
   Checklists: titled(ChecklistsScreen),
-  Ask,
+  Ask: AskInTab,
   Account: titled(AccountScreen),
   GuideType: today(GuidesScreen),
   Guide: today(GuideScreen),
@@ -117,6 +142,7 @@ const options = {
   Home: largeTitle,
   Guides: largeTitle,
   Checklists: largeTitle,
+  Ask: askBar,
   Account: largeTitle,
   GuideType: ofType((type) => type && `${type} guides`, titles.Guides),
   Guide: ({ route }) => ({ title: guides.find(({ id }) => id === route.params?.id)?.title || titles.Guides }),
@@ -172,15 +198,18 @@ function Message() {
   ) : null;
 }
 
-const Tabs = createBottomTabNavigator();
+// The trial's other tab bar is iOS's own. Its part of the library throws in the
+// web build, so it is loaded only where it is tried.
+const Tabs = trial.tabs === "native" ? require("@react-navigation/bottom-tabs/unstable").createNativeBottomTabNavigator() : createBottomTabNavigator();
 function TabsScreen() {
   const { reviewsWaiting } = useContext(AppContext);
   return (
     <View style={styles.fill}>
       <Tabs.Navigator screenOptions={{ headerShown: false, tabBarInactiveTintColor: colors.ink3 }}>
-        {tabs.map(({ tab, first, label, icon, iconOn }) => {
-          // The reviews the person can write now.
-          const waiting = first === "Account" ? reviewsWaiting : 0;
+        {tabs.map(({ tab, first, label, icon, iconOn, symbol }) => {
+          // The reviews the person can write now. (Two in the trial, where the
+          // only person pictures are kept of has none.)
+          const waiting = first === "Account" ? (trial.tabs ? 2 : reviewsWaiting) : 0;
           return (
             <Tabs.Screen
               key={tab}
@@ -192,6 +221,10 @@ function TabsScreen() {
                 tabBarBadge: waiting > 99 ? "99+" : waiting || undefined,
                 tabBarAccessibilityLabel: waiting ? `${label}, ${toWrite(waiting)}` : label,
                 tabBarButtonTestID: `tab-${first}`,
+                ...(trial.tabs === "native" && {
+                  tabBarIcon: ({ focused }) => ({ type: "sfSymbol", name: focused && symbol !== "checklist" ? `${symbol}.fill` : symbol }),
+                  tabBarBadgeStyle: { backgroundColor: colors.ink },
+                }),
               }}
             />
           );
@@ -241,6 +274,7 @@ export function Navigator({ onReady }) {
 
 const styles = StyleSheet.create({
   fill: { flex: 1, backgroundColor: colors.paper },
+  strip: { position: "absolute", top: 0, left: 0, right: 0, backgroundColor: colors.paper },
   message: {
     position: "absolute",
     left: 16,

@@ -1,0 +1,155 @@
+# Temporary, see src/nav/trial.js. The bars with iOS's own harder edge.
+appId: com.topbuilderhome.app
+---
+- launchApp:
+    clearState: true
+    arguments:
+      TryTabs: plain
+      TryBars: hard
+- extendedWaitUntil:
+    visible: "Renovate with a plan and the right contractor."
+    timeout: 60000
+    optional: true
+- waitForAnimationToEnd
+- waitForAnimationToEnd
+- takeScreenshot: hard-home
+- assertTrue:
+    condition: ${false}
+    optional: true
+    label: tree of hard-home
+- swipe:
+    from: "Get matched"
+    direction: UP
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: hard-orange
+- swipe:
+    start: "50%, 60%"
+    end: "50%, 54%"
+- waitForAnimationToEnd
+- takeScreenshot: hard-orange-higher
+- scrollUntilVisible:
+    element: ".*How to compare contractor estimates fairly.*"
+    timeout: 90000
+    optional: true
+    centerElement: true
+- swipe:
+    from: ".*How to compare contractor estimates fairly.*"
+    direction: UP
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: hard-photo
+- swipe:
+    start: "50%, 60%"
+    end: "50%, 54%"
+- waitForAnimationToEnd
+- takeScreenshot: hard-photo-higher
+- scrollUntilVisible:
+    element: "Do you run a renovation company\\?"
+    timeout: 90000
+    optional: true
+    centerElement: true
+- swipe:
+    from: "Do you run a renovation company\\?"
+    direction: UP
+    optional: true
+- swipe:
+    start: "50%, 60%"
+    end: "50%, 54%"
+- waitForAnimationToEnd
+- takeScreenshot: hard-dark
+- tapOn:
+    id: tab-Guides
+    optional: true
+- extendedWaitUntil:
+    visible: "Search guides"
+    timeout: 15000
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: hard-guides
+- scrollUntilVisible:
+    element: "Bathroom fans.*"
+    timeout: 90000
+    optional: true
+    centerElement: true
+- waitForAnimationToEnd
+- takeScreenshot: hard-guides-middle
+- tapOn:
+    text: "Bathroom fans.*"
+    optional: true
+- extendedWaitUntil:
+    visible: ".*min read.*"
+    timeout: 15000
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: hard-guide
+- assertTrue:
+    condition: ${false}
+    optional: true
+    label: tree of hard-guide
+- swipe:
+    start: "50%, 80%"
+    end: "50%, 30%"
+- waitForAnimationToEnd
+- takeScreenshot: hard-guide-middle
+- scrollUntilVisible:
+    element: "Heated bathroom floors.*"
+    timeout: 90000
+    optional: true
+    speed: 80
+- scroll
+- waitForAnimationToEnd
+- takeScreenshot: hard-guide-end
+- tapOn:
+    id: tab-Guides
+    optional: true
+- scrollUntilVisible:
+    element: ".*Open the commercial checklist"
+    timeout: 90000
+    optional: true
+    speed: 80
+- scroll
+- waitForAnimationToEnd
+- takeScreenshot: hard-guides-end
+- tapOn:
+    id: tab-Home
+    optional: true
+- tapOn:
+    id: tab-Home
+    optional: true
+- extendedWaitUntil:
+    visible: "Renovate with a plan and the right contractor."
+    timeout: 15000
+    optional: true
+- waitForAnimationToEnd
+- tapOn:
+    text: "Get matched"
+    optional: true
+- extendedWaitUntil:
+    visible: "Close"
+    timeout: 15000
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: hard-sheet
+- swipe:
+    start: "50%, 80%"
+    end: "50%, 55%"
+- waitForAnimationToEnd
+- takeScreenshot: hard-sheet-middle
+- scrollUntilVisible:
+    element: "Continue"
+    timeout: 90000
+    optional: true
+    speed: 80
+- scroll
+- waitForAnimationToEnd
+- takeScreenshot: hard-sheet-end
+- tapOn:
+    text: "Close"
+    optional: true
+- extendedWaitUntil:
+    notVisible: "Close"
+    timeout: 15000
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: hard-sheet-closed

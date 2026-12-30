@@ -1,0 +1,74 @@
+# Temporary, see src/nav/trial.js. Ask under iOS's own tab bar with nothing that keeps its input clear, and
+# with the other thing that might.
+appId: com.topbuilderhome.app
+---
+- launchApp:
+    clearState: true
+    arguments:
+      TryTabs: native
+      TryBars: solid
+- extendedWaitUntil:
+    visible: "Renovate with a plan and the right contractor."
+    timeout: 60000
+    optional: true
+- waitForAnimationToEnd
+- tapOn:
+    text: "Ask"
+    rightOf: "Checklists"
+    index: '${PAD == "yes" ? 0 : -1}'
+    optional: true
+- extendedWaitUntil:
+    visible: "Ask about your renovation"
+    timeout: 15000
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: native-none-ask
+- assertTrue:
+    condition: ${false}
+    optional: true
+    label: tree of native-none-ask
+- tapOn:
+    text: "Ask about your renovation"
+    optional: true
+- inputText: A wall is coming down.
+- waitForAnimationToEnd
+- takeScreenshot: native-none-ask-typing
+- assertTrue:
+    condition: ${false}
+    optional: true
+    label: tree of native-none-ask-typing
+- launchApp:
+    arguments:
+      TryTabs: native
+      TryBars: solid
+      TryInset: screens
+- extendedWaitUntil:
+    visible: "Renovate with a plan and the right contractor."
+    timeout: 60000
+    optional: true
+- waitForAnimationToEnd
+- tapOn:
+    text: "Ask"
+    rightOf: "Checklists"
+    index: '${PAD == "yes" ? 0 : -1}'
+    optional: true
+- extendedWaitUntil:
+    visible: "Ask about your renovation"
+    timeout: 15000
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: native-screens-ask
+- assertTrue:
+    condition: ${false}
+    optional: true
+    label: tree of native-screens-ask
+- tapOn:
+    text: "Ask about your renovation"
+    optional: true
+- inputText: A wall is coming down.
+- waitForAnimationToEnd
+- takeScreenshot: native-screens-ask-typing
+- assertTrue:
+    condition: ${false}
+    optional: true
+    label: tree of native-screens-ask-typing

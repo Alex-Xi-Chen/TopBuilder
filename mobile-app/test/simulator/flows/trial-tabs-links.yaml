@@ -1,0 +1,92 @@
+# Temporary, see src/nav/trial.js. The other way a link shows a tab from the top, with iOS's own tab bar.
+appId: com.topbuilderhome.app
+---
+- launchApp:
+    clearState: true
+    arguments:
+      TryTabs: native
+      TryBars: solid
+      TryInset: own
+      TryLink: stack
+- extendedWaitUntil:
+    visible: "Renovate with a plan and the right contractor."
+    timeout: 60000
+    optional: true
+- waitForAnimationToEnd
+- tapOn:
+    text: "Guides"
+    rightOf: "Home"
+    index: '${PAD == "yes" ? 0 : -1}'
+    optional: true
+- extendedWaitUntil:
+    visible: "Search guides"
+    timeout: 15000
+    optional: true
+- scrollUntilVisible:
+    element: "Bathroom fans.*"
+    timeout: 90000
+    optional: true
+    centerElement: true
+- tapOn:
+    text: "Home"
+    leftOf: "Checklists"
+    index: '${PAD == "yes" ? 0 : -1}'
+    optional: true
+- tapOn:
+    text: "Read the guides"
+    optional: true
+- extendedWaitUntil:
+    visible: "Search guides"
+    timeout: 15000
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: native-stack-link
+- scrollUntilVisible:
+    element: "Bathroom fans.*"
+    timeout: 90000
+    optional: true
+    centerElement: true
+- tapOn:
+    text: "Bathroom fans.*"
+    optional: true
+- extendedWaitUntil:
+    visible: ".*min read.*"
+    timeout: 15000
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: native-stack-link-guide
+- tapOn:
+    text: "Guides .+"
+    above: ".*min read.*"
+    optional: true
+- extendedWaitUntil:
+    notVisible: ".*min read.*"
+    timeout: 15000
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: native-stack-link-open-tab
+- assertTrue:
+    condition: ${false}
+    optional: true
+    label: tree of native-stack-link-open-tab
+- tapOn:
+    text: "Home"
+    leftOf: "Checklists"
+    index: '${PAD == "yes" ? 0 : -1}'
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: native-stack-link-home
+- tapOn:
+    text: "Guides"
+    rightOf: "Home"
+    index: '${PAD == "yes" ? 0 : -1}'
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: native-stack-link-kept
+- tapOn:
+    text: "Guides"
+    rightOf: "Home"
+    index: '${PAD == "yes" ? 0 : -1}'
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: native-stack-link-first

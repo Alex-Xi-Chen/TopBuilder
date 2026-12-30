@@ -9,6 +9,7 @@ import { reportMessage } from "../moderation";
 import { emulatorHost } from "../test-build";
 import { decide, viewOf } from "./decide";
 import { fromWebsite, lastPages, pages, requestPages, sheetPages, tabs } from "./routes";
+import { trial } from "./trial";
 
 export const navigationRef = createNavigationContainerRef();
 
@@ -66,7 +67,9 @@ const actions = {
     const { key, routes } = tabsRoute().state;
     const index = tabs.findIndex((item) => item.tab === tab);
     const list = [{ name: tabs[index].first }, ...(page ? [page] : [])];
-    const anew = { name: tab, state: { index: list.length - 1, routes: list } };
+    const state = { index: list.length - 1, routes: list };
+    // The trial's other way: the tab stays the same one, and what is in it is new.
+    const anew = trial.link === "stack" ? { ...routes[index], state } : { name: tab, state };
     dispatch(CommonActions.reset({ index, routes: routes.map((route) => (route.name === tab ? anew : route)) }), key);
   },
 };
