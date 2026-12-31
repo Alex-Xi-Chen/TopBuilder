@@ -380,14 +380,20 @@ export function moveFocusTo(element) {
   if (element && typeof AccessibilityInfo.sendAccessibilityEvent === "function") AccessibilityInfo.sendAccessibilityEvent(element, "focus");
 }
 
-// Has VoiceOver or TalkBack say `text` by itself. The web build has nobody to say it: there
-// the checks read what it was.
-const said = [];
-export function announce(text) {
-  AccessibilityInfo.announceForAccessibility(text);
-  if (emulatorHost) said.push(text);
+// Has VoiceOver or TalkBack say `text` by itself.
+export const announce = (text) => AccessibilityInfo.announceForAccessibility(text);
+
+// The web build has nobody to say it. So a test build writes down what the phone is told, in
+// the place where it is told, whichever part of the app does it: there the checks read it.
+if (emulatorHost) {
+  const said = [];
+  const { announceForAccessibility: tell } = AccessibilityInfo;
+  AccessibilityInfo.announceForAccessibility = (text) => {
+    said.push(text);
+    tell(text);
+  };
+  globalThis.__app = { ...globalThis.__app, said: () => said };
 }
-if (emulatorHost) globalThis.__app = { ...globalThis.__app, said: () => said };
 
 // A small count, such as the reviews waiting to be written. Nothing for 0.
 // The control it sits on says the count in words, so it is not read itself.

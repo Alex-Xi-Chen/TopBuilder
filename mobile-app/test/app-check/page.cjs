@@ -494,10 +494,12 @@ const writeButton = (page, jobId) => page.getByRole("button", { name: `${copy.re
 // A job's card on Account → Reviews: the box around its title.
 const card = (page, jobId) => page.locator("div").filter({ has: page.getByRole("heading", { name: titleOf(jobId), exact: true }) }).last();
 
+// Waits for the short message, which VoiceOver says as well.
 async function toast(page, text) {
-  const said = page.getByRole("alert").filter({ hasText: text });
-  await said.first().waitFor({ timeout: 10000 });
-  assert.equal((await said.first().innerText()).trim(), text);
+  const shows = page.getByRole("alert").filter({ hasText: text });
+  await shows.first().waitFor({ timeout: 10000 });
+  assert.equal((await shows.first().innerText()).trim(), text);
+  assert.equal(await page.evaluate(() => globalThis.__app.said().at(-1)), text, "what VoiceOver was told last");
 }
 
 const groupTitles = [copy.reviews.waitingTitle, live.sentTitle, copy.reviews.publishedTitle, live.closedTitle, live.upcomingTitle];
