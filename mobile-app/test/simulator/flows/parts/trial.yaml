@@ -1,5 +1,4 @@
-# For trial-share.yaml, and gone with it: the app anew, the list "Whole home", and the
-# phone's page for sharing open.
+# For the trial's flows, and gone with them: the app anew, and the list LIST.
 appId: com.topbuilderhome.app
 ---
 - launchApp:
@@ -10,17 +9,11 @@ appId: com.topbuilderhome.app
 - tapOn:
     id: tab-Checklists
 - extendedWaitUntil:
-    visible: "Whole home, Not started"
+    visible: "${LIST}, Not started"
     timeout: 15000
 - waitForAnimationToEnd
-- tapOn: "Whole home, Not started"
+- tapOn: "${LIST}, Not started"
 - extendedWaitUntil:
-    visible: "For renovations that touch several rooms at once.*"
+    visible: "Plan"
     timeout: 15000
-- waitForAnimationToEnd
-- tapOn: "Share"
-- extendedWaitUntil:
-    visible: "Copy|dismiss popup"
-    timeout: 8000
-    optional: true
 - waitForAnimationToEnd

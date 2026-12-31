@@ -62,7 +62,10 @@ function Checklist({ service }) {
   show = setTrial;
 
   function press(id) {
-    if (wasBeside()) return note("press -");
+    if (wasBeside()) {
+      if (CLOSING[service] && shares === 1) setTimeout(() => shareList(service), CLOSING[service]);
+      return note("press -");
+    }
     note("press +");
     checklists.toggle(service, id);
     tick();
@@ -136,6 +139,7 @@ export function shareList(service) {
     note(`told ${share} ${answer?.action || answer?.message}${answer?.activityType ? ` ${answer.activityType}` : ""}${sharing === page ? "" : " (not waited for)"}`);
     if (sharing === page) sharing = null;
   };
+  if (TWICE[service] && shares === 1) setTimeout(() => shareList(service), TWICE[service]);
   Share.share({ message }).then(closed, closed);
 }
 
@@ -156,6 +160,10 @@ function note(what) {
 }
 AppState.addEventListener("change", (state) => note(state));
 let shares = 0;
+// On these lists the app itself asks for the page once more: so many ms after the first time,
+// as a finger does that presses the button twice, or after the press that closes the page.
+const TWICE = Platform.OS === "ios" ? { bathroom: 120 } : {};
+const CLOSING = Platform.OS === "ios" ? { kitchen: 150, basement: 400 } : {};
 
 const goesOn = Platform.OS === "web" || (Platform.OS === "ios" && parseInt(Platform.Version, 10) >= 26);
 const QUICK = 500;

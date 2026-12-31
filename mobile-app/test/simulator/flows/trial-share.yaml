@@ -1,238 +1,44 @@
-# A trial for one run, and gone with the next commit: what closes the phone's page for
-# sharing, and what the phone tells of it, and when. The app writes that on the page.
-# "15%, 36%" is a row of the list beside the page on every phone.
+# A third trial for one run, and gone with the next commit: when the phone opens its page for
+# sharing a second time, and what it tells then. The app writes on the page what was pressed
+# and told. "15%, 36%" is a row of the list beside the page on every phone.
 appId: com.topbuilderhome.app
 ---
 
-# What is told of the page while it is open, and after a quick press beside it.
-- runFlow: parts/trial.yaml
-- extendedWaitUntil:
-    visible: "dismiss popup"
-    timeout: 2000
-    optional: true
-- extendedWaitUntil:
-    visible: 
-      id: "PopoverDismissRegion"
-    timeout: 2000
-    optional: true
-- extendedWaitUntil:
-    visible: 
-      id: "ActivityListView"
-    timeout: 2000
-    optional: true
-- extendedWaitUntil:
-    visible: "Close"
-    timeout: 2000
-    optional: true
-- tapOn:
-    point: "15%, 36%"
-- waitForAnimationToEnd
-- extendedWaitUntil:
-    visible: "dismiss popup"
-    timeout: 2000
-    optional: true
-- extendedWaitUntil:
-    visible: "Copy"
-    timeout: 2000
-    optional: true
-- waitForAnimationToEnd
-- takeScreenshot: trial-quick-1
-- tapOn:
-    point: "15%, 36%"
-- waitForAnimationToEnd
-- takeScreenshot: trial-quick-2
-
-# A slow press beside it, then quick ones.
-- runFlow: parts/trial.yaml
-- longPressOn:
-    point: "15%, 36%"
-- waitForAnimationToEnd
-- takeScreenshot: trial-slow-1
-- tapOn:
-    point: "15%, 36%"
-- waitForAnimationToEnd
-- takeScreenshot: trial-slow-2-1
-- tapOn:
-    point: "15%, 36%"
-- waitForAnimationToEnd
-- takeScreenshot: trial-slow-2-2
-- tapOn:
-    point: "15%, 36%"
-- waitForAnimationToEnd
-- takeScreenshot: trial-slow-2-3
-
-# A finger drawn over the list beside it.
-- runFlow: parts/trial.yaml
-- swipe:
-    start: "15%, 42%"
-    end: "15%, 22%"
-    duration: 800
-- waitForAnimationToEnd
-- takeScreenshot: trial-drawn-1
-- tapOn:
-    point: "15%, 36%"
-- waitForAnimationToEnd
-- takeScreenshot: trial-drawn-2
-
-# The page itself drawn down. (An iPad's cannot be.)
-- runFlow: parts/trial.yaml
+# The button pressed once more while the page is open.
 - runFlow:
-    when:
-      true: ${!DEVICE.startsWith("iPad")}
-    commands:
-      - swipe:
-          start: "60%, 64%"
-          end: "60%, 98%"
-          duration: 400
-- waitForAnimationToEnd
-- takeScreenshot: trial-down-1
-- tapOn:
-    point: "15%, 36%"
-- waitForAnimationToEnd
-- takeScreenshot: trial-down-2-1
-- tapOn:
-    point: "15%, 36%"
-- waitForAnimationToEnd
-- takeScreenshot: trial-down-2-2
-
-# "Save to Files" begun there, and given up by drawing its page down.
-- runFlow: parts/trial.yaml
-- runFlow:
-    when:
-      true: ${DEVICE.startsWith("iPad")}
-    commands:
-      - tapOn:
-          point: "45%, 58%"
-- runFlow:
-    when:
-      true: ${!DEVICE.startsWith("iPad")}
-    commands:
-      - tapOn:
-          point: "37%, 90%"
+    file: parts/trial.yaml
+    env:
+      LIST: Whole home
+- tapOn: "Share"
 - extendedWaitUntil:
-    visible: "Nothing by this name"
-    timeout: 6000
-    optional: true
-- waitForAnimationToEnd
-- takeScreenshot: trial-files-1
-- runFlow:
-    when:
-      true: ${DEVICE.startsWith("iPad")}
-    commands:
-      - swipe:
-          start: "60%, 7%"
-          end: "60%, 95%"
-          duration: 400
-- runFlow:
-    when:
-      true: ${!DEVICE.startsWith("iPad")}
-    commands:
-      - swipe:
-          start: "50%, 10%"
-          end: "50%, 95%"
-          duration: 400
-- extendedWaitUntil:
-    visible: "Nothing by this name"
-    timeout: 2000
-    optional: true
-- waitForAnimationToEnd
-- takeScreenshot: trial-files-2
-- tapOn:
-    point: "15%, 36%"
-- waitForAnimationToEnd
-- takeScreenshot: trial-files-3-1
-- tapOn:
-    point: "15%, 36%"
-- waitForAnimationToEnd
-- takeScreenshot: trial-files-3-2
-- tapOn:
-    point: "15%, 36%"
-- waitForAnimationToEnd
-- takeScreenshot: trial-files-3-3
-
-# "Reminders" begun there, and given up in the same way.
-- runFlow: parts/trial.yaml
-- runFlow:
-    when:
-      true: ${DEVICE.startsWith("iPad")}
-    commands:
-      - tapOn:
-          point: "34%, 48%"
-- runFlow:
-    when:
-      true: ${DEVICE.startsWith("iPhone SE")}
-    commands:
-      - tapOn:
-          point: "12%, 66%"
-- runFlow:
-    when:
-      true: ${DEVICE.startsWith("iPhone 1")}
-    commands:
-      - tapOn:
-          point: "17%, 76%"
-- extendedWaitUntil:
-    visible: "Nothing by this name"
+    visible: "Copy|dismiss popup"
     timeout: 8000
     optional: true
 - waitForAnimationToEnd
-- takeScreenshot: trial-reminders-1
-- runFlow:
-    when:
-      true: ${DEVICE.startsWith("iPad")}
-    commands:
-      - swipe:
-          start: "60%, 7%"
-          end: "60%, 95%"
-          duration: 400
-- runFlow:
-    when:
-      true: ${!DEVICE.startsWith("iPad")}
-    commands:
-      - swipe:
-          start: "50%, 10%"
-          end: "50%, 95%"
-          duration: 400
-- extendedWaitUntil:
-    visible: "Nothing by this name"
-    timeout: 2000
-    optional: true
-- waitForAnimationToEnd
-- takeScreenshot: trial-reminders-2
-- tapOn:
-    point: "15%, 36%"
-- waitForAnimationToEnd
-- takeScreenshot: trial-reminders-3-1
-- tapOn:
-    point: "15%, 36%"
-- waitForAnimationToEnd
-- takeScreenshot: trial-reminders-3-2
-- tapOn:
-    point: "15%, 36%"
-- waitForAnimationToEnd
-- takeScreenshot: trial-reminders-3-3
-
-# The button pressed once more while the page is open.
-- runFlow: parts/trial.yaml
 - runFlow:
     when:
       true: ${DEVICE.startsWith("iPad")}
     commands:
       - tapOn:
-          point: "96%, 4.6%"
+          point: "96%, 5%"
 - runFlow:
     when:
       true: ${DEVICE.startsWith("iPhone SE")}
     commands:
       - tapOn:
-          point: "92%, 6.3%"
+          point: "92%, 6%"
 - runFlow:
     when:
       true: ${DEVICE.startsWith("iPhone 1")}
     commands:
       - tapOn:
-          point: "90%, 9.2%"
+          point: "90%, 9%"
 - extendedWaitUntil:
     visible: "Nothing by this name"
+    timeout: 3000
+    optional: true
+- extendedWaitUntil:
+    visible: "Copy|dismiss popup"
     timeout: 2000
     optional: true
 - waitForAnimationToEnd
@@ -249,3 +55,178 @@ appId: com.topbuilderhome.app
     point: "15%, 36%"
 - waitForAnimationToEnd
 - takeScreenshot: trial-again-2-3
+
+# The button pressed twice, by a finger and by the app.
+- runFlow:
+    file: parts/trial.yaml
+    env:
+      LIST: Whole home
+- runFlow:
+    when:
+      true: ${DEVICE.startsWith("iPad")}
+    commands:
+      - doubleTapOn:
+          point: "96%, 5%"
+- runFlow:
+    when:
+      true: ${DEVICE.startsWith("iPhone SE")}
+    commands:
+      - doubleTapOn:
+          point: "92%, 6%"
+- runFlow:
+    when:
+      true: ${DEVICE.startsWith("iPhone 1")}
+    commands:
+      - doubleTapOn:
+          point: "90%, 9%"
+- extendedWaitUntil:
+    visible: "Nothing by this name"
+    timeout: 4000
+    optional: true
+- extendedWaitUntil:
+    visible: "Copy|dismiss popup"
+    timeout: 2000
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: trial-double-1
+- runFlow:
+    when:
+      true: ${!DEVICE.startsWith("iPad")}
+    commands:
+      - swipe:
+          start: "60%, 64%"
+          end: "60%, 98%"
+          duration: 400
+- runFlow:
+    when:
+      true: ${DEVICE.startsWith("iPad")}
+    commands:
+      - tapOn:
+          point: "15%, 36%"
+- extendedWaitUntil:
+    visible: "Nothing by this name"
+    timeout: 2000
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: trial-double-2
+- tapOn:
+    point: "15%, 36%"
+- waitForAnimationToEnd
+- takeScreenshot: trial-double-3-1
+- tapOn:
+    point: "15%, 36%"
+- waitForAnimationToEnd
+- takeScreenshot: trial-double-3-2
+- runFlow:
+    file: parts/trial.yaml
+    env:
+      LIST: Bathroom
+- tapOn: "Share"
+- extendedWaitUntil:
+    visible: "Nothing by this name"
+    timeout: 4000
+    optional: true
+- extendedWaitUntil:
+    visible: "Copy|dismiss popup"
+    timeout: 2000
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: trial-twice-1
+- runFlow:
+    when:
+      true: ${!DEVICE.startsWith("iPad")}
+    commands:
+      - swipe:
+          start: "60%, 64%"
+          end: "60%, 98%"
+          duration: 400
+- runFlow:
+    when:
+      true: ${DEVICE.startsWith("iPad")}
+    commands:
+      - tapOn:
+          point: "15%, 36%"
+- extendedWaitUntil:
+    visible: "Nothing by this name"
+    timeout: 2000
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: trial-twice-2
+- tapOn:
+    point: "15%, 36%"
+- waitForAnimationToEnd
+- takeScreenshot: trial-twice-3-1
+- tapOn:
+    point: "15%, 36%"
+- waitForAnimationToEnd
+- takeScreenshot: trial-twice-3-2
+
+# The page asked for once more while it closes, 150 ms and 400 ms after the press.
+- runFlow:
+    file: parts/trial.yaml
+    env:
+      LIST: Kitchen
+- tapOn: "Share"
+- extendedWaitUntil:
+    visible: "Copy|dismiss popup"
+    timeout: 8000
+    optional: true
+- waitForAnimationToEnd
+- tapOn:
+    point: "15%, 36%"
+- extendedWaitUntil:
+    visible: "Nothing by this name"
+    timeout: 4000
+    optional: true
+- extendedWaitUntil:
+    visible: "Copy|dismiss popup"
+    timeout: 2000
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: trial-closing-1
+- tapOn:
+    point: "15%, 36%"
+- waitForAnimationToEnd
+- takeScreenshot: trial-closing-2-1
+- tapOn:
+    point: "15%, 36%"
+- waitForAnimationToEnd
+- takeScreenshot: trial-closing-2-2
+- tapOn:
+    point: "15%, 36%"
+- waitForAnimationToEnd
+- takeScreenshot: trial-closing-2-3
+- runFlow:
+    file: parts/trial.yaml
+    env:
+      LIST: Basement
+- tapOn: "Share"
+- extendedWaitUntil:
+    visible: "Copy|dismiss popup"
+    timeout: 8000
+    optional: true
+- waitForAnimationToEnd
+- tapOn:
+    point: "15%, 36%"
+- extendedWaitUntil:
+    visible: "Nothing by this name"
+    timeout: 4000
+    optional: true
+- extendedWaitUntil:
+    visible: "Copy|dismiss popup"
+    timeout: 2000
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: trial-later-1
+- tapOn:
+    point: "15%, 36%"
+- waitForAnimationToEnd
+- takeScreenshot: trial-later-2-1
+- tapOn:
+    point: "15%, 36%"
+- waitForAnimationToEnd
+- takeScreenshot: trial-later-2-2
+- tapOn:
+    point: "15%, 36%"
+- waitForAnimationToEnd
+- takeScreenshot: trial-later-2-3
