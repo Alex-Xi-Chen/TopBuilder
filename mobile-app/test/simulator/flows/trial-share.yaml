@@ -1,0 +1,109 @@
+# A trial for one run, and gone with the next commit: what closes the phone's page for
+# sharing, what is left of the press that does it, and what an iPad tells of that page.
+# "15%, 36%" is a row of the list beside the page on every phone.
+appId: com.topbuilderhome.app
+---
+# What is told of the page.
+- runFlow: parts/trial.yaml
+- extendedWaitUntil:
+    visible: "Reminders|More|Save to Files|Home renovation.*|Edit Actions.*"
+    timeout: 3000
+    optional: true
+- extendedWaitUntil:
+    visible: "Close|close|Dismiss.*|dismiss.*"
+    timeout: 3000
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: ".*([Pp]opover|[Aa]ctivity|[Ss]haring|[Ss]heet).*"
+    timeout: 3000
+    optional: true
+- extendedWaitUntil:
+    notVisible: "Decide whether you will live in the house.*"
+    timeout: 3000
+    optional: true
+# A finger is drawn over the list beside it. Is it closed by that, and does the next press tick?
+- swipe:
+    start: "15%, 42%"
+    end: "15%, 22%"
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    notVisible: "Copy"
+    timeout: 3000
+    optional: true
+- takeScreenshot: trial-drawn-1
+- tapOn:
+    point: "15%, 36%"
+- waitForAnimationToEnd
+- takeScreenshot: trial-drawn-2
+
+# Something is begun there and given up. Is the page still there, and what do two presses do?
+- runFlow: parts/trial.yaml
+- runFlow:
+    when:
+      true: ${!DEVICE.startsWith("iPad")}
+    commands:
+      - tapOn:
+          text: "Save to Files"
+          optional: true
+- runFlow:
+    when:
+      true: ${DEVICE.startsWith("iPad")}
+    commands:
+      - tapOn:
+          point: "45%, 58%"
+- extendedWaitUntil:
+    visible: "Cancel"
+    timeout: 8000
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: trial-begun-1
+- tapOn:
+    text: "Cancel|Close|close"
+    optional: true
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    notVisible: "Copy"
+    timeout: 3000
+    optional: true
+- takeScreenshot: trial-begun-2
+- tapOn:
+    point: "15%, 36%"
+- waitForAnimationToEnd
+- takeScreenshot: trial-begun-3
+- tapOn:
+    point: "15%, 36%"
+- waitForAnimationToEnd
+- takeScreenshot: trial-begun-4
+
+# The button is pressed once more while the page is open.
+- runFlow: parts/trial.yaml
+- tapOn:
+    text: "Share"
+    optional: true
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    notVisible: "Copy"
+    timeout: 3000
+    optional: true
+- takeScreenshot: trial-again-1
+- tapOn:
+    point: "15%, 36%"
+- waitForAnimationToEnd
+- takeScreenshot: trial-again-2
+- tapOn:
+    point: "15%, 36%"
+- waitForAnimationToEnd
+- takeScreenshot: trial-again-3
+
+# A slow press closes it, for three seconds. Then a short one.
+- runFlow: parts/trial.yaml
+- longPressOn:
+    point: "15%, 36%"
+- waitForAnimationToEnd
+- takeScreenshot: trial-slow-1
+- tapOn:
+    point: "15%, 36%"
+- waitForAnimationToEnd
+- takeScreenshot: trial-slow-2
