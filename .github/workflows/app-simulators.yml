@@ -94,7 +94,7 @@ jobs:
           - name: iphone-27
             image: xcode-27
             os: "27.0"
-            device: iPhone 17
+            device: iPhone 17 Pro Max
           - name: ipad-26
             image: macos-26
             os: "26.5"
