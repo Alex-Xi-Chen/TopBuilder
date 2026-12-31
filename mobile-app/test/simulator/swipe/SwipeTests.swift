@@ -155,8 +155,8 @@ final class SwipeTests: XCTestCase {
     XCTAssertEqual(first.frame, atFirst, "after the search the tab does not go to the top of the page")
   }
 
-  // A trial, for one run: what iOS makes of words that are pressed on its keys, in a field
-  // of the app's own (Ask) and in its search field, ended with a space and with its key.
+  // A trial, for one run: what iOS makes of words that are pressed on its keys, in its
+  // search field and in a field of the app's own (Ask).
   @MainActor
   func testWhatIsCorrected() throws {
     let trial = ProcessInfo.processInfo.environment["TRIAL"] ?? "none"
@@ -164,62 +164,94 @@ final class SwipeTests: XCTestCase {
     let app = start()
     continueAfterFailure = true
     let keyboard = app.keyboards.firstMatch
-    var told: [String] = []
 
-    app.buttons["tab-Ask"].tap()
-    let question = app.textFields.firstMatch
-    XCTAssertTrue(question.waitForExistence(timeout: 15), "Ask has no field")
-    question.tap()
+    app.buttons["tab-Guides"].tap()
+    let field = app.searchFields.firstMatch
+    XCTAssertTrue(field.waitForExistence(timeout: 15), "Guides has no search field")
+    let clear = app.buttons["Clear text"].firstMatch
+    let search = keyboard.buttons.matching(NSPredicate(format: "label ==[c] 'search'")).firstMatch
+    field.tap()
     let introduction = app.buttons["Continue"].firstMatch
     if introduction.waitForExistence(timeout: 3) { introduction.tap() }
     sleep(1)
     pressKeys("teh", of: keyboard)
     sleep(1)
-    try takePicture("trial-\(trial)-ask")
-    pressKeys(" ", of: keyboard)
-    told.append("Ask, teh and a space: \(question.value ?? "nothing")")
-    pressKeys(words, of: keyboard)
-    told.append("Ask, \(words): \(question.value ?? "nothing")")
-    question.typeText("teh kitchne ")
-    told.append("Ask, teh kitchne handed over: \(question.value ?? "nothing")")
-    try takePicture("trial-\(trial)-ask-words")
-
-    app.buttons["tab-Home"].tap()
-    app.buttons["tab-Guides"].tap()
-    let field = app.searchFields.firstMatch
-    XCTAssertTrue(field.waitForExistence(timeout: 15), "Guides has no search field")
-    let clear = app.buttons["Clear text"].firstMatch
-    field.tap()
-    sleep(2)
-    pressKeys("teh", of: keyboard)
-    sleep(1)
     try takePicture("trial-\(trial)-search")
+    tell(trial, "search, teh", field)
     pressKeys(" ", of: keyboard)
-    told.append("search, teh and a space: \(field.value ?? "nothing")")
+    tell(trial, "search, teh and a space", field)
     pressKeys(words, of: keyboard)
-    told.append("search, \(words): \(field.value ?? "nothing")")
+    tell(trial, "search, the words", field)
     try takePicture("trial-\(trial)-search-words")
-    clear.tap()
+    if clear.exists { clear.tap() }
+    sleep(1)
+    if !keyboard.exists { field.tap() }
+    pressKeys("curbless", of: keyboard)
+    let space = keyboard.keys["space"].exists ? keyboard.keys["space"] : keyboard.keys[" "]
+    if space.exists { space.doubleTap() }
+    tell(trial, "search, curbless and two quick spaces", field)
+    try takePicture("trial-\(trial)-search-stop")
+    if clear.exists { clear.tap() }
+    sleep(1)
+    if !keyboard.exists { field.tap() }
+    pressKeys("landlord", of: keyboard)
+    let more = keyboard.keys["more"].firstMatch
+    if more.exists { more.tap() } else { print("TRIAL \(trial) | no key for the numbers: \(keyboard.keys.allElementsBoundByIndex.map(\.label)) \(keyboard.buttons.allElementsBoundByIndex.map(\.label))") }
+    sleep(1)
+    let apostrophe = ["'", "\u{2019}", "apostrophe"].map { keyboard.keys[$0].firstMatch }.first { $0.exists }
+    if let apostrophe { apostrophe.tap() } else { print("TRIAL \(trial) | no apostrophe: \(keyboard.keys.allElementsBoundByIndex.map(\.label))") }
+    sleep(1)
+    if !keyboard.keys["s"].exists && more.exists { more.tap() }
+    pressKeys("s", of: keyboard)
+    tell(trial, "search, landlord's by its keys", field)
+    if clear.exists { clear.tap() }
+    sleep(1)
+    if !keyboard.exists { field.tap() }
+    field.typeText("landlord's")
+    tell(trial, "search, landlord's handed over", field)
+    if clear.exists { clear.tap() }
     for word in ["teh", "kitchne", "curbless", "waterproofing"] {
       sleep(1)
       if !keyboard.exists { field.tap() }
       sleep(1)
       pressKeys(word, of: keyboard)
       sleep(1)
-      keyboard.buttons.matching(NSPredicate(format: "label ==[c] 'search'")).firstMatch.tap()
+      if search.exists { search.tap() }
       sleep(1)
-      told.append("search, \(word) and the Search key: \(field.value ?? "nothing")")
-      clear.tap()
+      tell(trial, "search, \(word) and its key", field)
+      if clear.exists { clear.tap() }
     }
-    for line in told { print("TRIAL \(trial) | \(line)") }
+
+    sleep(1)
+    if keyboard.exists && search.exists { search.tap() }
+    sleep(1)
+    app.buttons["tab-Ask"].tap()
+    let question = app.textFields.firstMatch
+    XCTAssertTrue(question.waitForExistence(timeout: 15), "Ask has no field")
+    question.tap()
+    sleep(1)
+    pressKeys("teh", of: keyboard)
+    sleep(1)
+    try takePicture("trial-\(trial)-ask")
+    pressKeys(" ", of: keyboard)
+    tell(trial, "Ask, teh and a space", question)
+    pressKeys(words, of: keyboard)
+    tell(trial, "Ask, the words", question)
+    question.typeText("teh kitchne landlord's ")
+    tell(trial, "Ask, teh kitchne landlord's handed over", question)
   }
 
   @MainActor
+  private func tell(_ trial: String, _ what: String, _ field: XCUIElement) {
+    print("TRIAL \(trial) | \(what): [\(field.value ?? "nothing")]")
+  }
+
+  // The key for a space has a name on an iPhone only.
+  @MainActor
   private func pressKeys(_ text: String, of keyboard: XCUIElement) {
     for letter in text {
-      let name = letter == " " ? "space" : String(letter)
-      let key = keyboard.keys[name]
-      if key.exists { key.tap() } else { keyboard.keys[name.uppercased()].tap() }
+      let names = letter == " " ? ["space", " "] : [String(letter), letter.uppercased()]
+      if let key = names.map({ keyboard.keys[$0] }).first(where: { $0.exists }) { key.tap() } else { print("TRIAL | no key \(names)") }
     }
   }
 

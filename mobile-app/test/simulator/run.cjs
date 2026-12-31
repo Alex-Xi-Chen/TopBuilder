@@ -560,23 +560,17 @@ async function walk({ name, os: system, device, app = APP, flows: folder = FLOWS
     // A trial, for one run: what iOS corrects of what is typed. No flow runs.
     await attempt(callMaestro, ["first"], "large", false);
     const work = fs.mkdtempSync(path.join(os.tmpdir(), "walk-"));
-    const domains = ["com.apple.keyboard.preferences", "com.apple.Preferences"];
-    for (const trial of ["as-it-is", "told-to-correct", "nothing-off"]) {
+    for (const trial of ["as-it-is", "nothing-off"]) {
       try {
-        if (trial === "told-to-correct") {
-          for (const domain of domains) for (const key of ["KeyboardAutocorrection", "KeyboardPrediction", "KeyboardCheckSpelling"]) await phone.spawn("defaults", "write", domain, key, "-bool", "true");
-          await phone.restart();
-        }
         if (trial === "nothing-off") await phone.restart([]);
         await phone.textSize("large");
         await phone.reinstall();
-        for (const domain of domains) print(`TRIAL ${trial} | ${domain}: ${(await phone.spawn("defaults", "read", domain).catch((error) => error.message)).replace(/\s+/g, " ")}`);
         print(`TRIAL ${trial} | ${await phone.off().catch(() => "?")} jobs are off`);
         const args = ["test", "-project", path.join(swipeFolder, "Swipe.xcodeproj"), "-scheme", "Swipe", "-destination", `id=${phone.udid}`, "-derivedDataPath", work, "-only-testing:Swipe/SwipeTests/testWhatIsCorrected"];
         const { code, all } = await run("xcodebuild", args, { limit: limits.xcode, end, env: { ...process.env, TEST_RUNNER_PICTURES: pictures, TEST_RUNNER_TRIAL: trial } });
         print(`TRIAL ${trial} | Xcode ended with ${code}`);
-        for (const line of all.filter((one) => one.startsWith("TRIAL") || / error: /.test(one))) print(line.slice(0, 600));
-        if (code !== 0) print([`::group::${trial}`, ...all.slice(-150).map((line) => line.slice(0, 300)), "::endgroup::"].join("\n"));
+        for (const line of all.filter((one) => one.includes("TRIAL") || / error: /.test(one))) print(line.slice(0, 600));
+        if (code !== 0) print([`::group::${trial}`, ...all.slice(-60).map((line) => line.slice(0, 300)), "::endgroup::"].join("\n"));
       } catch (error) {
         print(`TRIAL ${trial} | ${error.message}`);
       }
