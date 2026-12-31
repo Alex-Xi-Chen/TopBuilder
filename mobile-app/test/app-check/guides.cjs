@@ -218,7 +218,7 @@ module.exports = {
         document.addEventListener("input", () => (globalThis.__typedAt = performance.now()), true);
       }, before);
       await typeFast(field, "wall");
-      await until(async () => (await said()).length > before, { timeout: 5000, what: "the number to be said" });
+      await until(() => page.evaluate(() => globalThis.__saidAt), { timeout: 5000, what: "the number to be said" });
       const waited = await page.evaluate(() => globalThis.__saidAt - globalThis.__typedAt);
       assert.ok(waited >= 495 && waited < 800, `said ${waited} ms after the last letter`);
       await page.waitForTimeout(700);
