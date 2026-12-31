@@ -29,6 +29,7 @@ const view = (change) =>
     lists: { ready: true, saved: "", checks: new Set() },
     request: { started: false, service: "", step: 1 },
     send: "",
+    largeText: false,
     ...change,
   });
 // And what it shows Anna, who is signed in, once both lists have come.
@@ -53,6 +54,7 @@ const withJobs = (...items) => ({ ...noReviews, items });
 test("someone new", () => {
   assert.deepEqual(view(), {
     account: "out",
+    lead: true,
     drawing: true,
     todo: [],
     todoMore: 0,
@@ -64,13 +66,18 @@ test("someone new", () => {
   });
 });
 
-test("somebody signed in who has nothing yet", () => {
-  assert.deepEqual(annas(), { ...view(), account: "in", drawing: false });
+test("with large text the drawing leaves its room to the words", () => {
+  assert.deepEqual(view({ largeText: true }), { ...view(), drawing: false });
 });
 
-test("a list in use brings its guides and takes the drawing away", () => {
-  const { drawing, checklist, guides } = view({ lists: { ready: true, saved: "kitchen", checks: ticked("kitchen", 5) } });
-  assert.deepEqual([drawing, checklist, guides], [
+test("somebody signed in who has nothing yet", () => {
+  assert.deepEqual(annas(), { ...view(), account: "in", lead: false, drawing: false });
+});
+
+test("a list in use brings its guides and takes the sentence and the drawing away", () => {
+  const { lead, drawing, checklist, guides } = view({ lists: { ready: true, saved: "kitchen", checks: ticked("kitchen", 5) } });
+  assert.deepEqual([lead, drawing, checklist, guides], [
+    false,
     false,
     { service: "kitchen", title: "Kitchen checklist", done: 5, total: 18, state: "5 of 18 done", next: `Next: ${itemsOf("kitchen")[5]}` },
     ["kitchen-layout", "kitchen-island-size", "kitchen-storage"],
@@ -84,24 +91,25 @@ test("a list with every item ticked, and one whose ticks were taken away", () =>
   assert.deepEqual(view({ lists: { ready: true, saved: "kitchen", checks: ticked("kitchen", all) } }).checklist, {
     service: "kitchen", title: "Kitchen checklist", done: 18, total: 18, state: "All 18 done", next: "",
   });
-  const { drawing, checklist } = view({ lists: { ready: true, saved: "home", checks: new Set() } });
-  assert.deepEqual([drawing, checklist], [
+  const { lead, drawing, checklist } = view({ lists: { ready: true, saved: "home", checks: new Set() } });
+  assert.deepEqual([lead, drawing, checklist], [
+    false,
     false,
     { service: "home", title: "Whole home checklist", done: 0, total: itemsOf("home").length, state: "Not started", next: `Next: ${itemsOf("home")[0]}` },
   ]);
 });
 
 test("until the saved ticks have been read", () => {
-  // Nothing says that no list is in use, neither the drawing nor "Start a checklist".
-  const { drawing, checklist, guides } = view({ lists: { ready: false, saved: "", checks: new Set() } });
-  assert.deepEqual([drawing, checklist, guides], [false, "loading", view().guides]);
+  // Nothing says that no list is in use, neither the sentence with its drawing nor "Start a checklist".
+  const { lead, drawing, checklist, guides } = view({ lists: { ready: false, saved: "", checks: new Set() } });
+  assert.deepEqual([lead, drawing, checklist, guides], [false, false, "loading", view().guides]);
   // What is ticked before they are there shows at once (see stores/checklists.js).
   assert.equal(view({ lists: { ready: false, saved: "kitchen", checks: ticked("kitchen", 1) } }).checklist.state, "1 of 18 done");
 });
 
 test("a request that was started continues", () => {
   const started = view({ request: { started: true, service: "kitchen", step: 2 } });
-  assert.deepEqual([started.drawing, started.block], [false, { title: "Continue your request", detail: "Kitchen remodel · step 2 of 3" }]);
+  assert.deepEqual([started.lead, started.drawing, started.block], [false, false, { title: "Continue your request", detail: "Kitchen remodel · step 2 of 3" }]);
   assert.deepEqual(view({ request: { started: true, service: "", step: 1 } }).block, { title: "Continue your request", detail: "Step 1 of 3" });
   // A type that was only looked at, as from a guide's "Get matched", is no request yet.
   assert.deepEqual(view({ request: { started: false, service: "kitchen", step: 1 } }), view());
@@ -115,7 +123,7 @@ test("what sending does stands in the block", () => {
   assert.deepEqual(block("sending"), { title: "Sending your request…", detail: "" });
   assert.deepEqual([block("failed"), block("unconfirmed")], [notSent, notSent]);
   const sent = view({ send: "sent" });
-  assert.deepEqual([sent.block, sent.drawing], [{ title: "Request sent", detail: "" }, false]);
+  assert.deepEqual([sent.block, sent.lead, sent.drawing], [{ title: "Request sent", detail: "" }, false, false]);
 });
 
 test("reviews to write: nearest deadline first, three at most", () => {
@@ -198,7 +206,7 @@ test("what could not be loaded is named", () => {
 test("until the sign-in is known", () => {
   // Whatever else is known by then.
   const unknown = { account: { ready: false, uid: null }, requests: { status: "failed", items: [kitchen] }, reviews: { ...withJobs(job("a")), status: "error" } };
-  assert.deepEqual(view(unknown), { ...view(), account: "loading", drawing: false });
+  assert.deepEqual(view(unknown), { ...view(), account: "loading", lead: false, drawing: false });
   assert.equal(view({ ...unknown, lists: { ready: true, saved: "kitchen", checks: ticked("kitchen", 5) } }).checklist.done, 5, "the ticks are the phone's");
 });
 

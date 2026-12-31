@@ -1,7 +1,7 @@
 // Home: the person's own renovation. What it shows, and the words, are worked out in
 // home-view.js; here they are drawn, and pressed.
 import React, { useCallback, useContext, useRef, useState } from "react";
-import { Pressable, RefreshControl, StyleSheet, View } from "react-native";
+import { Pressable, RefreshControl, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import { BegunRequest } from "../app-context";
 import { texts } from "../app-copy";
@@ -10,7 +10,7 @@ import { open } from "../nav/open";
 import { useReviews } from "../reviews-store";
 import { account, checklists, messages, requests } from "../stores";
 import { useStore } from "../stores/use-store";
-import { colors, radius, type } from "../theme";
+import { colors, LARGE_TEXT_SCALE, radius, type } from "../theme";
 import { Bar, Button, Group, HouseDrawing, Icon, Row, Screen, Text, WholeWords } from "../ui";
 import { copy } from "../web/content";
 import { guides } from "../web/guides";
@@ -25,6 +25,7 @@ export function HomeScreen() {
   const sent = useStore(requests.store);
   const lists = useStore(checklists.store);
   const { reviews, sending, unsent, now, reloadReviews } = useReviews();
+  const { fontScale } = useWindowDimensions();
   const view = homeView({
     now,
     account: { ready: known, uid },
@@ -34,6 +35,7 @@ export function HomeScreen() {
     lists,
     request: useContext(BegunRequest),
     send: "", // until Task 14 gives the request a store of its own
+    largeText: fontScale > LARGE_TEXT_SCALE,
   });
 
   // Each time Home comes into view: the requests again if they are old or could not be
@@ -89,7 +91,7 @@ export function HomeScreen() {
     >
       {view.account === "loading" ? <Text style={type.second}>{copy.account.loading}</Text> : null}
       {view.drawing ? <HouseDrawing style={styles.house} /> : null}
-      {view.account === "out" ? <Text style={type.body}>{home.lead}</Text> : null}
+      {view.lead ? <Text style={type.body}>{home.lead}</Text> : null}
 
       {view.todo.length || ofReviews ? (
         <Group title={view.todo.length ? home.toDo : ""} action={view.todoMore ? [home.seeAllOf(view.todoMore), () => open.reviews()] : null}>

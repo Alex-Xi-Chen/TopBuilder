@@ -75,10 +75,12 @@ function blockOf({ started, service, step }, send) {
  * may not have arrived (reviews-store.js). lists: { ready, saved, checks }, the ticks
  * (stores/checklists.js). request: { started, service, step }, the one being filled in, and
  * send: what became of it, "" for nothing, "sending", "failed", "unconfirmed" or "sent".
+ * largeText: whether the phone's text is so large that a drawing would take the words' room.
  *
  * Returns {
  *   account: "in", "out", or "loading" until that is known,
- *   drawing: whether the house is there, for somebody of whom Home knows nothing yet,
+ *   lead: whether it says what TopBuilder is, to somebody of whom Home knows nothing yet,
+ *   drawing: whether the house stands over that,
  *   todo: [{ jobId, title, detail }], the next reviews to write,
  *   todoMore: how many there are, if there are more than those, else 0,
  *   problem: which lists could not be loaded, "requests", "reviews", "both", or "",
@@ -89,10 +91,11 @@ function blockOf({ started, service, step }, send) {
  *   guides: [id],
  * }
  */
-export function homeView({ now, account, requests, reviews, unsent, lists, request, send }) {
+export function homeView({ now, account, requests, reviews, unsent, lists, request, send, largeText }) {
   const signedIn = account.ready && account.uid !== null;
   const checklist = checklistOf(lists);
   const inUse = checklist?.service;
+  const lead = account.ready && !signedIn && !checklist && !request.started && !send;
 
   const jobs = signedIn ? jobsToReview(reviews, now).sort((a, b) => reviewDeadline(a.job) - reviewDeadline(b.job)) : [];
   const failed = [signedIn && requests.status === "failed" && "requests", signedIn && reviews.status === "error" && "reviews"].filter(Boolean);
@@ -103,7 +106,8 @@ export function homeView({ now, account, requests, reviews, unsent, lists, reque
 
   return {
     account: !account.ready ? "loading" : signedIn ? "in" : "out",
-    drawing: account.ready && !signedIn && !checklist && !request.started && !send,
+    lead,
+    drawing: lead && !largeText,
     todo: jobs.slice(0, TO_DO).map((item) => toDoRow(item, reviews, unsent)),
     todoMore: jobs.length > TO_DO ? jobs.length : 0,
     problem: failed.length === 2 ? "both" : failed[0] || "",

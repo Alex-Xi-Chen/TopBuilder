@@ -4,7 +4,9 @@
 appId: com.topbuilderhome.app
 ---
 - runFlow: parts/start.yaml
+# Without the drawing, which would leave no room for the orange block.
 - assertVisible: "TopBuilder helps you plan a renovation.*"
+- assertVisible: "Get matched.*"
 - waitForAnimationToEnd
 - takeScreenshot: home-large-text
 - scrollUntilVisible:
@@ -34,14 +36,23 @@ appId: com.topbuilderhome.app
     id: tab-Home
 - tapOn: # and from the top of its page
     id: tab-Home
+- waitForAnimationToEnd
+# The page goes up by a fifth of the screen, slowly, so that it stops where the finger
+# does. The orange block, which comes first now, then lies beneath the bar with its dark
+# words. On iOS 26.5 the clock was white on such a picture, twice out of two times, when
+# nothing kept it dark (clock in src/nav/navigator.js), and at the ordinary text size on
+# none: so look at it.
+- swipe:
+    start: "50%, 60%"
+    end: "50%, 40%"
+    duration: 3000
+- waitForAnimationToEnd
+- takeScreenshot: home-large-clock
 - scrollUntilVisible:
     element: "Kitchen checklist, 1 of 18 done.*"
     centerElement: true
     timeout: 60000
 - waitForAnimationToEnd
-# The orange block and its dark words lie beneath the bar here. On iOS 26.5 the clock
-# was white on this picture, twice out of two times, when nothing kept it dark (clock
-# in src/nav/navigator.js), and at the ordinary text size on none: so look at it.
 - takeScreenshot: home-large-list
 
 # The homeowner without jobs, and their two requests, whose rows have a value beside

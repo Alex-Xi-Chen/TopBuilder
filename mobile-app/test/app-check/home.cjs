@@ -206,8 +206,8 @@ module.exports = {
       await list.getByRole("button", { name: copy.serviceShort.kitchen, exact: true }).click();
       await list.getByRole("checkbox").first().click();
       await goHome(page);
-      await says(page, home.lead, match, kitchen(1), tour);
-      assert.equal(await house(page).count(), 0, "the drawing is for whoever has nothing yet");
+      await says(page, match, kitchen(1), tour);
+      assert.equal(await house(page).count(), 0, "the drawing and the sentence are for whoever has nothing yet");
       const first = await filled(page);
       await shot("list");
 
@@ -216,11 +216,11 @@ module.exports = {
       assert.equal(params.service, "kitchen");
       await page.locator(shown("Checklist")).getByRole("checkbox").nth(1).click();
       await back(page).click();
-      await says(page, home.lead, match, kitchen(2), tour);
+      await says(page, match, kitchen(2), tour);
       assert.deepEqual([first, await filled(page)], [1, 2], "how far the bar is filled");
       // It is the phone's, and there from the first moment when the app is opened again.
       await page.reload();
-      await says(page, home.lead, match, kitchen(2), tour);
+      await says(page, match, kitchen(2), tour);
     }],
 
     ["a request that was begun goes on from Home, which is not drawn anew at every key", async ({ page, shot }) => {
@@ -233,7 +233,7 @@ module.exports = {
         await isAt(page, "HomeTab", ["Home"], ["RequestProject"]);
         await work();
         await close(page).click();
-        await says(page, home.lead, words, kitchen(2), tour);
+        await says(page, words, kitchen(2), tour);
       }
       // To choose a type is no beginning yet. To type something is, but not spaces alone.
       await after(() => form.getByRole("radio", { name: new RegExp(`^${copy.services.bathroom}`) }).click(), match);
@@ -583,7 +583,7 @@ module.exports = {
       await seedRequests({ uid: uid.second, ...people.second }, [wide, untyped]);
       await signOut(page);
       await goHome(page);
-      await says(page, home.lead, match, kitchen(2), tour);
+      await says(page, match, kitchen(2), tour);
       await signIn(page, people.second);
       await goHome(page);
       const until14 = async (daysAgo) => day(page, NOW + (REVIEW_DAYS - daysAgo) * DAY);
