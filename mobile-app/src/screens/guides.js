@@ -8,7 +8,7 @@ import { useSearch, useTitleOnceGone } from "../nav/header";
 import { open } from "../nav/open";
 import { useTextSize } from "../text-size";
 import { colors, markSize, radius, type } from "../theme";
-import { announce, Beside, Button, Group, Heading, Icon, PageTitle, Photo, Row, Screen, SmallPrint, Text, Tile, Tiles } from "../ui";
+import { announce, Beside, Button, Group, Heading, Icon, Nothing, PageTitle, Photo, Row, Screen, SmallPrint, Text, Tile, Tiles } from "../ui";
 import { copy } from "../web/content";
 import { serviceImage, serviceKeys } from "../web/data";
 import { guides, guidesUpdated } from "../web/guides";
@@ -44,35 +44,29 @@ export function GuidesScreen() {
 }
 
 // What the search has found, in the place of all else on the page. VoiceOver says how much
-// that is once nobody has typed for half a second: it says every letter too, and would be
-// cut off by the next one.
+// that is, or that it is nothing, once nobody has typed for half a second: it says every
+// letter too, and would be cut off by the next one.
 function Found({ typed, onClear }) {
   const found = searchGuides(typed);
-  const count = countText(found.length);
+  const outcome = found.length ? countText(found.length) : copy.guides.empty;
   useEffect(() => {
-    const timer = setTimeout(() => announce(count), 500);
+    const timer = setTimeout(() => announce(outcome), 500);
     return () => clearTimeout(timer);
-  }, [typed, count]);
+  }, [typed, outcome]);
+  if (!found.length) return <Nothing action={[copy.guides.clear, onClear]}>{outcome}</Nothing>;
   return (
     <View style={styles.found}>
-      <Text style={type.second}>{count}</Text>
-      {found.length ? (
-        <Group>
-          {found.map(({ id, title, summary, category }) => {
-            const short = copy.serviceShort[category];
-            return (
-              <Row key={id} title={title} detail={summary} label={[title, summary, short].join(", ")} onPress={() => open.guide(id)}>
-                <Text style={type.small}>{short}</Text>
-              </Row>
-            );
-          })}
-        </Group>
-      ) : (
-        <>
-          <Text style={type.body}>{copy.guides.empty}</Text>
-          <Button variant="secondary" onPress={onClear}>{copy.guides.clear}</Button>
-        </>
-      )}
+      <Text style={type.second}>{outcome}</Text>
+      <Group>
+        {found.map(({ id, title, summary, category }) => {
+          const short = copy.serviceShort[category];
+          return (
+            <Row key={id} title={title} detail={summary} label={[title, summary, short].join(", ")} onPress={() => open.guide(id)}>
+              <Text style={type.small}>{short}</Text>
+            </Row>
+          );
+        })}
+      </Group>
     </View>
   );
 }

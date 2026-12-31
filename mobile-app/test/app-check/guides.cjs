@@ -11,7 +11,7 @@ const { countText, guidesOf, searchGuides } = require("../../src/guide-search.js
 const { copy } = require("../../src/web/content.js");
 const { serviceImage, serviceKeys } = require("../../src/web/data.js");
 const { guides } = require("../../src/web/guides.js");
-const { appTab, back, close, colorAt, iconSizes, isAt, offset, on, onScreen, rest, says, scrollTo, searchField, until, withTextSize } = require("./page.cjs");
+const { appTab, back, close, colorAt, iconSizes, isAt, measure, offset, on, onScreen, rest, says, scrollTo, searchField, until, withTextSize } = require("./page.cjs");
 
 const byId = (id) => guides.find((guide) => guide.id === id);
 const titleOf = (id) => byId(id).title;
@@ -51,7 +51,7 @@ const types = ["Whole home", "Kitchen", "Bathroom", "Basement", "Addition", "Com
 const startHere = ["contractor-estimates", "whole-home-budget", "permit-timeline"].map(titleOf);
 const overview = ["Start here", ...startHere, "By project", ...types.flatMap((type) => [type, "6 guides"]), note];
 const found = (list) => [countText(list.length), ...list.flatMap(({ title, summary, category }) => [title, summary, shortOf(category)])];
-const nothing = ["0 of 36 guides", "No guides match that search.", "Clear search"];
+const nothing = ["No guides match that search.", "Clear search"];
 const ofType = (service) => [...guidesOf(service).flatMap(({ title, summary }) => [title, summary]), `Open the ${shortOf(service).toLowerCase()} checklist`];
 const whole = ({ id, title, summary, category, sections, takeaways }) => [
   title, summary, ...sections.flat(), "Key points", ...takeaways, `${note} Updated November 2026.`,
@@ -66,6 +66,33 @@ const typeFast = (field, text) =>
     for (const letter of letters) document.execCommand("insertText", false, letter);
   }, text);
 const isFocused = (field) => field.evaluate((input) => document.activeElement === input);
+
+// How far each line of a text, or of the words on a button, stands from the middle of the
+// screen, by its first and its last word: a space at the end of a line counts for the browser.
+const offMiddle = (part) =>
+  part.evaluate((element) => {
+    const [nodes, word, lines] = [document.createTreeWalker(element, NodeFilter.SHOW_TEXT), document.createRange(), {}];
+    while (nodes.nextNode()) {
+      for (const { 0: { length }, index } of nodes.currentNode.data.matchAll(/\S+/g)) {
+        word.setStart(nodes.currentNode, index);
+        word.setEnd(nodes.currentNode, index + length);
+        const { top, left, right } = word.getBoundingClientRect();
+        lines[top] = [Math.min(left, lines[top]?.[0] ?? left), right];
+      }
+    }
+    return Object.values(lines).map(([left, right]) => Math.abs((left + right) / 2 - innerWidth / 2));
+  });
+// What stands where there is nothing to show: a sentence in the middle, 40 points below the
+// bar, in the colour of a row's second line, and beneath it what can be done about it.
+async function saysNothing(page) {
+  await says(page, nothing);
+  const [sentence, way] = [on(page, "Guides").getByText(nothing[0], { exact: true }), button(page, "Guides", nothing[1])];
+  for (const part of [sentence, way]) assert.ok((await offMiddle(part)).every((off) => off < 1), `in the middle: ${await part.innerText()}`);
+  const [words, below] = [await sentence.boundingBox(), await way.boundingBox()];
+  assert.equal(words.y - (await measure(page)).bar, 40, "below the bar");
+  assert.ok(below.y >= words.y + words.height + 12, "one beneath the other");
+  assert.equal(await sentence.evaluate((element) => getComputedStyle(element).color), `rgb(${colors.ink3.match(/\w\w/g).map((part) => parseInt(part, 16)).join(", ")})`);
+}
 
 module.exports = {
   people: [],
@@ -156,7 +183,7 @@ module.exports = {
       await field.fill("   ");
       await says(page, overview);
       await field.fill("zzz");
-      await says(page, nothing);
+      await saysNothing(page);
       await shot("nothing-found");
       await button(page, "Guides", "Clear search").click();
       await says(page, overview);
@@ -199,12 +226,17 @@ module.exports = {
       const waited = await page.evaluate(() => globalThis.__saidAt - globalThis.__typedAt);
       assert.ok(waited >= 495 && waited < 800, `said ${waited} ms after the last letter`);
       await page.waitForTimeout(700);
-      assert.deepEqual((await said()).slice(before), [countText(searchGuides("wall").length)], "once, and not at every letter");
+      const heard = [countText(searchGuides("wall").length)];
+      assert.deepEqual((await said()).slice(before), heard, "once, and not at every letter");
       // Whoever clears the search at once does not hear of it any more.
       await typeFast(field, "zzz");
       await page.getByRole("button", { name: "Clear text", exact: true }).click();
       await page.waitForTimeout(700);
-      assert.equal((await said()).length, before + 1);
+      assert.deepEqual((await said()).slice(before), heard);
+      // Nothing found: the sentence that stands there, and no number.
+      await typeFast(field, "zzz");
+      await page.waitForTimeout(1200);
+      assert.deepEqual((await said()).slice(before), [...heard, nothing[0]]);
     }],
 
     ["the Search key and dragging the results close the keyboard, and nothing else", async ({ page }) => {
@@ -310,6 +342,10 @@ module.exports = {
         const { height } = await button(page, "Guides", "Kitchen, 6 guides").locator("svg").boundingBox();
         assert.equal(height, 300, "a drawing");
         await shot("guides-1032");
+        await (await search(page)).fill("zzz");
+        await saysNothing(page);
+        await shot("nothing-1032");
+        await button(page, "Guides", "Clear search").click();
       } finally {
         await page.setViewportSize({ width: 390, height: 844 });
       }
@@ -334,6 +370,12 @@ module.exports = {
             await shot(`overview-large-${width}`);
           });
           assert.deepEqual(await iconSizes(on(page, "Guides")), startHere.map(() => 28.8), "the chevrons");
+          await (await search(page)).fill("zzz");
+          await inBoth(async (width) => {
+            await saysNothing(page);
+            await shot(`nothing-large-${width}`);
+          });
+          await button(page, "Guides", "Clear search").click();
 
           // The type and the guide with the longest words.
           await page.evaluate(() => globalThis.__app.open.guideType("bathroom"));

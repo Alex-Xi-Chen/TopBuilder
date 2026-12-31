@@ -439,6 +439,22 @@ export function Notice({ children, tone = "warn", icon = "information-circle-out
   );
 }
 
+// Where there is nothing to show, such as what a search has not found: the sentence that
+// says so, in the middle and some way below the bar, and beneath it what can be done about
+// it, if anything: `action` is a button, [its words, what it does].
+export function Nothing({ children, action }) {
+  return (
+    <View style={styles.nothing}>
+      <Text style={styles.nothingWords}>{children}</Text>
+      {action ? (
+        <Actions style={styles.nothingAction}>
+          <Button variant="secondary" onPress={action[1]}>{action[0]}</Button>
+        </Actions>
+      ) : null}
+    </View>
+  );
+}
+
 function Drawing({ svg, style }) {
   const xml = useMemo(() => nativeSvg(svg), [svg]);
   return (
@@ -816,6 +832,9 @@ const styles = StyleSheet.create({
   noticeOk: { borderColor: "#a8d8bf", backgroundColor: colors.okWash },
   noticeWords: { flex: 1 },
   noticeText: { ...type.second, color: colors.ink },
+  nothing: { gap: 16, paddingTop: 20 }, // below the room that every page has at its top
+  nothingWords: { ...type.body, textAlign: "center", color: colors.ink3 },
+  nothingAction: { justifyContent: "center" },
   drawing: { width: "100%", borderRadius: radius.lg, overflow: "hidden", backgroundColor: colors.sheet },
   bare: { backgroundColor: "transparent" },
   photo: { width: "100%", aspectRatio: 16 / 9, borderRadius: radius.lg, overflow: "hidden", backgroundColor: colors.sheet },

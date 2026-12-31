@@ -146,7 +146,8 @@ final class SwipeTests: XCTestCase {
       if dragged { page.swipeUp() } else { search.tap() }
       XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5), "the keyboard stays after \"\(pressed)\"")
       XCTAssertEqual(field.value as? String, kept, "\"\(pressed)\" has become something else")
-      XCTAssertTrue(app.staticTexts["\(found) of 36 guides"].firstMatch.waitForExistence(timeout: 5), "the page does not show what \"\(kept)\" finds")
+      let outcome = found == 0 ? "No guides match that search." : "\(found) of 36 guides"
+      XCTAssertTrue(app.staticTexts[outcome].firstMatch.waitForExistence(timeout: 5), "the page does not show what \"\(kept)\" finds")
       clear.tap()
     }
     if cancel.exists { cancel.tap() }
