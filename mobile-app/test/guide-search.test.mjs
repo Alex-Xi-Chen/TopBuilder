@@ -43,6 +43,8 @@ test("a word is found as the phone's keyboard writes it", () => {
   assert.deepEqual(found("cafe"), ["cafe-before-opening"]);
   assert.deepEqual(found("café"), ["cafe-before-opening"]);
   assert.deepEqual(found("basement, permit"), ["basement-suite"]);
+  // Of two spaces it makes a full stop and one space.
+  assert.deepEqual(found("basement permit. "), ["basement-suite"]);
 });
 
 test("how many were found, of all there are", () => {

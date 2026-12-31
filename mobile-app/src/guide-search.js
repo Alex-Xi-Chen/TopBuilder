@@ -9,8 +9,8 @@ export const startHere = ["contractor-estimates", "whole-home-budget", "permit-t
 
 export const guidesOf = (service) => guides.filter((guide) => guide.category === service);
 
-// A text as it is compared: the phone's keyboard makes ’ of an apostrophe and "café" of
-// cafe, and the guides have neither.
+// A text as it is compared. The phone's keyboard makes ’ of an apostrophe, and some people
+// write café: the guides have neither.
 const folded = (text) =>
   text
     .toLowerCase()
@@ -24,9 +24,10 @@ const searched = guides.map((guide) => ({
 }));
 
 // The guides that have every word of `query` in their title, their summary, the name of
-// their type or a heading; without a word, all of them.
+// their type or a heading; without a word, all of them. A comma ends a word, and so does a
+// full stop, which the phone's keyboard makes of two spaces.
 export function searchGuides(query) {
-  const words = folded(query).split(/[\s,]+/).filter(Boolean);
+  const words = folded(query).split(/[\s,.]+/).filter(Boolean);
   return searched.filter(({ text }) => words.every((word) => text.includes(word))).map(({ guide }) => guide);
 }
 
