@@ -1,8 +1,8 @@
 // Checklists: the first page of their tab, with the six lists and how far each is, and a
 // list on a page of its own, where a press anywhere on a row ticks it. Only a tick chooses
 // the list in use and writes anything, never a look (see ../stores/checklists.js).
-import React, { useCallback, useState } from "react";
-import { AppState, Platform, Share, StyleSheet, View } from "react-native";
+import React, { useCallback } from "react";
+import { Platform, Share, StyleSheet, View } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import { texts } from "../app-copy";
 import { CheckRow } from "../fields";
@@ -13,7 +13,6 @@ import { open } from "../nav/open";
 import { checklists, messages } from "../stores";
 import { progress } from "../stores/checklists";
 import { useStore } from "../stores/use-store";
-import { colors } from "../theme";
 import { ask, Bar, Button, Group, NotThere, Progress, Row, Screen, SmallPrint, Vignette } from "../ui";
 import { checklists as lists, stageNames } from "../web/checklists";
 import { copy } from "../web/content";
@@ -58,15 +57,9 @@ function Checklist({ service }) {
   const { intro, stages } = lists[service];
   // Whoever leaves the list has left the phone's page for sharing before.
   useFocusEffect(useCallback(() => () => void (sharing = null), []));
-  const [trial, setTrial] = useState(said.join(" | "));
-  show = setTrial;
 
   function press(id) {
-    if (wasBeside()) {
-      if (CLOSING[service] && shares === 1) setTimeout(() => shareList(service), CLOSING[service]);
-      return note("press -");
-    }
-    note("press +");
+    if (wasBeside()) return;
     checklists.toggle(service, id);
     tick();
   }
@@ -85,7 +78,6 @@ function Checklist({ service }) {
     ]);
 
   return (
-    <>
     <Screen>
       <View style={styles.head}>
         <Progress
@@ -102,7 +94,7 @@ function Checklist({ service }) {
           <Group key={stageNames[stage]} title={stageNames[stage]} action={ready ? [texts.checklists.stage(own.done, own.total)] : null}>
             {items.map((text, index) => {
               const id = checkId(service, stage, index);
-              return <CheckRow key={id} checked={checks.has(id)} onPressIn={pressBegins} onPressOut={() => note("up")} onToggle={() => press(id)}>{text}</CheckRow>;
+              return <CheckRow key={id} checked={checks.has(id)} onPressIn={pressBegins} onToggle={() => press(id)}>{text}</CheckRow>;
             })}
           </Group>
         );
@@ -115,8 +107,6 @@ function Checklist({ service }) {
       </Group>
       <Button block onPress={() => open.request(service)}>{copy.nav.match}</Button>
     </Screen>
-    {trial ? <View pointerEvents="none" style={styles.trial}><SmallPrint>{trial}</SmallPrint></View> : null}
-    </>
   );
 }
 
@@ -132,14 +122,9 @@ export function shareList(service) {
   ]);
   const message = [copy.services[service], "", ...stages, texts.checklists.from(service)].join("\n");
   const page = (sharing = goesOn ? {} : null);
-  shares += 1;
-  const share = shares;
-  note(`share ${share}`);
-  const closed = (answer) => {
-    note(`told ${share} ${answer?.action || answer?.message}${answer?.activityType ? ` ${answer.activityType}` : ""}${sharing === page ? "" : " (not waited for)"}`);
+  const closed = () => {
     if (sharing === page) sharing = null;
   };
-  if (TWICE[service] && shares === 1) setTimeout(() => shareList(service), TWICE[service]);
   Share.share({ message }).then(closed, closed);
 }
 
@@ -149,22 +134,6 @@ export function shareList(service) {
 // went down. A quick press closes the page: the next one counts, also if the phone never tells.
 // A slow one leaves it open. (The web build does as these phones do, so that the check can try
 // it.)
-// For one run of the simulators: what was pressed when, and what the phone told of its page.
-const said = [];
-let first = 0;
-let show = () => {};
-function note(what) {
-  first ||= Date.now();
-  said.push(`${((Date.now() - first) / 1000).toFixed(2)} ${what}`);
-  show(said.join(" | "));
-}
-AppState.addEventListener("change", (state) => note(state));
-let shares = 0;
-// On these lists the app itself asks for the page once more: so many ms after the first time,
-// as a finger does that presses the button twice, or after the press that closes the page.
-const TWICE = Platform.OS === "ios" ? { bathroom: 120 } : {};
-const CLOSING = Platform.OS === "ios" ? { kitchen: 150, basement: 400 } : {};
-
 const goesOn = Platform.OS === "web" || (Platform.OS === "ios" && parseInt(Platform.Version, 10) >= 26);
 const QUICK = 500;
 let sharing = null; // the page that is open, one for each time the button is pressed
@@ -172,7 +141,6 @@ let beside = 0; // when the finger went down that is on a row beside it, or else
 
 function pressBegins() {
   beside = sharing ? Date.now() : 0;
-  note(sharing ? "down, open" : "down");
 }
 
 function wasBeside() {
@@ -181,7 +149,6 @@ function wasBeside() {
 }
 
 const styles = StyleSheet.create({
-  trial: { position: "absolute", left: 0, right: 0, bottom: 0, padding: 6, backgroundColor: colors.paper },
   // Wide enough for its lines, and no wider: in the narrowest window the words still have
   // room beside it (see Pictured in ui.js).
   drawing: { width: 88 },
