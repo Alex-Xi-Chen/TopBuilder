@@ -61,10 +61,11 @@ export const usePageMargin = () => pageMargin(useWindowDimensions().width);
 // While a search is open in the page's bar iOS has taken the title out of it, the large
 // one and the small one, and the page's top is where the rest of the bar ends: `searchBar`
 // is how high the bar is then (see useSearch in nav/header.js). An iPad also ends a search
-// by itself, and tells nobody; but the bar is higher again after that. As long as nothing is
-// typed it does so when the keyboard is closed, mostly by the finger that drags the page. If
-// this was at its top it comes to rest there without the large title: so useSearch calls
-// `searchLeft()`, and the page goes to the top with it, as if the tab had been pressed.
+// by itself. When the field is emptied while the keyboard is closed it tells nobody; but the
+// bar is higher again after that. When the field is left with nothing typed it brings the
+// large title back too, but not if that was done by a finger that pulls the page down: this
+// then comes to rest at its top without it. So useSearch calls `searchLeft()`, and a page
+// that stands at its top goes there with its title, as if the tab had been pressed.
 //
 // A phone moves a page only by a finger that is put down on something in it. So
 // something lies behind all of it that reaches beyond its edges: a short page can be

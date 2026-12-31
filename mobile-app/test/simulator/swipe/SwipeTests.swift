@@ -106,22 +106,33 @@ final class SwipeTests: XCTestCase {
     sleep(1) // here and below: until nothing moves any more
     let atFirst = first.frame
 
-    // A search without a word: an iPhone ends it with its button, an iPad as soon as the
-    // keyboard is closed, by a finger that pulls the page down or by the key that it has for
-    // that. The large title is back then, and the page where it was.
-    let hide = keyboard.buttons.matching(NSPredicate(format: "label ==[c] 'hide keyboard'")).firstMatch
-    for pulled in [true, false] {
-      let how = pulled ? "pulled down" : "not touched"
+    // A search without a word: an iPhone ends it with its button, an iPad by itself, once a
+    // finger drags the page and so closes the keyboard. Pulled down, the page is as it was
+    // after that, with its large title. Pushed up, it stays where the finger left it, until
+    // the tab is pressed. (An iPad's keyboard has a key that closes it too. It leaves the
+    // search open, and is not pressed here: after that a simulator shows no keyboard at all.)
+    for up in [false, true] where !up || app.frame.width > 700 {
+      let how = up ? "pushed up" : "pulled down"
+      let then = "after a search without a word, the page \(how),"
       field.tap()
       XCTAssertTrue(keyboard.waitForExistence(timeout: 5), "the field opens no keyboard")
-      if pulled { page.swipeDown() } else if hide.exists { hide.tap() }
+      if up {
+        let finger = page.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.5))
+        finger.press(forDuration: 0.1, thenDragTo: finger.withOffset(CGVector(dx: 0, dy: -150)), withVelocity: .slow, thenHoldForDuration: 0.5)
+      } else {
+        page.swipeDown()
+      }
       if cancel.exists { cancel.tap() }
-      XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5), "the keyboard stays after a search without a word, the page \(how)")
+      XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5), "\(then) the keyboard stays")
       sleep(1)
-      XCTAssertEqual(first.frame, atFirst, "after a search without a word, the page \(how), it is not as it was")
+      if up {
+        XCTAssertLessThan(first.frame.minY, atFirst.minY - 100, "\(then) it does not stay there")
+      } else {
+        XCTAssertEqual(first.frame, atFirst, "\(then) it is not as it was")
+      }
       tab.tap()
       sleep(1)
-      XCTAssertEqual(first.frame, atFirst, "after a search without a word, the page \(how), the tab does not go to its top")
+      XCTAssertEqual(first.frame, atFirst, "\(then) the tab does not go to its top")
     }
 
     page.swipeUp()
