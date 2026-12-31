@@ -76,8 +76,8 @@ export function useTitleOnceGone(title) {
 // Search key closes the keyboard: iOS leaves that to the app. `onOpen(true)` is called once
 // somebody has pressed the field, when iOS takes the title out of the bar, and
 // `onOpen(false)` after Cancel, when it puts it back. (An iPad has no Cancel, and does not
-// tell when it ends a search: see Screen in ui.js.) That iOS corrects what is typed cannot
-// be switched off here.
+// tell when it ends a search: see Screen in ui.js.) iOS corrects no word that is typed here,
+// unlike in the app's own fields.
 export const searchOptions = ({ placeholder, onChange, onOpen = () => {}, ref }) => ({
   ref,
   placeholder,

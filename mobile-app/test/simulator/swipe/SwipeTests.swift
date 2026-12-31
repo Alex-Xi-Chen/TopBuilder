@@ -86,7 +86,7 @@ final class SwipeTests: XCTestCase {
   // title goes while the search is open: what it finds begins right beneath the field,
   // wherever the page was before. The page ends where the keyboard begins, for whoever
   // scrolls it without a finger. That one closes the keyboard, and so does its Search key.
-  // And iOS corrects what is typed there, which the app cannot switch off.
+  // And iOS corrects no word that is typed there, but makes a full stop of two spaces.
   @MainActor
   func testTheSearchBeginsAtTheTop() throws {
     let app = start()
@@ -127,23 +127,24 @@ final class SwipeTests: XCTestCase {
     sleep(1)
     XCTAssertEqual(first.frame.minY, cancel.exists ? top : atFirst.minY, accuracy: 1, "without a word the page does not begin at its top")
 
-    // iOS corrects a word that its own keys were pressed for (`typeText` presses none), at the
-    // latest when the keyboard goes. The two words of the guides it has to leave as they are.
-    // The last one shows that it does correct in this field, and that the page follows.
+    // In a field of the app's own iOS corrects a word once a space follows it. In the bar it
+    // leaves each as it is, the two of the trade and even "teh". But of two quick spaces it
+    // makes a full stop, which is no part of a word that is looked for.
     let search = keyboard.buttons.matching(NSPredicate(format: "label ==[c] 'search'")).firstMatch
     for (pressed, kept, found, dragged) in [
       ("curbless", "curbless", 1, true),
-      ("curbless", "curbless", 1, false),
-      ("waterproofing", "waterproofing", 1, false),
-      ("teh", "the", 35, false),
+      ("curbless ", "curbless ", 1, false),
+      ("waterproofing ", "waterproofing ", 1, false),
+      ("teh ", "teh ", 0, false),
+      ("curbless  ", "curbless. ", 1, false),
     ] {
       field.tap()
       XCTAssertTrue(search.waitForExistence(timeout: 5), "no Search key, only \(keyboard.buttons.allElementsBoundByIndex.map(\.label))")
-      for letter in pressed { keyboard.keys[String(letter)].tap() }
+      pressKeys(pressed, of: keyboard)
       if dragged { page.swipeUp() } else { search.tap() }
-      XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5), "the keyboard stays after \(pressed)")
-      XCTAssertEqual(field.value as? String, kept, "\(pressed) has become another word")
-      XCTAssertTrue(app.staticTexts["\(found) of 36 guides"].firstMatch.waitForExistence(timeout: 5), "the page does not show what \(kept) finds")
+      XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5), "the keyboard stays after \"\(pressed)\"")
+      XCTAssertEqual(field.value as? String, kept, "\"\(pressed)\" has become something else")
+      XCTAssertTrue(app.staticTexts["\(found) of 36 guides"].firstMatch.waitForExistence(timeout: 5), "the page does not show what \"\(kept)\" finds")
       clear.tap()
     }
     if cancel.exists { cancel.tap() }
@@ -153,106 +154,15 @@ final class SwipeTests: XCTestCase {
     tab.tap()
     sleep(1)
     XCTAssertEqual(first.frame, atFirst, "after the search the tab does not go to the top of the page")
-  }
 
-  // A trial, for one run: what iOS makes of words that are pressed on its keys, in its
-  // search field and in a field of the app's own (Ask).
-  @MainActor
-  func testWhatIsCorrected() throws {
-    let trial = ProcessInfo.processInfo.environment["TRIAL"] ?? "none"
-    let words = "curbless waterproofing drywall ducting laneway washrooms countertop asbestos "
-    let app = start()
-    continueAfterFailure = true
-    let keyboard = app.keyboards.firstMatch
-
-    app.buttons["tab-Guides"].tap()
-    let field = app.searchFields.firstMatch
-    XCTAssertTrue(field.waitForExistence(timeout: 15), "Guides has no search field")
-    let clear = app.buttons["Clear text"].firstMatch
-    let search = keyboard.buttons.matching(NSPredicate(format: "label ==[c] 'search'")).firstMatch
-    field.tap()
-    let introduction = app.buttons["Continue"].firstMatch
-    if introduction.waitForExistence(timeout: 3) { introduction.tap() }
-    sleep(1)
-    pressKeys("teh", of: keyboard)
-    sleep(1)
-    try takePicture("trial-\(trial)-search")
-    tell(trial, "search, teh", field)
-    pressKeys(" ", of: keyboard)
-    tell(trial, "search, teh and a space", field)
-    pressKeys(words, of: keyboard)
-    tell(trial, "search, the words", field)
-    try takePicture("trial-\(trial)-search-words")
-    if clear.exists { clear.tap() }
-    sleep(1)
-    if !keyboard.exists { field.tap() }
-    pressKeys("curbless", of: keyboard)
-    let space = keyboard.keys["space"].exists ? keyboard.keys["space"] : keyboard.keys[" "]
-    if space.exists { space.doubleTap() }
-    tell(trial, "search, curbless and two quick spaces", field)
-    try takePicture("trial-\(trial)-search-stop")
-    if clear.exists { clear.tap() }
-    sleep(1)
-    if !keyboard.exists { field.tap() }
-    pressKeys("landlord", of: keyboard)
-    let more = keyboard.keys["more"].firstMatch
-    if more.exists { more.tap() } else { print("TRIAL \(trial) | no key for the numbers: \(keyboard.keys.allElementsBoundByIndex.map(\.label)) \(keyboard.buttons.allElementsBoundByIndex.map(\.label))") }
-    sleep(1)
-    let apostrophe = ["'", "\u{2019}", "apostrophe"].map { keyboard.keys[$0].firstMatch }.first { $0.exists }
-    if let apostrophe { apostrophe.tap() } else { print("TRIAL \(trial) | no apostrophe: \(keyboard.keys.allElementsBoundByIndex.map(\.label))") }
-    sleep(1)
-    if !keyboard.keys["s"].exists && more.exists { more.tap() }
-    pressKeys("s", of: keyboard)
-    tell(trial, "search, landlord's by its keys", field)
-    if clear.exists { clear.tap() }
-    sleep(1)
-    if !keyboard.exists { field.tap() }
-    field.typeText("landlord's")
-    tell(trial, "search, landlord's handed over", field)
-    if clear.exists { clear.tap() }
-    for word in ["teh", "kitchne", "curbless", "waterproofing"] {
-      sleep(1)
-      if !keyboard.exists { field.tap() }
-      sleep(1)
-      pressKeys(word, of: keyboard)
-      sleep(1)
-      if search.exists { search.tap() }
-      sleep(1)
-      tell(trial, "search, \(word) and its key", field)
-      if clear.exists { clear.tap() }
-    }
-
-    sleep(1)
-    if keyboard.exists && search.exists { search.tap() }
-    sleep(1)
+    // That iOS does correct on this phone, or the words above would prove nothing.
     app.buttons["tab-Ask"].tap()
     let question = app.textFields.firstMatch
     XCTAssertTrue(question.waitForExistence(timeout: 15), "Ask has no field")
     question.tap()
-    sleep(1)
-    pressKeys("teh", of: keyboard)
-    sleep(1)
-    try takePicture("trial-\(trial)-ask")
-    pressKeys(" ", of: keyboard)
-    tell(trial, "Ask, teh and a space", question)
-    pressKeys(words, of: keyboard)
-    tell(trial, "Ask, the words", question)
-    question.typeText("teh kitchne landlord's ")
-    tell(trial, "Ask, teh kitchne landlord's handed over", question)
-  }
-
-  @MainActor
-  private func tell(_ trial: String, _ what: String, _ field: XCUIElement) {
-    print("TRIAL \(trial) | \(what): [\(field.value ?? "nothing")]")
-  }
-
-  // The key for a space has a name on an iPhone only.
-  @MainActor
-  private func pressKeys(_ text: String, of keyboard: XCUIElement) {
-    for letter in text {
-      let names = letter == " " ? ["space", " "] : [String(letter), letter.uppercased()]
-      if let key = names.map({ keyboard.keys[$0] }).first(where: { $0.exists }) { key.tap() } else { print("TRIAL | no key \(names)") }
-    }
+    XCTAssertTrue(keyboard.waitForExistence(timeout: 5), "Ask has no keyboard")
+    pressKeys("teh ", of: keyboard)
+    XCTAssertEqual((question.value as? String)?.lowercased(), "the ", "iOS corrects nothing in Ask either")
   }
 
   @MainActor
@@ -269,6 +179,23 @@ final class SwipeTests: XCTestCase {
   private func visit(_ name: String, in app: XCUIApplication) {
     press(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch, in: app)
     XCTAssertTrue(app.navigationBars[home].waitForNonExistence(timeout: 15), "\"\(name)\" did not open")
+  }
+
+  // Presses iOS's own keys for a word and what follows it: nothing, a space or two quick
+  // ones. (`typeText` presses none, and nothing it types is ever corrected.) Before the space
+  // iOS has a moment to find what it would rather have. Where a sentence begins, a letter's
+  // key has the capital's name, and the one for a space has a name on an iPhone only.
+  @MainActor
+  private func pressKeys(_ text: String, of keyboard: XCUIElement) {
+    let word = text.prefix(while: { $0 != " " })
+    for letter in word {
+      let key = keyboard.keys[String(letter)]
+      if key.exists { key.tap() } else { keyboard.keys[letter.uppercased()].tap() }
+    }
+    if word.count == text.count { return }
+    sleep(1)
+    let space = keyboard.keys["space"].exists ? keyboard.keys["space"] : keyboard.keys[" "]
+    if text.count - word.count == 1 { space.tap() } else { space.doubleTap() }
   }
 
   // Scrolls down to `thing` if it is not to be seen, and presses it.

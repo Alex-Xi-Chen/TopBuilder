@@ -1,7 +1,8 @@
 # Guides: the guides of a type of project, and the search. Only a phone has its
-# field in the bar beneath the large title, changes words that it takes for wrong
-# ones, and keeps what was typed while a guide found by it is open. (The browser
-# check has the rest. There the field empties itself when another page opens.)
+# field in the bar beneath the large title, and keeps what was typed while a guide
+# found by it is open. (The browser check has the rest. There the field empties
+# itself when another page opens. What iOS makes of words typed on its own keys is
+# in swipe/: Maestro presses none.)
 appId: com.topbuilderhome.app
 ---
 - runFlow: parts/start.yaml
@@ -38,9 +39,9 @@ appId: com.topbuilderhome.app
 - assertVisible: "Start here"
 - takeScreenshot: search-open
 
-# A word that no dictionary has, letter by letter. What it finds closes the
-# keyboard as it is dragged, and the word is still the one that was typed. (On the
-# larger screens the finger is put down below the one guide it finds, on nothing.)
+# What a word finds closes the keyboard as it is dragged, and the word is still
+# there. (On the larger screens the finger is put down below the one guide it finds,
+# on nothing.)
 - runFlow:
     file: parts/type.yaml
     env:
