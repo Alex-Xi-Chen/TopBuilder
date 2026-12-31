@@ -69,6 +69,10 @@ export const type = {
 // score, or a bar fixed at the foot of a screen, cannot hold such text.
 export const LARGE_TEXT_SCALE = 1.4;
 
+// The size of a mark beside words, such as a row's chevron: an icon does not grow with
+// them by itself. Beyond that it would take the room that they need more.
+export const markSize = (size, fontScale) => size * Math.min(fontScale, 1.6);
+
 // How wide letters are at most, in parts of the font's size: those of Archivo Bold,
 // as the phone's own font is narrower. Any other sign counts as a small letter.
 const WIDTHS = [

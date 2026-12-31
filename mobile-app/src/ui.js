@@ -10,7 +10,7 @@ import { SvgXml } from "react-native-svg";
 import { copy } from "./web/content";
 import { houseSection, messageArt, vignette } from "./web/drawing";
 import { houseWithoutWords, nativeSvg } from "./svg";
-import { colors, LARGE_TEXT_SCALE, pageMargin, radius, type, wholeWords, withRoom } from "./theme";
+import { colors, LARGE_TEXT_SCALE, markSize, pageMargin, radius, type, wholeWords, withRoom } from "./theme";
 
 export const photos = {
   hero: require("../assets/hero-renovation.webp"),
@@ -269,20 +269,22 @@ export function Group({ title, action, note, children }) {
 // picture (`left`). With `onPress` it is one button. Its chevron says that a screen
 // slides in: `opens={false}` for a row that does something else. VoiceOver says the
 // words in one, or `label` in their place; pictures and `children` are not spoken.
-const ROW_LESS = 2 * 16 + 12 + 18; // the room at its sides, and the chevron
 export function Row({ title, detail, value, left, badge, onPress, opens = true, danger, label, children }) {
+  const { fontScale } = useWindowDimensions();
+  const chevron = markSize(18, fontScale);
+  const less = 2 * 16 + 12 + chevron; // the room at its sides, and the chevron
   const inside = (
     <>
       <Pictured picture={left}>
         <View style={styles.rowFirst}>
-          <WholeWords less={ROW_LESS} style={[type.row, styles.rowTitle, danger && styles.danger]}>{title}</WholeWords>
-          {value ? <WholeWords less={ROW_LESS} style={[type.row, styles.shrinks, styles.rowValue]}>{value}</WholeWords> : null}
+          <WholeWords less={less} style={[type.row, styles.rowTitle, danger && styles.danger]}>{title}</WholeWords>
+          {value ? <WholeWords less={less} style={[type.row, styles.shrinks, styles.rowValue]}>{value}</WholeWords> : null}
         </View>
         {detail ? <Text style={type.second}>{detail}</Text> : null}
         {children ? <View aria-hidden style={styles.rowMore}>{children}</View> : null}
       </Pictured>
       <Badge count={badge} />
-      {onPress && opens ? <Icon name="chevron-forward" size={18} color={colors.ink3} /> : null}
+      {onPress && opens ? <Icon name="chevron-forward" size={chevron} color={colors.ink3} /> : null}
     </>
   );
   const spoken = label || [title, value, detail, badge].filter(Boolean).join(", ");
