@@ -14,7 +14,7 @@ const { guides } = require("../../src/web/guides.js");
 const { all, BUSINESS, drafts, jobPlan, PASSWORD } = require("./data.cjs");
 const {
   back, card, close, fillReview, groupsShown, left, listLink, measure, offset, on, onScreen, openAccount, openReviews, scrollTo, searchField, sendReview, signIn,
-  signOut, toast, toAuth, toFirestore, until, view, writeButton,
+  signOut, toast, toAuth, toFirestore, until, view, withTextSize, writeButton,
 } = require("./page.cjs");
 
 const live = copy.liveReviews;
@@ -547,6 +547,8 @@ module.exports = {
         await listLink(page, row).click();
         await arrives(page, "Account", [name]);
         await isTitled(page, name, titles[name], heading);
+        // Large text makes an address in it longer than its line: a phone breaks it there.
+        if (name === "Privacy") await withTextSize(page, 2, () => shot("privacy-large"));
         await back(page).click();
         await arrives(page, "Account", []);
       }

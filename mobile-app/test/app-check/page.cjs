@@ -231,7 +231,9 @@ const OLD = { breaks: [chip, question, report], low: [chip, oldTick] };
 //           machine has another font than a phone. And they may get narrower than their longest
 //           word, as on a phone: a browser would let the word stick out
 //   beyond  a text, an icon or what is pressed that reaches beyond the side of its page or of
-//           the box around it, where it is cut off. Not in a line that can be moved sideways
+//           the box around it, where it is cut off. Not in a line that can be moved sideways,
+//           and not a word that only a browser would have stick out: a phone breaks one that is
+//           longer than its line, such as an address in large text
 //   fixed   what is pressed, has words, and a height of its own that does not grow
 //   pale    a text with less contrast than 4.5 to 1 to what it stands on, or the words that
 //           stand in a field while it is empty
@@ -245,7 +247,11 @@ async function fitsAPhone(page) {
     const textsIn = (...places) => drawn('[dir="auto"]:not(input, textarea)', places).filter((text) => text.textContent.trim());
     const inWords = (text) => /\p{L}/u.test(text.textContent);
     const isOld = (kind, element) => OLD[kind].some((look) => Object.entries(look).every(([key, value]) => __given(element).style[key] === value));
-    const nameOf = (element) => (element.ariaLabel || element.textContent || element.placeholder).trim().slice(0, 60);
+    // An icon alone has no name that can be read: then what it stands in.
+    const nameOf = (element) => {
+      const words = (element.ariaLabel || element.textContent || element.placeholder).trim();
+      return /^[\u{E000}-\u{F8FF}]+$/u.test(words) ? `an icon in ${nameOf(element.parentElement)}` : words.slice(0, 60);
+    };
 
     const headings = drawn('[role="heading"]').flatMap((heading) => textsIn(heading).filter(inWords));
     const buttons = drawn('[role="button"], [role="radio"]').filter((button) => !isOld("breaks", button)).flatMap((button) => textsIn(button).filter(inWords).slice(0, 1));
@@ -292,13 +298,20 @@ async function fitsAPhone(page) {
       }
       return false;
     };
-    const withWidestWords = (texts, ask) => {
+    // What the answer is while these texts may get narrower than their longest word, or while
+    // they have the widest font as well.
+    const narrow = "min-width: 0 !important";
+    const widest = `${narrow}; font-family: Archivo-Bold !important; font-weight: normal !important`;
+    const whileThey = (are, texts, ask) => {
       const styles = texts.map((text) => text.style.cssText);
-      for (const text of texts) text.style.cssText += "; font-family: Archivo-Bold !important; font-weight: normal !important; min-width: 0 !important";
+      for (const text of texts) text.style.cssText += `; ${are}`;
       const answer = ask(texts);
       texts.forEach((text, index) => (text.style.cssText = styles[index]));
       return answer;
     };
+    // On a phone a text gets as narrow as its line asks for if it has one of these. Any other
+    // stays as wide as it is, and so does an icon, which is one too.
+    const givesWay = (text) => ["flex", "flexShrink"].some((key) => __given(text).style[key]);
     const isCutOff = (part) => {
       const { left, right } = part.getBoundingClientRect();
       const reachesOut = (from, to) => left < from - 0.5 || right > to + 0.5;
@@ -315,8 +328,8 @@ async function fitsAPhone(page) {
       cut: textsIn(...pages).filter((text) => Math.round((parseFloat(getComputedStyle(text).paddingBottom) % 1) * 1000) !== 10).map(nameOf),
       // (A word of three letters fits at any size.)
       breaks: [...headings, ...buttons].filter((text) => /\p{L}{4}/u.test(text.textContent) && !(__given(text).maxFontSizeMultiplier >= 1)).map(nameOf),
-      broken: withWidestWords([...headings, ...buttons], (texts) => texts.filter(inTwoLines)).map(nameOf),
-      beyond: [...drawn('[dir="auto"]'), ...pressed].filter(isCutOff).map(nameOf),
+      broken: whileThey(widest, [...headings, ...buttons], (texts) => texts.filter(inTwoLines)).map(nameOf),
+      beyond: whileThey(narrow, drawn('[dir="auto"]').filter(givesWay), () => [...drawn('[dir="auto"]'), ...pressed].filter(isCutOff)).map(nameOf),
       fixed: pressed.filter((part) => inWords(part) && ["height", "maxHeight"].some((key) => typeof __given(part).style[key] === "number")).map(nameOf),
       pale: inks.filter(([, much]) => !(much >= 4.5)).map(([part, much]) => `${much.toFixed(2)}: ${nameOf(part)}`),
       low: pressed.filter((part) => heightOf(part) < 43.99 && !isOld("low", part)).map((part) => `${heightOf(part).toFixed(1)}: ${nameOf(part)}`),
