@@ -291,6 +291,8 @@ module.exports = {
       }
       await requestsAre(page, [slow, another.message]);
       await page.reload();
+      // The next step calls the app's functions at once, which need an open app.
+      await appTab(page, copy.nav.account).waitFor();
     }],
 
     ["what one person typed in a form is not there for the next", async ({ page, people }) => {
