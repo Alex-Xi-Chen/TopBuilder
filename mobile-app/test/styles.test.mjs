@@ -87,7 +87,7 @@ test("every text has that room", () => {
   assert.deepEqual(got([{ fontSize: 17, paddingBottom: 1 }, [false, [{ paddingBottom: 16 }]]]), { fontSize: 17, paddingBottom: 16 + sliver });
   assert.deepEqual(using(/import \{[^}]*\bText\b[^}]*\} from "react-native"/), ["src/ui.js"]);
   assert.deepEqual(using(/Animated\.Text/), []);
-  assert.deepEqual(parts.match(/<PlainText[^>]*>/g), ["<PlainText {...rest} style={withRoom(style)} />"]);
+  assert.deepEqual(parts.match(/<PlainText[^>]*>/g), ['<PlainText lineBreakStrategyIOS="standard" {...rest} style={withRoom(style)} />']);
 });
 
 // Its lines grow with the phone's text size and the height does not: sooner or later

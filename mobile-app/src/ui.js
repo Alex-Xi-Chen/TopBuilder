@@ -21,9 +21,10 @@ export const photos = {
   auth: require("../assets/auth-illustration.webp"),
 };
 
-// Every text in the app: React Native's own can lose its last line on an iPhone.
+// Every text in the app: React Native's own can lose its last line on an iPhone. And iOS
+// breaks its lines as in its own apps, where it can without a single word on the last one.
 export function Text({ style, ...rest }) {
-  return <PlainText {...rest} style={withRoom(style)} />;
+  return <PlainText lineBreakStrategyIOS="standard" {...rest} style={withRoom(style)} />;
 }
 
 // An icon. It is drawn with a font, and to VoiceOver its sign would be a word of
