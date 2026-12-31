@@ -37,17 +37,23 @@ export function HomeScreen() {
   });
 
   // Each time Home comes into view: the requests again if they are old or could not be
-  // loaded, and the reviews if they could not. Both without a word, and one load at a time.
+  // loaded, and the reviews if they could not. Both without a word, and not while Home
+  // is loading them already: `trying` counts its loads of the reviews.
   const latest = useRef(null);
   latest.current = { status: reviews.status, reloadReviews };
-  const trying = useRef(null);
+  const trying = useRef(0);
+  async function tryReviews() {
+    trying.current += 1;
+    try {
+      return await latest.current.reloadReviews({ quiet: true });
+    } finally {
+      trying.current -= 1;
+    }
+  }
   useFocusEffect(
     useCallback(() => {
       requests.seen();
-      if (latest.current.status !== "error") return;
-      trying.current ||= latest.current.reloadReviews({ quiet: true }).finally(() => {
-        trying.current = null;
-      });
+      if (latest.current.status === "error" && !trying.current) tryReviews();
     }, []),
   );
 
@@ -59,7 +65,7 @@ export function HomeScreen() {
     setWaiting(true);
     const came = await Promise.all([
       missing === "reviews" || requests.pull({ tell: false }),
-      missing === "requests" || reloadReviews({ quiet: true }),
+      missing === "requests" || tryReviews(),
     ]);
     if (came.includes(false)) messages.say(home.notRefreshed);
     setWaiting(false);

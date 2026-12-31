@@ -447,7 +447,10 @@ module.exports = {
           await tryAgain(page).click();
           await until(() => asked(net).join() === loads.join(), { what: "the lists to be asked for" });
           await until(() => tryAgain(page).isDisabled(), { what: "the button to show that it works" });
-          assert.deepEqual(await lines(page), words);
+          // To look at Home again meanwhile begins no other try.
+          await lookAway(page);
+          await page.waitForTimeout(300);
+          assert.deepEqual([asked(net), await lines(page)], [loads, words]);
         } finally {
           net.fail = null;
           net.hold = null;
