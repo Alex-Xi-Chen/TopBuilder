@@ -86,7 +86,7 @@ const sent = async (page, { daysAgo }) => `Sent ${await day(page, NOW - daysAgo 
 const [replied, latest] = requestPlan.planning;
 const older = { service: "basement", postal: "", message: "Test request: a dry floor.", status: "quoted", daysAgo: 40 };
 const requests = async (page) => [
-  "Your requests", "See all", "Bathroom remodel", "Sent", await sent(page, latest), "Kitchen remodel", "Replied", await sent(page, replied),
+  "Your requests", "See all", "Bathroom remodel", await sent(page, latest), "Kitchen remodel", "Replied", await sent(page, replied),
 ];
 // The rows of To do: jobs of the homeowner, whose deadline is `jobPlan`'s.
 const toDo = async (page, ids, n = 0) => {
@@ -439,7 +439,7 @@ module.exports = {
         net.fail = null;
       }
       await tryAgain(page).click();
-      const rows = ["Bathroom remodel", "Sent", today, "Bathroom remodel", "Sent", await sent(page, latest)];
+      const rows = ["Bathroom remodel", today, "Bathroom remodel", await sent(page, latest)];
       await says(page, reviews, match, "Your requests", "See all", rows, kitchen(2), tour);
     }],
 
@@ -589,7 +589,7 @@ module.exports = {
       const until14 = async (daysAgo) => day(page, NOW + (REVIEW_DAYS - daysAgo) * DAY);
       const long = module.exports.jobs["job-long"];
       const reviews = [home.toDo, "Review the contractor", `Until ${await until14(2)}`, `Review ${long.contractorName}`, `${long.title} · until ${await until14(1)}`];
-      const theirs = ["Your requests", "See all", copy.services.addition, "Quote received", await sent(page, wide), "Match request", "Sent", await sent(page, untyped)];
+      const theirs = ["Your requests", "See all", copy.services.addition, "Quote received", await sent(page, wide), "Match request", await sent(page, untyped)];
       await says(page, reviews, match, theirs, kitchen(2), tour);
       try {
         await page.setViewportSize({ width: 320, height: 568 });

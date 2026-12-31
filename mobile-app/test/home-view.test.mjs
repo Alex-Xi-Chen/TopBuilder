@@ -169,7 +169,7 @@ test("the two latest requests", () => {
   const rows = (items, status = "ready") => annas({ requests: { status, items } }).requests;
   assert.deepEqual(rows([kitchen, bathroom, addition]), [
     { id: "r1", title: "Kitchen remodel", detail: "Sent Dec 23, 2026", status: "Replied" },
-    { id: "r2", title: "Bathroom remodel", detail: "Sent Dec 20, 2026", status: "Sent" },
+    { id: "r2", title: "Bathroom remodel", detail: "Sent Dec 20, 2026", status: "" }, // the line beneath says it
   ]);
   assert.deepEqual(rows([addition]), [{ id: "r3", title: "Addition or new build", detail: "Sent Nov 2, 2026", status: "Quote received" }]);
   assert.equal(rows([]), null, "none sent");
@@ -219,7 +219,11 @@ test("what staff left out is replaced", () => {
   const sent = (change) => annas({ requests: { status: "ready", items: [{ ...kitchen, ...change }] } }).requests[0];
   for (const unknown of [undefined, null, "", "roof", "constructor", 7, {}]) {
     assert.equal(sent({ service: unknown }).title, "Match request");
-    assert.equal(sent({ status: unknown }).status, "Sent");
+    assert.equal(sent({ status: unknown }).status, "", "the line beneath says that it was sent");
   }
-  for (const none of [undefined, null, "Dec 23, 2026", {}, NaN]) assert.equal(sent({ createdAt: none }).detail, "");
+  // Without a date there is no line beneath, and the status says it.
+  for (const none of [undefined, null, "Dec 23, 2026", {}, NaN]) {
+    const rows = ["new", "roof", "replied", "quoted"].map((status) => sent({ createdAt: none, status }));
+    assert.deepEqual(rows.map(({ detail, status }) => [detail, status]), [["", "Sent"], ["", "Sent"], ["", "Replied"], ["", "Quote received"]]);
+  }
 });

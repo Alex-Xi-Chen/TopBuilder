@@ -19,6 +19,7 @@ const GUIDES = 3;
 
 // Staff type jobs, and change a request, by hand: a status can be any text.
 const statuses = new Map(Object.entries(copy.account.status));
+const SENT = copy.account.status.new;
 
 // A review to write. On its way it is nothing to do, whatever happened before.
 function toDoRow({ job, role }, { sending: onTheirWay }, unsent) {
@@ -32,11 +33,12 @@ function toDoRow({ job, role }, { sending: onTheirWay }, unsent) {
 
 function requestRow({ id, service, status, createdAt }) {
   const date = formatDate(toMillis(createdAt));
+  const state = statuses.get(status) || SENT;
   return {
     id,
     title: serviceLabel(service) || copy.account.matchRequest,
     detail: date && home.sent(date),
-    status: statuses.get(status) || copy.account.status.new,
+    status: date && state === SENT ? "" : state, // the line with the date says that already
   };
 }
 
@@ -81,7 +83,8 @@ function blockOf({ started, service, step }, send) {
  *   todoMore: how many there are, if there are more than those, else 0,
  *   problem: which lists could not be loaded, "requests", "reviews", "both", or "",
  *   block: { title, detail }, of the orange block,
- *   requests: [{ id, title, detail, status }], the latest, "loading", or null for none,
+ *   requests: [{ id, title, detail, status }], the latest, "loading", or null for none;
+ *     `status` is "" where it says no more than `detail` does,
  *   checklist: { service, title, done, total, state, next }, "loading", or null for none,
  *   guides: [id],
  * }
