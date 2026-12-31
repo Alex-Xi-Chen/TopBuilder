@@ -39,10 +39,7 @@ appId: com.topbuilderhome.app
 - tapOn: # to the top of the page
     id: tab-Checklists
 - waitForAnimationToEnd
-- scrollUntilVisible: # what stands below the row: on the smallest phone it lies beneath the tabs at first
-    element: "Bathroom, Not started"
-    timeout: 60000
-- tapOn: "Kitchen, Not started"
+- tapOn: "Kitchen, Not started" # wholly in sight there on every phone
 - scrollUntilVisible: # not centered: rows are so tall here that a swipe could pass by them
     element: "Measure the room.*"
     timeout: 60000

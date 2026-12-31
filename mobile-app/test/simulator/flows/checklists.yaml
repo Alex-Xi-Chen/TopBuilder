@@ -40,7 +40,9 @@ appId: com.topbuilderhome.app
 
 # "Clear ticks" asks first. Cancelled, it has cleared nothing: asked again, it says the
 # same. (Scrolled until what stands below it is in sight, so that it does not lie beneath
-# the tabs. Then the question, in the middle of the screen, has its own button nearest.)
+# the tabs. The question's own button has the same name. On iOS 26 and 27 Maestro takes the
+# page's, which lies behind the question, unless it is told that it is the one beside
+# "Cancel".)
 - tapOn: "Kitchen, 3 of 18 done"
 - scrollUntilVisible:
     element: "Choosing a kitchen layout that fits the room"
@@ -62,6 +64,7 @@ appId: com.topbuilderhome.app
 - tapOn:
     text: "Clear ticks"
     below: "Kitchen remodel: 3 of 18 done"
+    rightOf: "Cancel"
 - extendedWaitUntil:
     notVisible: "Cancel"
     timeout: 15000
