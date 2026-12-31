@@ -21,7 +21,8 @@ export const texts = {
     until: (date) => `until ${date}`,
     untilAlone: (date) => `Until ${date}`, // of a job without a title
     unsure: (date) => `It may not have reached us. Check it and send it again by ${date}.`,
-    match: "Tell us about your project. When we have a contractor who fits, we introduce you. It is free.",
+    // Its last sentence stays in one piece: on the smallest iPhone a line held nothing but "free."
+    match: "Tell us about your project. When we have a contractor who fits, we introduce you. It\u00a0is\u00a0free.",
     continue: "Continue your request",
     continueAt: (type, step) => `${type} · step ${step} of 3`,
     sent: (date) => `Sent ${date}`,

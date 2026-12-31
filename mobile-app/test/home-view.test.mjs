@@ -59,7 +59,7 @@ test("someone new", () => {
     todo: [],
     todoMore: 0,
     problem: "",
-    block: { title: "Get matched", detail: "Tell us about your project. When we have a contractor who fits, we introduce you. It is free." },
+    block: { title: "Get matched", detail: "Tell us about your project. When we have a contractor who fits, we introduce you. It\u00a0is\u00a0free." },
     requests: null,
     checklist: null,
     guides: ["contractor-estimates", "whole-home-budget", "permit-timeline"],
