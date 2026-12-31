@@ -76,8 +76,9 @@ appId: com.topbuilderhome.app
     timeout: 15000
 
 # The phone's own page for sharing, closed without having shared: by a press beside it, on a
-# row of the list, which does not tick that. (An iPad does not tell Maestro what stands on
-# its page for sharing. That it was there only this press shows, and the picture.)
+# row of the list. From iOS 26 on such a press goes on to the row, and must not tick it. The
+# next one does. (An iPad does not tell Maestro what stands on that page. That it was there
+# only these two presses show, and the picture.)
 - tapOn: "Whole home, Not started"
 - extendedWaitUntil:
     visible: "For renovations that touch several rooms at once.*"

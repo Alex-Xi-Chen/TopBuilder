@@ -85,15 +85,16 @@ async function homeSays(page, service, done) {
 }
 
 // What the phone is asked to share from now on, in the order asked, and how it vibrates. What
-// is shared goes nowhere: `refuses` is as if the person closed the phone's page for it.
-const keepShared = (page, refuses = false) =>
-  page.evaluate((closed) => {
+// is shared goes nowhere. With `open` the phone's page for it stays open until __close(), which
+// is as if the person closed it without sharing.
+const keepShared = (page, open = false) =>
+  page.evaluate((stays) => {
     globalThis.__shared ??= [];
     navigator.share = async (what) => {
       globalThis.__shared.push(what);
-      if (closed) throw new DOMException("Share canceled", "AbortError");
+      if (stays) await new Promise((_, refuse) => (globalThis.__close = () => refuse(new DOMException("Share canceled", "AbortError"))));
     };
-  }, refuses);
+  }, open);
 const shared = (page) => page.evaluate(() => globalThis.__shared.splice(0));
 const keepFelt = (page) =>
   page.evaluate(() => {
@@ -324,20 +325,62 @@ module.exports = {
         await back(page).click();
         await isAt(page, "ChecklistsTab", ["Checklists"]);
       }
-      // What is ticked meanwhile goes along: it is worked out as the button is pressed. Nothing
-      // comes of it that the person closes the phone's page for sharing again.
+      // What is ticked meanwhile goes along: it is worked out as the button is pressed.
       await openList(page, "kitchen", 7);
-      await keepShared(page, true);
       await share(page).click();
+      await page.waitForTimeout(700);
       await itemRow(page, itemsOf("kitchen")[17]).click();
       await share(page).click();
       const marks = (await shared(page)).map(({ text }) => text.match(/^\[x\]/gm).length);
       assert.deepEqual(marks, [7, 8]);
-      assert.equal(await page.getByRole("alert").count(), 0);
       // The other pages have no such button, neither the lists' first one nor a guide.
       await back(page).click();
       await isAt(page, "ChecklistsTab", ["Checklists"]);
       assert.equal(await share(page).count(), 0);
+    }],
+
+    // From iOS 26 on a press beside that page closes it and goes on to what lies there. That a
+    // phone does so only the simulators show: their flow closes the page by a press on a row.
+    ["the press that closes the phone's page for sharing ticks nothing, and the next one does", async ({ page }) => {
+      await openWith(page, { kitchen: 7 });
+      await keepShared(page, true);
+      await keepFelt(page);
+      await openList(page, "kitchen", 7);
+      const rows = itemsOf("kitchen").map((text) => itemRow(page, text));
+      const has = (many) => says(page, whole("kitchen", idsOf("kitchen", many)));
+      const close = () => page.evaluate(() => globalThis.__close());
+      const changesNothing = async (row, many, when) => {
+        const before = await kept(page);
+        await row.click();
+        await page.waitForTimeout(200);
+        await has(many).catch(() => assert.fail(`the press ${when} changes the list`));
+        assert.deepEqual([await kept(page), await felt(page)], [before, []], when);
+      };
+      const ticks = async (row, many) => {
+        await row.click();
+        await has(many);
+        assert.deepEqual(await felt(page), [[40]]);
+      };
+      // The phone tells that the page is closed after the press.
+      await share(page).click();
+      await changesNothing(rows[7], 7, "beside the open page");
+      await close();
+      await ticks(rows[7], 8);
+      // It tells so before the finger is lifted. The press would have taken a tick away.
+      await share(page).click();
+      await close();
+      await changesNothing(rows[2], 8, "that has just closed the page");
+      await ticks(rows[8], 9);
+      // Closed in another way, a while ago.
+      await share(page).click();
+      await close();
+      await page.waitForTimeout(700);
+      await ticks(rows[9], 10);
+      // It never tells: one press is lost, and no more.
+      await share(page).click();
+      await changesNothing(rows[10], 10, "after which the phone tells nothing");
+      await ticks(rows[10], 11);
+      assert.equal(await page.getByRole("alert").count(), 0, "nothing is said of a page that is closed");
     }],
 
     ["at a list's end up to four of its guides, and Get matched with its type chosen", async ({ page, shot }) => {

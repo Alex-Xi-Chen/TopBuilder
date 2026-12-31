@@ -56,6 +56,7 @@ function Checklist({ service }) {
   const { intro, stages } = lists[service];
 
   function press(id) {
+    if (closesSharing()) return;
     checklists.toggle(service, id);
     tick();
   }
@@ -112,7 +113,26 @@ export function shareList(service) {
     "",
   ]);
   const message = [copy.services[service], "", ...stages, texts.checklists.from(service)].join("\n");
-  Share.share({ message }).catch(() => {});
+  closesUntil = Infinity;
+  Share.share({ message }).then(sharingClosed, sharingClosed);
+}
+
+// From iOS 26 on a press beside that page closes it and goes on to what lies there. On a list
+// that is a row nearly everywhere, and nobody means to tick it then, or to take its tick away.
+// So a press on a row counts for nothing while that page is open, and for a moment after the
+// phone has told that it is closed, as it may tell this before the finger is lifted. Only one
+// press closes it: the next counts, also if the phone never tells, as it does not when a
+// message begun there is given up.
+let closesUntil = 0;
+
+function sharingClosed() {
+  if (closesUntil) closesUntil = Date.now() + 500;
+}
+
+function closesSharing() {
+  const closes = Date.now() < closesUntil;
+  closesUntil = 0;
+  return closes;
 }
 
 const styles = StyleSheet.create({
