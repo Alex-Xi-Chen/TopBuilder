@@ -10,7 +10,7 @@ import { SvgXml } from "react-native-svg";
 import { copy } from "./web/content";
 import { houseSection, messageArt, vignette } from "./web/drawing";
 import { houseWithoutWords, nativeSvg } from "./svg";
-import { colors, LARGE_TEXT_SCALE, radius, space, type, wholeWords, withRoom } from "./theme";
+import { colors, LARGE_TEXT_SCALE, pageMargin, radius, type, wholeWords, withRoom } from "./theme";
 
 export const photos = {
   hero: require("../assets/hero-renovation.webp"),
@@ -36,8 +36,10 @@ export function Icon({ style, ...rest }) {
 // its room as well. So the app opens with it, as with the fonts of the theme (App.js).
 export const iconFont = Ionicons.font;
 
-// How wide a page's content is at most: on a tablet it stays readable, centred.
+// How wide a page's content is at most: on a tablet it stays readable, centred. And what
+// it leaves free at its sides, for a part that reaches to them or stands beside the page.
 const PAGE_WIDTH = 760;
+export const usePageMargin = () => pageMargin(useWindowDimensions().width);
 
 // A page: one ScrollView, the first view of its screen, or a large title would
 // not shrink as the page is scrolled. `wide` lets its content be as wide as the
@@ -53,6 +55,7 @@ const PAGE_WIDTH = 760;
 // there by itself: it is the last one seen before anybody scrolled.
 export function Screen({ children, wide, scrollRef, contentStyle, onLayout, onContentSizeChange, ...rest }) {
   const { name } = useRoute();
+  const paddingHorizontal = usePageMargin();
   const view = useRef(null);
   const seen = useRef({ rest: 0, scrolled: false, height: 0, content: 0 }).current;
   const hold = useCallback(
@@ -80,7 +83,7 @@ export function Screen({ children, wide, scrollRef, contentStyle, onLayout, onCo
     <ScrollView
       ref={hold}
       testID={`screen-${name}`}
-      contentContainerStyle={[styles.screen, wide && styles.wide, contentStyle]}
+      contentContainerStyle={[styles.screen, { paddingHorizontal }, wide && styles.wide, contentStyle]}
       contentInsetAdjustmentBehavior="automatic"
       keyboardShouldPersistTaps="handled"
       scrollToOverflowEnabled
@@ -113,7 +116,7 @@ export function Screen({ children, wide, scrollRef, contentStyle, onLayout, onCo
 export function WholeWords({ children, style, less, columns = 1, ...rest }) {
   const { width } = useWindowDimensions();
   const words = React.Children.toArray(children).join("");
-  const room = (Math.min(width, PAGE_WIDTH) - 2 * space.page - (columns - 1) * TILE_GAP) / columns - less;
+  const room = (Math.min(width, PAGE_WIDTH) - 2 * pageMargin(width) - (columns - 1) * TILE_GAP) / columns - less;
   return (
     <Text maxFontSizeMultiplier={wholeWords(words, StyleSheet.flatten(style).fontSize, room)} {...rest} style={style}>
       {children}
@@ -496,8 +499,9 @@ export function Chip({ active, onPress, children, style }) {
 }
 
 export function ChipRow({ children }) {
+  const margin = usePageMargin();
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipScroll} contentContainerStyle={styles.chipRow}>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={[styles.chipScroll, { marginHorizontal: -margin }]} contentContainerStyle={[styles.chipRow, { paddingHorizontal: margin }]}>
       {children}
     </ScrollView>
   );
@@ -678,7 +682,7 @@ export function Divider() {
 }
 
 const styles = StyleSheet.create({
-  screen: { width: "100%", maxWidth: PAGE_WIDTH, alignSelf: "center", padding: space.page, paddingBottom: 48, gap: 20 },
+  screen: { width: "100%", maxWidth: PAGE_WIDTH, alignSelf: "center", paddingTop: 20, paddingBottom: 48, gap: 20 },
   wide: { maxWidth: "100%" },
   // A button is 50 points tall, a small one 44, also where the phone's text is small and
   // its lines are low; with large text, or words on more lines than one, it is taller.
@@ -766,8 +770,8 @@ const styles = StyleSheet.create({
 
   // For the screens of 1.2.0.
   pageHead: { gap: 12, paddingTop: 8 },
-  chipScroll: { flexGrow: 0, marginHorizontal: -space.page },
-  chipRow: { gap: 8, paddingHorizontal: space.page },
+  chipScroll: { flexGrow: 0 },
+  chipRow: { gap: 8 },
   chip: { minHeight: 40, maxWidth: "100%", borderWidth: 1.5, borderColor: colors.line2, borderRadius: radius.md, paddingHorizontal: 14, paddingVertical: 6, justifyContent: "center", backgroundColor: colors.paper },
   chipActive: { borderColor: colors.ink, backgroundColor: colors.ink },
   chipText: { fontWeight: "600", fontSize: 15, color: colors.ink },

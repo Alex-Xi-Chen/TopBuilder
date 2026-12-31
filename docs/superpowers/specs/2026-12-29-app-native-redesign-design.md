@@ -289,6 +289,7 @@ Opened from Account they are a sheet of their own, which closes when the sign-in
 | Titles in pages (a guide, a contractor, last pages) | Archivo 30 | Archivo Bold 28 |
 | Everything else | Archivo | The system font at iPhone sizes: text and rows 17, second lines 15, small print 13, headings 20 semibold. All follow the phone's text size |
 | Background | White, bordered cards | Pale brand blue-grey `sheet` with white groups; guides and legal pages on white |
+| Page margins | 20 points | iOS's own beside a large title, so that a page's lines begin where its title does: 16 points in a window less than 414 points wide, 20 from there on |
 | Rows | Bordered list | Grouped rows at least 52 points tall, inset lines between them, corners of 14, a grey chevron only where a screen slides in |
 | Fields | Bordered, label above | The label stays above the field, never inside it. A white field with a thin border; an error takes the hint's place, with an icon and a red border, and is read with the field |
 | Choices | Circles, cards | Rows with a check mark on the chosen one |

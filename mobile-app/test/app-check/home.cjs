@@ -189,6 +189,37 @@ module.exports = {
       }
     }],
 
+    ["a page begins where iOS begins its large title, also when the window changes while it is open", async ({ page }) => {
+      const sides = async (part) => {
+        const { x, width } = await part.boundingBox();
+        return [x, page.viewportSize().width - x - width];
+      };
+      const standsAt = async (part, wanted, what) => {
+        let is;
+        await until(async () => String((is = await sides(part))) === String(wanted), { timeout: 3000 }).catch(() => assert.deepEqual(is, wanted, `${what} in a window of ${page.viewportSize().width}`));
+      };
+      const chip = page.locator(shown("Checklists")).getByRole("button", { name: copy.serviceShort.home, exact: true });
+      const pale = page.locator(shown("ForContractors")).getByRole("heading", { name: copy.pros.stepsTitle, exact: true }).locator("xpath=..");
+      try {
+        for (const [width, margin] of [[320, 16], [375, 16], [413, 16], [414, 20], [440, 20], [820, 20]]) {
+          await page.setViewportSize({ width, height: 844 });
+          await standsAt(block(page), [margin, margin], "the block");
+          // What goes on to both sides of the page: a row of chips, whose first one begins
+          // with the page, and the pale box in For contractors. That page is no wider than 760.
+          const beside = Math.max(0, (width - 760) / 2);
+          await appTab(page, copy.nav.checklists).click();
+          await standsAt(chip.locator("xpath=../.."), [beside, beside], "the row of chips");
+          assert.equal((await chip.boundingBox()).x, beside + margin);
+          await goHome(page);
+          await page.evaluate(() => globalThis.__app.open.forContractors());
+          await standsAt(pale, [beside, beside], "the pale box");
+          await back(page).click();
+        }
+      } finally {
+        await page.setViewportSize({ width: 390, height: 844 });
+      }
+    }],
+
     ["signed out Home can be pulled down: nothing is loaded, and nothing said", async ({ page }) => {
       const loads = countLoads(page);
       const before = await saidSoFar(page);

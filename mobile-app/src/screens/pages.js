@@ -9,7 +9,7 @@ import { open } from "../nav/open";
 import { TourCard } from "./tour";
 import { sendDocument, displayName } from "../services";
 import { colors, LARGE_TEXT_SCALE, radius, type } from "../theme";
-import { Actions, Button, Card, Chip, Faq, H2, H3, Icon, LinkText, MessageArt, moveFocusTo, Options, P, PageHead, PageTitle, Screen, SidePanel, Small, Steps, Text } from "../ui";
+import { Actions, Button, Card, Chip, Faq, H2, H3, Icon, LinkText, MessageArt, moveFocusTo, Options, P, PageHead, PageTitle, Screen, SidePanel, Small, Steps, Text, usePageMargin } from "../ui";
 import { LegalLinks } from "./match";
 import { isEmail, showFieldErrors } from "./shared";
 
@@ -192,6 +192,7 @@ const applicationChecked = ["company", "contactName", "email", "phone", "city"];
 // cursor in it, and VoiceOver and TalkBack say how many fields need attention.
 export function ProsScreen() {
   const app = useApp();
+  const margin = usePageMargin();
   const { prosDraft, setProsDraft } = app;
   const scrollRef = useRef(null);
   const values = { ...emptyApplication, ...prosDraft };
@@ -261,7 +262,7 @@ export function ProsScreen() {
           </View>
         ))}
       </View>
-      <View style={styles.sheetBlock}>
+      <View style={[styles.sheetBlock, { marginHorizontal: -margin, paddingHorizontal: margin }]}>
         <H2>{copy.pros.stepsTitle}</H2>
         <Steps items={copy.pros.steps} />
       </View>
@@ -484,7 +485,7 @@ const styles = StyleSheet.create({
   dot: { width: 9, height: 9, borderRadius: 5 },
   statusText: { flex: 1, fontWeight: "600", fontSize: 14, color: colors.ink2 },
   benefit: { gap: 6, borderLeftWidth: 3, borderLeftColor: colors.brand, paddingLeft: 14 },
-  sheetBlock: { gap: 16, marginHorizontal: -20, paddingHorizontal: 20, paddingVertical: 28, backgroundColor: colors.sheet },
+  sheetBlock: { gap: 16, paddingVertical: 28, backgroundColor: colors.sheet },
   appNote: { borderWidth: 1, borderColor: colors.line, borderRadius: radius.md, backgroundColor: colors.sheet, padding: 14 },
   bullet: { flexDirection: "row", gap: 10 },
   bulletMark: { fontWeight: "700", fontSize: 16, lineHeight: 25, color: colors.ink },

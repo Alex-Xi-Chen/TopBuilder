@@ -18,8 +18,8 @@ import { useApp } from "../app-context";
 import { onReturnToForeground } from "../foreground";
 import { moderationCopy } from "../moderation";
 import { plain, ReportButton, ScoreBars, Stars, useReportOrBlock } from "../review-parts";
-import { colors, fonts, LARGE_TEXT_SCALE, radius, space, type } from "../theme";
-import { Button, H2, H3, P, PageTitle, Screen, Text } from "../ui";
+import { colors, fonts, LARGE_TEXT_SCALE, radius, type } from "../theme";
+import { Button, H2, H3, P, PageTitle, Screen, Text, usePageMargin } from "../ui";
 import { formatMonth, serviceLabel } from "./shared";
 
 // The app's own words: the website shows its page for an address it does not know.
@@ -363,9 +363,10 @@ function Request({ name, onRequest }) {
 // whole of it at the larger ones. So beyond LARGE_TEXT_SCALE the request is in
 // the profile instead (see ContractorProfile), where it scrolls with the rest.
 function RequestBar({ name, onRequest }) {
+  const paddingHorizontal = usePageMargin();
   return (
     <View style={styles.bar} testID="fixed-button">
-      <View style={styles.barInner}>
+      <View style={[styles.barInner, { paddingHorizontal }]}>
         <Request name={name} onRequest={onRequest} />
       </View>
     </View>
@@ -407,5 +408,5 @@ const styles = StyleSheet.create({
   byName: { fontWeight: "700", color: colors.ink },
   request: { gap: 8 },
   bar: { borderTopWidth: 1, borderTopColor: colors.line, backgroundColor: colors.paper },
-  barInner: { width: "100%", maxWidth: 760, alignSelf: "center", paddingHorizontal: space.page, paddingVertical: 12 },
+  barInner: { width: "100%", maxWidth: 760, alignSelf: "center", paddingVertical: 12 },
 });

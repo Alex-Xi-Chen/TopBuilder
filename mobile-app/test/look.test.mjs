@@ -13,7 +13,7 @@ import { guides } from "../src/web/guides.js";
 // The theme names the font files, which Metro packs into the app; here their
 // paths are enough.
 globalThis.require = (path) => new URL(path, new URL("../src/", import.meta.url));
-const { colors: passedOn, fontFiles, fonts, type, wholeWords } = await import("../src/theme.js");
+const { colors: passedOn, fontFiles, fonts, pageMargin, type, wholeWords } = await import("../src/theme.js");
 
 // The contrast of two colours as WCAG 2 works it out, from 1 to 21.
 function contrast(...pair) {
@@ -68,6 +68,11 @@ test("the theme has the design's sizes and fonts", () => {
   // iOS would find none.
   for (const [name, style] of Object.entries(type)) assert.ok(!(style.fontFamily && style.fontWeight), name);
   for (const family of Object.values(fonts)) assert.ok(fs.existsSync(fontFiles[family]), family);
+});
+
+test("a page begins where iOS begins the large title above it", () => {
+  assert.deepEqual([320, 375, 413, 413.9].map(pageMargin), [16, 16, 16, 16]);
+  assert.deepEqual([414, 440, 820, 1180].map(pageMargin), [20, 20, 20, 20]);
 });
 
 // The letters of Archivo Bold, the widest font of the headings, in thousandths of

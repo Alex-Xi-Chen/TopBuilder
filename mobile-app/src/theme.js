@@ -9,7 +9,10 @@ export { colors };
 // pictures.
 export const radius = { sm: 6, md: 12, lg: 14 };
 
-export const space = { page: 20, gap: 16 };
+// What a page leaves free at its sides, in a window `width` points wide: just what iOS
+// leaves beside a large title, so that the page's lines begin where its title does
+// (seen on iPhones 375, 402 and 440 points wide and on an iPad).
+export const pageMargin = (width) => (width < 414 ? 16 : 20);
 
 // Archivo, as on the web, in the weights the app needs. Each file is a separate
 // family because iOS cannot pick weights out of one variable font. So a style with

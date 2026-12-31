@@ -194,7 +194,10 @@ module.exports = {
       for (const text of [texts.sent, texts.contractor, texts.pairContractor]) assert.ok(!listed.includes(text), `not listed: ${text}`);
       assert.ok(listed.some((line) => line.startsWith(people.homeowner.display) && line.includes(copy.services.kitchen)), "the author's display name and the service");
       await shot("profile-top");
-      await toTop(page.getByRole("heading", { name: live.reviewsTitle, exact: true }));
+      const heading = page.getByRole("heading", { name: live.reviewsTitle, exact: true });
+      const button = page.getByTestId("fixed-button").getByRole("button", { name: live.request, exact: true });
+      assert.equal((await button.boundingBox()).x, (await heading.boundingBox()).x, "the button at the foot begins where the page does");
+      await toTop(heading);
       await shot("profile-reviews");
     }],
 

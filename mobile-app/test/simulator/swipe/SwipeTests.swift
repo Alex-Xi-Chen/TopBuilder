@@ -67,6 +67,10 @@ final class SwipeTests: XCTestCase {
     // 250 points on every phone; it was 273 on the smallest one, and 569 on an iPad.
     let title = app.navigationBars[home].staticTexts[home].firstMatch
     XCTAssertLessThan(words.frame.minY - title.frame.maxY, 260, "the drawing takes more room than it has")
+    // iOS leaves 16 points beside a large title in a narrow window, and 20 in a wide one
+    // (pageMargin in src/theme.js).
+    let heading = app.staticTexts["Your checklist"].firstMatch.frame
+    XCTAssertEqual(heading.minX, title.frame.minX, accuracy: 1, "the page does not begin where its large title does")
     // XCTest lists a title twice, and the tab has the same name: a title begins where
     // the page's words do.
     let link = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "See all, Guides")).firstMatch.frame
