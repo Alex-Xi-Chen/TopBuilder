@@ -338,6 +338,8 @@ module.exports = {
       await detail(unsure).waitFor();
       await shot("review-may-not-have-arrived");
       await detail(unsure).click();
+      await homeIsLeftAlone(page, () => page.getByRole("textbox", { name: copy.reviews.text, exact: true }).pressSequentially(" Thank you."));
+      await detail(unsure).click();
       await sendReview(page);
       await toast(page, live.sentToast);
       await goHome(page);
@@ -495,7 +497,7 @@ module.exports = {
       net.hold = (request, url) => aFont(request, url) || liteRead(request, url);
       try {
         await page.reload({ waitUntil: "commit" });
-        await until(() => held(net, aFont) > 0 && !asked(net).includes(0), { what: "both lists to be asked for" });
+        await until(() => held(net, aFont) > 0 && !asked(net).includes(0), { timeout: 10000, what: "both lists to be asked for" });
         assert.equal(await onHome(page).count(), 0, "without its fonts the app is not open yet");
       } finally {
         net.hold = null;
