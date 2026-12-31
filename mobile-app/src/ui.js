@@ -9,7 +9,7 @@ import { useRoute, useScrollToTop } from "@react-navigation/native";
 import { SvgXml } from "react-native-svg";
 import { copy } from "./web/content";
 import { houseSection, messageArt, vignette } from "./web/drawing";
-import { houseWithoutWords, nativeSvg } from "./svg";
+import { houseWithoutWords, nativeSvg, withoutGround } from "./svg";
 import { emulatorHost } from "./test-build";
 import { useGrown, useTextSize } from "./text-size";
 import { colors, LARGE_TEXT_SCALE, markSize, pageMargin, radius, type, wholeWords, withRoom } from "./theme";
@@ -349,10 +349,11 @@ export function Tiles({ children }) {
   );
 }
 
-// A type of project: its drawing, its short name and a second line. Where the tile is wider
-// than on any phone, as in one column on an iPad, the drawing gets no taller than there. It
-// keeps its shape then and is narrower than the tile: so it stands in the middle of a
-// ground of its own.
+// A type of project: its drawing, its short name and a second line, on one white tile. (The
+// page has the colour of the drawing's own ground: with that only the words would look like a
+// tile.) Where the tile is wider than on any phone, as in one column on an iPad, the drawing
+// gets no taller than there. It keeps its shape then and is narrower than the tile: so it
+// stands in the middle.
 export function Tile({ service, detail, onPress }) {
   const name = copy.serviceShort[service];
   return (
@@ -362,8 +363,8 @@ export function Tile({ service, detail, onPress }) {
       accessibilityLabel={[name, detail].filter(Boolean).join(", ")}
       style={({ pressed }) => [styles.tile, pressed && styles.rowPressed]}
     >
-      <View style={styles.tileGround}>
-        <Vignette service={service} style={styles.tileArt} />
+      <View style={styles.tileTop}>
+        <Vignette bare service={service} style={styles.tileArt} />
       </View>
       <View style={styles.tileWords}>
         <WholeWords columns={useColumns()} less={2 * 12} style={styles.tileName}>{name}</WholeWords>
@@ -447,8 +448,10 @@ function Drawing({ svg, style }) {
   );
 }
 
-export function Vignette({ service, style }) {
-  return <Drawing svg={vignette(service)} style={[{ aspectRatio: 240 / 170 }, style]} />;
+// The drawing of a type of project; with `bare` its lines alone, without a ground.
+export function Vignette({ service, bare, style }) {
+  const svg = vignette(service);
+  return <Drawing svg={bare ? withoutGround(svg) : svg} style={[{ aspectRatio: 240 / 170 }, bare && styles.bare, style]} />;
 }
 
 export function MessageArt({ style }) {
@@ -790,7 +793,7 @@ const styles = StyleSheet.create({
   tileLine: { flexDirection: "row", gap: TILE_GAP },
   tileLess: { flex: 1 },
   tile: { flex: 1, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, overflow: "hidden", backgroundColor: colors.paper },
-  tileGround: { alignItems: "center", backgroundColor: colors.sheet },
+  tileTop: { alignItems: "center" },
   tileArt: { maxHeight: 300, borderRadius: 0 },
   tileWords: { paddingHorizontal: 12, paddingVertical: 10 },
   tileName: { ...type.row, fontWeight: "600" },
@@ -814,6 +817,7 @@ const styles = StyleSheet.create({
   noticeWords: { flex: 1 },
   noticeText: { ...type.second, color: colors.ink },
   drawing: { width: "100%", borderRadius: radius.lg, overflow: "hidden", backgroundColor: colors.sheet },
+  bare: { backgroundColor: "transparent" },
   photo: { width: "100%", aspectRatio: 16 / 9, borderRadius: radius.lg, overflow: "hidden", backgroundColor: colors.sheet },
   photoImage: { position: "absolute", top: 0, left: 0, width: "100%", height: "100%" },
   questionShade: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center", padding: 24, backgroundColor: "rgba(22, 32, 46, 0.45)" },

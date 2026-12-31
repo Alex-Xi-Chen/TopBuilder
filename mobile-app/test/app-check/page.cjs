@@ -365,6 +365,18 @@ function camera(page, place, problems) {
   };
 }
 
+// The colour on the screen at a point, as src/colors.js writes it: what is drawn there in the
+// end, whichever part it belongs to.
+async function colorAt(page, x, y) {
+  const picture = await page.screenshot({ clip: { x, y, width: 1, height: 1 } });
+  return page.evaluate(async (png) => {
+    const point = await createImageBitmap(new Blob([Uint8Array.from(atob(png), (sign) => sign.charCodeAt(0))]));
+    const canvas = new OffscreenCanvas(1, 1).getContext("2d");
+    canvas.drawImage(point, 0, 0);
+    return `#${[...canvas.getImageData(0, 0, 1, 1).data.slice(0, 3)].map((part) => part.toString(16).padStart(2, "0")).join("")}`;
+  }, picture.toString("base64"));
+}
+
 // Scrolls the screen so that `locator` is near its top, for a screenshot: a
 // little lower, so that the top of a box around it shows too.
 async function toTop(locator) {
@@ -665,7 +677,7 @@ const hurry = (page, ms) =>
   }, ms);
 
 module.exports = {
-  accountOf, appHolds, appTab, awayAndBack, back, bodyOf, camera, card, close, connect, countLoads, day, dialog, fillReview, forRequests, forReviews,
+  accountOf, appHolds, appTab, awayAndBack, back, bodyOf, camera, card, close, colorAt, connect, countLoads, day, dialog, fillReview, forRequests, forReviews,
   fromStorage, groupsShown, hurry, iconSizes, inFront, isAt, isPulled, leftAtThat, lines, listLink, liteRead, loadsInVain, lose, measure, notLoaded, onScreen,
   openAccount, openReviews, pageShows, passTime, pullDown, quietly, readsSettled, reportButtons, says, scrollView, searchField, sendReview, shown,
   showProps, signIn, signOut, toast, toAssistant, toAuth, toFirestore, toTop, until, view, withBadge, withTextSize, writeButton,

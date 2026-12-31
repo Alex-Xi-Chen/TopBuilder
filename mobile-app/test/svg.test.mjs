@@ -4,7 +4,8 @@
 // Runs with the other app tests: npm run test:app.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { houseWithoutWords, nativeSvg } from "../src/svg.js";
+import { colors } from "../src/colors.js";
+import { houseWithoutWords, nativeSvg, withoutGround } from "../src/svg.js";
 import { serviceKeys } from "../src/web/data.js";
 import { houseSection, messageArt, vignette } from "../src/web/drawing.js";
 
@@ -37,6 +38,18 @@ test("the earth around the house has the website's slanting lines", () => {
   for (const [x1, y1, x2, y2] of ends) assert.ok(Math.abs(x1 + y1 - (x2 + y2)) < 0.001 && x1 !== x2);
   // Their tile cuts the line in half.
   assert.equal(attribute(ours, "stroke-width"), "0.65");
+});
+
+// On Guides a drawing lies on a white tile, which is one part with its words: with the pale
+// ground of its own it would look like a piece of the page around it.
+test("the drawing of a type without its ground has all of its lines, and nothing that is filled", () => {
+  const parts = (svg) => svg.match(/<(path|rect|circle)\b[^>]*>/g);
+  const isFilled = (part) => attribute(part, "fill") !== "none";
+  for (const service of serviceKeys) {
+    const all = parts(drawings[service]);
+    assert.deepEqual(all.filter(isFilled).map((part) => attribute(part, "fill")), [colors.sheet], service);
+    assert.deepEqual(parts(nativeSvg(withoutGround(vignette(service)))), all.filter((part) => !isFilled(part)), service);
+  }
 });
 
 test("Home's house says nothing and leads nowhere", () => {

@@ -6,11 +6,12 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+const { colors } = require("../../src/colors.js");
 const { countText, guidesOf, searchGuides } = require("../../src/guide-search.js");
 const { copy } = require("../../src/web/content.js");
 const { serviceImage, serviceKeys } = require("../../src/web/data.js");
 const { guides } = require("../../src/web/guides.js");
-const { appTab, back, close, iconSizes, isAt, onScreen, says, searchField, shown, until, withTextSize } = require("./page.cjs");
+const { appTab, back, close, colorAt, iconSizes, isAt, onScreen, says, searchField, shown, until, withTextSize } = require("./page.cjs");
 
 const byId = (id) => guides.find((guide) => guide.id === id);
 const titleOf = (id) => byId(id).title;
@@ -52,6 +53,11 @@ async function bar(page, title) {
   await until(async () => String((is = await read())) === title, { timeout: 5000 }).catch(() => assert.deepEqual(is, [title], "the title in the bar"));
 }
 
+// The colours of the bar and of the page under it, beside all that stands in the two.
+const grounds = async (page) => [await colorAt(page, 4, 4), await colorAt(page, 4, 400)];
+const pale = [colors.sheet, colors.sheet];
+const white = [colors.paper, colors.paper];
+
 // What the pages say, line by line.
 const note = "General information, not advice about your particular building.";
 const types = ["Whole home", "Kitchen", "Bathroom", "Basement", "Addition", "Commercial"];
@@ -82,8 +88,11 @@ module.exports = {
       await bar(page, "Guides");
       await says(page, overview);
       await shot("overview");
+      assert.deepEqual(await grounds(page), pale);
       // Two columns of tiles, each one button with a drawing of its own, in every window.
       const tile = (type) => button(page, "Guides", `${type}, 6 guides`);
+      const { x: left, y: top } = await tile(types[0]).boundingBox();
+      assert.equal(await colorAt(page, left + 8, top + 8), colors.paper, "a tile is white all over, also where its drawing is");
       const drawn = await Promise.all(types.map((type) => tile(type).locator("svg").innerHTML()));
       assert.equal(new Set(drawn).size, 6, "six drawings");
       try {
@@ -117,6 +126,7 @@ module.exports = {
         assert.equal((await isAt(page, "GuidesTab", ["Guides", "GuideType"])).params.service, service);
         await bar(page, `${shortOf(service)} guides`);
         await says(page, ofType(service));
+        assert.deepEqual(await grounds(page), pale);
         if (service === "kitchen") await shot("kitchen-guides");
         // Its checklist opens over it, in this tab, and Back returns.
         const end = await toEnd(page, "GuideType");
@@ -248,6 +258,7 @@ module.exports = {
       await button(page, "Guides", first.title).click();
       await isAt(page, "GuidesTab", ["Guides", "Guide"]);
       await bar(page, "");
+      assert.deepEqual(await grounds(page), white);
       await shot("guide");
       // Until the last of it is behind the bar the title can be read in the page.
       const top = (await on(page, "Guide").boundingBox()).y;

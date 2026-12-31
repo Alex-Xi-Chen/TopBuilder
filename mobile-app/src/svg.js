@@ -57,6 +57,9 @@ export function nativeSvg(svg) {
     });
 }
 
+/** The drawing of a type of project without the pale ground behind its lines, for a part that is white all over. */
+export const withoutGround = (svg) => svg.replace(/<rect [^>]*class="sheet" \/>/, "");
+
 /**
  * The house of the website's front page without its labels, which are links there, and its
  * measures: on a phone nobody could read them. What is left is cut closer, to 580 by 384.
