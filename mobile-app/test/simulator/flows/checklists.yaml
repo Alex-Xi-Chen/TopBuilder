@@ -76,25 +76,27 @@ appId: com.topbuilderhome.app
     timeout: 15000
 
 # The phone's own page for sharing opens. An iPhone tells Maestro what stands on it. An iPad
-# does not, whatever is asked for: there only the picture shows the page, and the first wait
-# gives it the time to open.
+# tells only of what lies around such a page: that a press there closes it.
 - tapOn: "Whole home, Not started"
 - extendedWaitUntil:
     visible: "For renovations that touch several rooms at once.*"
     timeout: 15000
 - waitForAnimationToEnd
 - tapOn: "Share"
-- extendedWaitUntil:
-    visible: "Copy"
-    timeout: 10000
-    optional: true
 - runFlow:
     when:
       true: ${!DEVICE.startsWith("iPad")}
     commands:
       - extendedWaitUntil:
           visible: "Copy"
-          timeout: 20000
+          timeout: 30000
+- runFlow:
+    when:
+      true: ${DEVICE.startsWith("iPad")}
+    commands:
+      - extendedWaitUntil:
+          visible: "dismiss popup"
+          timeout: 30000
 - waitForAnimationToEnd
 - takeScreenshot: checklist-share
 
@@ -103,7 +105,7 @@ appId: com.topbuilderhome.app
 - tapOn:
     point: "15%, 36%"
 - extendedWaitUntil:
-    notVisible: "Copy"
+    notVisible: "Copy|dismiss popup"
     timeout: 15000
 - waitForAnimationToEnd
 - assertVisible: "Not started"

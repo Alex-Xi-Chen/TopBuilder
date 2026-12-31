@@ -59,7 +59,7 @@ function Checklist({ service }) {
   useFocusEffect(useCallback(() => () => void (sharing = null), []));
 
   function press(id) {
-    if (closing) return;
+    if (wasBeside()) return;
     checklists.toggle(service, id);
     tick();
   }
@@ -128,20 +128,24 @@ export function shareList(service) {
   Share.share({ message }).then(closed, closed);
 }
 
-// From iOS 26 on a press beside that page closes it and goes on to what lies there. On a list
-// that is a row nearly everywhere, and nobody means to tick it then, or to take its tick away.
-// So a press on a row counts for nothing if that page is still open, as far as the phone has
-// told, when the finger goes down: once it is lifted the phone may have told that the page is
-// closed. Only one press closes it: the next counts, also if the phone never tells, as it does
-// not when a message begun there is given up. (The web build does as these phones do: so the
-// check can try it.)
+// From iOS 26 on a press beside that page goes on to what lies there. On a list that is a row
+// nearly everywhere, and nobody means to tick it then, or to take its tick away. So a press on
+// a row counts for nothing if the page was open, as far as the phone had told, when the finger
+// went down. A quick press closes the page: the next one counts, also if the phone never tells.
+// A slow one leaves it open. (The web build does as these phones do, so that the check can try
+// it.)
 const goesOn = Platform.OS === "web" || (Platform.OS === "ios" && parseInt(Platform.Version, 10) >= 26);
+const QUICK = 500;
 let sharing = null; // the page that is open, one for each time the button is pressed
-let closing = false; // whether the press that is being made closes it
+let beside = 0; // when the finger went down that is on a row beside it, or else 0
 
 function pressBegins() {
-  closing = sharing !== null;
-  sharing = null;
+  beside = sharing ? Date.now() : 0;
+}
+
+function wasBeside() {
+  if (beside && Date.now() - beside < QUICK) sharing = null;
+  return beside > 0;
 }
 
 const styles = StyleSheet.create({

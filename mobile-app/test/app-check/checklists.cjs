@@ -391,6 +391,11 @@ module.exports = {
       await changesNothing(() => rows[7].click(), 7, "beside the open page");
       await close();
       await ticks(rows[7], 8);
+      // A slow press does not close the page on a phone. The next one does, and ticks nothing either.
+      await share(page).click();
+      await changesNothing(() => rows[8].click({ delay: 900 }), 8, "of a finger that stays on the row");
+      await changesNothing(() => rows[8].click(), 8, "after a slow one");
+      await close();
       // It tells so while the finger still lies there. The press would have taken a tick away.
       await share(page).click();
       await changesNothing(async () => {
