@@ -155,6 +155,74 @@ final class SwipeTests: XCTestCase {
     XCTAssertEqual(first.frame, atFirst, "after the search the tab does not go to the top of the page")
   }
 
+  // A trial, for one run: what iOS makes of words that are pressed on its keys, in a field
+  // of the app's own (Ask) and in its search field, ended with a space and with its key.
+  @MainActor
+  func testWhatIsCorrected() throws {
+    let trial = ProcessInfo.processInfo.environment["TRIAL"] ?? "none"
+    let words = "curbless waterproofing drywall ducting laneway washrooms countertop asbestos "
+    let app = start()
+    continueAfterFailure = true
+    let keyboard = app.keyboards.firstMatch
+    var told: [String] = []
+
+    app.buttons["tab-Ask"].tap()
+    let question = app.textFields.firstMatch
+    XCTAssertTrue(question.waitForExistence(timeout: 15), "Ask has no field")
+    question.tap()
+    let introduction = app.buttons["Continue"].firstMatch
+    if introduction.waitForExistence(timeout: 3) { introduction.tap() }
+    sleep(1)
+    pressKeys("teh", of: keyboard)
+    sleep(1)
+    try takePicture("trial-\(trial)-ask")
+    pressKeys(" ", of: keyboard)
+    told.append("Ask, teh and a space: \(question.value ?? "nothing")")
+    pressKeys(words, of: keyboard)
+    told.append("Ask, \(words): \(question.value ?? "nothing")")
+    question.typeText("teh kitchne ")
+    told.append("Ask, teh kitchne handed over: \(question.value ?? "nothing")")
+    try takePicture("trial-\(trial)-ask-words")
+
+    app.buttons["tab-Home"].tap()
+    app.buttons["tab-Guides"].tap()
+    let field = app.searchFields.firstMatch
+    XCTAssertTrue(field.waitForExistence(timeout: 15), "Guides has no search field")
+    let clear = app.buttons["Clear text"].firstMatch
+    field.tap()
+    sleep(2)
+    pressKeys("teh", of: keyboard)
+    sleep(1)
+    try takePicture("trial-\(trial)-search")
+    pressKeys(" ", of: keyboard)
+    told.append("search, teh and a space: \(field.value ?? "nothing")")
+    pressKeys(words, of: keyboard)
+    told.append("search, \(words): \(field.value ?? "nothing")")
+    try takePicture("trial-\(trial)-search-words")
+    clear.tap()
+    for word in ["teh", "kitchne", "curbless", "waterproofing"] {
+      sleep(1)
+      if !keyboard.exists { field.tap() }
+      sleep(1)
+      pressKeys(word, of: keyboard)
+      sleep(1)
+      keyboard.buttons.matching(NSPredicate(format: "label ==[c] 'search'")).firstMatch.tap()
+      sleep(1)
+      told.append("search, \(word) and the Search key: \(field.value ?? "nothing")")
+      clear.tap()
+    }
+    for line in told { print("TRIAL \(trial) | \(line)") }
+  }
+
+  @MainActor
+  private func pressKeys(_ text: String, of keyboard: XCUIElement) {
+    for letter in text {
+      let name = letter == " " ? "space" : String(letter)
+      let key = keyboard.keys[name]
+      if key.exists { key.tap() } else { keyboard.keys[name.uppercased()].tap() }
+    }
+  }
+
   @MainActor
   private func start() -> XCUIApplication {
     continueAfterFailure = false

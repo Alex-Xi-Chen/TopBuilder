@@ -249,7 +249,7 @@ async function openPhone({ name, system, device, app, switches, limits }) {
     return output.join("\n");
   };
   // Every time, as not every system keeps the list when it is shut down.
-  const switchOff = () => {
+  const switchOff = (jobs = OFF) => {
     fs.mkdirSync(own, { recursive: true, mode: 0o700 });
     fs.writeFileSync(
       path.join(own, "disabled.plist"),
@@ -257,13 +257,13 @@ async function openPhone({ name, system, device, app, switches, limits }) {
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-${OFF.map((job) => `\t<key>com.apple.${job}</key><true/>\n`).join("")}</dict>
+${jobs.map((job) => `\t<key>com.apple.${job}</key><true/>\n`).join("")}</dict>
 </plist>
 `,
     );
   };
-  const start = async () => {
-    switchOff();
+  const start = async (jobs) => {
+    switchOff(jobs);
     await simctl(["boot", udid]);
     await simctl(["bootstatus", udid], limits.boot); // ends when it can be used
   };
@@ -320,9 +320,10 @@ ${OFF.map((job) => `\t<key>com.apple.${job}</key><true/>\n`).join("")}</dict>
     // Each in a line of its own: "com.apple.chronod" => disabled, or => true.
     off: async () => (await simctl(["spawn", udid, "launchctl", "print-disabled", "system"])).match(/=> *(disabled|true)/g)?.length || 0,
     textSize: (size) => simctl(["ui", udid, "content_size", size]),
-    restart: async () => {
+    spawn: (...args) => simctl(["spawn", udid, ...args]),
+    restart: async (jobs) => {
       await shutDown();
-      await start().catch((error) => {
+      await start(jobs).catch((error) => {
         throw new Error(`the simulator did not start again: ${error.message}`);
       });
     },
@@ -556,30 +557,28 @@ async function walk({ name, os: system, device, app = APP, flows: folder = FLOWS
     }
   };
   try {
-    // "large" is the size an iPhone comes with.
-    for (const [call, part, size] of [
-      [callMaestro, flows.filter((flow) => !isLarge(flow)), "large"],
-      [callMaestro, flows.filter(isLarge), "accessibility-large"],
-      [swipe, [SWIPE], "large"],
-    ]) {
-      let left = part;
-      for (const second of [false, true]) {
-        if (!left.length) break;
-        print(`${call === swipe ? "Xcode" : "Maestro"}: ${left.join(", ")} at the text size ${size} (the Mac's load is ${os.loadavg()[0].toFixed(0)})`);
-        const results = await attempt(call, left, size, second);
-        const last = second || Date.now() >= end;
-        for (const flow of left) {
-          const { good, time, why } = results[flow];
-          const notes = [time, second && "second try"].filter(Boolean).join(", ");
-          const line = `${name} > ${flow}${notes && ` (${notes})`}`;
-          if (good) {
-            passed.add(flow);
-            print(`PASS  ${line}`);
-          } else if (last) print(`FAIL  ${line}: ${why}`);
-          else print(`      ${flow} did not pass and is tried once more: ${why}`);
+    // A trial, for one run: what iOS corrects of what is typed. No flow runs.
+    await attempt(callMaestro, ["first"], "large", false);
+    const work = fs.mkdtempSync(path.join(os.tmpdir(), "walk-"));
+    const domains = ["com.apple.keyboard.preferences", "com.apple.Preferences"];
+    for (const trial of ["as-it-is", "told-to-correct", "nothing-off"]) {
+      try {
+        if (trial === "told-to-correct") {
+          for (const domain of domains) for (const key of ["KeyboardAutocorrection", "KeyboardPrediction", "KeyboardCheckSpelling"]) await phone.spawn("defaults", "write", domain, key, "-bool", "true");
+          await phone.restart();
         }
-        left = left.filter((flow) => !passed.has(flow));
-        if (last) break;
+        if (trial === "nothing-off") await phone.restart([]);
+        await phone.textSize("large");
+        await phone.reinstall();
+        for (const domain of domains) print(`TRIAL ${trial} | ${domain}: ${(await phone.spawn("defaults", "read", domain).catch((error) => error.message)).replace(/\s+/g, " ")}`);
+        print(`TRIAL ${trial} | ${await phone.off().catch(() => "?")} jobs are off`);
+        const args = ["test", "-project", path.join(swipeFolder, "Swipe.xcodeproj"), "-scheme", "Swipe", "-destination", `id=${phone.udid}`, "-derivedDataPath", work, "-only-testing:Swipe/SwipeTests/testWhatIsCorrected"];
+        const { code, all } = await run("xcodebuild", args, { limit: limits.xcode, end, env: { ...process.env, TEST_RUNNER_PICTURES: pictures, TEST_RUNNER_TRIAL: trial } });
+        print(`TRIAL ${trial} | Xcode ended with ${code}`);
+        for (const line of all.filter((one) => one.startsWith("TRIAL") || / error: /.test(one))) print(line.slice(0, 600));
+        if (code !== 0) print([`::group::${trial}`, ...all.slice(-150).map((line) => line.slice(0, 300)), "::endgroup::"].join("\n"));
+      } catch (error) {
+        print(`TRIAL ${trial} | ${error.message}`);
       }
     }
   } finally {
