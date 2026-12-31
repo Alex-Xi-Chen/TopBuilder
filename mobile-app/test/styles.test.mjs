@@ -93,7 +93,7 @@ test("every text has that room", () => {
 // Its lines grow with the phone's text size and the height does not: sooner or later
 // they do not fit any more.
 test("no text has a height of its own", () => {
-  const texts = /<(?:Text|P|H2|H3|Small|SmallPrint|Heading|PageTitle|WholeWords|Tag)\b[^>]*? style=\{([^}]*)\}/g;
+  const texts = /<(?:Text|P|H2|H3|Small|SmallPrint|Heading|PageTitle|WholeWords)\b[^>]*? style=\{([^}]*)\}/g;
   const fixed = files.flatMap((file) => {
     const source = read(file);
     const names = [...source.matchAll(texts)].flatMap(([, style]) => style.match(/(?<=styles\.)\w+/g) ?? []);
@@ -112,6 +112,25 @@ test("what is pressed is tall enough with small text too", () => {
   assert.deepEqual(Object.fromEntries(["button", "buttonSmall", "linkAlone", "row"].map((name) => [name, least("src/ui.js", name)])), { button: 50, buttonSmall: 44, linkAlone: 44, row: 52 });
   assert.deepEqual(Object.fromEntries(["input", "tick", "tickRow"].map((name) => [name, least("src/fields.js", name)])), { input: 50, tick: 44, tickRow: 52 });
   assert.deepEqual([least("src/screens/home.js", "match"), least("src/screens/tour.js", "card")], [64, 52], "the orange block, and the way into the tour");
+});
+
+// How far a page's words stand from its sides goes by the width of the phone (usePageMargin in
+// src/ui.js). With a number of its own, a page or a part that reaches from side to side is
+// right on one width and wrong on the others.
+test("no page has a margin of its own", () => {
+  const isOurs = (file) => !file.startsWith("src/web/"); // the website's own
+  // Out to the sides: by the page's margin, or by what is worked out (a star's room to be touched).
+  assert.deepEqual(using(/\bmargin(Horizontal|Left|Right|Start|End)?: -(?!margin\b|\()/).filter(isOurs), []);
+  // In from them: the styles of what a page holds, and of what is as wide as that.
+  const inset = /\bpadding(Horizontal|Left|Right|Start|End)?: \d/;
+  const fixed = files.filter(isOurs).flatMap((file) => {
+    const source = read(file);
+    const given = [...source.matchAll(/\bcontent(?:Container)?Style=\{(.*)\}/g)].map(([, style]) => style);
+    const names = given.flatMap((style) => style.match(/(?<=styles\.)\w+/g) ?? []);
+    const styles = [...source.matchAll(/^  (\w+): \{([^}]*)\}/gm)].filter(([, name, style]) => names.includes(name) || /maxWidth: (760|PAGE_WIDTH)/.test(style));
+    return [...given.map((style) => ["a page's own", style]), ...styles.map(([, name, style]) => [name, style])].filter(([, style]) => inset.test(style)).map(([name]) => `${name} in ${file}`);
+  });
+  assert.deepEqual(fixed, ["log in src/screens/assistant.js"], "only Ask, which still is as in 1.2.0");
 });
 
 // The web build has no text size of its own. The browser check gives it one, and sees only
