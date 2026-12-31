@@ -9,7 +9,6 @@ import { HeaderBackButton, useHeaderHeight } from "@react-navigation/elements";
 import { DefaultTheme, StackActions, useNavigation, useRoute } from "@react-navigation/native";
 import { texts } from "../app-copy";
 import { colors, fonts, type } from "../theme";
-import { note, trial, way } from "../trial";
 import { Icon, Text, watchPlace } from "../ui";
 import { open } from "./open";
 
@@ -86,7 +85,6 @@ export const searchOptions = ({ placeholder, onChange, onOpen = () => {}, onLeav
   placeholder,
   placement: "stacked", // or from iOS 26 on it may stand at the foot of the screen
   hideWhenScrolling: false,
-  hideNavigationBar: way === 4 ? false : undefined,
   autoCapitalize: "none",
   onFocus: () => onOpen(true),
   onBlur: () => onLeave(),
@@ -107,36 +105,13 @@ export function useSearch(placeholder) {
   const [typed, setTyped] = useState("");
   const [searching, setSearching] = useState(false);
   const leave = useRef(null);
-  const low = useRef(0);
-  const left = (wait, from) => {
-    scrollRef.current?.searchLeft(wait, from);
+  leave.current = () => {
+    if (!Platform.isPad || typed) return;
+    scrollRef.current?.searchLeft();
     setSearching(false);
   };
-  leave.current = () => {
-    note("blur");
-    if (!Platform.isPad || typed) return;
-    if (way === 1) left(100);
-    if (way === 2) field.current?.cancelSearch();
-    if (way === 5) left(600);
-  };
-  useEffect(() => {
-    note("height", barHeight);
-    if (way !== 3 || !searching || typed) return;
-    if (barHeight < 124) low.current = barHeight;
-    else if (low.current) {
-      left(0, low.current);
-      low.current = 0;
-    }
-  }, [barHeight, searching]);
-  useEffect(() => {
-    trial.blur = () => field.current?.blur();
-  }, []);
   useLayoutEffect(() => {
-    const onOpen = (is) => {
-      note(is ? "focus" : "cancel");
-      if (way !== 4) setSearching(is);
-    };
-    const options = { placeholder, onChange: setTyped, onOpen, onLeave: () => leave.current(), ref: field };
+    const options = { placeholder, onChange: setTyped, onOpen: setSearching, onLeave: () => leave.current(), ref: field };
     navigation.setOptions({ headerSearchBarOptions: searchOptions(options) });
   }, [navigation, placeholder]);
   useEffect(() => scrollRef.current?.scrollToTop({ animated: false }), [typed]);
