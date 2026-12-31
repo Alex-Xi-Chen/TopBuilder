@@ -20,22 +20,30 @@ const on = (page, name) => page.locator(shown(name));
 const button = (page, screen, name) => on(page, screen).getByRole("button", { name, exact: true });
 const search = (page) => searchField(page, "Search guides");
 const offset = (page, name) => on(page, name).evaluate((screen) => screen.scrollTop);
-// Scrolls a page to that place. The web build tells the app a tenth of a second later where
-// the page has come to rest, and would tell 0 for one that is covered by then.
+// A page that has moved comes to rest: the web build tells the app of it a tenth of a second
+// later. It would tell 0 for a page that is covered by then, and take the keyboard from a field
+// that has been opened meanwhile, as if somebody dragged the page: the letters typed after that
+// are lost. Waited for by the page's own clock, which a busy machine holds up with the rest.
+const rest = (page) => page.evaluate(() => new Promise((rested) => setTimeout(rested, 150)));
+// Scrolls a page to that place.
 async function scrollTo(page, name, y) {
   await on(page, name).evaluate((screen, to) => void (screen.scrollTop = to), y);
-  await page.waitForTimeout(150);
+  await rest(page);
   return offset(page, name);
 }
 const toEnd = (page, name) => scrollTo(page, name, 1e6);
 // The first page of Guides from its top, with nothing typed: the open tab pressed again. The
-// library goes back to it a moment after the press, also from what a step opens meanwhile.
+// library goes back to it a moment after the press, also from what a step opens meanwhile. The
+// page goes to its top only if the app has been told that it was scrolled. It may not have been
+// yet, if another page covered it in the same moment: so it is moved once more before.
 async function goToGuides(page) {
   await appTab(page, copy.nav.guides).click();
   await isAt(page, "GuidesTab", ["Guides"]);
+  await scrollTo(page, "Guides", 1);
   await appTab(page, copy.nav.guides).click();
   await page.waitForTimeout(100);
   await until(async () => (await offset(page, "Guides")) === 0, { timeout: 3000, what: "the top of the page" });
+  await rest(page);
 }
 // Waits until the bar over the page has this title.
 async function bar(page, title) {
@@ -232,7 +240,9 @@ module.exports = {
 
     ["a guide's title moves into the bar, another guide slides in, Back returns to the first", async ({ page, shot }) => {
       const first = byId("permit-timeline");
-      const [second, third] = guidesOf(first.category).filter(({ id }) => id !== first.id);
+      // The first of the rows at its foot, and then the last of those at the other's.
+      const [second] = guidesOf(first.category).filter(({ id }) => id !== first.id);
+      const third = guidesOf(first.category).at(-1);
       const title = (guide) => on(page, "Guide").getByRole("heading", { name: guide.title, exact: true });
       await goToGuides(page);
       await button(page, "Guides", first.title).click();
