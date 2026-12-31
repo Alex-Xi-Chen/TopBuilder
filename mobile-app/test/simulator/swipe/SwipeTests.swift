@@ -86,7 +86,7 @@ final class SwipeTests: XCTestCase {
   // title goes while the search is open: what it finds begins right beneath the field,
   // wherever the page was before. The page ends where the keyboard begins, for whoever
   // scrolls it without a finger. That one closes the keyboard, and so does its Search key.
-  // And iOS corrects what is typed there: these two words it has to leave as they are.
+  // And iOS corrects what is typed there, which the app cannot switch off.
   @MainActor
   func testTheSearchBeginsAtTheTop() throws {
     let app = start()
@@ -127,13 +127,23 @@ final class SwipeTests: XCTestCase {
     sleep(1)
     XCTAssertEqual(first.frame.minY, cancel.exists ? top : atFirst.minY, accuracy: 1, "without a word the page does not begin at its top")
 
-    for word in ["curbless", "waterproofing"] {
+    // iOS corrects a word that its own keys were pressed for (`typeText` presses none), at the
+    // latest when the keyboard goes. The two words of the guides it has to leave as they are.
+    // The last one shows that it does correct in this field, and that the page follows.
+    let search = keyboard.buttons.matching(NSPredicate(format: "label ==[c] 'search'")).firstMatch
+    for (pressed, kept, found, dragged) in [
+      ("curbless", "curbless", 1, true),
+      ("curbless", "curbless", 1, false),
+      ("waterproofing", "waterproofing", 1, false),
+      ("teh", "the", 35, false),
+    ] {
       field.tap()
-      field.typeText(word)
-      XCTAssertTrue(app.staticTexts["1 of 36 guides"].firstMatch.waitForExistence(timeout: 15), "one guide has \(word), not \(String(describing: field.value))")
-      field.typeText("\n")
-      XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5), "the Search key does not close the keyboard")
-      XCTAssertEqual(field.value as? String, word, "iOS has changed the word")
+      XCTAssertTrue(search.waitForExistence(timeout: 5), "no Search key, only \(keyboard.buttons.allElementsBoundByIndex.map(\.label))")
+      for letter in pressed { keyboard.keys[String(letter)].tap() }
+      if dragged { page.swipeUp() } else { search.tap() }
+      XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5), "the keyboard stays after \(pressed)")
+      XCTAssertEqual(field.value as? String, kept, "\(pressed) has become another word")
+      XCTAssertTrue(app.staticTexts["\(found) of 36 guides"].firstMatch.waitForExistence(timeout: 5), "the page does not show what \(kept) finds")
       clear.tap()
     }
     if cancel.exists { cancel.tap() }
