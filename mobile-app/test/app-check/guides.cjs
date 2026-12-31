@@ -8,7 +8,7 @@
 const assert = require("node:assert/strict");
 const { countText, guidesOf, searchGuides } = require("../../src/guide-search.js");
 const { copy } = require("../../src/web/content.js");
-const { serviceKeys } = require("../../src/web/data.js");
+const { serviceImage, serviceKeys } = require("../../src/web/data.js");
 const { guides } = require("../../src/web/guides.js");
 const { appTab, back, close, isAt, onScreen, says, searchField, shown, until } = require("./page.cjs");
 
@@ -28,11 +28,13 @@ async function scrollTo(page, name, y) {
   return offset(page, name);
 }
 const toEnd = (page, name) => scrollTo(page, name, 1e6);
-// The first page of Guides from its top, with nothing typed: the open tab pressed again.
+// The first page of Guides from its top, with nothing typed: the open tab pressed again. The
+// library goes back to it a moment after the press, also from what a step opens meanwhile.
 async function goToGuides(page) {
   await appTab(page, copy.nav.guides).click();
   await isAt(page, "GuidesTab", ["Guides"]);
   await appTab(page, copy.nav.guides).click();
+  await page.waitForTimeout(100);
   await until(async () => (await offset(page, "Guides")) === 0, { timeout: 3000, what: "the top of the page" });
 }
 // Waits until the bar over the page has this title.
@@ -190,7 +192,7 @@ module.exports = {
       await typeFast(field, "wall");
       await until(async () => (await said()).length > before, { timeout: 5000, what: "the number to be said" });
       const waited = await page.evaluate(() => globalThis.__saidAt - globalThis.__typedAt);
-      assert.ok(waited >= 495, `said ${waited} ms after the last letter`);
+      assert.ok(waited >= 495 && waited < 800, `said ${waited} ms after the last letter`);
       await page.waitForTimeout(700);
       assert.deepEqual((await said()).slice(before), [countText(searchGuides("wall").length)], "once, and not at every letter");
       // Whoever clears the search at once does not hear of it any more.
@@ -247,8 +249,7 @@ module.exports = {
       }
       await shot("guide-scrolled");
 
-      // Another guide, over the first: from its own top, with its own bar, and a way back that
-      // says where to, though the first one's bar may have been empty.
+      // Another guide, over the first: from its own top and with its own bar.
       const left = await toEnd(page, "Guide");
       await button(page, "Guide", second.title).click();
       assert.equal((await isAt(page, "GuidesTab", ["Guides", "Guide", "Guide"])).params.id, second.id);
@@ -257,10 +258,8 @@ module.exports = {
       await bar(page, "");
       await button(page, "Guide", third.title).click();
       assert.equal((await isAt(page, "GuidesTab", ["Guides", "Guide", "Guide", "Guide"])).params.id, third.id);
-      assert.equal(await back(page).getAttribute("aria-label"), `${second.title}, back`);
       await back(page).click();
       await title(second).waitFor();
-      assert.equal(await back(page).getAttribute("aria-label"), `${first.title}, back`);
       await back(page).click();
       await title(first).waitFor();
       assert.equal(await offset(page, "Guide"), left, "the first guide is where it was left");
@@ -274,7 +273,9 @@ module.exports = {
       for (const guide of guides) {
         await page.evaluate((id) => globalThis.__app.open.guide(id), guide.id);
         await says(page, whole(guide));
-        assert.equal(await on(page, "Guide").locator("img").count(), 1, "its picture");
+        const [photo, ...more] = await on(page, "Guide").locator("img").evaluateAll((all) => all.map(({ src }) => src.split("/").at(-1)));
+        assert.match(photo, new RegExp(`\\b${serviceImage[guide.category]}\\b`), "the picture of its type");
+        assert.deepEqual(more, []);
         await toEnd(page, "Guide");
         assert.ok(await onScreen(on(page, "Guide").getByRole("button").last()), "the last row stands above the tabs");
         if (guide.id === "whole-home-budget") await shot("guide-end");

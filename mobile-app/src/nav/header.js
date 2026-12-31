@@ -4,7 +4,7 @@
 // bars; in the web build, which the checks use, the library draws its own.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Platform, Pressable, StyleSheet } from "react-native";
-import { HeaderBackButton } from "@react-navigation/elements";
+import { HeaderBackButton, useHeaderHeight } from "@react-navigation/elements";
 import { DefaultTheme, StackActions, useNavigation, useRoute } from "@react-navigation/native";
 import { texts } from "../app-copy";
 import { colors, fonts, type } from "../theme";
@@ -21,30 +21,20 @@ export const theme = {
   fonts: { ...DefaultTheme.fonts, heavy: { fontFamily: fonts.display, fontWeight: "normal" } },
 };
 
-// The pages whose own title moves into the bar (useTitleOnceGone), by their routes' keys.
-const named = new Map();
-
-// What every stack's bar has. The way back shows no words, and VoiceOver says the title
-// of the page it leads to: iOS takes that from the bar there, which may be empty, so for a
-// page that has its title itself it is given here.
-//
-// The web build's back link is the library's own, but it closes the page it stands on: the
-// library's closes one page for each press, and two presses in the same moment would close
-// two. (A phone's own back button does not.)
-export const bar = ({ navigation, route }) => {
-  const { key, routes } = navigation.getState();
-  const before = routes[routes.findIndex((one) => one.key === route.key) - 1];
-  return {
-    headerBackButtonDisplayMode: "minimal",
-    ...(named.has(before?.key) && { headerBackTitle: named.get(before.key) }),
-    ...(web && {
-      headerLeft: (props) => {
-        if (routes[0].key === route.key) return null; // in the sheet, a link to the tabs would show here
-        return <HeaderBackButton {...props} onPress={() => navigation.dispatch({ ...StackActions.pop(), source: route.key, target: key })} />;
-      },
-    }),
-  };
-};
+// What every stack's bar has. The web build's back link is the library's own,
+// but it closes the page it stands on: the library's closes one page for each
+// press, and two presses in the same moment would close two. (A phone's own
+// back button does not.)
+export const bar = ({ navigation, route }) => ({
+  headerBackButtonDisplayMode: "minimal",
+  ...(web && {
+    headerLeft: (props) => {
+      const { key, routes } = navigation.getState();
+      if (routes[0].key === route.key) return null; // in the sheet, a link to the tabs would show here
+      return <HeaderBackButton {...props} onPress={() => navigation.dispatch({ ...StackActions.pop(), source: route.key, target: key })} />;
+    },
+  }),
+});
 
 // What a page stands on: white, or the pale `colors.sheet` under white groups.
 // Its bar gets the same colour, always, so the two are given here in one.
@@ -76,10 +66,6 @@ export function useTitleOnceGone(title) {
     setGone(at.place >= at.end);
   }, [at]);
   useEffect(() => watchPlace(key, (place) => look({ place })), [key, look]);
-  useEffect(() => {
-    named.set(key, title);
-    return () => void named.delete(key);
-  }, [key, title]);
   useLayoutEffect(() => navigation.setOptions({ headerTitle: gone ? title : "" }), [navigation, gone, title]);
   return useCallback(({ nativeEvent: { layout } }) => look({ end: layout.y + layout.height }), [look]);
 }
@@ -89,8 +75,9 @@ export function useTitleOnceGone(title) {
 // cancelSearch() empties and closes it, and tells; clearText() would tell nobody. The
 // Search key closes the keyboard: iOS leaves that to the app. `onOpen(true)` is called once
 // somebody has pressed the field, when iOS takes the title out of the bar, and
-// `onOpen(false)` after Cancel, when it puts it back. That iOS corrects what is typed
-// cannot be switched off here.
+// `onOpen(false)` after Cancel, when it puts it back. (An iPad has no Cancel, and does not
+// tell when it ends a search: see Screen in ui.js.) That iOS corrects what is typed cannot
+// be switched off here.
 export const searchOptions = ({ placeholder, onChange, onOpen = () => {}, ref }) => ({
   ref,
   placeholder,
@@ -109,6 +96,7 @@ export const searchOptions = ({ placeholder, onChange, onOpen = () => {}, ref })
 // goes with the page: a link that opens it anew has none.
 export function useSearch(placeholder) {
   const navigation = useNavigation();
+  const barHeight = useHeaderHeight();
   const field = useRef(null);
   const scrollRef = useRef(null);
   const [typed, setTyped] = useState("");
@@ -117,7 +105,7 @@ export function useSearch(placeholder) {
     navigation.setOptions({ headerSearchBarOptions: searchOptions({ placeholder, onChange: setTyped, onOpen: setSearching, ref: field }) });
   }, [navigation, placeholder]);
   useEffect(() => scrollRef.current?.scrollToTop({ animated: false }), [typed]);
-  return { typed, clear: () => field.current?.cancelSearch(), page: { scrollRef, searching, keyboardDismissMode: "on-drag" } };
+  return { typed, clear: () => field.current?.cancelSearch(), page: { scrollRef, searchBar: searching ? barHeight : undefined, keyboardDismissMode: "on-drag" } };
 }
 
 // "Close" on every page of the sheet: iOS's own button on an iPhone or iPad,

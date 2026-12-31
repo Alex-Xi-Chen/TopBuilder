@@ -39,7 +39,8 @@ appId: com.topbuilderhome.app
 - takeScreenshot: search-open
 
 # A word that no dictionary has, letter by letter. What it finds closes the
-# keyboard as it is dragged, and the word is still the one that was typed.
+# keyboard as it is dragged, and the word is still the one that was typed. (On the
+# larger screens the finger is put down below the one guide it finds, on nothing.)
 - runFlow:
     file: parts/type.yaml
     env:
@@ -91,8 +92,8 @@ appId: com.topbuilderhome.app
 - assertVisible: "curbless"
 - takeScreenshot: search-back
 
-# The clear button in the field, which leaves it open, and "Clear search" in the
-# page, which closes it: then the page is as it was at first.
+# The clear button in the field, which leaves it open on an iPhone, and "Clear search"
+# in the page, which closes it: then the page is as it was at first.
 - tapOn: "Clear text"
 - extendedWaitUntil:
     visible: "Start here"
@@ -145,8 +146,8 @@ appId: com.topbuilderhome.app
 - takeScreenshot: search-kept
 - tapOn:
     id: tab-Home
-- scrollUntilVisible:
-    element: "See all, Guides"
+- scrollUntilVisible: # the second guide below the link, so that this is not beneath the tabs
+    element: "How to set a realistic whole-home renovation budget.*"
     speed: 80
 - tapOn: "See all, Guides"
 - extendedWaitUntil:
@@ -164,8 +165,24 @@ appId: com.topbuilderhome.app
     visible: "1 of 36 guides"
     timeout: 15000
 
-# The button beside the field empties and closes it. (From iOS 26 on it is a cross.)
-- tapOn: "Cancel|Close"
+# The button beside the field empties and closes it. (From iOS 26 on it is a cross.) An
+# iPad has none: there a field that is emptied while its keyboard is closed ends the
+# search.
+- runFlow:
+    when:
+      notVisible: "Cancel|Close"
+    commands:
+      - swipe:
+          start: "50%, 45%"
+          end: "50%, 30%"
+          duration: 1500
+      - waitForAnimationToEnd
+      - tapOn: "Clear text"
+- runFlow:
+    when:
+      visible: "Cancel|Close"
+    commands:
+      - tapOn: "Cancel|Close"
 - extendedWaitUntil:
     visible: "Start here"
     timeout: 15000

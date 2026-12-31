@@ -22,14 +22,17 @@ appId: com.topbuilderhome.app
 - waitForAnimationToEnd
 - takeScreenshot: guide-from-home
 
-# Its title goes up behind the bar, and from then on stands in it. Its end is more than
-# 2048 points down, where an iPhone has left out the last lines of texts (withRoom in
-# src/theme.js): there the picture can be compared with the guide's own words.
+# Its title goes up behind the bar, and from then on stands in it. The finger is at the
+# very side: an iPad has nothing there, as the words are in the middle, and yet the page
+# moves. Its end is more than 2048 points down, where an iPhone has left out the last lines
+# of texts (withRoom in src/theme.js): there the picture can be compared with the guide's
+# own words.
 - swipe:
-    start: "50%, 80%"
-    end: "50%, 30%"
+    start: "97%, 80%"
+    end: "97%, 30%"
     duration: 3000
 - waitForAnimationToEnd
+- assertNotVisible: "A budget that survives.*"
 - takeScreenshot: guide-scrolled
 - scrollUntilVisible:
     element: "What older GTA homes hide behind the walls"
@@ -112,8 +115,8 @@ appId: com.topbuilderhome.app
 # beneath the small one, and to its end, where the last line stands above the tab bar;
 # and its top again. A link leads there, not the tab: a tab opened by a link gets a new
 # page.
-- scrollUntilVisible:
-    element: "See all, Guides"
+- scrollUntilVisible: # the second guide below the link, so that this is not beneath the tabs
+    element: "How to set a realistic whole-home renovation budget.*"
     speed: 80
 - tapOn: "See all, Guides"
 - extendedWaitUntil:

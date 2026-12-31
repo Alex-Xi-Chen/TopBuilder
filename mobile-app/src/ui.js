@@ -5,7 +5,6 @@
 import React, { createContext, Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AccessibilityInfo, Alert, Image, Platform, Pressable, ScrollView, StyleSheet, Text as PlainText, useWindowDimensions, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { useHeaderHeight } from "@react-navigation/elements";
 import { useRoute, useScrollToTop } from "@react-navigation/native";
 import { SvgXml } from "react-native-svg";
 import { copy } from "./web/content";
@@ -57,19 +56,28 @@ export const usePageMargin = () => pageMargin(useWindowDimensions().width);
 // it. Nothing tells that offset but the scroll events, as iOS moves the page
 // there by itself: it is the highest one seen before anybody scrolled.
 //
-// While a search is open in the page's bar (`searching`) iOS has taken the title out of
-// it, and the page's top is where the rest of the bar ends.
-export function Screen({ children, wide, scrollRef, searching, contentStyle, onLayout, onContentSizeChange, ...rest }) {
+// While a search is open in the page's bar iOS has taken the title out of it, the large
+// one and the small one, and the page's top is where the rest of the bar ends: `searchBar`
+// is how high the bar is then (see useSearch in nav/header.js). An iPad also ends a search
+// by itself, and tells nobody; but the bar is higher again after that.
+//
+// A phone moves a page only by a finger that is put down on something in it. So
+// something lies behind all of it that reaches beyond its edges: a short page can be
+// dragged below its end too, and one with free sides beside its words.
+const LARGE_TITLE = 52; // iOS's heights of the two titles in a bar, of the small one at least
+const SMALL_TITLE = 44;
+const BEYOND = 4000;
+export function Screen({ children, wide, scrollRef, searchBar = Infinity, contentStyle, onLayout, onContentSizeChange, ...rest }) {
   const { key, name } = useRoute();
   const paddingHorizontal = usePageMargin();
-  const barHeight = useHeaderHeight();
   const view = useRef(null);
   const seen = useRef({ rest: 0, scrolled: false, height: 0, content: 0 }).current;
-  seen.search = searching ? barHeight : 0;
+  seen.searchBar = searchBar;
   const hold = useCallback(
     (element) => {
       if (element) {
-        const top = () => (seen.rest && seen.search ? -seen.search : seen.rest);
+        // A bar that is lower than it is without its large title alone has lost both.
+        const top = () => (seen.searchBar < -seen.rest - LARGE_TITLE - SMALL_TITLE / 2 ? -seen.searchBar : seen.rest);
         const go = (y, animated) => {
           seen.scrolled = true;
           element.scrollTo({ y, animated });
@@ -120,6 +128,7 @@ export function Screen({ children, wide, scrollRef, searching, contentStyle, onL
       }}
       {...rest}
     >
+      <View style={StyleSheet.absoluteFill} hitSlop={BEYOND} collapsable={false} />
       {children}
     </ScrollView>
   );

@@ -91,41 +91,41 @@ final class SwipeTests: XCTestCase {
   func testTheSearchBeginsAtTheTop() throws {
     let app = start()
     continueAfterFailure = true // so that one run tells all that is wrong
-    app.buttons["tab-Guides"].tap()
+    let tab = app.buttons["tab-Guides"]
+    tab.tap()
     let page = app.descendants(matching: .any)["screen-Guides"].firstMatch
     let field = app.searchFields.firstMatch
     let keyboard = app.keyboards.firstMatch
     let clear = app.buttons["Clear text"].firstMatch
+    // A cross from iOS 26 on. An iPad has none: its search ends once the field is emptied
+    // while the keyboard is closed, and then the title is back.
+    let cancel = app.navigationBars.buttons.matching(NSPredicate(format: "label IN {'Cancel', 'Close', 'close'}")).firstMatch
     let first = app.staticTexts["Start here"].firstMatch
     XCTAssertTrue(first.waitForExistence(timeout: 15), "Guides did not open")
     sleep(1) // here and below: until nothing moves any more
     let atFirst = first.frame
-    note("at first: \(field.frame), \(first.frame), \(page.frame)")
 
-    app.swipeUp()
-    sleep(1)
-    note("scrolled: \(field.frame), \(first.frame)")
+    page.swipeUp()
     field.tap()
     field.typeText("wall")
     let count = app.staticTexts["9 of 36 guides"].firstMatch
     XCTAssertTrue(count.waitForExistence(timeout: 15), "nine guides have a wall")
     sleep(1)
     let top = count.frame.minY
-    note("found: \(field.frame), \(count.frame), \(page.frame), \(keyboard.frame)")
     try takePicture("search-from-below")
     XCTAssertEqual(top - field.frame.maxY, 30, accuracy: 15, "what was found does not begin beneath the field")
     XCTAssertEqual(page.frame.maxY, keyboard.frame.minY, accuracy: 60, "the page does not end where the keyboard begins")
 
-    app.swipeUp()
+    page.swipeUp()
     XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5), "the keyboard stays while the page is dragged")
     XCTAssertEqual(field.value as? String, "wall", "dragging the page changes what was typed")
-    app.buttons["tab-Guides"].tap()
+    tab.tap()
     sleep(1)
     XCTAssertEqual(count.frame.minY, top, accuracy: 1, "the tab does not go to the top of what was found")
-    note("the bar: \(app.navigationBars.buttons.allElementsBoundByIndex.map { "\($0.label) \($0.frame)" }), \(page.frame)")
     clear.tap()
     XCTAssertTrue(first.waitForExistence(timeout: 5), "the field's own button does not clear the search")
-    XCTAssertEqual(first.frame.minY, top, accuracy: 1, "without a word the page does not begin at its top")
+    sleep(1)
+    XCTAssertEqual(first.frame.minY, cancel.exists ? top : atFirst.minY, accuracy: 1, "without a word the page does not begin at its top")
 
     for word in ["curbless", "waterproofing"] {
       field.tap()
@@ -136,11 +136,13 @@ final class SwipeTests: XCTestCase {
       XCTAssertEqual(field.value as? String, word, "iOS has changed the word")
       clear.tap()
     }
-    // A cross from iOS 26 on.
-    app.navigationBars.buttons.matching(NSPredicate(format: "label IN {'Cancel', 'Close', 'close'}")).firstMatch.tap()
+    if cancel.exists { cancel.tap() }
     sleep(1)
-    note("at last: \(field.frame), \(first.frame), \(page.frame)")
     XCTAssertEqual(first.frame, atFirst, "after the search the page is not as it was")
+    page.swipeUp()
+    tab.tap()
+    sleep(1)
+    XCTAssertEqual(first.frame, atFirst, "after the search the tab does not go to the top of the page")
   }
 
   @MainActor
@@ -197,12 +199,6 @@ final class SwipeTests: XCTestCase {
     stays(app, after: "a swipe from the edge that was given up")
     draw(from: 0, to: 0.9, in: app)
     XCTAssertTrue(app.navigationBars[home].waitForExistence(timeout: 10), "a swipe from the edge did not go back to Home")
-  }
-
-  // For the log: neither a picture nor a test that passes tells a number.
-  @MainActor
-  private func note(_ words: String) {
-    XCTContext.runActivity(named: words) { _ in }
   }
 
   // Beside the pictures of the flows, under a name that none of them has.
