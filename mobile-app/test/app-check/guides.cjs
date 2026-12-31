@@ -283,7 +283,31 @@ module.exports = {
       }
     }],
 
+    ["on an iPad what there is to read stands in the middle, 760 wide, and no drawing fills the screen", async ({ page, shot }) => {
+      try {
+        await page.setViewportSize({ width: 820, height: 1180 });
+        await goToGuides(page);
+        // A row stands within its group's line.
+        for (const [name, does, what, last, place] of [["GuideType", "guideType", "kitchen", "Open the kitchen checklist", [51, 718]], ["Guide", "guide", "whole-home-budget", "Get matched", [50, 720]]]) {
+          await page.evaluate(([open, id]) => globalThis.__app.open[open](id), [does, what]);
+          await isAt(page, "GuidesTab", ["Guides", name]);
+          const { x, width } = await button(page, name, last).boundingBox();
+          assert.deepEqual([x, width], place, name);
+          await shot(`${name.toLowerCase()}-820`);
+          await back(page).click();
+          await isAt(page, "GuidesTab", ["Guides"]);
+        }
+        await page.setViewportSize({ width: 1032, height: 1376 });
+        const { height } = await button(page, "Guides", "Kitchen, 6 guides").locator("svg").boundingBox();
+        assert.equal(height, 300, "a drawing");
+        await shot("guides-1032");
+      } finally {
+        await page.setViewportSize({ width: 390, height: 844 });
+      }
+    }],
+
     ["Get matched from a guide has its type chosen", async ({ page }) => {
+      await goToGuides(page);
       for (const id of ["bathroom-waterproofing", "commercial-lease-fitout"]) {
         const { category } = byId(id);
         await page.evaluate((guide) => globalThis.__app.open.guide(guide), id);

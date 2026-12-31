@@ -339,7 +339,10 @@ export function Tiles({ children }) {
   );
 }
 
-// A type of project: its drawing, its short name and a second line.
+// A type of project: its drawing, its short name and a second line. Where the tile is wider
+// than on any phone, as in one column on an iPad, the drawing gets no taller than there. It
+// keeps its shape then and is narrower than the tile: so it stands in the middle of a
+// ground of its own.
 export function Tile({ service, detail, onPress }) {
   const name = copy.serviceShort[service];
   return (
@@ -349,7 +352,9 @@ export function Tile({ service, detail, onPress }) {
       accessibilityLabel={[name, detail].filter(Boolean).join(", ")}
       style={({ pressed }) => [styles.tile, pressed && styles.rowPressed]}
     >
-      <Vignette service={service} style={styles.tileArt} />
+      <View style={styles.tileGround}>
+        <Vignette service={service} style={styles.tileArt} />
+      </View>
       <View style={styles.tileWords}>
         <WholeWords columns={useColumns()} less={2 * 12} style={styles.tileName}>{name}</WholeWords>
         {detail ? <Text style={type.second}>{detail}</Text> : null}
@@ -769,7 +774,8 @@ const styles = StyleSheet.create({
   tileLine: { flexDirection: "row", gap: TILE_GAP },
   tileLess: { flex: 1 },
   tile: { flex: 1, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, overflow: "hidden", backgroundColor: colors.paper },
-  tileArt: { borderRadius: 0 },
+  tileGround: { alignItems: "center", backgroundColor: colors.sheet },
+  tileArt: { maxHeight: 300, borderRadius: 0 },
   tileWords: { paddingHorizontal: 12, paddingVertical: 10 },
   tileName: { ...type.row, fontWeight: "600" },
   badge: {
