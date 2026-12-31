@@ -144,6 +144,7 @@ Signed out, first time                  Signed in
 - **Your checklist**: the list in use, with "5 of 18 done", a bar, and "Next: {first item not ticked}". It opens that checklist. When every item is ticked: "All 18 done". When no list is in use, one row: "Start a checklist", "Six lists, from planning to the finishing touches", which opens the Checklists tab.
 - **Guides**: three rows. With a list in use, the first three guides of that type; otherwise the three general ones (contractor-estimates, whole-home-budget, permit-timeline).
 - **3D tour**: a card with the kitchen picture, "Try a 3D tour", "Six example rooms".
+- **"See all"** says to VoiceOver what it opens: "See all, Guides".
 - **Opening the app**: the logo screen stays until the saved ticks have been read, the sign-in is known and, for someone signed in, the reviews have come, but at most one second after the fonts are there. So on a normal connection Home does not rebuild itself under the finger. If the sign-in is still unknown then, a line at the top says "Loading your account…".
 - **Pull to refresh** reloads the requests and the reviews. If that fails, the lists stay and one message says so. The control is there signed out too.
 - Names, titles, types and dates that staff type by hand can be missing: Home uses the same replacements as the lists ("the contractor", "the client", "Match request"), leaves out an empty job title, and shows no "Sent" without a date.

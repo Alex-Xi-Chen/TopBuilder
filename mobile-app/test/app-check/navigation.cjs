@@ -247,7 +247,7 @@ module.exports = {
       await guideLink(on(page, "Guides"), "kitchen-layout").click();
       await isAt(page, "Guides", ["kitchen-layout"]);
       await tab(page, "Home").click();
-      await on(page, "Home").getByRole("link", { name: texts.home.seeAll, exact: true }).click();
+      await on(page, "Home").getByRole("link", { name: `${texts.home.seeAll}, ${copy.nav.guides}`, exact: true }).click();
       await isAt(page, "Guides", []);
       assert.equal(await search(page).inputValue(), "", "no search from before");
       await isAtTop(on(page, "Guides"));

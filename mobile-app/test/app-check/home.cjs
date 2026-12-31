@@ -270,7 +270,7 @@ module.exports = {
       await pull(page);
       const next = [home.toDo, "See all 5", ...(await jobOf(page, 7)), ...(await jobOf(page, 6)), ...(await toDo(page, ["job-hidden"])).slice(1)];
       await says(page, next, begun(3), await requests(page), kitchen(2), tour);
-      await link(page, "See all 5").click();
+      await link(page, "See all 5, To do").click();
       await isAt(page, "HomeTab", ["Home", "Reviews"]);
       await back(page).click();
       await button(page, (await jobOf(page, 6)).join(", ")).click();
@@ -338,10 +338,10 @@ module.exports = {
       await back(page).click();
       await isAt(page, "HomeTab", ["Home"]);
       assert.equal(await onHome(page).evaluate((screen) => screen.scrollTop), place, "Home is where it was left");
-      await link(page, "See all").first().click();
+      await link(page, "See all, Your requests").click();
       assert.equal((await isAt(page, "HomeTab", ["Home", "Requests"])).params?.requestId, undefined);
       await back(page).click();
-      await link(page, "See all").last().click();
+      await link(page, "See all, Guides").click();
       await isAt(page, "GuidesTab", ["Guides"]);
       await goHome(page);
     }],

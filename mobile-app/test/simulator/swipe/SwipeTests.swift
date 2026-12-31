@@ -69,7 +69,7 @@ final class SwipeTests: XCTestCase {
     XCTAssertLessThan(words.frame.minY - title.frame.maxY, 260, "the drawing takes more room than it has")
     // XCTest lists a title twice, and the tab has the same name: a title begins where
     // the page's words do.
-    let link = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "See all")).firstMatch.frame
+    let link = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "See all, Guides")).firstMatch.frame
     let titles = app.staticTexts.matching(NSPredicate(format: "label == %@", "Guides")).allElementsBoundByIndex.map(\.frame).filter { abs($0.minX - words.frame.minX) < 1 }
     XCTAssertFalse(titles.isEmpty, "the guides have no title")
     for one in titles {

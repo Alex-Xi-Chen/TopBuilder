@@ -93,9 +93,9 @@ appId: com.topbuilderhome.app
 # stands above the tab bar; and its top again. A link leads there, not the tab:
 # a tab opened by a link gets a new page.
 - scrollUntilVisible:
-    element: "See all"
+    element: "See all, Guides"
     speed: 80
-- tapOn: "See all"
+- tapOn: "See all, Guides"
 - extendedWaitUntil:
     visible: "Search guides"
     timeout: 15000

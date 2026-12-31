@@ -171,10 +171,11 @@ export function Actions({ children, style }) {
 
 // A link. On its own (the default) it is at least 44 points tall to touch, as a
 // button is: the room above and below the words is part of it. It sizes itself to
-// its words, at the start of its line, and `style` places it. `inline` for a link
-// inside a sentence's Text: then it is a Text of its own in that Text, with the
-// sentence's size, and `style` goes to its words.
-export function LinkText({ children, onPress, style, inline }) {
+// its words, at the start of its line, and `style` places it. `label` is what VoiceOver
+// says in the words' place, and begins with them. `inline` for a link inside a
+// sentence's Text: then it is a Text of its own in that Text, with the sentence's size,
+// and `style` goes to its words.
+export function LinkText({ children, onPress, style, label, inline }) {
   if (inline) {
     return (
       <Text onPress={onPress} accessibilityRole="link" style={[styles.link, style]}>
@@ -183,7 +184,7 @@ export function LinkText({ children, onPress, style, inline }) {
     );
   }
   return (
-    <Pressable onPress={onPress} accessibilityRole="link" style={({ pressed }) => [styles.linkAlone, pressed && styles.faded, style]}>
+    <Pressable onPress={onPress} accessibilityRole="link" accessibilityLabel={label} style={({ pressed }) => [styles.linkAlone, pressed && styles.faded, style]}>
       <Text style={[type.row, styles.link]}>{children}</Text>
     </Pressable>
   );
@@ -226,7 +227,8 @@ export const InGroup = createContext(false);
 
 // Rows that belong together: a white box, with thin lines between them. `action`
 // is a link beside the title, [its words, what it does], or without the second just
-// the words, such as how many are done; `note` is small print under the box.
+// the words, such as how many are done; `note` is small print under the box. The link's
+// words, such as "See all", do not say what it opens: so VoiceOver says the title too.
 //
 // The link is 44 points tall to be touched, and takes the room of its words only: what
 // it has above and below them lies over the empty room around, or a title with a link
@@ -241,7 +243,11 @@ export function Group({ title, action, note, children }) {
       {title || action ? (
         <View style={styles.groupHead}>
           {title ? <Heading style={styles.groupTitle}>{title}</Heading> : null}
-          {action?.[1] ? <LinkText onPress={action[1]} style={[styles.titleLink, { marginVertical: around }]}>{action[0]}</LinkText> : action ? <Text style={[type.second, styles.shrinks]}>{action[0]}</Text> : null}
+          {action?.[1] ? (
+            <LinkText onPress={action[1]} label={[action[0], title].filter(Boolean).join(", ")} style={[styles.titleLink, { marginVertical: around }]}>{action[0]}</LinkText>
+          ) : action ? (
+            <Text style={[type.second, styles.shrinks]}>{action[0]}</Text>
+          ) : null}
         </View>
       ) : null}
       {rows.length ? (
