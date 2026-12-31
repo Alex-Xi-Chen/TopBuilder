@@ -5,7 +5,7 @@
 // sync-web. Report and Block, which only the app has, are here too (see
 // moderation.js).
 import React from "react";
-import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { copy } from "./web/content";
 import { useApp } from "./app-context";
@@ -15,6 +15,7 @@ import { authorOf, blockedAuthor, blockNotice, moderationCopy, reportable, sende
 import { open } from "./nav/open";
 import { wellFormed } from "./reviews-data";
 import { sendDocument } from "./services";
+import { useTextSize } from "./text-size";
 import { colors, LARGE_TEXT_SCALE, radius, type } from "./theme";
 import { ask, H3, Text } from "./ui";
 
@@ -96,7 +97,7 @@ const BAR_VALUE_WIDTH = 28;
 // across lines and the bars still line up; at the accessibility text sizes,
 // where a row cannot hold both and a bar, each label goes above its bar.
 export function ScoreBars({ labels, scores, digits = 1 }) {
-  const { fontScale } = useWindowDimensions();
+  const fontScale = useTextSize();
   const stacked = fontScale > LARGE_TEXT_SCALE;
   return (
     <View style={styles.bars}>
@@ -238,7 +239,7 @@ export function ReviewPair({ children }) {
 // accessibility text sizes the rating goes above the words, as a score's
 // label goes above its bar: beside it, they would have a few letters a line.
 export function ClientRatingCard({ rating, note, none }) {
-  const { fontScale } = useWindowDimensions();
+  const fontScale = useTextSize();
   const stacked = fontScale > LARGE_TEXT_SCALE;
   return (
     <View style={styles.client}>

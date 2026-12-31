@@ -1,7 +1,7 @@
 // Home: the person's own renovation. What it shows, and the words, are worked out in
 // home-view.js; here they are drawn, and pressed.
 import React, { useCallback, useContext, useRef, useState } from "react";
-import { Pressable, RefreshControl, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Pressable, RefreshControl, StyleSheet, View } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import { BegunRequest } from "../app-context";
 import { texts } from "../app-copy";
@@ -10,6 +10,7 @@ import { open } from "../nav/open";
 import { useReviews } from "../reviews-store";
 import { account, checklists, messages, requests } from "../stores";
 import { useStore } from "../stores/use-store";
+import { useTextSize } from "../text-size";
 import { colors, LARGE_TEXT_SCALE, radius, type } from "../theme";
 import { Bar, Button, Group, HouseDrawing, Icon, Row, Screen, Text, WholeWords } from "../ui";
 import { copy } from "../web/content";
@@ -25,7 +26,7 @@ export function HomeScreen() {
   const sent = useStore(requests.store);
   const lists = useStore(checklists.store);
   const { reviews, sending, unsent, now, reloadReviews } = useReviews();
-  const { fontScale } = useWindowDimensions();
+  const fontScale = useTextSize();
   const view = homeView({
     now,
     account: { ready: known, uid },

@@ -10,7 +10,7 @@
 // in the request: in a bar at the foot of the screen, or, with the larger
 // accessibility text sizes, in the profile itself (see RequestBar).
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { AppState, Pressable, RefreshControl, StyleSheet, useWindowDimensions, View } from "react-native";
+import { AppState, Pressable, RefreshControl, StyleSheet, View } from "react-native";
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import { copy } from "../web/content";
 import { summarize, toMillis } from "../web/reviews";
@@ -18,6 +18,7 @@ import { useApp } from "../app-context";
 import { onReturnToForeground } from "../foreground";
 import { moderationCopy } from "../moderation";
 import { plain, ReportButton, ScoreBars, Stars, useReportOrBlock } from "../review-parts";
+import { useTextSize } from "../text-size";
 import { colors, fonts, LARGE_TEXT_SCALE, radius, type } from "../theme";
 import { Button, H2, H3, P, PageTitle, Screen, Text, usePageMargin } from "../ui";
 import { formatMonth, serviceLabel } from "./shared";
@@ -85,7 +86,7 @@ const toneOf = (uid) => tones[[...uid].reduce((sum, char) => sum + char.charCode
 export function ContractorScreen({ route }) {
   const { nav, reviewsData, toast } = useApp();
   const navigation = useNavigation();
-  const { fontScale } = useWindowDimensions();
+  const fontScale = useTextSize();
   const live = copy.liveReviews;
   const uid = route.params?.uid;
   const [shown, setShown] = useState(() => shownFirst(uid));

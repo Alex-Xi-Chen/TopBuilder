@@ -5,6 +5,7 @@ import { MATCH_ID, parsePostal, serviceKeys } from "../web/data";
 import { useApp } from "../app-context";
 import { Field, FieldError } from "../fields";
 import { sendDocument, displayName } from "../services";
+import { useTextSize } from "../text-size";
 import { colors, LARGE_TEXT_SCALE, radius, type } from "../theme";
 import { Actions, Button, Card, H2, Icon, LinkText, Notice, Options, P, PageHead, PageTitle, Screen, SidePanel, Small, Text, Vignette } from "../ui";
 import { isEmail } from "./shared";
@@ -63,7 +64,8 @@ export function LegalLinks() {
 export function MatchScreen() {
   const app = useApp();
   const { match, setMatch } = app;
-  const { width, fontScale } = useWindowDimensions();
+  const { width } = useWindowDimensions();
+  const fontScale = useTextSize();
   const scrollRef = useRef(null);
   const [sending, setSending] = useState(false);
   const user = app.user;

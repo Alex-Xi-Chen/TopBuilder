@@ -15,8 +15,8 @@ const { guides } = require("../../src/web/guides.js");
 const { REVIEW_DAYS } = require("../../src/web/reviews.js");
 const { BUSINESS, DAY, deadlineOf, drafts, jobPlan, NOW, requestPlan, seed, seedRequests, titleOf } = require("./data.cjs");
 const {
-  appTab, back, close, countLoads, day, fillReview, forRequests, forReviews, hurry, isAt, isPulled, leftAtThat, lines, liteRead, lose, passTime, pullDown,
-  quietly, readsSettled, says, scrollView, sendReview, shown, signIn, signOut, toast, toAuth, toFirestore, until,
+  appTab, back, close, countLoads, day, fillReview, forRequests, forReviews, hurry, iconSizes, isAt, isPulled, leftAtThat, lines, liteRead, lose, passTime,
+  pullDown, quietly, readsSettled, says, scrollView, sendReview, shown, signIn, signOut, toast, toAuth, toFirestore, until, withTextSize,
 } = require("./page.cjs");
 
 const { home } = texts;
@@ -166,6 +166,25 @@ module.exports = {
       } finally {
         await page.setViewportSize({ width: 390, height: 844 });
       }
+    }],
+
+    ["with text twice as large: no drawing, the rows' marks grow too, no word is broken", async ({ page, shot }) => {
+      const chevrons = (size) => Array(4).fill(size); // of the checklist and the three guides
+      try {
+        await withTextSize(page, 2, async () => {
+          await until(async () => (await house(page).count()) === 0, { timeout: 3000, what: "the drawing to make room for the words" });
+          await says(page, home.lead, match, noList, general, tour);
+          assert.deepEqual(await iconSizes(onHome(page)), chevrons(28.8));
+          for (const width of [390, 320]) {
+            await page.setViewportSize({ width, height: 844 });
+            await shot(`large-text-${width}`);
+          }
+        });
+      } finally {
+        await page.setViewportSize({ width: 390, height: 844 });
+      }
+      assert.equal(await house(page).count(), 1);
+      assert.deepEqual(await iconSizes(onHome(page)), chevrons(18));
     }],
 
     ["a page begins where iOS begins its large title, also when the window changes while it is open", async ({ page }) => {

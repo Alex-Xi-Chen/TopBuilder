@@ -1,11 +1,12 @@
 // Guides: the first page of their tab with the search in its bar, the six guides of a type of
 // project, and a guide. What the search finds is in ../guide-search.js.
 import React, { useEffect } from "react";
-import { StyleSheet, useWindowDimensions, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { texts } from "../app-copy";
 import { countText, guidesOf, searchGuides, startHere } from "../guide-search";
 import { useSearch, useTitleOnceGone } from "../nav/header";
 import { open } from "../nav/open";
+import { useTextSize } from "../text-size";
 import { colors, markSize, radius, type } from "../theme";
 import { announce, Beside, Button, Group, Heading, Icon, PageTitle, Photo, Row, Screen, SmallPrint, Text, Tile, Tiles } from "../ui";
 import { copy } from "../web/content";
@@ -100,7 +101,7 @@ export function GuideScreen({ route }) {
 function Guide({ guide: { id, title, summary, category, sections, takeaways } }) {
   const onTitle = useTitleOnceGone(title);
   const others = guidesOf(category).filter((other) => other.id !== id);
-  const tick = markSize(20, useWindowDimensions().fontScale);
+  const tick = markSize(20, useTextSize());
   return (
     <Screen>
       <PageTitle onLayout={onTitle}>{title}</PageTitle>

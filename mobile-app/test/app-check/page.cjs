@@ -177,6 +177,10 @@ async function iconsAreSilent(page) {
   assert.deepEqual(spoken.split("\n").filter((line) => /[\u{E000}-\u{F8FF}]/u.test(line)), [], "an icon is read out");
 }
 
+// How large the icons in a part of a page are, from the first to the last.
+const iconSizes = (part) =>
+  part.locator('[dir="auto"]').evaluateAll((all) => all.filter(({ textContent }) => /[\u{E000}-\u{F8FF}]/u.test(textContent)).map((icon) => parseFloat(getComputedStyle(icon).fontSize)));
+
 // A line whose parts go under each other when they do not fit side by side
 // (flexWrap) never does so on a phone while only one of them can both grow and
 // shrink. Yoga, which lays out a phone's pages, takes that one for 0 points wide to
@@ -210,9 +214,10 @@ const report = { minHeight: 44, marginTop: -10, marginBottom: -12 }; // under a 
 const oldTick = { gap: 12, paddingVertical: 2 };
 const OLD = { breaks: [chip, question, report], low: [chip, oldTick] };
 
-// What a picture of the web build does not show, as text never grows or shrinks there,
-// or what is easily overlooked in one. Asked of all that the app draws on the page in
-// front, also further down than the picture goes, and in a message or a question over it:
+// What a picture of the web build does not show, as its text grows only while a step has it
+// so (withTextSize) and never shrinks, or what is easily overlooked in one. Asked of all that
+// the app draws on the page in front, also further down than the picture goes, and in a
+// message or a question over it:
 //
 //   cut     a text without the sliver of room beneath it, without which an iPhone can
 //           leave out its last line (withRoom in src/theme.js)
@@ -220,6 +225,13 @@ const OLD = { breaks: [chip, question, report], low: [chip, oldTick] };
 //           the phone's text size until a word no longer fits on a line and breaks in the
 //           middle (WholeWords in src/ui.js). A row's second line may. What is a link is
 //           not asked, so the rows of 1.2.0 (ListLink) are not either: they still break
+//   broken  one of the same with a word in two lines at the text size it has now, as its line
+//           has less room than the app reckoned with. For this they are all set in the widest
+//           of the app's fonts, by which it reckons (wholeWords in src/theme.js), as this
+//           machine has another font than a phone. And they may get narrower than their longest
+//           word, as on a phone: a browser would let the word stick out
+//   beyond  a text, an icon or what is pressed that reaches beyond the side of its page or of
+//           the box around it, where it is cut off. Not in a line that can be moved sideways
 //   fixed   what is pressed, has words, and a height of its own that does not grow
 //   pale    a text with less contrast than 4.5 to 1 to what it stands on, or the words that
 //           stand in a field while it is empty
@@ -268,15 +280,49 @@ async function fitsAPhone(page) {
     const inkOfEmpty = (field) => __given(field).placeholderTextColor ?? (field.placeholder ? "rgba(60, 60, 67, 0.3)" : undefined);
     const inks = [...[...written, ...fields].map((part) => [part, contrast(part)]), ...fields.map((field) => [field, contrast(field, inkOfEmpty(field))])];
 
+    // A word has a box in each line that it stands in.
+    const inTwoLines = (text) => {
+      const [nodes, word] = [document.createTreeWalker(text, NodeFilter.SHOW_TEXT), document.createRange()];
+      while (nodes.nextNode()) {
+        for (const { 0: { length }, index } of nodes.currentNode.data.matchAll(/[^\s-]+/g)) {
+          word.setStart(nodes.currentNode, index);
+          word.setEnd(nodes.currentNode, index + length);
+          if (new Set([...word.getClientRects()].map(({ top }) => top)).size > 1) return true;
+        }
+      }
+      return false;
+    };
+    const withWidestWords = (texts, ask) => {
+      const styles = texts.map((text) => text.style.cssText);
+      for (const text of texts) text.style.cssText += "; font-family: Archivo-Bold !important; font-weight: normal !important; min-width: 0 !important";
+      const answer = ask(texts);
+      texts.forEach((text, index) => (text.style.cssText = styles[index]));
+      return answer;
+    };
+    const isCutOff = (part) => {
+      const { left, right } = part.getBoundingClientRect();
+      const reachesOut = (from, to) => left < from - 0.5 || right > to + 0.5;
+      for (let box = part.parentElement; box; box = box.parentElement) {
+        const { overflowX } = getComputedStyle(box);
+        if (["auto", "scroll"].includes(overflowX)) return false;
+        const sides = box.getBoundingClientRect();
+        if (overflowX !== "visible" && reachesOut(sides.left, sides.right)) return true;
+      }
+      return reachesOut(0, innerWidth);
+    };
+
     const found = {
       cut: textsIn(...pages).filter((text) => Math.round((parseFloat(getComputedStyle(text).paddingBottom) % 1) * 1000) !== 10).map(nameOf),
       // (A word of three letters fits at any size.)
       breaks: [...headings, ...buttons].filter((text) => /\p{L}{4}/u.test(text.textContent) && !(__given(text).maxFontSizeMultiplier >= 1)).map(nameOf),
+      broken: withWidestWords([...headings, ...buttons], (texts) => texts.filter(inTwoLines)).map(nameOf),
+      beyond: [...drawn('[dir="auto"]'), ...pressed].filter(isCutOff).map(nameOf),
       fixed: pressed.filter((part) => inWords(part) && ["height", "maxHeight"].some((key) => typeof __given(part).style[key] === "number")).map(nameOf),
       pale: inks.filter(([, much]) => !(much >= 4.5)).map(([part, much]) => `${much.toFixed(2)}: ${nameOf(part)}`),
       low: pressed.filter((part) => heightOf(part) < 43.99 && !isOld("low", part)).map((part) => `${heightOf(part).toFixed(1)}: ${nameOf(part)}`),
     };
     if (!written.length) found.unread = ["no text at all"];
+    if (![...document.fonts].some(({ family, status }) => /^"?Archivo-Bold"?$/.test(family) && status === "loaded")) found.unread = ["the widest font is not there"];
     return Object.fromEntries(Object.entries(found).filter(([, names]) => names.length).map(([kind, names]) => [kind, [...new Set(names)]]));
   }, OLD);
   // What has just been pressed is paler for a moment.
@@ -288,6 +334,18 @@ async function fitsAPhone(page) {
   }
   const told = Object.entries(found).map(([kind, names]) => `${kind}: ${names.slice(0, 8).join(" | ")}${names.length > 8 ? ` | and ${names.length - 8} more` : ""}`);
   assert.ok(!told.length, ["it does not fit a phone (see fitsAPhone)", ...told].join("\n"));
+}
+
+// Has the app draw its texts `size` times as large as they are, as on a phone whose person
+// wants them so, for as long as `work` takes (see src/text-size.js).
+async function withTextSize(page, size, work) {
+  const set = (to) => page.evaluate((given) => globalThis.__app.textSize(given), to);
+  await set(size);
+  try {
+    await work();
+  } finally {
+    await set(null);
+  }
 }
 
 // Takes one phone's screenshots, numbered in the order taken: `${place}-01-…`.
@@ -606,7 +664,7 @@ const hurry = (page, ms) =>
 
 module.exports = {
   accountOf, appHolds, appTab, awayAndBack, back, bodyOf, camera, card, close, connect, countLoads, day, dialog, fillReview, forRequests, forReviews,
-  fromStorage, groupsShown, hurry, inFront, isAt, isPulled, leftAtThat, lines, listLink, liteRead, loadsInVain, lose, measure, notLoaded, onScreen,
+  fromStorage, groupsShown, hurry, iconSizes, inFront, isAt, isPulled, leftAtThat, lines, listLink, liteRead, loadsInVain, lose, measure, notLoaded, onScreen,
   openAccount, openReviews, pageShows, passTime, pullDown, quietly, readsSettled, reportButtons, says, scrollView, searchField, sendReview, shown,
-  showProps, signIn, signOut, toast, toAssistant, toAuth, toFirestore, toTop, until, view, withBadge, writeButton,
+  showProps, signIn, signOut, toast, toAssistant, toAuth, toFirestore, toTop, until, view, withBadge, withTextSize, writeButton,
 };

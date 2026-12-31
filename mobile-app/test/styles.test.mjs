@@ -87,7 +87,7 @@ test("every text has that room", () => {
   assert.deepEqual(got([{ fontSize: 17, paddingBottom: 1 }, [false, [{ paddingBottom: 16 }]]]), { fontSize: 17, paddingBottom: 16 + sliver });
   assert.deepEqual(using(/import \{[^}]*\bText\b[^}]*\} from "react-native"/), ["src/ui.js"]);
   assert.deepEqual(using(/Animated\.Text/), []);
-  assert.deepEqual(parts.match(/<PlainText[^>]*>/g), ['<PlainText lineBreakStrategyIOS="standard" {...rest} style={withRoom(style)} />']);
+  assert.deepEqual(parts.match(/<PlainText[^>]*>/g), ['<PlainText lineBreakStrategyIOS="standard" {...rest} style={withRoom(useGrown(style, rest.maxFontSizeMultiplier))} />']);
 });
 
 // Its lines grow with the phone's text size and the height does not: sooner or later
@@ -112,6 +112,13 @@ test("what is pressed is tall enough with small text too", () => {
   assert.deepEqual(Object.fromEntries(["button", "buttonSmall", "linkAlone", "row"].map((name) => [name, least("src/ui.js", name)])), { button: 50, buttonSmall: 44, linkAlone: 44, row: 52 });
   assert.deepEqual(Object.fromEntries(["input", "tick", "tickRow"].map((name) => [name, least("src/fields.js", name)])), { input: 50, tick: 44, tickRow: 52 });
   assert.deepEqual([least("src/screens/home.js", "match"), least("src/screens/tour.js", "card")], [64, 52], "the orange block, and the way into the tour");
+});
+
+// The web build has no text size of its own. The browser check gives it one, and sees only
+// what asks for it there: what asks the window by itself stays as it is for the check, whatever
+// becomes of it on a phone.
+test("the phone's text size is asked for in one place", () => {
+  assert.deepEqual(using(/fontScale[^;]*useWindowDimensions|useWindowDimensions[^;]*fontScale|getFontScale/), ["src/text-size.js"]);
 });
 
 // An icon is a sign of a font, and would be read out with the words of the row or

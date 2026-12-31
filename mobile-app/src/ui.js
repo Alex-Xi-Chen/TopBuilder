@@ -11,6 +11,7 @@ import { copy } from "./web/content";
 import { houseSection, messageArt, vignette } from "./web/drawing";
 import { houseWithoutWords, nativeSvg } from "./svg";
 import { emulatorHost } from "./test-build";
+import { useGrown, useTextSize } from "./text-size";
 import { colors, LARGE_TEXT_SCALE, markSize, pageMargin, radius, type, wholeWords, withRoom } from "./theme";
 
 export const photos = {
@@ -25,7 +26,7 @@ export const photos = {
 // Every text in the app: React Native's own can lose its last line on an iPhone. And iOS
 // breaks its lines as in its own apps, where it can without a single word on the last one.
 export function Text({ style, ...rest }) {
-  return <PlainText lineBreakStrategyIOS="standard" {...rest} style={withRoom(style)} />;
+  return <PlainText lineBreakStrategyIOS="standard" {...rest} style={withRoom(useGrown(style, rest.maxFontSizeMultiplier))} />;
 }
 
 // An icon. It is drawn with a font, and to VoiceOver its sign would be a word of
@@ -229,7 +230,7 @@ export function LinkText({ children, onPress, style, label, inline }) {
 // What stands beside the first line of a text in the style `look`, such as an icon:
 // in the middle of that line at every text size.
 export function Beside({ look, children }) {
-  const { fontScale } = useWindowDimensions();
+  const fontScale = useTextSize();
   return <View style={[styles.beside, { height: look.lineHeight * fontScale }]}>{children}</View>;
 }
 
@@ -238,7 +239,7 @@ export function Beside({ look, children }) {
 // picture and take the whole line. The picture is for the eye only.
 const LONG_WORD = 120; // points, in a row's title
 export function Pictured({ picture, children }) {
-  const { fontScale } = useWindowDimensions();
+  const fontScale = useTextSize();
   return (
     <View style={styles.pictured}>
       {picture ? <View aria-hidden style={styles.shrinks}>{picture}</View> : null}
@@ -272,7 +273,7 @@ export const InGroup = createContext(false);
 // for what stands at the start of a line that can wrap: hence `titleLink`.)
 export function Group({ title, action, note, children }) {
   const rows = React.Children.toArray(children);
-  const { fontScale } = useWindowDimensions();
+  const fontScale = useTextSize();
   const around = Math.min(0, (type.row.lineHeight * fontScale - styles.linkAlone.minHeight) / 2);
   return (
     <View style={styles.group}>
@@ -303,7 +304,7 @@ export function Group({ title, action, note, children }) {
 // slides in: `opens={false}` for a row that does something else. VoiceOver says the
 // words in one, or `label` in their place; pictures and `children` are not spoken.
 export function Row({ title, detail, value, left, badge, onPress, opens = true, danger, label, children }) {
-  const { fontScale } = useWindowDimensions();
+  const fontScale = useTextSize();
   const chevron = markSize(18, fontScale);
   const less = 2 * 16 + 12 + chevron; // the room at its sides, and the chevron
   const inside = (
@@ -331,7 +332,7 @@ export function Row({ title, detail, value, left, badge, onPress, opens = true, 
 
 // Tiles in two columns, or one below the other with the accessibility text sizes.
 const TILE_GAP = 12;
-const useColumns = () => (useWindowDimensions().fontScale > LARGE_TEXT_SCALE ? 1 : 2);
+const useColumns = () => (useTextSize() > LARGE_TEXT_SCALE ? 1 : 2);
 export function Tiles({ children }) {
   const across = useColumns();
   const tiles = React.Children.toArray(children);

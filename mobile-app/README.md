@@ -38,6 +38,7 @@ index.js                   Registers the app
 App.js                     Tabs, navigation, sign-in state, checklist ticks
 src/colors.js              Colours
 src/theme.js               Fonts, type sizes, corners
+src/text-size.js           How large the phone's text is
 src/opening.js             How long the logo stays as the app opens
 src/home-view.js           What Home shows, and its words
 src/guide-search.js        Which guides the search finds, those of a type, and the three to start with
@@ -110,7 +111,7 @@ cd ..
 npm --prefix test/rules run check:app
 ```
 
-With `EXPO_PUBLIC_FIREBASE_EMULATOR` set when the app is built (`src/test-build.js`), `src/firebase.js` uses the project `demo-topbuilder` and connects to the emulators on that host (Auth on port 9099, Firestore on 8085), and the assistant's questions go to a stand-in for its service there (port 8790, `test/app-check/assistant-stand-in.cjs`), so nothing reaches the real project or the real service. Release builds never set it. `dist-test/` and the check's screenshots (`test/shots/`) are not committed.
+With `EXPO_PUBLIC_FIREBASE_EMULATOR` set when the app is built (`src/test-build.js`), `src/firebase.js` uses the project `demo-topbuilder` and connects to the emulators on that host (Auth on port 9099, Firestore on 8085), and the assistant's questions go to a stand-in for its service there (port 8790, `test/app-check/assistant-stand-in.cjs`), so nothing reaches the real project or the real service. Such a build also has handles for the check on `globalThis.__app`: among others `textSize(2)`, which makes the web build's text twice as large, as a phone's settings do, and `said()`, what the app has had VoiceOver say. Release builds never set it. `dist-test/` and the check's screenshots (`test/shots/`) are not committed.
 
 ## App Store screenshots
 

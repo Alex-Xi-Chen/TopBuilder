@@ -61,8 +61,7 @@ export const type = {
   lead: { ...body, color: colors.ink2 },
 };
 
-// The phone's text size, as React Native gives it (useWindowDimensions()
-// .fontScale, by which it multiplies every text's size), beyond which a few
+// The phone's text size (useTextSize in text-size.js), beyond which a few
 // layouts change for the accessibility text sizes: iOS's largest standard
 // size is 1.353 and its first accessibility size 1.786; Android's sizes go up
 // to 1.3, and since Android 14 on from 1.5 to 2. A row of label, bar and

@@ -10,7 +10,7 @@ const { countText, guidesOf, searchGuides } = require("../../src/guide-search.js
 const { copy } = require("../../src/web/content.js");
 const { serviceImage, serviceKeys } = require("../../src/web/data.js");
 const { guides } = require("../../src/web/guides.js");
-const { appTab, back, close, isAt, onScreen, says, searchField, shown, until } = require("./page.cjs");
+const { appTab, back, close, iconSizes, isAt, onScreen, says, searchField, shown, until, withTextSize } = require("./page.cjs");
 
 const byId = (id) => guides.find((guide) => guide.id === id);
 const titleOf = (id) => byId(id).title;
@@ -315,6 +315,45 @@ module.exports = {
       } finally {
         await page.setViewportSize({ width: 390, height: 844 });
       }
+    }],
+
+    ["with text twice as large: one tile on a line, the marks grow too, no word is broken", async ({ page, shot }) => {
+      const inBoth = async (work) => {
+        for (const width of [390, 320]) {
+          await page.setViewportSize({ width, height: 844 });
+          await work(width);
+        }
+      };
+      await goToGuides(page);
+      try {
+        await withTextSize(page, 2, async () => {
+          const tiles = () => Promise.all(types.map((type) => button(page, "Guides", `${type}, 6 guides`).boundingBox()));
+          await inBoth(async (width) => {
+            await until(async () => (await tiles())[0].width === width - 32, { timeout: 3000 }).catch(() => {});
+            const boxes = await tiles();
+            assert.deepEqual(boxes.map((box) => [box.x, box.width]), types.map(() => [16, width - 32]), `the tiles in a window of ${width}`);
+            assert.ok(boxes.every(({ y }, index) => !index || y > boxes[index - 1].y + boxes[index - 1].height), "each below the one before");
+            await shot(`overview-large-${width}`);
+          });
+          assert.deepEqual(await iconSizes(on(page, "Guides")), startHere.map(() => 28.8), "the chevrons");
+
+          // The type and the guide with the longest words.
+          await page.evaluate(() => globalThis.__app.open.guideType("bathroom"));
+          await isAt(page, "GuidesTab", ["Guides", "GuideType"]);
+          await inBoth((width) => shot(`type-large-${width}`));
+          const guide = byId("bathroom-waterproofing");
+          await page.evaluate((id) => globalThis.__app.open.guide(id), guide.id);
+          await isAt(page, "GuidesTab", ["Guides", "GuideType", "Guide"]);
+          await inBoth((width) => shot(`guide-large-${width}`));
+          // The ticks of the key points, then the chevrons: the checklist's and the five others'.
+          assert.deepEqual(await iconSizes(on(page, "Guide")), [...guide.takeaways.map(() => 32), ...Array(6).fill(28.8)]);
+        });
+      } finally {
+        await page.setViewportSize({ width: 390, height: 844 });
+      }
+      await back(page).click();
+      await back(page).click();
+      await isAt(page, "GuidesTab", ["Guides"]);
     }],
 
     ["Get matched from a guide has its type chosen", async ({ page }) => {
