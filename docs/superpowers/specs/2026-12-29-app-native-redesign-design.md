@@ -655,7 +655,7 @@ None of the three holds everywhere, so five more were tried.
 | | 27.0 | yes, the same | yes, the same | yes, the same | yes, the same; built with 27.1, a thin line stays above it | yes, the same |
 | | iPad | yes, the same | yes, the same | yes, the same | yes, the same | yes, the same |
 
-With `ink` (and `edge`) on 26.5 and the iPad the first few points of the page below the bar are a little paler: iOS's own soft edge.
+With `ink` (and `edge`) on 26.5 and the iPad the first few points of the page below the bar are a little paler: iOS's own soft edge. Over a darker part of a page it is a little darker instead: seen on 26.5 under Home's bar, where the orange block goes beneath it, for some 30 points (`home-large-list` of run 52879735460).
 
 ### Bars of opened pages and of the sheet
 

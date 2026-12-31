@@ -7,7 +7,10 @@ appId: com.topbuilderhome.app
 - runFlow: parts/start.yaml
 
 # Somebody new. Let go, the page goes back to its top by itself. As nobody is
-# signed in, there was nothing to load, and there is nothing to say.
+# signed in, there was nothing to load, and there is nothing to say. (That this
+# finger does begin to load the page again, no picture here can show: it is over
+# too soon. In run 52847627151, with an app that took five seconds for it, the
+# same finger set the wheel above the title turning on all four.)
 - extendedWaitUntil:
     visible: "TopBuilder helps you plan a renovation.*"
     timeout: 15000

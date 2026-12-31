@@ -6,7 +6,8 @@ appId: com.topbuilderhome.app
 - runFlow: parts/start.yaml
 
 # A guide from far down on Home. A swipe to the right goes back to Home, at the
-# place where it was left. (Scrolled faster, a small phone would pass by the
+# place where it was left. (`scroll` leaves it at its end: an iPad shows the row
+# before anything was scrolled. Scrolled faster, a small phone would pass by the
 # row.) Before iOS 26 it has to come from the edge, and iOS does not take
 # Maestro's finger for one that does, in Apple's own Settings no more than here:
 # there the arrow goes back, and ../swipe/ tries the swipe from the edge.
@@ -14,6 +15,7 @@ appId: com.topbuilderhome.app
     element: "How to set a realistic whole-home renovation budget.*"
     centerElement: true
     timeout: 90000
+- scroll
 - waitForAnimationToEnd
 - takeScreenshot: home-left # to compare swipe-back with
 - tapOn: "How to set a realistic whole-home renovation budget.*"
