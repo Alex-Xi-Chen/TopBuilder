@@ -49,11 +49,12 @@
 // For large text, end the file's name in -large: the flow then runs at the text
 // size accessibility-large.
 //
-// For steps that only some systems take, OS is the version of iOS:
+// For steps that only some simulators take, OS is the version of iOS and DEVICE the kind
+// of phone in Apple's words, such as "iPhone 17" or "iPad Air 11-inch (M4)":
 //
 //   - runFlow:
 //       when:
-//         true: ${OS >= 26}
+//         true: ${OS >= 26 && !DEVICE.startsWith("iPad")}
 //       commands:
 //         - swipe: ...
 //
@@ -419,7 +420,7 @@ const ENDED = /^\[(Passed|Failed)\] (\S+) \(([^)]*)\)(?: \((.*?)\)?)?$/;
 // that Maestro told of as passed and whose pictures are there, `time`, and `why`
 // it is not good. The pictures go to `pictures`, and `tell(what, lines)` hears
 // more than fits a line.
-async function callMaestro(flows, { folder, phone, system, pictures, limits, end, tell }) {
+async function callMaestro(flows, { folder, phone, system, device, pictures, limits, end, tell }) {
   // A folder inside one of ours, because Maestro tidies the one above its own.
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "walk-"));
   const saved = path.join(work, "maestro");
@@ -433,7 +434,7 @@ async function callMaestro(flows, { folder, phone, system, pictures, limits, end
     // Asked for a report, Maestro tells of a single flow as it does of several.
     // The report itself is of no use: it comes last, and never if Maestro breaks off.
     ...["--format", "JUNIT", "--output", path.join(work, "report.xml")],
-    ...["-e", `PEOPLE=${JSON.stringify(people)}`, "-e", `PASSWORD=${PASSWORD}`, "-e", `OS=${system}`],
+    ...["-e", `PEOPLE=${JSON.stringify(people)}`, "-e", `PASSWORD=${PASSWORD}`, "-e", `OS=${system}`, "-e", `DEVICE=${device}`],
     ...flows.map((flow) => path.join(folder, `${flow}.yaml`)),
   ];
   const env = { ...process.env, MAESTRO_CLI_NO_ANALYTICS: "1", MAESTRO_DRIVER_STARTUP_TIMEOUT: String(4 * MINUTE) };
@@ -553,7 +554,7 @@ async function walk({ name, os: system, device, app = APP, flows: folder = FLOWS
       if (Date.now() >= end) throw new Error(NO_TIME);
       if (second) await phone.restart();
       await phone.textSize(size);
-      return await call(left, { folder, swipeFolder, phone, system, pictures, limits, end, tell });
+      return await call(left, { folder, swipeFolder, phone, system, device, pictures, limits, end, tell });
     } catch (error) {
       return Object.fromEntries(left.map((flow) => [flow, { good: false, why: error.message }]));
     }

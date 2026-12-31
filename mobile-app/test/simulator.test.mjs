@@ -310,6 +310,7 @@ test("all flows go to Maestro in one call, first.yaml before the others, and tho
   assert.equal(maestro[maestro.indexOf("--udid") + 1], "UDID-1");
   assert.ok(maestro.includes(`PEOPLE=${JSON.stringify(people)}`));
   assert.ok(maestro.includes("OS=18.6"));
+  assert.ok(maestro.includes("DEVICE=iPhone SE (3rd generation)"));
 });
 
 test("a flow that fails is tried once more after a restart, alone, and its line says so", async () => {
