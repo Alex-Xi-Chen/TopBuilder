@@ -80,7 +80,7 @@ const kitchen = (done) => [
   home.checklist, "Kitchen checklist", `${done} of 18 done`, `Next: ${items[done]}`,
   copy.nav.guides, home.seeAll, ...titles(["kitchen-layout", "kitchen-island-size", "kitchen-storage"]),
 ];
-const begun = ["Continue your request", "Bathroom remodel · step 2 of 3"];
+const begun = (step) => ["Continue your request", `Bathroom remodel · step ${step} of 3`];
 const sent = async (page, { daysAgo }) => `Sent ${await day(page, NOW - daysAgo * DAY)}`;
 // Two of the three requests, the newest first.
 const [replied, latest] = requestPlan.planning;
@@ -94,14 +94,35 @@ const toDo = async (page, ids, n = 0) => {
   return ["To do", ...(n ? [`See all ${n}`] : []), ...(await Promise.all(rows)).flat()];
 };
 const waiting = ["job-hidden", "job-write"];
+// The row of a job that a step adds, by how many days ago it was finished.
+const jobOf = async (page, daysAgo) => [`Review ${BUSINESS}`, `Job of ${daysAgo} days ago (test) · until ${await day(page, NOW + (REVIEW_DAYS - daysAgo) * DAY)}`];
+
+// A review that is sent, for net.hold and net.watch.
+const reviewGoesOut = (request, url) => toFirestore(request, url) && url.pathname.endsWith(":commit");
+// For how many of the kitchen's 18 items the bar in its row is filled.
+const filled = (page) =>
+  onHome(page).getByRole("progressbar", { includeHidden: true }).evaluate((bar) => Math.round((18 * bar.firstElementChild.getBoundingClientRect().width) / bar.clientWidth));
 
 // How many of what is held are for the requests, and how many for the reviews.
-const asked = (net) => [forRequests, forReviews].map((kind) => net.held.filter((handled) => kind(handled.request(), new URL(handled.request().url()))).length);
+const held = (net, kind) => net.held.filter((handled) => kind(handled.request(), new URL(handled.request().url()))).length;
+const asked = (net) => [forRequests, forReviews].map((kind) => held(net, kind));
 
 // To another tab, and back.
 async function lookAway(page) {
   await appTab(page, copy.nav.guides).click();
   await goHome(page);
+}
+
+// Somebody writes on the page that is open over Home (`work`), and closes it. Home has
+// nothing new to say meanwhile, and is not drawn again: its scroll view would get new
+// `props`.
+async function homeIsLeftAlone(page, work) {
+  const drawn = await scrollView(page.getByTestId("screen-Home"));
+  const before = await drawn.evaluateHandle(({ props }) => props);
+  await work();
+  const same = await drawn.evaluate(({ props }, last) => props === last, before);
+  await close(page).click();
+  assert.ok(same, "Home was drawn again");
 }
 
 // How many messages there have been so far.
@@ -187,6 +208,7 @@ module.exports = {
       await goHome(page);
       await says(page, home.lead, match, kitchen(1), tour);
       assert.equal(await house(page).count(), 0, "the drawing is for whoever has nothing yet");
+      const first = await filled(page);
       await shot("list");
 
       await button(page, `Kitchen checklist, 1 of 18 done, Next: ${items[1]}`).click();
@@ -195,6 +217,7 @@ module.exports = {
       await page.locator(shown("Checklist")).getByRole("checkbox").nth(1).click();
       await back(page).click();
       await says(page, home.lead, match, kitchen(2), tour);
+      assert.deepEqual([first, await filled(page)], [1, 2], "how far the bar is filled");
       // It is the phone's, and there from the first moment when the app is opened again.
       await page.reload();
       await says(page, home.lead, match, kitchen(2), tour);
@@ -202,31 +225,34 @@ module.exports = {
 
     ["a request that was begun goes on from Home, which is not drawn anew at every key", async ({ page, shot }) => {
       const form = page.locator(shown("RequestProject"));
-      await block(page).click();
-      await isAt(page, "HomeTab", ["Home"], ["RequestProject"]);
-      await form.getByRole("radio", { name: new RegExp(`^${copy.services.bathroom}`) }).click();
-      await close(page).click();
-      await says(page, home.lead, match, kitchen(2), tour);
-      await block(page).click();
-      await form.getByRole("button", { name: copy.match.next, exact: true }).click();
-      await close(page).click();
-      await says(page, home.lead, begun, kitchen(2), tour);
+      const field = (name) => form.getByLabel(name, { exact: true });
+      const next = () => form.getByRole("button", { name: copy.match.next, exact: true }).click();
+      // The form is opened, `work` is done in it, and it is closed: what the block says then.
+      async function after(work, words) {
+        await block(page).click();
+        await isAt(page, "HomeTab", ["Home"], ["RequestProject"]);
+        await work();
+        await close(page).click();
+        await says(page, home.lead, words, kitchen(2), tour);
+      }
+      // To choose a type is no beginning yet. To type something is, but not spaces alone.
+      await after(() => form.getByRole("radio", { name: new RegExp(`^${copy.services.bathroom}`) }).click(), match);
+      await after(() => field(copy.match.postal).fill("M4C"), begun(1));
+      await after(() => field(copy.match.postal).fill("   "), match);
+      // And the second step is, with nothing typed so far.
+      await after(next, begun(2));
       await shot("request-begun");
 
-      await button(page, begun.join(", ")).click();
-      const description = form.getByLabel(copy.match.description, { exact: true });
-      const drawn = await scrollView(page.getByTestId("screen-Home"));
-      const before = await drawn.evaluateHandle(({ props }) => props);
-      await description.pressSequentially("New tiles.");
-      assert.ok(await drawn.evaluate(({ props }, last) => props === last, before), "Home was drawn again");
-      await close(page).click();
+      await button(page, begun(2).join(", ")).click();
+      await homeIsLeftAlone(page, () => field(copy.match.description).pressSequentially("New tiles."));
+      await after(next, begun(3));
     }],
 
     ["signed in: to-dos, block, requests, checklist, in that order", async ({ page, people, uid, shot }) => {
       await seedRequests({ uid: uid.homeowner, ...people.homeowner }, [older, latest, replied]);
       await signIn(page, people.homeowner);
       await goHome(page);
-      await says(page, await toDo(page, waiting), begun, await requests(page), kitchen(2), tour);
+      await says(page, await toDo(page, waiting), begun(3), await requests(page), kitchen(2), tour);
       assert.equal(await house(page).count(), 0);
       await shot("signed-in");
       await toEnd(page);
@@ -242,25 +268,32 @@ module.exports = {
       const more = Object.fromEntries([1, 6, 7].map((daysAgo) => [own(`job-${daysAgo}`), { homeowner: "homeowner", title: `Job of ${daysAgo} days ago (test)`, service: "home", daysAgo }]));
       await seed(uid, more);
       await pull(page);
-      const row = async (daysAgo) => [`Review ${BUSINESS}`, `Job of ${daysAgo} days ago (test) · until ${await day(page, NOW + (REVIEW_DAYS - daysAgo) * DAY)}`];
-      const next = [home.toDo, "See all 5", ...(await row(7)), ...(await row(6)), ...(await toDo(page, ["job-hidden"])).slice(1)];
-      await says(page, next, begun, await requests(page), kitchen(2), tour);
+      const next = [home.toDo, "See all 5", ...(await jobOf(page, 7)), ...(await jobOf(page, 6)), ...(await toDo(page, ["job-hidden"])).slice(1)];
+      await says(page, next, begun(3), await requests(page), kitchen(2), tour);
       await link(page, "See all 5").click();
       await isAt(page, "HomeTab", ["Home", "Reviews"]);
       await back(page).click();
-      await button(page, (await row(6)).join(", ")).click();
+      await button(page, (await jobOf(page, 6)).join(", ")).click();
       const { params } = await isAt(page, "HomeTab", ["Home"], ["WriteReview"]);
       assert.equal(params.jobId, own("job-6"));
       await close(page).click();
     }],
 
+    ["a review is written over Home, which is not drawn anew at every star and key either", async ({ page }) => {
+      await button(page, (await jobOf(page, 6)).join(", ")).click();
+      await homeIsLeftAlone(page, async () => {
+        await fillReview(page, "homeowner", drafts.homeowner);
+        await page.getByRole("textbox", { name: copy.reviews.text, exact: true }).pressSequentially(" Thank you.");
+      });
+    }],
+
     ["a review on its way, one that may not have arrived, and one that did", async ({ page, net, own, shot }) => {
       const first = (await day(page, NOW + (REVIEW_DAYS - 7) * DAY));
       const detail = (text) => button(page, `Review ${BUSINESS}, ${text}`);
-      await detail(`Job of 7 days ago (test) · until ${first}`).click();
+      await button(page, (await jobOf(page, 7)).join(", ")).click();
       assert.equal((await isAt(page, "HomeTab", ["Home"], ["WriteReview"])).params.jobId, own("job-7"));
       await fillReview(page, "homeowner", drafts.homeowner);
-      net.hold = (request, url) => toFirestore(request, url) && url.pathname.endsWith(":commit");
+      net.hold = reviewGoesOut;
       try {
         await sendReview(page);
         await until(() => net.held.length > 0, { what: "the review to be sent" });
@@ -362,6 +395,54 @@ module.exports = {
       assert.deepEqual(await lines(page), before);
     }],
 
+    ["a review was sent, but the list did not come after it: Home asks for the others alone, and says what is missing", async ({ page, net, own, shot }) => {
+      await button(page, (await jobOf(page, 6)).join(", ")).click();
+      assert.equal((await isAt(page, "HomeTab", ["Home"], ["WriteReview"])).params.jobId, own("job-6"));
+      await fillReview(page, "homeowner", drafts.homeowner);
+      const others = [...(await toDo(page, waiting)), ...(await jobOf(page, 1))];
+      const below = [...begun(3), ...(await requests(page)), ...kitchen(2), ...tour];
+      net.watch = (request, url) => {
+        if (reviewGoesOut(request, url)) net.fail = forReviews;
+      };
+      try {
+        await sendReview(page);
+        await toast(page, live.sentToast);
+        await goHome(page);
+        await says(page, others, "Your reviews could not be loaded.", "Try again", below);
+        await shot("review-sent-not-loaded", { toast: true });
+      } finally {
+        net.watch = null;
+        net.fail = null;
+      }
+      await tryAgain(page).click();
+      await says(page, others, below);
+    }],
+
+    ["a request was sent, but the list did not come after it: the earlier ones stay, and Try again brings it", async ({ page, net, people, shot }) => {
+      const form = page.locator(shown("RequestProject"));
+      const field = (name) => form.getByLabel(name, { exact: true });
+      const reviews = [...(await toDo(page, waiting)), ...(await jobOf(page, 1))];
+      await button(page, begun(3).join(", ")).click();
+      await field(copy.match.name).fill(people.homeowner.name);
+      await field(copy.match.email).fill(people.homeowner.email);
+      net.fail = forRequests;
+      let today;
+      try {
+        await form.getByRole("button", { name: copy.match.submit, exact: true }).click();
+        await form.getByText(copy.match.doneTitle, { exact: true }).waitFor();
+        today = `Sent ${await day(page, Date.now())}`;
+        await close(page).click();
+        await says(page, reviews, match, await requests(page), "Your requests could not be loaded.", "Try again", kitchen(2), tour);
+        await shot("request-sent-not-loaded");
+        await leftAtThat(page);
+      } finally {
+        net.fail = null;
+      }
+      await tryAgain(page).click();
+      const rows = ["Bathroom remodel", "Sent", today, "Bathroom remodel", "Sent", await sent(page, latest)];
+      await says(page, reviews, match, "Your requests", "See all", rows, kitchen(2), tour);
+    }],
+
     ["Home opens as it is going to stay", async ({ page }) => {
       const { whole, loading } = await afterOpening(page);
       await page.addInitScript(watchHome, [WATCH, LONGEST]);
@@ -375,6 +456,22 @@ module.exports = {
       } finally {
         await page.evaluate((key) => sessionStorage.removeItem(key), WATCH);
       }
+    }],
+
+    ["the start loses no time: the lists are asked for while the fonts are still on their way", async ({ page, net }) => {
+      const { whole } = await afterOpening(page);
+      const aFont = (request, url) => url.pathname.endsWith(".ttf");
+      net.hold = (request, url) => aFont(request, url) || liteRead(request, url);
+      try {
+        await page.reload({ waitUntil: "commit" });
+        await until(() => held(net, aFont) > 0 && !asked(net).includes(0), { what: "both lists to be asked for" });
+        assert.equal(await onHome(page).count(), 0, "without its fonts the app is not open yet");
+      } finally {
+        net.hold = null;
+        await net.letGo();
+      }
+      await onHome(page).waitFor();
+      await says(page, whole);
     }],
 
     ["a slow start says so", async ({ page, net, shot }) => {

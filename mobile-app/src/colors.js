@@ -21,5 +21,4 @@ export const colors = {
   danger: "#b42318",
   dangerWash: "#fdeceb",
   field: "#7b8899",
-  inkSoft: "#c9d3df",
 };

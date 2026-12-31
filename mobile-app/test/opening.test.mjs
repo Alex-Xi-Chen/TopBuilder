@@ -10,18 +10,17 @@ test("the app opens when everything is known, or a second after the fonts", () =
   const anna = (change) => nobody({ uid: "anna", reviews: "ready", ...change });
   assert.deepEqual([nobody(), anna()], [true, true]);
 
-  // Each thing that is missing keeps the logo there, for a second at most. `idle` is
-  // what the store of the reviews says until it has begun to load them.
-  const missing = {
-    "the ticks": nobody({ ticks: false }),
-    "who is signed in": nobody({ account: false }),
-    "their reviews": anna({ reviews: "loading" }),
-    "their reviews, just after the sign-in is known": anna({ reviews: "idle" }),
-  };
-  for (const [what, open] of Object.entries(missing)) assert.equal(open, false, what);
-  const late = { ticks: false, account: false, reviews: "loading" };
+  // Each thing that is missing keeps the logo there, for a second at most, and so do all
+  // of them. `idle` is what the store of the reviews says until it has begun to load them.
   assert.equal(LONGEST, 1000);
-  assert.deepEqual([anna({ ...late, waited: 999 }), anna({ ...late, waited: 1000 })], [false, true]);
+  const missing = {
+    "the ticks": (waited) => nobody({ ticks: false, waited }),
+    "who is signed in": (waited) => nobody({ account: false, waited }),
+    "their reviews": (waited) => anna({ reviews: "loading", waited }),
+    "their reviews, just after the sign-in is known": (waited) => anna({ reviews: "idle", waited }),
+    "all of it": (waited) => anna({ ticks: false, account: false, reviews: "loading", waited }),
+  };
+  for (const [what, open] of Object.entries(missing)) assert.deepEqual([0, 999, 1000].map(open), [false, false, true], what);
 
   // Reviews that could not be loaded are not waited for: Home says so.
   assert.equal(anna({ reviews: "error" }), true);
