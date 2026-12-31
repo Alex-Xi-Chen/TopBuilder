@@ -13,7 +13,7 @@ const { copy } = require("../../src/web/content.js");
 const { guides } = require("../../src/web/guides.js");
 const { all, BUSINESS, drafts, jobPlan, PASSWORD } = require("./data.cjs");
 const {
-  back, card, close, fillReview, groupsShown, listLink, measure, onScreen, openAccount, openReviews, sendReview, shown, signIn, signOut,
+  back, card, close, fillReview, groupsShown, listLink, measure, onScreen, openAccount, openReviews, searchField, sendReview, shown, signIn, signOut,
   toast, toAuth, toFirestore, until, view, writeButton,
 } = require("./page.cjs");
 
@@ -21,14 +21,16 @@ const live = copy.liveReviews;
 const titleOf = (id) => guides.find((guide) => guide.id === id).title;
 // The tabs in their order, each named like its first screen, and a heading that is
 // there. Not read from routes.js: that is where the app has them from.
-const greetings = { Home: texts.home.checklist, Guides: copy.guides.title, Checklists: copy.checklists.title, Ask: copy.assistant.title, Account: copy.nav.account };
+const greetings = { Home: texts.home.checklist, Guides: copy.guides.featured, Checklists: copy.checklists.title, Ask: copy.assistant.title, Account: copy.nav.account };
 
 const on = (page, name) => page.locator(shown(name));
 const tab = (page, first) => page.getByTestId(`tab-${first}`);
-const search = (page) => on(page, "Guides").getByRole("textbox", { name: copy.guides.search, exact: true });
+const search = (page) => searchField(page, copy.guides.search);
 const question = (page) => on(page, "Ask").getByRole("textbox", { name: copy.assistant.placeholder, exact: true });
 // A row or link that opens a guide: its name begins with the guide's title.
 const guideLink = (scope, id) => scope.getByRole("link").or(scope.getByRole("button")).filter({ hasText: titleOf(id) }).first();
+// The tile on Guides' first page that opens the guides for a kitchen.
+const guidesOfKitchen = (page) => on(page, "Guides").getByRole("button", { name: new RegExp(`^${copy.serviceShort.kitchen}, `) });
 // What opens the request on Home, whatever it says by now (GetMatched in src/screens/home.js).
 const requestOnHome = (page) => on(page, "Home").getByRole("button", { name: new RegExp(`^(${copy.home.primary}|${texts.home.continue}), `) });
 
@@ -208,10 +210,9 @@ module.exports = {
     }],
 
     ["a double press opens a page once", async ({ page }) => {
-      const list = on(page, "Guides");
       await tab(page, "Guides").click();
-      await pressTwice(guideLink(list, "kitchen-layout"));
-      await isAt(page, "Guides", ["kitchen-layout"]);
+      await pressTwice(guideLink(on(page, "Guides"), "whole-home-budget"));
+      await isAt(page, "Guides", ["whole-home-budget"]);
       // Two presses on the way back leave one page as well.
       await pressTwice(back(page));
       await isAt(page, "Guides", []);
@@ -242,16 +243,18 @@ module.exports = {
     ["a link to a tab's first screen shows it from the top, with nothing on it", async ({ page, assistant, shot }) => {
       // Guides, with a search, scrolled, and a guide open.
       await tab(page, "Guides").click();
-      await search(page).fill("the");
+      await (await search(page)).fill("the");
+      await guideLink(on(page, "Guides"), "kitchen-layout").waitFor();
       await scrollTo(on(page, "Guides"), 300);
       await guideLink(on(page, "Guides"), "kitchen-layout").click();
       await isAt(page, "Guides", ["kitchen-layout"]);
       await tab(page, "Home").click();
       await on(page, "Home").getByRole("link", { name: `${texts.home.seeAll}, ${copy.nav.guides}`, exact: true }).click();
       await isAt(page, "Guides", []);
-      assert.equal(await search(page).inputValue(), "", "no search from before");
       await isAtTop(on(page, "Guides"));
+      await on(page, "Guides").getByRole("heading", { name: greetings.Guides, exact: true }).waitFor();
       await shot("guides-from-a-link");
+      assert.equal(await (await search(page)).inputValue(), "", "no search from before");
 
       // Checklists: the link in How it works.
       await tab(page, "Checklists").click();
@@ -311,33 +314,33 @@ module.exports = {
 
     ["a guide from the sheet opens on the page beneath", async ({ page, assistant, shot }) => {
       await tab(page, "Guides").click();
-      await guideLink(on(page, "Guides"), "bathroom-waterproofing").click();
-      await isAt(page, "Guides", ["bathroom-waterproofing"]);
-      const match = on(page, "Guide").getByRole("button", { name: copy.guides.nextMatch, exact: true });
+      await guideLink(on(page, "Guides"), "whole-home-budget").click();
+      await isAt(page, "Guides", ["whole-home-budget"]);
+      const match = on(page, "Guide").getByRole("button", { name: copy.nav.match, exact: true });
       await match.scrollIntoViewIfNeeded();
       const first = await offset(on(page, "Guide"));
       assert.ok(first > 300);
       await match.click();
-      await isAt(page, "Guides", ["bathroom-waterproofing"], ["RequestProject"]);
+      await isAt(page, "Guides", ["whole-home-budget"], ["RequestProject"]);
       await on(page, "RequestProject").getByLabel(copy.match.postal, { exact: true }).fill("M5V");
       await on(page, "RequestProject").getByRole("link", { name: copy.assistant.launcher, exact: true }).click();
-      await isAt(page, "Guides", ["bathroom-waterproofing"], ["RequestProject", "Ask"]);
+      await isAt(page, "Guides", ["whole-home-budget"], ["RequestProject", "Ask"]);
       await askAssistant(page, assistant, "And a test question about permits?", { text: "A test answer with a guide.", sources: ["permit-timeline"] });
       await shot("assistant-in-the-sheet");
       await on(page, "Ask").getByRole("link", { name: copy.assistant.readGuide(titleOf("permit-timeline")), exact: true }).last().click();
 
-      await isAt(page, "Guides", ["bathroom-waterproofing", "permit-timeline"]);
+      await isAt(page, "Guides", ["whole-home-budget", "permit-timeline"]);
       assert.equal(await close(page).count(), 0, "the sheet is gone");
       await isAtTop(on(page, "Guide"));
       await shot("guide-from-the-sheet");
       await back(page).click();
-      await isAt(page, "Guides", ["bathroom-waterproofing"]);
+      await isAt(page, "Guides", ["whole-home-budget"]);
       assert.equal(await offset(on(page, "Guide")), first, "the first guide is where it was left");
       // The request keeps what was typed.
       await match.click();
       assert.equal(await on(page, "RequestProject").getByLabel(copy.match.postal, { exact: true }).inputValue(), "M5V");
       await close(page).click();
-      await isAt(page, "Guides", ["bathroom-waterproofing"]);
+      await isAt(page, "Guides", ["whole-home-budget"]);
     }],
 
     ["tabs keep their scroll position and their page", async ({ page }) => {
@@ -365,26 +368,25 @@ module.exports = {
       await isAt(page, "Checklists", []);
       assert.equal(await offset(on(page, "Checklists")), checklists);
       await tab(page, "Guides").click();
-      await isAt(page, "Guides", ["bathroom-waterproofing"]);
+      await isAt(page, "Guides", ["whole-home-budget"]);
       assert.equal(await offset(on(page, "Guide")), guide);
     }],
 
     ["the open tab pressed again: its first screen, then its top", async ({ page }) => {
-      // Guides, with a guide open, and beneath it the list where it was left.
+      // Guides, with two pages open, and beneath them the first one where it was left.
       await back(page).click();
-      await guideLink(on(page, "Guides"), "kitchen-island-size").scrollIntoViewIfNeeded();
-      const list = await offset(on(page, "Guides"));
-      assert.ok(list > 500);
-      await guideLink(on(page, "Guides"), "kitchen-island-size").click();
-      await isAt(page, "Guides", ["kitchen-island-size"]);
+      const first = await scrollTo(on(page, "Guides"), 150);
+      await guidesOfKitchen(page).click();
+      await guideLink(on(page, "GuideType"), "kitchen-island-size").click();
+      await isAt(page, "Guides", ["GuideType kitchen", "kitchen-island-size"]);
       await tab(page, "Guides").click();
       await isAt(page, "Guides", []);
       await page.waitForTimeout(500);
-      assert.equal(await offset(on(page, "Guides")), list, "the list is where it was left");
+      assert.equal(await offset(on(page, "Guides")), first, "the first page is where it was left");
       await tab(page, "Guides").click();
       await isAtTop(on(page, "Guides"));
       await isAt(page, "Guides", []);
-      assert.ok(await onScreen(on(page, "Guides").getByRole("heading", { name: copy.guides.title, exact: true })));
+      assert.ok(await onScreen(on(page, "Guides").getByRole("heading", { name: greetings.Guides, exact: true })));
 
       // Ask goes to its newest message.
       await tab(page, "Ask").click();
@@ -395,25 +397,22 @@ module.exports = {
     }],
 
     ["a type of project goes along: its guides, its checklist, the request", async ({ page, own, shot }) => {
-      // The line over a guide's title leads to the guides of its type.
       await tab(page, "Guides").click();
-      await guideLink(on(page, "Guides"), "kitchen-layout").click();
-      await isAt(page, "Guides", ["kitchen-layout"]);
-      await on(page, "Guide").getByRole("link").filter({ hasText: copy.services.kitchen }).first().click();
+      await guidesOfKitchen(page).click();
       await isAt(page, "Guides", ["GuideType kitchen"]);
-      await says(page, "GuideType", "Kitchen guides", copy.guides.title);
+      await page.getByRole("heading", { name: "Kitchen guides", exact: true }).waitFor();
       const ofType = guides.filter(({ category }) => category === "kitchen");
-      await on(page, "GuideType").getByText(copy.guides.count(ofType.length, guides.length), { exact: true }).waitFor();
-      await shot("kitchen-guides");
+      for (const { id } of ofType) await guideLink(on(page, "GuideType"), id).waitFor();
 
-      // A guide's two buttons: the checklist of its type, and the request.
+      // From a guide: the checklist of its type, and the request.
       await guideLink(on(page, "GuideType"), "kitchen-layout").click();
       await isAt(page, "Guides", ["GuideType kitchen", "kitchen-layout"]);
       await on(page, "Guide").getByRole("button", { name: copy.guides.nextChecklist("kitchen"), exact: true }).click();
-      await isAt(page, "Checklists", ["Checklist kitchen"]);
+      await isAt(page, "Guides", ["GuideType kitchen", "kitchen-layout", "Checklist kitchen"]);
       await says(page, "Checklist", "Kitchen checklist", copy.services.kitchen);
-      await tab(page, "Guides").click();
-      await on(page, "Guide").getByRole("button", { name: copy.guides.nextMatch, exact: true }).click();
+      await shot("kitchen-checklist");
+      await back(page).click();
+      await on(page, "Guide").getByRole("button", { name: copy.nav.match, exact: true }).click();
       await isAt(page, "Guides", ["GuideType kitchen", "kitchen-layout"], ["RequestProject"]);
 
       // The type is chosen there, in place of the one of an earlier guide: the
@@ -439,10 +438,10 @@ module.exports = {
       // and over it the form to log in, with its Close.
       await tab(page, "Guides").click();
       await tab(page, "Guides").click();
-      await guideLink(on(page, "Guides"), "kitchen-layout").click();
-      await isAt(page, "Guides", ["kitchen-layout"]);
+      await guideLink(on(page, "Guides"), "permit-timeline").click();
+      await isAt(page, "Guides", ["permit-timeline"]);
       await page.evaluate(() => globalThis.__app.open.logIn());
-      await isAt(page, "Guides", ["kitchen-layout"], ["LogIn"]);
+      await isAt(page, "Guides", ["permit-timeline"], ["LogIn"]);
       const email = on(page, "LogIn").getByLabel(copy.auth.email, { exact: true });
       await email.fill("nobody@example.test");
       await on(page, "LogIn").getByRole("link", { name: copy.auth.forgot, exact: true }).click();
@@ -472,7 +471,7 @@ module.exports = {
         await page.mouse.click(x, y);
       }
       await pressThrough(close(page), "message-over-the-sheet");
-      await isAt(page, "Guides", ["kitchen-layout"]);
+      await isAt(page, "Guides", ["permit-timeline"]);
       await pressThrough(back(page), "message-over-the-tabs");
       await isAt(page, "Guides", []);
 

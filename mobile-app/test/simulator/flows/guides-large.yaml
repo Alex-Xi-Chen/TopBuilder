@@ -1,0 +1,68 @@
+# Guides at the text size accessibility-large (see run.cjs): their first page, what
+# the search finds, and a guide, whose words far down its page can be compared with
+# the guide's own: an iPhone has left out the last lines of texts there (withRoom in
+# src/theme.js). The tiles stand one below the other, and rows wrap.
+appId: com.topbuilderhome.app
+---
+- runFlow: parts/start.yaml
+- tapOn:
+    id: tab-Guides
+- extendedWaitUntil:
+    visible: "Start here"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: guides-large-top
+- scrollUntilVisible:
+    element: "Kitchen, 6 guides"
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: guides-large-tiles
+- runFlow:
+    file: parts/type.yaml
+    env:
+      FIELD: Search guides
+      TEXT: curbless
+- extendedWaitUntil:
+    visible: "1 of 36 guides"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: guides-large-found
+- swipe:
+    start: "50%, 45%"
+    end: "50%, 30%"
+    duration: 1500
+- waitForAnimationToEnd
+- tapOn: "Is a curbless shower right for your bathroom.*"
+- extendedWaitUntil:
+    visible: "A shower you can walk straight into.*"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: guide-large-top
+# One section, more than 2048 points down on every phone, over three screens.
+- scrollUntilVisible: # not centered: that could scroll past its first lines
+    element: "When a low curb is the better answer"
+    timeout: 90000
+- swipe:
+    start: "50%, 70%"
+    end: "50%, 45%"
+    duration: 3000
+- waitForAnimationToEnd
+- takeScreenshot: guide-large-words-1
+- swipe:
+    start: "50%, 75%"
+    end: "50%, 25%"
+    duration: 3000
+- waitForAnimationToEnd
+- takeScreenshot: guide-large-words-2
+- swipe:
+    start: "50%, 75%"
+    end: "50%, 25%"
+    duration: 3000
+- waitForAnimationToEnd
+- takeScreenshot: guide-large-words-3
+- scrollUntilVisible:
+    element: "Heated bathroom floors: what to know before tiling"
+    timeout: 90000
+- scroll
+- waitForAnimationToEnd
+- takeScreenshot: guide-large-end

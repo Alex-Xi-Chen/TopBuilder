@@ -5,11 +5,13 @@
 import React, { createContext, Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AccessibilityInfo, Alert, Image, Platform, Pressable, ScrollView, StyleSheet, Text as PlainText, useWindowDimensions, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { useHeaderHeight } from "@react-navigation/elements";
 import { useRoute, useScrollToTop } from "@react-navigation/native";
 import { SvgXml } from "react-native-svg";
 import { copy } from "./web/content";
 import { houseSection, messageArt, vignette } from "./web/drawing";
 import { houseWithoutWords, nativeSvg } from "./svg";
+import { emulatorHost } from "./test-build";
 import { colors, LARGE_TEXT_SCALE, markSize, pageMargin, radius, type, wholeWords, withRoom } from "./theme";
 
 export const photos = {
@@ -53,25 +55,35 @@ export const usePageMargin = () => pageMargin(useWindowDimensions().width);
 // but above it where the page begins beneath the bar, as it does under a large
 // title: at 0 the title would be a small one, with the page's first lines under
 // it. Nothing tells that offset but the scroll events, as iOS moves the page
-// there by itself: it is the last one seen before anybody scrolled.
-export function Screen({ children, wide, scrollRef, contentStyle, onLayout, onContentSizeChange, ...rest }) {
-  const { name } = useRoute();
+// there by itself: it is the highest one seen before anybody scrolled.
+//
+// While a search is open in the page's bar (`searching`) iOS has taken the title out of
+// it, and the page's top is where the rest of the bar ends.
+export function Screen({ children, wide, scrollRef, searching, contentStyle, onLayout, onContentSizeChange, ...rest }) {
+  const { key, name } = useRoute();
   const paddingHorizontal = usePageMargin();
+  const barHeight = useHeaderHeight();
   const view = useRef(null);
   const seen = useRef({ rest: 0, scrolled: false, height: 0, content: 0 }).current;
+  seen.search = searching ? barHeight : 0;
   const hold = useCallback(
     (element) => {
       if (element) {
+        const top = () => (seen.rest && seen.search ? -seen.search : seen.rest);
         const go = (y, animated) => {
           seen.scrolled = true;
           element.scrollTo({ y, animated });
         };
-        element.scrollToTop = ({ animated = true } = {}) => go(seen.rest, animated);
+        // As long as nobody has scrolled the page iOS keeps it at its top by itself, also
+        // while the bar above it changes.
+        element.scrollToTop = ({ animated = true } = {}) => {
+          if (seen.scrolled) go(top(), animated);
+        };
         // With `scrollToOverflowEnabled`, which the way above 0 needs, iOS no
         // longer stops at the end of the page by itself.
         element.scrollToPlace = (y, { animated = true } = {}) => {
-          const end = seen.height && seen.content ? Math.max(seen.rest, seen.content - seen.height) : Infinity;
-          go(Math.min(seen.rest + Math.max(0, y), end), animated);
+          const end = seen.height && seen.content ? Math.max(top(), seen.content - seen.height) : Infinity;
+          go(Math.min(top() + Math.max(0, y), end), animated);
         };
       }
       view.current = element;
@@ -89,8 +101,11 @@ export function Screen({ children, wide, scrollRef, contentStyle, onLayout, onCo
       keyboardShouldPersistTaps="handled"
       scrollToOverflowEnabled
       scrollEventThrottle={16}
-      onScroll={({ nativeEvent }) => {
-        if (!seen.scrolled && nativeEvent.contentOffset.y <= 0) seen.rest = nativeEvent.contentOffset.y;
+      onScroll={({ nativeEvent: { contentOffset: { y } } }) => {
+        // VoiceOver scrolls without a drag.
+        if (y > 0) seen.scrolled = true;
+        else if (!seen.scrolled) seen.rest = Math.min(seen.rest, y);
+        places.get(key)?.(y - seen.rest);
       }}
       onScrollBeginDrag={() => {
         seen.scrolled = true;
@@ -108,6 +123,14 @@ export function Screen({ children, wide, scrollRef, contentStyle, onLayout, onCo
       {children}
     </ScrollView>
   );
+}
+
+// Tells `scrolled` from now on how far the page of a route, by its key, has been scrolled
+// down from its top. Gives the function that ends it.
+const places = new Map();
+export function watchPlace(key, scrolled) {
+  places.set(key, scrolled);
+  return () => void places.delete(key);
 }
 
 // A text that grows with the phone's text size as far as its longest word fits on a
@@ -342,6 +365,15 @@ export function moveFocusTo(element) {
   if (element && typeof AccessibilityInfo.sendAccessibilityEvent === "function") AccessibilityInfo.sendAccessibilityEvent(element, "focus");
 }
 
+// Has VoiceOver or TalkBack say `text` by itself. The web build has nobody to say it: there
+// the checks read what it was.
+const said = [];
+export function announce(text) {
+  AccessibilityInfo.announceForAccessibility(text);
+  if (emulatorHost) said.push(text);
+}
+if (emulatorHost) globalThis.__app = { ...globalThis.__app, said: () => said };
+
 // A small count, such as the reviews waiting to be written. Nothing for 0.
 // The control it sits on says the count in words, so it is not read itself.
 // It grows with the text size, up to a point, so that its digits stay inside
@@ -575,10 +607,6 @@ export function Tabs({ items, value, onChange }) {
   );
 }
 
-function Tag({ children }) {
-  return <Text style={styles.tag}>{children}</Text>;
-}
-
 export function Card({ children, style, onLayout }) {
   return <View style={[styles.card, style]} onLayout={onLayout}>{children}</View>;
 }
@@ -667,13 +695,12 @@ export function Faq({ items }) {
   );
 }
 
-export function ListLink({ title, summary, tag, onPress, compact }) {
+export function ListLink({ title, summary, onPress, compact }) {
   return (
     <Pressable onPress={onPress} accessibilityRole="link" style={({ pressed }) => [styles.listLink, compact && styles.listLinkCompact, pressed && { backgroundColor: colors.sheet }]}>
       <View style={{ flex: 1, gap: 4 }}>
         <Text style={type.h3}>{title}</Text>
         {summary ? <Text style={type.second}>{summary}</Text> : null}
-        {tag ? <Tag>{tag}</Tag> : null}
       </View>
       <Icon name="chevron-forward" size={18} color={colors.ink3} />
     </Pressable>
@@ -808,20 +835,6 @@ const styles = StyleSheet.create({
   tabTextSelected: { fontWeight: "700", color: colors.ink },
   // The count never gives up any of its width: it moves to the next line instead.
   tabCount: { flexShrink: 0 },
-  tag: {
-    alignSelf: "flex-start",
-    borderWidth: 1,
-    borderColor: colors.line2,
-    borderRadius: radius.sm,
-    paddingHorizontal: 8,
-    paddingVertical: 1,
-    overflow: "hidden",
-    backgroundColor: colors.paper,
-    color: colors.ink2,
-    fontWeight: "600",
-    fontSize: 13,
-    lineHeight: 20,
-  },
   card: { borderWidth: 1, borderColor: colors.line, borderRadius: radius.lg, backgroundColor: colors.paper, padding: CARD, gap: 16 },
   sidePanel: { borderTopWidth: 3, borderTopColor: colors.ink, paddingTop: 18, gap: 14 },
   optionsField: { gap: 6 },

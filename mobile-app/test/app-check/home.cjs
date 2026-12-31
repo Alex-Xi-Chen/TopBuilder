@@ -15,8 +15,8 @@ const { guides } = require("../../src/web/guides.js");
 const { REVIEW_DAYS } = require("../../src/web/reviews.js");
 const { BUSINESS, DAY, deadlineOf, drafts, jobPlan, NOW, requestPlan, seed, seedRequests, titleOf } = require("./data.cjs");
 const {
-  appTab, back, close, countLoads, day, fillReview, forRequests, forReviews, hurry, isPulled, leftAtThat, lines, liteRead, lose, passTime, pullDown,
-  quietly, readsSettled, scrollView, sendReview, shown, signIn, signOut, toast, toAuth, toFirestore, until, view,
+  appTab, back, close, countLoads, day, fillReview, forRequests, forReviews, hurry, isAt, isPulled, leftAtThat, lines, liteRead, lose, passTime, pullDown,
+  quietly, readsSettled, says, scrollView, sendReview, shown, signIn, signOut, toast, toAuth, toFirestore, until,
 } = require("./page.cjs");
 
 const { home } = texts;
@@ -32,27 +32,6 @@ const toEnd = (page) => onHome(page).evaluate((screen) => void (screen.scrollTop
 // The orange block, whatever it says now.
 const block = (page) => button(page, new RegExp(`^(${copy.home.primary}|${home.continue})`));
 const tryAgain = (page) => button(page, live.retry);
-
-// Waits until Home says exactly this, line by line.
-async function says(page, ...parts) {
-  const wanted = parts.flat();
-  let is;
-  await until(async () => (is = await lines(page)).join("\n") === wanted.join("\n"), { timeout: 10000 }).catch((error) => {
-    assert.deepEqual(is, wanted);
-    throw error;
-  });
-}
-
-// Waits until the person is there, by the names of the pages, and gives the page in front.
-async function isAt(page, tab, stack, sheet = null) {
-  let is;
-  const names = (all) => all && all.map(({ name }) => name);
-  await until(async () => {
-    is = await view(page);
-    return JSON.stringify([is.tab, names(is.stack), names(is.sheet)]) === JSON.stringify([tab, stack, sheet]);
-  }, { timeout: 5000 }).catch(() => assert.deepEqual([is.tab, names(is.stack), names(is.sheet)], [tab, stack, sheet]));
-  return (is.sheet || is.stack).at(-1);
-}
 
 // What Home, which shows reviews to write and requests now, says once the app has been
 // opened again: `whole`, or `loading` until the requests have come. Both without a request

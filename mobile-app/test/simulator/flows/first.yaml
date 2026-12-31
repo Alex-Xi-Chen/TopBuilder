@@ -1,8 +1,7 @@
 # Runs before all others. iOS lays an introduction over the keyboard the first
 # time a new simulator shows it. hideKeyboard presses it away, so that it is in
-# nobody's way when the other flows type. To hide the keyboard as well it touches
-# the middle of the screen, which on a small phone is the field itself: whether
-# that works does not matter here.
+# nobody's way when the other flows type. To hide the keyboard as well it draws a
+# finger across the middle of the page: whether that works does not matter here.
 appId: com.topbuilderhome.app
 ---
 - runFlow: parts/start.yaml

@@ -15,18 +15,17 @@ import { toWrite } from "../review-parts";
 import { colors } from "../theme";
 import { Icon } from "../ui";
 import { copy } from "../web/content";
-import { guides } from "../web/guides";
 import { AccountScreen, AuthScreen } from "../screens/account";
 import { AssistantScreen } from "../screens/assistant";
 import { ChecklistsScreen } from "../screens/checklists";
 import { ContractorScreen } from "../screens/contractor";
-import { GuideScreen, GuidesScreen } from "../screens/guides";
+import { GuideScreen, GuidesScreen, GuideTypeScreen } from "../screens/guides";
 import { HomeScreen } from "../screens/home";
 import { MatchScreen } from "../screens/match";
 import { AboutScreen, ContactScreen, HelpScreen, HowScreen, LegalScreen, ProsScreen, ReviewScreen } from "../screens/pages";
 import { WriteReviewScreen } from "../screens/reviews";
 import { TourScreen } from "../screens/tour";
-import { bar, close, largeTitle, theme } from "./header";
+import { bar, close, ground, largeTitle, theme } from "./header";
 import { navigationRef, unknown } from "./open";
 import { pages, sheetPages, tabs, titles } from "./routes";
 
@@ -74,8 +73,8 @@ const screens = {
   Checklists: titled(ChecklistsScreen),
   Ask,
   Account: titled(AccountScreen),
-  GuideType: today(GuidesScreen),
-  Guide: today(GuideScreen),
+  GuideType: GuideTypeScreen,
+  Guide: GuideScreen,
   Checklist: today(ChecklistsScreen),
   Contractor: today(ContractorScreen),
   Tour: today(TourScreen),
@@ -111,8 +110,9 @@ const sheetScreens = {
 };
 
 // What a page has beside its title: the pages that carry names of their own,
-// the large titles, and the 3D tour, where a swipe across the page turns the
-// model, so that only one from the edge goes back.
+// the large titles, the pale ground under white groups, a bar that is empty until
+// the title in the page has gone (useTitleOnceGone), and the 3D tour, where a swipe
+// across the page turns the model, so that only one from the edge goes back.
 const ofType = (titleOf, all) => ({ route }) => {
   const type = copy.serviceShort[route.params?.service];
   return { title: type ? titleOf(type) : all };
@@ -120,11 +120,11 @@ const ofType = (titleOf, all) => ({ route }) => {
 const accountPart = ({ route }) => ({ title: titles[{ requests: "Requests", reviews: "Reviews", profile: "Profile" }[route.params?.tab] || route.name] });
 const options = {
   Home: largeTitle(colors.sheet),
-  Guides: largeTitle(),
+  Guides: largeTitle(colors.sheet),
   Checklists: largeTitle(),
   Account: largeTitle(),
-  GuideType: ofType(texts.guides.title, titles.Guides),
-  Guide: ({ route }) => ({ title: guides.find(({ id }) => id === route.params?.id)?.title || titles.Guides }),
+  GuideType: (props) => ({ ...ground(colors.sheet), ...ofType(texts.guides.title, titles.Guides)(props) }),
+  Guide: { headerTitle: "" },
   Checklist: ofType(texts.checklists.title, titles.Checklists),
   Contractor: { title: "" }, // its name, once it is loaded
   Requests: accountPart,

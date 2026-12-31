@@ -207,9 +207,8 @@ async function linesWrap(page) {
 const chip = { borderWidth: 1.5, paddingHorizontal: 14, paddingVertical: 6 };
 const question = { gap: 12, paddingVertical: 16 }; // in Help
 const report = { minHeight: 44, marginTop: -10, marginBottom: -12 }; // under a review
-const crumbs = { columnGap: 6, paddingVertical: 4 }; // over a guide's title
 const oldTick = { gap: 12, paddingVertical: 2 };
-const OLD = { breaks: [chip, question, report], low: [chip, crumbs, oldTick] };
+const OLD = { breaks: [chip, question, report], low: [chip, oldTick] };
 
 // What a picture of the web build does not show, as text never grows or shrinks there,
 // or what is easily overlooked in one. Asked of all that the app draws on the page in
@@ -335,6 +334,17 @@ const shown = (name) => `[data-testid="screen-${name}"]:not([aria-hidden="true"]
 // page in front last.
 const view = (page) => page.evaluate(() => globalThis.__app.view());
 
+// Waits until the person is there, by the names of the pages, and gives the page in front.
+async function isAt(page, tab, stack, sheet = null) {
+  let is;
+  const names = (all) => all && all.map(({ name }) => name);
+  await until(async () => {
+    is = await view(page);
+    return JSON.stringify([is.tab, names(is.stack), names(is.sheet)]) === JSON.stringify([tab, stack, sheet]);
+  }, { timeout: 5000 }).catch(() => assert.deepEqual([is.tab, names(is.stack), names(is.sheet)], [tab, stack, sheet]));
+  return (is.sheet || is.stack).at(-1);
+}
+
 // The screen of the page in front.
 async function inFront(page) {
   const { stack, sheet } = await view(page);
@@ -348,8 +358,9 @@ async function inFront(page) {
 const measure = (page) =>
   page.evaluate(() => {
     const inView = (selector) => [...document.querySelectorAll(selector)].filter((element) => !element.closest('[aria-hidden="true"]') && element.getClientRects().length);
-    // The bar is the largest box around its title that is not yet the page.
-    let bar = inView('[aria-level="1"]')[0];
+    // The bar is the largest box around its title that is not yet the page. The web
+    // build's search field takes the title's place while it is open.
+    let bar = inView('[aria-level="1"], [role="search"]')[0];
     while (bar.parentElement.getBoundingClientRect().height < 120) bar = bar.parentElement;
     const topOf = (element) => element && element.getBoundingClientRect().top;
     return {
@@ -371,6 +382,16 @@ async function onScreen(locator) {
 // which are signs of a font. It is read at once, or there are no lines: the page may have
 // been left since it was the one in front, and would be waited for in vain.
 const lines = async (page) => (await (await inFront(page)).allInnerTexts()).join("\n").split("\n").map((line) => line.replace(/[\u{E000}-\u{F8FF}]/gu, "").trim()).filter(Boolean);
+
+// Waits until the page in front says exactly this, line by line.
+async function says(page, ...parts) {
+  const wanted = parts.flat();
+  let is;
+  await until(async () => (is = await lines(page)).join("\n") === wanted.join("\n"), { timeout: 10000 }).catch((error) => {
+    assert.deepEqual(is, wanted);
+    throw error;
+  });
+}
 
 // Whether the page in front shows `text` anywhere, on the screen or scrolled out of it.
 const pageShows = async (page, text) => (await (await inFront(page)).innerText()).includes(text);
@@ -395,6 +416,16 @@ const withBadge = (name, n) => `${name}, ${n === 1 ? "1 review to write" : `${n}
 // if that page has a title. And "Close", on every page of the sheet.
 const back = (page) => page.getByRole("link", { name: /^(.+, back|Go back)$/ });
 const close = (page) => page.getByRole("button", { name: "Close", exact: true }).and(page.getByTestId("close"));
+// The field in the bar that searches the page in front, by the words that stand in it while
+// it is empty. An iPhone always shows it. The web build has a button in its place, and the
+// field once that has been pressed: then with "Close" beside it or, as long as something is
+// typed, "Clear text". It goes, and what was typed with it, when another page opens.
+async function searchField(page, words) {
+  const field = page.getByPlaceholder(words, { exact: true });
+  if (!(await field.count())) await page.getByRole("button", { name: "Search", exact: true }).click();
+  await field.waitFor();
+  return field;
+}
 const dialog = (page, title) => page.getByRole("alertdialog", { name: title, exact: true });
 // A row that opens a screen (ListLink in src/ui.js).
 const listLink = (page, title) => page.getByRole("link", { name: title, exact: true });
@@ -575,7 +606,7 @@ const hurry = (page, ms) =>
 
 module.exports = {
   accountOf, appHolds, appTab, awayAndBack, back, bodyOf, camera, card, close, connect, countLoads, day, dialog, fillReview, forRequests, forReviews,
-  fromStorage, groupsShown, hurry, inFront, isPulled, leftAtThat, lines, listLink, liteRead, loadsInVain, lose, measure, notLoaded, onScreen,
-  openAccount, openReviews, pageShows, passTime, pullDown, quietly, readsSettled, reportButtons, scrollView, sendReview, shown, showProps, signIn,
-  signOut, toast, toAssistant, toAuth, toFirestore, toTop, until, view, withBadge, writeButton,
+  fromStorage, groupsShown, hurry, inFront, isAt, isPulled, leftAtThat, lines, listLink, liteRead, loadsInVain, lose, measure, notLoaded, onScreen,
+  openAccount, openReviews, pageShows, passTime, pullDown, quietly, readsSettled, reportButtons, says, scrollView, searchField, sendReview, shown,
+  showProps, signIn, signOut, toast, toAssistant, toAuth, toFirestore, toTop, until, view, withBadge, writeButton,
 };

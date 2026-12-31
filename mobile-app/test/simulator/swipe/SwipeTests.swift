@@ -3,8 +3,9 @@
 // that comes from the edge. Here a finger is put down at the very edge and drawn
 // across, as a person does it.
 //
-// Every page here is opened from Home. It is open as long as Home's bar, with the
-// title "Your renovation", is not there. The last test measures Home itself.
+// Every page left here is opened from Home. It is open as long as Home's bar, with the
+// title "Your renovation", is not there. The other tests measure Home and Guides, for what
+// the pictures of the flows do not tell.
 //
 // run.cjs starts this after the flows, on their simulator, with the app that is
 // on it: the project has no app of its own. Nothing is stored in the app at
@@ -81,6 +82,67 @@ final class SwipeTests: XCTestCase {
     }
   }
 
+  // Guides has its search in the bar, where a phone does what the web build does not. The
+  // title goes while the search is open: what it finds begins right beneath the field,
+  // wherever the page was before. The page ends where the keyboard begins, for whoever
+  // scrolls it without a finger. That one closes the keyboard, and so does its Search key.
+  // And iOS corrects what is typed there: these two words it has to leave as they are.
+  @MainActor
+  func testTheSearchBeginsAtTheTop() throws {
+    let app = start()
+    continueAfterFailure = true // so that one run tells all that is wrong
+    app.buttons["tab-Guides"].tap()
+    let page = app.descendants(matching: .any)["screen-Guides"].firstMatch
+    let field = app.searchFields.firstMatch
+    let keyboard = app.keyboards.firstMatch
+    let clear = app.buttons["Clear text"].firstMatch
+    let first = app.staticTexts["Start here"].firstMatch
+    XCTAssertTrue(first.waitForExistence(timeout: 15), "Guides did not open")
+    sleep(1) // here and below: until nothing moves any more
+    let atFirst = first.frame
+    note("at first: \(field.frame), \(first.frame), \(page.frame)")
+
+    app.swipeUp()
+    sleep(1)
+    note("scrolled: \(field.frame), \(first.frame)")
+    field.tap()
+    field.typeText("wall")
+    let count = app.staticTexts["9 of 36 guides"].firstMatch
+    XCTAssertTrue(count.waitForExistence(timeout: 15), "nine guides have a wall")
+    sleep(1)
+    let top = count.frame.minY
+    note("found: \(field.frame), \(count.frame), \(page.frame), \(keyboard.frame)")
+    try takePicture("search-from-below")
+    XCTAssertEqual(top - field.frame.maxY, 30, accuracy: 15, "what was found does not begin beneath the field")
+    XCTAssertEqual(page.frame.maxY, keyboard.frame.minY, accuracy: 60, "the page does not end where the keyboard begins")
+
+    app.swipeUp()
+    XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5), "the keyboard stays while the page is dragged")
+    XCTAssertEqual(field.value as? String, "wall", "dragging the page changes what was typed")
+    app.buttons["tab-Guides"].tap()
+    sleep(1)
+    XCTAssertEqual(count.frame.minY, top, accuracy: 1, "the tab does not go to the top of what was found")
+    note("the bar: \(app.navigationBars.buttons.allElementsBoundByIndex.map { "\($0.label) \($0.frame)" }), \(page.frame)")
+    clear.tap()
+    XCTAssertTrue(first.waitForExistence(timeout: 5), "the field's own button does not clear the search")
+    XCTAssertEqual(first.frame.minY, top, accuracy: 1, "without a word the page does not begin at its top")
+
+    for word in ["curbless", "waterproofing"] {
+      field.tap()
+      field.typeText(word)
+      XCTAssertTrue(app.staticTexts["1 of 36 guides"].firstMatch.waitForExistence(timeout: 15), "one guide has \(word), not \(String(describing: field.value))")
+      field.typeText("\n")
+      XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5), "the Search key does not close the keyboard")
+      XCTAssertEqual(field.value as? String, word, "iOS has changed the word")
+      clear.tap()
+    }
+    // A cross from iOS 26 on.
+    app.navigationBars.buttons.matching(NSPredicate(format: "label IN {'Cancel', 'Close', 'close'}")).firstMatch.tap()
+    sleep(1)
+    note("at last: \(field.frame), \(first.frame), \(page.frame)")
+    XCTAssertEqual(first.frame, atFirst, "after the search the page is not as it was")
+  }
+
   @MainActor
   private func start() -> XCUIApplication {
     continueAfterFailure = false
@@ -135,6 +197,12 @@ final class SwipeTests: XCTestCase {
     stays(app, after: "a swipe from the edge that was given up")
     draw(from: 0, to: 0.9, in: app)
     XCTAssertTrue(app.navigationBars[home].waitForExistence(timeout: 10), "a swipe from the edge did not go back to Home")
+  }
+
+  // For the log: neither a picture nor a test that passes tells a number.
+  @MainActor
+  private func note(_ words: String) {
+    XCTContext.runActivity(named: words) { _ in }
   }
 
   // Beside the pictures of the flows, under a name that none of them has.

@@ -1,180 +1,155 @@
-import React, { useMemo, useState } from "react";
-import { Pressable, StyleSheet, TextInput, View } from "react-native";
+// Guides: the first page of their tab with the search in its bar, the six guides of a type of
+// project, and a guide. What the search finds is in ../guide-search.js.
+import React, { useEffect } from "react";
+import { StyleSheet, useWindowDimensions, View } from "react-native";
+import { texts } from "../app-copy";
+import { countText, guidesOf, searchGuides, startHere } from "../guide-search";
+import { useSearch, useTitleOnceGone } from "../nav/header";
+import { open } from "../nav/open";
+import { colors, markSize, radius, type } from "../theme";
+import { announce, Beside, Button, Group, Heading, Icon, PageTitle, Photo, Row, Screen, SmallPrint, Text, Tile, Tiles } from "../ui";
 import { copy } from "../web/content";
+import { serviceImage, serviceKeys } from "../web/data";
 import { guides, guidesUpdated } from "../web/guides";
-import { serviceKeys } from "../web/data";
-import { useApp } from "../app-context";
-import { colors, radius, type } from "../theme";
-import { Actions, Button, Chip, ChipRow, H2, H3, Icon, ListLink, P, PageHead, PageTitle, Photo, Screen, Text, Vignette } from "../ui";
-import { serviceImage } from "./shared";
 
-// How wide the drawing is that stands beside a type of project.
-const ART = 96;
+const guideOf = (id) => guides.find((guide) => guide.id === id);
+const checklistRow = (service) => <Row title={copy.guides.nextChecklist(copy.serviceShort[service].toLowerCase())} onPress={() => open.checklist(service)} />;
 
-function matchingGuides(queryText, category) {
-  const words = queryText.toLowerCase().split(/\s+/).filter(Boolean);
-  return guides.filter((guide) => {
-    if (category && guide.category !== category) return false;
-    if (!words.length) return true;
-    const text = `${guide.title} ${guide.summary} ${copy.services[guide.category]} ${guide.sections.map(([heading]) => heading).join(" ")}`.toLowerCase();
-    return words.every((word) => text.includes(word));
-  });
-}
-
-export function GuidesScreen({ route }) {
-  const { nav } = useApp();
-  const category = route.params?.service || "";
-  // The page's own: a link that opens the guides anew shows them without an old search.
-  const [queryText, setQuery] = useState("");
-  const list = useMemo(() => matchingGuides(queryText, category), [queryText, category]);
-  const searching = queryText.trim().length > 0;
-  const groups = serviceKeys.filter((key) => list.some((guide) => guide.category === key));
-
+export function GuidesScreen() {
+  const { typed, clear, page } = useSearch(copy.guides.search);
   return (
-    <Screen>
-      <PageHead title={copy.guides.title} lead={copy.guides.lead} />
-      <View style={styles.search}>
-        <Icon name="search" size={20} color={colors.ink3} />
-        <TextInput
-          value={queryText}
-          onChangeText={setQuery}
-          placeholder={copy.guides.search}
-          placeholderTextColor={colors.ink3}
-          style={styles.searchInput}
-          returnKeyType="search"
-          autoCorrect={false}
-          accessibilityLabel={copy.guides.search}
-          clearButtonMode="while-editing"
-        />
-      </View>
-      <ChipRow>
-        <Chip active={!category} onPress={() => nav.setParams({ service: "" })}>{copy.guides.all}</Chip>
-        {serviceKeys.map((key) => (
-          <Chip key={key} active={category === key} onPress={() => nav.setParams({ service: key })}>{copy.serviceShort[key]}</Chip>
-        ))}
-      </ChipRow>
-      <Text style={styles.count} accessibilityLiveRegion="polite">{copy.guides.count(list.length, guides.length)}</Text>
-      {!list.length ? (
-        <View style={styles.empty}>
-          <P>{copy.guides.empty}</P>
-          <Button variant="secondary" onPress={() => setQuery("")}>{copy.guides.clear}</Button>
-        </View>
-      ) : searching ? (
-        <View>
-          {list.map((guide) => (
-            <ListLink key={guide.id} title={guide.title} summary={guide.summary} tag={copy.serviceShort[guide.category]} onPress={() => nav.push("guide", { id: guide.id })} />
-          ))}
-        </View>
-      ) : (
-        groups.map((key) => (
-          <View key={key} style={styles.group}>
-            <View style={styles.groupHead}>
-              <Vignette service={key} style={styles.groupArt} />
-              <View style={{ flex: 1, gap: 4 }}>
-                <H3 beside={ART + 14}>{copy.services[key]}</H3>
-                <Text style={type.small}>{copy.serviceBlurb[key]}</Text>
-              </View>
-            </View>
-            <View>
-              {list
-                .filter((guide) => guide.category === key)
-                .map((guide) => (
-                  <ListLink key={guide.id} title={guide.title} summary={guide.summary} onPress={() => nav.push("guide", { id: guide.id })} />
-                ))}
-            </View>
-            <Pressable onPress={() => nav.openTab("checklists", { service: key })} style={styles.groupLink} accessibilityRole="link">
-              <Icon name="checkbox-outline" size={18} color={colors.ink} />
-              <Text style={styles.groupLinkText}>{copy.guides.nextChecklist(copy.serviceShort[key].toLowerCase())}</Text>
-            </Pressable>
+    <Screen wide {...page} contentStyle={styles.page}>
+      {typed.trim() ? <Found typed={typed} onClear={clear} /> : (
+        <>
+          <Group title={copy.guides.featured}>
+            {startHere.map((id) => (
+              <Row key={id} title={guideOf(id).title} onPress={() => open.guide(id)} />
+            ))}
+          </Group>
+          <View style={styles.types}>
+            <Heading>{texts.guides.byProject}</Heading>
+            <Tiles>
+              {serviceKeys.map((service) => {
+                const many = guidesOf(service).length;
+                return <Tile key={service} service={service} detail={copy.guides.count(many, many)} onPress={() => open.guideType(service)} />;
+              })}
+            </Tiles>
           </View>
-        ))
+          <SmallPrint>{texts.guides.note}</SmallPrint>
+        </>
       )}
     </Screen>
   );
 }
 
-export function GuideScreen({ route }) {
-  const { nav } = useApp();
-  const guide = guides.find((item) => item.id === route.params?.id);
-  if (!guide) {
-    return (
-      <Screen>
-        <PageHead title={copy.notFound.title} lead={copy.notFound.lead} />
-        <Button onPress={() => nav.openTab("guides")}>{copy.nav.guides}</Button>
-      </Screen>
-    );
-  }
-  const short = copy.serviceShort[guide.category].toLowerCase();
-  const sameType = guides.filter((item) => item.category === guide.category);
-  const more = sameType.filter((item) => item.id !== guide.id);
+// What the search has found, in the place of all else on the page. VoiceOver says how much
+// that is once nobody has typed for half a second: it says every letter too, and would be
+// cut off by the next one.
+function Found({ typed, onClear }) {
+  const found = searchGuides(typed);
+  const count = countText(found.length);
+  useEffect(() => {
+    const timer = setTimeout(() => announce(count), 500);
+    return () => clearTimeout(timer);
+  }, [typed, count]);
+  return (
+    <View style={styles.found}>
+      <Text style={type.second}>{count}</Text>
+      {found.length ? (
+        <Group>
+          {found.map(({ id, title, summary, category }) => {
+            const short = copy.serviceShort[category];
+            return (
+              <Row key={id} title={title} detail={summary} label={[title, summary, short].join(", ")} onPress={() => open.guide(id)}>
+                <Text style={type.small}>{short}</Text>
+              </Row>
+            );
+          })}
+        </Group>
+      ) : (
+        <>
+          <Text style={type.body}>{copy.guides.empty}</Text>
+          <Button variant="secondary" onPress={onClear}>{copy.guides.clear}</Button>
+        </>
+      )}
+    </View>
+  );
+}
 
+export function GuideTypeScreen({ route }) {
+  const { service } = route.params || {};
+  const list = guidesOf(service);
+  if (!list.length) return <NotThere />;
   return (
     <Screen>
-      <Pressable onPress={() => nav.openTab("guides", { service: guide.category })} accessibilityRole="link" style={styles.crumbs}>
-        <Text style={styles.crumbText}>{copy.guides.breadcrumb}</Text>
-        <Icon name="chevron-forward" size={14} color={colors.ink3} />
-        <Text style={styles.crumbText}>{copy.services[guide.category]}</Text>
-      </Pressable>
-      <PageTitle>{guide.title}</PageTitle>
-      <Text style={styles.meta}>{`${copy.guides.minutes(guide.minutes)}  ·  ${copy.guides.updated(guidesUpdated)}`}</Text>
-      <Text style={type.lead}>{guide.summary}</Text>
-      <Photo name={serviceImage[guide.category]} />
-      <View style={styles.toc}>
-        <Text style={styles.tocTitle}>{copy.guides.toc}</Text>
-        {guide.sections.map(([heading], index) => (
-          <Text key={heading} style={styles.tocItem}>{`${index + 1}. ${heading}`}</Text>
+      <Group>
+        {list.map(({ id, title, summary }) => (
+          <Row key={id} title={title} detail={summary} onPress={() => open.guide(id)} />
         ))}
-      </View>
-      {guide.sections.map(([heading, body]) => (
-        <View key={heading} style={{ gap: 8 }}>
-          <H2>{heading}</H2>
-          <P style={{ fontSize: 17, lineHeight: 27 }}>{body}</P>
+      </Group>
+      <Group>{checklistRow(service)}</Group>
+    </Screen>
+  );
+}
+
+export function GuideScreen({ route }) {
+  const guide = guideOf(route.params?.id);
+  return guide ? <Guide guide={guide} /> : <NotThere />;
+}
+
+function Guide({ guide: { id, title, summary, category, sections, takeaways } }) {
+  const onTitle = useTitleOnceGone(title);
+  const others = guidesOf(category).filter((other) => other.id !== id);
+  const tick = markSize(20, useWindowDimensions().fontScale);
+  return (
+    <Screen>
+      <PageTitle onLayout={onTitle}>{title}</PageTitle>
+      <Text style={type.lead}>{summary}</Text>
+      <Photo name={serviceImage[category]} />
+      {sections.map(([heading, body]) => (
+        <View key={heading} style={styles.section}>
+          <Heading>{heading}</Heading>
+          <Text style={type.body}>{body}</Text>
         </View>
       ))}
-      <View style={styles.takeaways}>
-        <H3>{copy.guides.takeaways}</H3>
-        {guide.takeaways.map((text) => (
-          <View key={text} style={styles.takeaway}>
-            <Icon name="checkmark" size={20} color={colors.ink} />
-            <P style={{ flex: 1 }}>{text}</P>
+      <View style={styles.points}>
+        <Heading>{copy.guides.takeaways}</Heading>
+        {takeaways.map((point) => (
+          <View key={point} style={styles.point}>
+            <Beside look={type.body}><Icon name="checkmark" size={tick} color={colors.ink} /></Beside>
+            <Text style={[type.body, styles.pointWords]}>{point}</Text>
           </View>
         ))}
       </View>
-      <View style={{ gap: 14 }}>
-        <H2>{copy.guides.nextTitle}</H2>
-        <Actions>
-          <Button onPress={() => nav.openTab("match", { service: guide.category })}>{copy.guides.nextMatch}</Button>
-          <Button variant="secondary" onPress={() => nav.openTab("checklists", { service: guide.category })}>{copy.guides.nextChecklist(short)}</Button>
-        </Actions>
-      </View>
-      {more.length ? (
-        <View style={{ gap: 4 }}>
-          <H3>{copy.guides.more(short)}</H3>
-          {more.map((item) => (
-            <ListLink key={item.id} compact title={item.title} onPress={() => nav.replace("guide", { id: item.id })} />
-          ))}
-        </View>
-      ) : null}
+      <SmallPrint>{texts.guides.noteOf(guidesUpdated)}</SmallPrint>
+      <Button block onPress={() => open.request(category)}>{copy.nav.match}</Button>
+      <Group>{checklistRow(category)}</Group>
+      <Group title={copy.guides.more(copy.serviceShort[category].toLowerCase())}>
+        {others.map((other) => (
+          <Row key={other.id} title={other.title} onPress={() => open.guide(other.id)} />
+        ))}
+      </Group>
+    </Screen>
+  );
+}
+
+// No link in the app leads to a guide or a type of project that there is not.
+function NotThere() {
+  return (
+    <Screen>
+      <PageTitle>{copy.notFound.title}</PageTitle>
+      <Text style={type.lead}>{copy.notFound.lead}</Text>
+      <Button onPress={() => open.tab("GuidesTab")}>{copy.nav.guides}</Button>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  search: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 50, borderWidth: 1.5, borderColor: colors.field, borderRadius: radius.md, paddingHorizontal: 14 },
-  searchInput: { flex: 1, minHeight: 48, fontSize: 16, color: colors.ink },
-  count: { fontSize: 15, color: colors.ink2 },
-  empty: { gap: 14, alignItems: "flex-start", padding: 20, borderWidth: 1, borderColor: colors.line, borderRadius: radius.lg, backgroundColor: colors.sheet },
-  group: { gap: 6, paddingTop: 8 },
-  groupHead: { flexDirection: "row", gap: 14, alignItems: "center", paddingBottom: 8, borderBottomWidth: 2, borderBottomColor: colors.ink },
-  groupArt: { width: ART },
-  groupLink: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 12 },
-  groupLinkText: { fontWeight: "600", fontSize: 15, color: colors.link },
-  crumbs: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 6, alignSelf: "flex-start", paddingVertical: 4 },
-  crumbText: { flexShrink: 1, fontWeight: "600", fontSize: 14, color: colors.ink2 },
-  meta: { fontWeight: "500", fontSize: 14, color: colors.ink3 },
-  toc: { borderLeftWidth: 3, borderLeftColor: colors.brand, paddingLeft: 14, gap: 6 },
-  tocTitle: { fontWeight: "600", fontSize: 13, letterSpacing: 0.6, textTransform: "uppercase", color: colors.ink3 },
-  tocItem: { fontWeight: "500", fontSize: 15, lineHeight: 21, color: colors.ink2 },
-  takeaways: { gap: 12, padding: 20, borderRadius: radius.lg, backgroundColor: colors.sheet, borderWidth: 1, borderColor: colors.line },
-  takeaway: { flexDirection: "row", gap: 10, alignItems: "flex-start" },
+  page: { gap: 24 },
+  types: { gap: 8 },
+  found: { gap: 12 },
+  section: { gap: 6 },
+  points: { gap: 12, padding: 16, borderRadius: radius.lg, backgroundColor: colors.sheet },
+  point: { flexDirection: "row", gap: 10 },
+  pointWords: { flex: 1 },
 });

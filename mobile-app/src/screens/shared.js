@@ -3,7 +3,6 @@ import { needAttention } from "../format";
 
 // Until Task 16 takes this file away, today's screens go on asking it for these.
 export { checkId, formatDate, formatMonth, isEmail, needAttention, serviceLabel } from "../format";
-export { serviceImage, MATCH_ID, parsePostal, serviceKeys } from "../web/data";
 
 // A form sent with errors (`errors`, by field). The first field with one, in
 // `order` (the order the form shows them in), is focused (`focus(field)`) and

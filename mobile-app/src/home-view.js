@@ -3,16 +3,14 @@
 // it. No React in here, so that the tests can run it (test/home-view.test.mjs).
 import { texts } from "./app-copy.js";
 import { formatDate, plain, serviceLabel } from "./format.js";
+import { guidesOf, startHere } from "./guide-search.js";
 import { jobsToReview } from "./review-writing.js";
 import { listInUse, nextItem, progress } from "./stores/checklists.js";
 import { copy } from "./web/content.js";
-import { guides } from "./web/guides.js";
 import { reviewDeadline, toMillis } from "./web/reviews.js";
 
 const { home, sending } = texts;
 
-// For whoever has no list in use.
-const GENERAL_GUIDES = ["contractor-estimates", "whole-home-budget", "permit-timeline"];
 const TO_DO = 3; // rows at most
 const REQUESTS = 2;
 const GUIDES = 3;
@@ -114,6 +112,6 @@ export function homeView({ now, account, requests, reviews, unsent, lists, reque
     block: blockOf(request, send),
     requests: sent,
     checklist,
-    guides: inUse ? guides.filter(({ category }) => category === inUse).slice(0, GUIDES).map(({ id }) => id) : GENERAL_GUIDES,
+    guides: inUse ? guidesOf(inUse).slice(0, GUIDES).map(({ id }) => id) : startHere,
   };
 }

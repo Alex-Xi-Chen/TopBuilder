@@ -3,7 +3,7 @@
 The TopBuilder app for iOS and Android, built with Expo (React Native). It follows the public website, topbuilderhome.com, in content and design:
 
 - Home: the person's own renovation. The reviews they can write, Get matched or the request they have begun, the requests they have sent, the checklist in use with its next item, three guides that go with it, and the 3D tour. For somebody new, the house section drawing and a sentence on what the app is for.
-- Guides: the same 36 guides, with search and the six categories.
+- Guides: the same 36 guides. Three to start with, the others by type of project, and a search in the top bar that looks in their titles, summaries, types and headings.
 - Checklists: one per project type, in four stages. Ticks are kept on the phone (AsyncStorage, under the same keys the website uses in the browser), and a list can be shared as text.
 - Get matched: the same three-step request as the website. It is written to the `inquiries` collection with `contractorId: "topbuilder-match"`.
 - Account: log in or create an account (email and password, with email verification), then three tabs: Requests (the requests you have sent), Reviews (below), and Profile (change your name, unblock the people you blocked, delete the account, and log out). Below them are the help centre, how it works, the contractor application, how contractors are reviewed, about, contact, Privacy Policy, and Terms.
@@ -40,6 +40,7 @@ src/colors.js              Colours
 src/theme.js               Fonts, type sizes, corners
 src/opening.js             How long the logo stays as the app opens
 src/home-view.js           What Home shows, and its words
+src/guide-search.js        Which guides the search finds, those of a type, and the three to start with
 src/ui.js                  Pages, text, headings, rows, tiles, buttons, links, notices, drawings
 src/fields.js              Text fields, rows to choose from, ticks
 src/message-bar.js         The short message at the top of the screen

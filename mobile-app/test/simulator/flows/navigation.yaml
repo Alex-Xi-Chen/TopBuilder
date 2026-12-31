@@ -5,12 +5,9 @@ appId: com.topbuilderhome.app
 ---
 - runFlow: parts/start.yaml
 
-# A guide from far down on Home. A swipe to the right goes back to Home, at the
-# place where it was left. (`scroll` leaves it at its end: an iPad shows the row
-# before anything was scrolled. Scrolled faster, a small phone would pass by the
-# row.) Before iOS 26 it has to come from the edge, and iOS does not take
-# Maestro's finger for one that does, in Apple's own Settings no more than here:
-# there the arrow goes back, and ../swipe/ tries the swipe from the edge.
+# A guide from far down on Home. (`scroll` leaves Home at its end: an iPad shows the
+# row before anything was scrolled. Scrolled faster, a small phone would pass by the
+# row.)
 - scrollUntilVisible:
     element: "How to set a realistic whole-home renovation budget.*"
     centerElement: true
@@ -20,10 +17,32 @@ appId: com.topbuilderhome.app
 - takeScreenshot: home-left # to compare swipe-back with
 - tapOn: "How to set a realistic whole-home renovation budget.*"
 - extendedWaitUntil:
-    visible: ".*min read.*"
+    visible: "A budget that survives.*"
     timeout: 15000
 - waitForAnimationToEnd
 - takeScreenshot: guide-from-home
+
+# Its title goes up behind the bar, and from then on stands in it. Its end is more than
+# 2048 points down, where an iPhone has left out the last lines of texts (withRoom in
+# src/theme.js): there the picture can be compared with the guide's own words.
+- swipe:
+    start: "50%, 80%"
+    end: "50%, 30%"
+    duration: 3000
+- waitForAnimationToEnd
+- takeScreenshot: guide-scrolled
+- scrollUntilVisible:
+    element: "What older GTA homes hide behind the walls"
+    speed: 80
+    timeout: 60000
+- scroll
+- waitForAnimationToEnd
+- takeScreenshot: guide-end
+
+# A swipe to the right goes back to Home, at the place where it was left. Before iOS 26
+# it has to come from the edge, and iOS does not take Maestro's finger for one that does,
+# in Apple's own Settings no more than here: there the arrow goes back, and ../swipe/
+# tries the swipe from the edge.
 - runFlow:
     when:
       true: ${OS >= 26}
@@ -37,9 +56,9 @@ appId: com.topbuilderhome.app
     commands:
       - tapOn:
           text: "Back|Your renovation" # iOS names it, after the page before or not
-          above: ".*min read.*"
+          above: "What older GTA homes hide behind the walls"
 - extendedWaitUntil:
-    notVisible: ".*min read.*"
+    notVisible: "What older GTA homes hide behind the walls"
     timeout: 15000
 - waitForAnimationToEnd
 - assertVisible: "How to set a realistic whole-home renovation budget.*"
@@ -89,26 +108,27 @@ appId: com.topbuilderhome.app
 - waitForAnimationToEnd
 - takeScreenshot: sheet-closed
 
-# Guides from its top, where the title is large, to its end, where the last row
-# stands above the tab bar; and its top again. A link leads there, not the tab:
-# a tab opened by a link gets a new page.
+# Guides from its top, where the title is large, half way up, where the search is still
+# beneath the small one, and to its end, where the last line stands above the tab bar;
+# and its top again. A link leads there, not the tab: a tab opened by a link gets a new
+# page.
 - scrollUntilVisible:
     element: "See all, Guides"
     speed: 80
 - tapOn: "See all, Guides"
 - extendedWaitUntil:
-    visible: "Search guides"
+    visible: "Start here"
     timeout: 15000
 - waitForAnimationToEnd
 - takeScreenshot: guides-top
-- scrollUntilVisible:
-    element: "Bathroom fans.*"
-    centerElement: true
-    timeout: 90000
+- swipe:
+    start: "50%, 70%"
+    end: "50%, 45%"
+    duration: 3000
 - waitForAnimationToEnd
 - takeScreenshot: guides-scrolled
 - scrollUntilVisible:
-    element: "Open the commercial checklist"
+    element: "General information, not advice about your particular building\\."
     speed: 80
     timeout: 60000
 - scroll
@@ -117,7 +137,7 @@ appId: com.topbuilderhome.app
 - tapOn:
     id: tab-Guides
 - extendedWaitUntil:
-    visible: "Search guides"
+    visible: "Start here"
     timeout: 15000
 - waitForAnimationToEnd
 - takeScreenshot: guides-again

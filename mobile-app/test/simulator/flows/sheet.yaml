@@ -58,8 +58,9 @@ appId: com.topbuilderhome.app
     notVisible: "Close"
     timeout: 15000
 
-# The guides found while one types: the last of them can be scrolled up to above
-# the keyboard. Under it, the press would type a letter and open no guide.
+# The guides found while one types: the page ends where the keyboard begins. The keyboard
+# goes as they are dragged, and the last of them can be scrolled up to above the tab bar.
+# Under either, the press would type a letter or open another tab, and no guide.
 - tapOn:
     id: tab-Guides
 - runFlow:
@@ -67,6 +68,8 @@ appId: com.topbuilderhome.app
     env:
       FIELD: Search guides
       TEXT: wall
+- waitForAnimationToEnd
+- takeScreenshot: guides-typing
 - repeat:
     times: 6
     commands:
@@ -74,10 +77,10 @@ appId: com.topbuilderhome.app
           start: "50%, 55%"
           end: "50%, 18%"
 - waitForAnimationToEnd
-- takeScreenshot: guides-typing
+- takeScreenshot: guides-typed-end
 - tapOn: "Accessibility in small commercial spaces.*"
 - extendedWaitUntil:
-    visible: ".*min read.*"
+    visible: "Making a shop or office usable by everyone.*"
     timeout: 15000
 - waitForAnimationToEnd
 

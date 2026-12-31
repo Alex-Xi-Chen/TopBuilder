@@ -25,7 +25,7 @@ const opens = {
 };
 
 // Of these pages one takes another's place, or is gone back to.
-const names = { guide: "Guide", login: "LogIn", register: "CreateAccount" };
+const names = { login: "LogIn", register: "CreateAccount" };
 
 const page = (name, params) => ({ name, params });
 const tabs = {
