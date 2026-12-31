@@ -26,9 +26,8 @@ appId: com.topbuilderhome.app
     element: "Kitchen"
     centerElement: true
 - tapOn: "Kitchen"
-- scrollUntilVisible:
+- scrollUntilVisible: # not centered: rows are so tall here that a swipe could pass by them
     element: "Measure the room.*"
-    centerElement: true
     timeout: 60000
 - tapOn: "Measure the room.*"
 - tapOn:
@@ -57,7 +56,6 @@ appId: com.topbuilderhome.app
     id: tab-Home
 - scrollUntilVisible:
     element: ".*, Replied, Sent .*"
-    centerElement: true
     timeout: 60000
 - waitForAnimationToEnd
 - takeScreenshot: home-large-signed-in

@@ -1,22 +1,23 @@
 # Logs in as WHO, one of the people in test/app-check/data.cjs, from any page
 # with the tabs, and ends on Account, with their name in sight. Nobody may be
-# logged in, and Account must be at its first page. At a large text size most of
-# it has to be scrolled to; what stands well in sight is not scrolled at all.
+# logged in, and Account must be at its first page. At a large text size a button
+# has to be scrolled to: until what stands below it is in sight as well. Then it
+# lies neither under the tabs nor under the bar, where a press would miss it. With
+# centerElement it could: that scrolls once more for all that stands in the last
+# third of the screen, and so far that the button may end up under the bar.
 appId: com.topbuilderhome.app
 ---
 - tapOn:
     id: tab-Account
 - scrollUntilVisible:
-    element: "Log in"
-    centerElement: true
+    element: "Create an account"
 - tapOn: "Log in"
 - extendedWaitUntil:
     visible: "Log in to TopBuilder"
     timeout: 15000
 # So that type.yaml can see what it has typed.
 - scrollUntilVisible:
-    element: "Show password"
-    centerElement: true
+    element: "Forgot password?"
 - tapOn: "Show password"
 - runFlow:
     file: type.yaml
