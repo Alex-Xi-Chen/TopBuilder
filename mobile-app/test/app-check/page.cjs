@@ -392,6 +392,24 @@ async function toTop(locator) {
   await locator.page().waitForTimeout(250);
 }
 
+// The part of a page that scrolls: the page itself, or what is in it. Then how far down it
+// stands, and how much there still is below.
+const scroller = (screen) =>
+  screen.evaluateHandle((element) => [element, ...element.querySelectorAll("*")].find((box) => box.scrollHeight > box.clientHeight + 1 && ["auto", "scroll"].includes(getComputedStyle(box).overflowY)) ?? element);
+const offset = async (screen) => (await scroller(screen)).evaluate((box) => box.scrollTop);
+const left = async (screen) => (await scroller(screen)).evaluate((box) => box.scrollHeight - box.clientHeight - box.scrollTop);
+// A page that has moved comes to rest: the web build tells the app of it a tenth of a second
+// later. It would tell 0 for a page that is covered by then, and take the keyboard from a field
+// that has been opened meanwhile, as if somebody dragged the page: the letters typed after that
+// are lost. Waited for by the page's own clock, which a busy machine holds up with the rest.
+const rest = (page) => page.evaluate(() => new Promise((rested) => setTimeout(rested, 150)));
+// Scrolls a page so far down, or to its end if that comes before, and gives the place.
+async function scrollTo(screen, y) {
+  await (await scroller(screen)).evaluate((box, to) => void (box.scrollTop = to), y);
+  await rest(screen.page());
+  return offset(screen);
+}
+
 // ---------------------------------------------------- reading the screen
 
 // The screen of a page (its route's name, see src/nav/routes.js), for
@@ -399,6 +417,7 @@ async function toTop(locator) {
 // the tabs that are not shown, and under the sheet: hidden from VoiceOver, and
 // from getByRole, but not from getByText and getByLabel. Look for those in here.
 const shown = (name) => `[data-testid="screen-${name}"]:not([aria-hidden="true"] *)`;
+const on = (page, name) => page.locator(shown(name));
 
 // Where the person is, as src/nav/decide.js sees it: { tab, stack, sheet }, the
 // page in front last.
@@ -678,7 +697,7 @@ const hurry = (page, ms) =>
 
 module.exports = {
   accountOf, appHolds, appTab, awayAndBack, back, bodyOf, camera, card, close, colorAt, connect, countLoads, day, dialog, fillReview, forRequests, forReviews,
-  fromStorage, groupsShown, hurry, iconSizes, inFront, isAt, isPulled, leftAtThat, lines, listLink, liteRead, loadsInVain, lose, measure, notLoaded, onScreen,
-  openAccount, openReviews, pageShows, passTime, pullDown, quietly, readsSettled, reportButtons, says, scrollView, searchField, sendReview, shown,
-  showProps, signIn, signOut, toast, toAssistant, toAuth, toFirestore, toTop, until, view, withBadge, withTextSize, writeButton,
+  fromStorage, groupsShown, hurry, iconSizes, inFront, isAt, isPulled, left, leftAtThat, lines, listLink, liteRead, loadsInVain, lose, measure, notLoaded, offset, on,
+  onScreen, openAccount, openReviews, pageShows, passTime, pullDown, quietly, readsSettled, reportButtons, rest, says, scrollTo, scrollView, searchField, sendReview,
+  shown, showProps, signIn, signOut, toast, toAssistant, toAuth, toFirestore, toTop, until, view, withBadge, withTextSize, writeButton,
 };

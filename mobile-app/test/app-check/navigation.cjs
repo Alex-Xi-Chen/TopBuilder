@@ -13,8 +13,8 @@ const { copy } = require("../../src/web/content.js");
 const { guides } = require("../../src/web/guides.js");
 const { all, BUSINESS, drafts, jobPlan, PASSWORD } = require("./data.cjs");
 const {
-  back, card, close, fillReview, groupsShown, listLink, measure, onScreen, openAccount, openReviews, searchField, sendReview, shown, signIn, signOut,
-  toast, toAuth, toFirestore, until, view, writeButton,
+  back, card, close, fillReview, groupsShown, left, listLink, measure, offset, on, onScreen, openAccount, openReviews, scrollTo, searchField, sendReview, signIn,
+  signOut, toast, toAuth, toFirestore, until, view, writeButton,
 } = require("./page.cjs");
 
 const live = copy.liveReviews;
@@ -23,7 +23,6 @@ const titleOf = (id) => guides.find((guide) => guide.id === id).title;
 // there. Not read from routes.js: that is where the app has them from.
 const greetings = { Home: texts.home.checklist, Guides: copy.guides.featured, Checklists: copy.checklists.title, Ask: copy.assistant.title, Account: copy.nav.account };
 
-const on = (page, name) => page.locator(shown(name));
 const tab = (page, first) => page.getByTestId(`tab-${first}`);
 const search = (page) => searchField(page, copy.guides.search);
 const question = (page) => on(page, "Ask").getByRole("textbox", { name: copy.assistant.placeholder, exact: true });
@@ -34,11 +33,11 @@ const guidesOfKitchen = (page) => on(page, "Guides").getByRole("button", { name:
 // What opens the request on Home, whatever it says by now (GetMatched in src/screens/home.js).
 const requestOnHome = (page) => on(page, "Home").getByRole("button", { name: new RegExp(`^(${copy.home.primary}|${texts.home.continue}), `) });
 
-// Waits until the person is there: the tab, the pages in its stack and those in
-// the sheet, by name; a guide by its id, and a page for one type of project with
-// that type ("Checklist kitchen"). What the app says of itself is not enough, so
-// the page in front has to be on the screen as well.
-async function isAt(page, first, stack, sheet = null) {
+// Waits until the person is there: the tab, by its first screen, the pages over that
+// one, and those in the sheet, by name; a guide by its id, and a page for one type of
+// project with that type ("Checklist kitchen"). What the app says of itself is not
+// enough, so the page in front has to be on the screen as well.
+async function arrives(page, first, stack, sheet = null) {
   const nameOf = ({ name, params }) => (name === "Guide" ? params.id : [name, params?.service].filter(Boolean).join(" "));
   const { tab: name } = tabs.find((item) => item.first === first);
   const wanted = { tab: name, stack: [first, ...stack], sheet };
@@ -56,23 +55,15 @@ async function isAt(page, first, stack, sheet = null) {
 
 // Waits until the page of that name says it is that one: its title in the bar,
 // and in the page a heading that belongs to it.
-async function says(page, name, title, heading) {
+async function isTitled(page, name, title, heading) {
   await page.getByRole("heading", { name: title, exact: true }).and(page.locator('[aria-level="1"]')).waitFor();
   await on(page, name).getByRole("heading", { name: heading, exact: true }).first().waitFor();
 }
 
-// The part of a page that scrolls: the page itself, or what is in it.
-const scroller = (screen) =>
-  screen.evaluateHandle((element) => [element, ...element.querySelectorAll("*")].find((box) => box.scrollHeight > box.clientHeight + 1 && ["auto", "scroll"].includes(getComputedStyle(box).overflowY)));
-const offset = async (screen) => (await scroller(screen)).evaluate((box) => box.scrollTop);
-const left = async (screen) => (await scroller(screen)).evaluate((box) => box.scrollHeight - box.clientHeight - box.scrollTop);
-
 // Scrolls a page so far down, and gives the place. Not to its end or its top,
 // so that a page put there by mistake is not taken for one left there.
-async function scrollTo(screen, y) {
-  await (await scroller(screen)).evaluate((box, to) => (box.scrollTop = to), y);
-  await screen.page().waitForTimeout(100);
-  assert.equal(await offset(screen), y, "the page is long enough");
+async function scrollDown(screen, y) {
+  assert.equal(await scrollTo(screen, y), y, "the page is long enough");
   assert.ok((await left(screen)) > 10, "and goes on");
   return y;
 }
@@ -164,7 +155,7 @@ module.exports = {
       assert.deepEqual(await page.getByRole("tab").evaluateAll((all) => all.map((element) => element.getAttribute("aria-label"))), names);
       for (const first of names) {
         await page.getByRole("tab", { name: first, exact: true }).click();
-        await isAt(page, first, []);
+        await arrives(page, first, []);
         assert.equal(await tab(page, first).getAttribute("aria-selected"), "true");
         assert.equal(await page.locator('[role="tab"][aria-selected="true"]').count(), 1, "the only tab that is open");
         await on(page, first).getByRole("heading", { name: greetings[first], exact: true }).waitFor();
@@ -182,62 +173,62 @@ module.exports = {
     ["a page opens in the tab one is in, Back returns", async ({ page, shot }) => {
       // From further down on Home.
       await tab(page, "Home").click();
-      const home = await scrollTo(on(page, "Home"), 300);
+      const home = await scrollDown(on(page, "Home"), 300);
       await guideLink(on(page, "Home"), "permit-timeline").click();
-      await isAt(page, "Home", ["permit-timeline"]);
+      await arrives(page, "Home", ["permit-timeline"]);
       await isAtTop(on(page, "Guide"));
       await shot("guide-on-home");
       await back(page).click();
-      await isAt(page, "Home", []);
+      await arrives(page, "Home", []);
       assert.equal(await offset(on(page, "Home")), home, "Home is where it was left");
 
       // Two pages, one on the other, in Account.
       await tab(page, "Account").click();
       await on(page, "Account").getByRole("link", { name: new RegExp(`^${titles.How}`) }).click();
-      await isAt(page, "Account", ["How"]);
+      await arrives(page, "Account", ["How"]);
       const contract = on(page, "How").getByRole("button", { name: "What a good contract includes", exact: true });
       await contract.scrollIntoViewIfNeeded();
       const how = await offset(on(page, "How"));
       assert.ok(how > 500);
       await contract.click();
-      await isAt(page, "Account", ["How", "renovation-contract"]);
+      await arrives(page, "Account", ["How", "renovation-contract"]);
       await isAtTop(on(page, "Guide"));
       await back(page).click();
-      await isAt(page, "Account", ["How"]);
+      await arrives(page, "Account", ["How"]);
       assert.equal(await offset(on(page, "How")), how, "How it works is where it was left");
       await back(page).click();
-      await isAt(page, "Account", []);
+      await arrives(page, "Account", []);
     }],
 
     ["a double press opens a page once", async ({ page }) => {
       await tab(page, "Guides").click();
       await pressTwice(guideLink(on(page, "Guides"), "whole-home-budget"));
-      await isAt(page, "Guides", ["whole-home-budget"]);
+      await arrives(page, "Guides", ["whole-home-budget"]);
       // Two presses on the way back leave one page as well.
       await pressTwice(back(page));
-      await isAt(page, "Guides", []);
+      await arrives(page, "Guides", []);
 
       await tab(page, "Account").click();
       await on(page, "Account").getByRole("link", { name: new RegExp(`^${titles.How}`) }).click();
       await pressTwice(on(page, "How").getByRole("button", { name: "What a good contract includes", exact: true }));
-      await isAt(page, "Account", ["How", "renovation-contract"]);
+      await arrives(page, "Account", ["How", "renovation-contract"]);
       await pressTwice(back(page));
-      await isAt(page, "Account", ["How"]);
+      await arrives(page, "Account", ["How"]);
       await back(page).click();
-      await isAt(page, "Account", []);
+      await arrives(page, "Account", []);
 
       await pressTwice(on(page, "Account").getByRole("button", { name: copy.auth.login, exact: true }));
-      await isAt(page, "Account", [], ["LogIn"]);
+      await arrives(page, "Account", [], ["LogIn"]);
       assert.equal(await page.getByTestId("screen-LogIn").count(), 1, "one sheet, not one over another");
       // And inside the sheet.
       await pressTwice(on(page, "LogIn").getByRole("link", { name: copy.auth.freeSignup, exact: true }));
-      await isAt(page, "Account", [], ["CreateAccount"]);
+      await arrives(page, "Account", [], ["CreateAccount"]);
       await pressTwice(on(page, "CreateAccount").getByRole("link", { name: copy.auth.terms, exact: true }));
-      await isAt(page, "Account", [], ["CreateAccount", "Terms"]);
+      await arrives(page, "Account", [], ["CreateAccount", "Terms"]);
       await pressTwice(back(page));
-      await isAt(page, "Account", [], ["CreateAccount"]);
+      await arrives(page, "Account", [], ["CreateAccount"]);
       await pressTwice(close(page));
-      await isAt(page, "Account", []);
+      await arrives(page, "Account", []);
     }],
 
     ["a link to a tab's first screen shows it from the top, with nothing on it", async ({ page, assistant, shot }) => {
@@ -245,12 +236,12 @@ module.exports = {
       await tab(page, "Guides").click();
       await (await search(page)).fill("the");
       await guideLink(on(page, "Guides"), "kitchen-layout").waitFor();
-      await scrollTo(on(page, "Guides"), 300);
+      await scrollDown(on(page, "Guides"), 300);
       await guideLink(on(page, "Guides"), "kitchen-layout").click();
-      await isAt(page, "Guides", ["kitchen-layout"]);
+      await arrives(page, "Guides", ["kitchen-layout"]);
       await tab(page, "Home").click();
       await on(page, "Home").getByRole("link", { name: `${texts.home.seeAll}, ${copy.nav.guides}`, exact: true }).click();
-      await isAt(page, "Guides", []);
+      await arrives(page, "Guides", []);
       await isAtTop(on(page, "Guides"));
       await on(page, "Guides").getByRole("heading", { name: greetings.Guides, exact: true }).waitFor();
       await shot("guides-from-a-link");
@@ -258,11 +249,11 @@ module.exports = {
 
       // Checklists: the link in How it works.
       await tab(page, "Checklists").click();
-      await scrollTo(on(page, "Checklists"), 300);
+      await scrollDown(on(page, "Checklists"), 300);
       await openAccount(page);
       await listLink(page, titles.How).click();
       await on(page, "How").getByRole("button", { name: "Open the checklists", exact: true }).click();
-      await isAt(page, "Checklists", []);
+      await arrives(page, "Checklists", []);
       await isAtTop(on(page, "Checklists"));
 
       // Ask, where the newest message counts, not the top.
@@ -271,126 +262,126 @@ module.exports = {
       await askAssistant(page, assistant, "A first test question?", { text: `First test answer: ${words}.`, sources: [] });
       await askAssistant(page, assistant, "A second test question?", { text: `Second test answer: ${words}.`, sources: [] });
       await isAtEnd(on(page, "Ask"));
-      await scrollTo(on(page, "Ask"), 40);
+      await scrollDown(on(page, "Ask"), 40);
       await tab(page, "Account").click();
-      await isAt(page, "Account", ["How"]);
+      await arrives(page, "Account", ["How"]);
       await on(page, "How").getByRole("link", { name: copy.assistant.launcher, exact: true }).click();
-      await isAt(page, "Ask", []);
+      await arrives(page, "Ask", []);
       await isAtEnd(on(page, "Ask"));
       await shot("ask-from-a-link");
     }],
 
     ["a form opens in the sheet, the Terms inside it, and what was typed stays", async ({ page, shot }) => {
       await openAccount(page);
-      const account = await scrollTo(on(page, "Account"), 60);
+      const account = await scrollDown(on(page, "Account"), 60);
       await on(page, "Account").getByRole("button", { name: copy.auth.freeSignup, exact: true }).click();
-      await isAt(page, "Account", [], ["CreateAccount"]);
+      await arrives(page, "Account", [], ["CreateAccount"]);
       const form = on(page, "CreateAccount");
       const field = (label) => form.getByLabel(label, { exact: true });
       const typed = { [copy.auth.name]: "Navigation Tester", [copy.auth.email]: "navigation@example.test", [copy.auth.password]: "typed-once", [copy.auth.confirmPassword]: "typed-twice" };
       for (const [label, text] of Object.entries(typed)) await field(label).fill(text);
       await form.getByRole("link", { name: copy.auth.terms, exact: true }).click();
-      await isAt(page, "Account", [], ["CreateAccount", "Terms"]);
+      await arrives(page, "Account", [], ["CreateAccount", "Terms"]);
       await on(page, "Terms").getByRole("heading", { name: copy.legal.terms.title, exact: true }).waitFor();
       await close(page).waitFor();
       await shot("terms-in-the-sheet");
       await back(page).click();
-      await isAt(page, "Account", [], ["CreateAccount"]);
+      await arrives(page, "Account", [], ["CreateAccount"]);
       for (const [label, text] of Object.entries(typed)) assert.equal(await field(label).inputValue(), text, label);
       await shot("form-as-it-was");
 
       // Closed: the page beneath, as it was. Opened again, the form has what was
       // typed, but for the passwords.
       await close(page).click();
-      await isAt(page, "Account", []);
+      await arrives(page, "Account", []);
       assert.equal(await offset(on(page, "Account")), account, "Account is where it was left");
       await on(page, "Account").getByRole("button", { name: copy.auth.freeSignup, exact: true }).click();
-      await isAt(page, "Account", [], ["CreateAccount"]);
+      await arrives(page, "Account", [], ["CreateAccount"]);
       const kept = { ...typed, [copy.auth.password]: "", [copy.auth.confirmPassword]: "" };
       for (const [label, text] of Object.entries(kept)) assert.equal(await field(label).inputValue(), text, label);
       await close(page).click();
-      await isAt(page, "Account", []);
+      await arrives(page, "Account", []);
     }],
 
     ["a guide from the sheet opens on the page beneath", async ({ page, assistant, shot }) => {
       await tab(page, "Guides").click();
       await guideLink(on(page, "Guides"), "whole-home-budget").click();
-      await isAt(page, "Guides", ["whole-home-budget"]);
+      await arrives(page, "Guides", ["whole-home-budget"]);
       const match = on(page, "Guide").getByRole("button", { name: copy.nav.match, exact: true });
       await match.scrollIntoViewIfNeeded();
       const first = await offset(on(page, "Guide"));
       assert.ok(first > 300);
       await match.click();
-      await isAt(page, "Guides", ["whole-home-budget"], ["RequestProject"]);
+      await arrives(page, "Guides", ["whole-home-budget"], ["RequestProject"]);
       await on(page, "RequestProject").getByLabel(copy.match.postal, { exact: true }).fill("M5V");
       await on(page, "RequestProject").getByRole("link", { name: copy.assistant.launcher, exact: true }).click();
-      await isAt(page, "Guides", ["whole-home-budget"], ["RequestProject", "Ask"]);
+      await arrives(page, "Guides", ["whole-home-budget"], ["RequestProject", "Ask"]);
       await askAssistant(page, assistant, "And a test question about permits?", { text: "A test answer with a guide.", sources: ["permit-timeline"] });
       await shot("assistant-in-the-sheet");
       await on(page, "Ask").getByRole("link", { name: copy.assistant.readGuide(titleOf("permit-timeline")), exact: true }).last().click();
 
-      await isAt(page, "Guides", ["whole-home-budget", "permit-timeline"]);
+      await arrives(page, "Guides", ["whole-home-budget", "permit-timeline"]);
       assert.equal(await close(page).count(), 0, "the sheet is gone");
       await isAtTop(on(page, "Guide"));
       await shot("guide-from-the-sheet");
       await back(page).click();
-      await isAt(page, "Guides", ["whole-home-budget"]);
+      await arrives(page, "Guides", ["whole-home-budget"]);
       assert.equal(await offset(on(page, "Guide")), first, "the first guide is where it was left");
       // The request keeps what was typed.
       await match.click();
       assert.equal(await on(page, "RequestProject").getByLabel(copy.match.postal, { exact: true }).inputValue(), "M5V");
       await close(page).click();
-      await isAt(page, "Guides", ["whole-home-budget"]);
+      await arrives(page, "Guides", ["whole-home-budget"]);
     }],
 
     ["tabs keep their scroll position and their page", async ({ page }) => {
       await tab(page, "Home").click();
       await guideLink(on(page, "Home"), "contractor-estimates").click();
-      await isAt(page, "Home", ["contractor-estimates"]);
+      await arrives(page, "Home", ["contractor-estimates"]);
       await tab(page, "Guides").click();
-      const guide = await scrollTo(on(page, "Guide"), 420);
+      const guide = await scrollDown(on(page, "Guide"), 420);
       await tab(page, "Checklists").click();
-      const checklists = await scrollTo(on(page, "Checklists"), 260);
+      const checklists = await scrollDown(on(page, "Checklists"), 260);
       // The same conversation as in the sheet: it goes to what is new there first.
       await tab(page, "Ask").click();
       await on(page, "Ask").getByText("A test answer with a guide.", { exact: true }).waitFor();
       await isAtEnd(on(page, "Ask"));
-      const ask = await scrollTo(on(page, "Ask"), 120);
+      const ask = await scrollDown(on(page, "Ask"), 120);
       await question(page).fill("Half a question");
       await tab(page, "Home").click();
-      await isAt(page, "Home", ["contractor-estimates"]);
+      await arrives(page, "Home", ["contractor-estimates"]);
 
       await tab(page, "Ask").click();
-      await isAt(page, "Ask", []);
+      await arrives(page, "Ask", []);
       assert.equal(await question(page).inputValue(), "Half a question");
       assert.equal(await offset(on(page, "Ask")), ask);
       await tab(page, "Checklists").click();
-      await isAt(page, "Checklists", []);
+      await arrives(page, "Checklists", []);
       assert.equal(await offset(on(page, "Checklists")), checklists);
       await tab(page, "Guides").click();
-      await isAt(page, "Guides", ["whole-home-budget"]);
+      await arrives(page, "Guides", ["whole-home-budget"]);
       assert.equal(await offset(on(page, "Guide")), guide);
     }],
 
     ["the open tab pressed again: its first screen, then its top", async ({ page }) => {
       // Guides, with two pages open, and beneath them the first one where it was left.
       await back(page).click();
-      const first = await scrollTo(on(page, "Guides"), 150);
+      const first = await scrollDown(on(page, "Guides"), 150);
       await guidesOfKitchen(page).click();
       await guideLink(on(page, "GuideType"), "kitchen-island-size").click();
-      await isAt(page, "Guides", ["GuideType kitchen", "kitchen-island-size"]);
+      await arrives(page, "Guides", ["GuideType kitchen", "kitchen-island-size"]);
       await tab(page, "Guides").click();
-      await isAt(page, "Guides", []);
+      await arrives(page, "Guides", []);
       await page.waitForTimeout(500);
       assert.equal(await offset(on(page, "Guides")), first, "the first page is where it was left");
       await tab(page, "Guides").click();
       await isAtTop(on(page, "Guides"));
-      await isAt(page, "Guides", []);
+      await arrives(page, "Guides", []);
       assert.ok(await onScreen(on(page, "Guides").getByRole("heading", { name: greetings.Guides, exact: true })));
 
       // Ask goes to its newest message.
       await tab(page, "Ask").click();
-      await scrollTo(on(page, "Ask"), 40);
+      await scrollDown(on(page, "Ask"), 40);
       await tab(page, "Ask").click();
       await isAtEnd(on(page, "Ask"));
       assert.equal(await question(page).inputValue(), "Half a question", "what was typed stays");
@@ -399,21 +390,21 @@ module.exports = {
     ["a type of project goes along: its guides, its checklist, the request", async ({ page, own, shot }) => {
       await tab(page, "Guides").click();
       await guidesOfKitchen(page).click();
-      await isAt(page, "Guides", ["GuideType kitchen"]);
+      await arrives(page, "Guides", ["GuideType kitchen"]);
       await page.getByRole("heading", { name: "Kitchen guides", exact: true }).waitFor();
       const ofType = guides.filter(({ category }) => category === "kitchen");
       for (const { id } of ofType) await guideLink(on(page, "GuideType"), id).waitFor();
 
       // From a guide: the checklist of its type, and the request.
       await guideLink(on(page, "GuideType"), "kitchen-layout").click();
-      await isAt(page, "Guides", ["GuideType kitchen", "kitchen-layout"]);
+      await arrives(page, "Guides", ["GuideType kitchen", "kitchen-layout"]);
       await on(page, "Guide").getByRole("button", { name: copy.guides.nextChecklist("kitchen"), exact: true }).click();
-      await isAt(page, "Guides", ["GuideType kitchen", "kitchen-layout", "Checklist kitchen"]);
-      await says(page, "Checklist", "Kitchen checklist", copy.services.kitchen);
+      await arrives(page, "Guides", ["GuideType kitchen", "kitchen-layout", "Checklist kitchen"]);
+      await isTitled(page, "Checklist", "Kitchen checklist", copy.services.kitchen);
       await shot("kitchen-checklist");
       await back(page).click();
       await on(page, "Guide").getByRole("button", { name: copy.nav.match, exact: true }).click();
-      await isAt(page, "Guides", ["GuideType kitchen", "kitchen-layout"], ["RequestProject"]);
+      await arrives(page, "Guides", ["GuideType kitchen", "kitchen-layout"], ["RequestProject"]);
 
       // The type is chosen there, in place of the one of an earlier guide: the
       // web build does not say so, but the request that arrives does. Its last
@@ -430,7 +421,7 @@ module.exports = {
       await form.getByRole("heading", { name: copy.match.doneTitle, exact: true }).waitFor();
       assert.deepEqual((await all("inquiries", email)).map(({ service }) => service), ["kitchen"]);
       await form.getByRole("button", { name: copy.match.doneGuides(copy.services.kitchen.toLowerCase()), exact: true }).click();
-      await isAt(page, "Guides", ["GuideType kitchen"]);
+      await arrives(page, "Guides", ["GuideType kitchen"]);
     }],
 
     ["a message stands at the top, also over a sheet, and lets a press through", async ({ page, shot }) => {
@@ -439,9 +430,9 @@ module.exports = {
       await tab(page, "Guides").click();
       await tab(page, "Guides").click();
       await guideLink(on(page, "Guides"), "permit-timeline").click();
-      await isAt(page, "Guides", ["permit-timeline"]);
+      await arrives(page, "Guides", ["permit-timeline"]);
       await page.evaluate(() => globalThis.__app.open.logIn());
-      await isAt(page, "Guides", ["permit-timeline"], ["LogIn"]);
+      await arrives(page, "Guides", ["permit-timeline"], ["LogIn"]);
       const email = on(page, "LogIn").getByLabel(copy.auth.email, { exact: true });
       await email.fill("nobody@example.test");
       await on(page, "LogIn").getByRole("link", { name: copy.auth.forgot, exact: true }).click();
@@ -471,9 +462,9 @@ module.exports = {
         await page.mouse.click(x, y);
       }
       await pressThrough(close(page), "message-over-the-sheet");
-      await isAt(page, "Guides", ["permit-timeline"]);
+      await arrives(page, "Guides", ["permit-timeline"]);
       await pressThrough(back(page), "message-over-the-tabs");
-      await isAt(page, "Guides", []);
+      await arrives(page, "Guides", []);
 
       // It goes by itself, and what was typed is still there.
       await message.waitFor({ state: "detached", timeout: 8000 });
@@ -481,7 +472,7 @@ module.exports = {
       assert.equal(await email.inputValue(), "nobody@example.test");
       await email.fill("");
       await close(page).click();
-      await isAt(page, "Guides", []);
+      await arrives(page, "Guides", []);
     }],
 
     ["a form further back in the sheet is gone back to, Close closes the whole sheet", async ({ page }) => {
@@ -491,21 +482,21 @@ module.exports = {
       await listLink(page, copy.contact.title).click();
       await message.fill("Half a message");
       await on(page, "Contact").getByRole("link", { name: copy.auth.privacy, exact: true }).click();
-      await isAt(page, "Account", [], ["Contact", "Privacy"]);
+      await arrives(page, "Account", [], ["Contact", "Privacy"]);
       await contactUs("Privacy").click();
-      await isAt(page, "Account", [], ["Contact"]);
+      await arrives(page, "Account", [], ["Contact"]);
       assert.equal(await message.inputValue(), "Half a message");
       assert.equal(await back(page).count(), 0, "nothing beneath it");
       await close(page).click();
-      await isAt(page, "Account", []);
+      await arrives(page, "Account", []);
 
       // Three pages: the same form, not in the sheet yet, opens on top.
       await on(page, "Account").getByRole("button", { name: copy.auth.freeSignup, exact: true }).click();
       await on(page, "CreateAccount").getByRole("link", { name: copy.auth.terms, exact: true }).click();
       await contactUs("Terms").click();
-      await isAt(page, "Account", [], ["CreateAccount", "Terms", "Contact"]);
+      await arrives(page, "Account", [], ["CreateAccount", "Terms", "Contact"]);
       await close(page).click();
-      await isAt(page, "Account", []);
+      await arrives(page, "Account", []);
       assert.equal(await close(page).count(), 0, "the sheet is gone");
     }],
 
@@ -519,11 +510,11 @@ module.exports = {
       await question(page).fill("I want to renovate my kitchen: new cabinets, a longer counter and better light.");
       await question(page).press("Enter");
       await use.click();
-      await isAt(page, "Ask", [], ["RequestProject"]);
+      await arrives(page, "Ask", [], ["RequestProject"]);
       await toAssistant.click();
-      await isAt(page, "Ask", [], ["RequestProject", "Ask"]);
+      await arrives(page, "Ask", [], ["RequestProject", "Ask"]);
       await use.click();
-      await isAt(page, "Ask", [], ["RequestProject"]);
+      await arrives(page, "Ask", [], ["RequestProject"]);
       await toAssistant.click();
 
       // Asked there, and closed before the answer: the phone's own stands in.
@@ -533,7 +524,7 @@ module.exports = {
       await question(page).press("Enter");
       await until(() => assistant.received.length > asked, { what: "the question to be asked" });
       await close(page).click();
-      await isAt(page, "Ask", []);
+      await arrives(page, "Ask", []);
       await on(page, "Ask").getByText(copy.assistant.fromGuide(titleOf("permit-timeline")), { exact: true }).waitFor({ timeout: 5000 });
       await isAtEnd(on(page, "Ask"));
       await shot("answer-after-close");
@@ -554,10 +545,10 @@ module.exports = {
       await openAccount(page);
       for (const [row, name, heading] of rows) {
         await listLink(page, row).click();
-        await isAt(page, "Account", [name]);
-        await says(page, name, titles[name], heading);
+        await arrives(page, "Account", [name]);
+        await isTitled(page, name, titles[name], heading);
         await back(page).click();
-        await isAt(page, "Account", []);
+        await arrives(page, "Account", []);
       }
       const button = (name) => on(page, "Account").getByRole("button", { name, exact: true });
       const forms = [
@@ -567,25 +558,25 @@ module.exports = {
       ];
       for (const [opens, name, heading] of forms) {
         await opens.click();
-        await isAt(page, "Account", [], [name]);
-        await says(page, name, titles[name], heading);
+        await arrives(page, "Account", [], [name]);
+        await isTitled(page, name, titles[name], heading);
         await close(page).click();
-        await isAt(page, "Account", []);
+        await arrives(page, "Account", []);
       }
 
       // From Home: the tour, and the request with what opens inside the sheet.
       await tab(page, "Home").click();
       await tab(page, "Home").click();
       await on(page, "Home").getByRole("button", { name: `${copy.home.featuresLink.tour[0]}, ${texts.home.tourNote}`, exact: true }).click();
-      await isAt(page, "Home", ["Tour"]);
-      await says(page, "Tour", titles.Tour, copy.how.tourTitle);
+      await arrives(page, "Home", ["Tour"]);
+      await isTitled(page, "Tour", titles.Tour, copy.how.tourTitle);
       await back(page).click();
       await requestOnHome(page).click();
-      await isAt(page, "Home", [], ["RequestProject"]);
-      await says(page, "RequestProject", titles.RequestProject, copy.match.title);
+      await arrives(page, "Home", [], ["RequestProject"]);
+      await isTitled(page, "RequestProject", titles.RequestProject, copy.match.title);
       await on(page, "RequestProject").getByRole("link", { name: copy.assistant.launcher, exact: true }).click();
-      await isAt(page, "Home", [], ["RequestProject", "Ask"]);
-      await says(page, "Ask", titles.Ask, copy.assistant.title);
+      await arrives(page, "Home", [], ["RequestProject", "Ask"]);
+      await isTitled(page, "Ask", titles.Ask, copy.assistant.title);
       await close(page).click();
 
       // Signed in. The first three are tabs of Account today: no button leads to
@@ -598,19 +589,19 @@ module.exports = {
       ];
       for (const [open, name, heading] of parts) {
         await page.evaluate((does) => globalThis.__app.open[does](), open);
-        await isAt(page, "Account", [name]);
-        await says(page, name, titles[name], heading);
+        await arrives(page, "Account", [name]);
+        await isTitled(page, name, titles[name], heading);
         await back(page).click();
-        await isAt(page, "Account", []);
+        await arrives(page, "Account", []);
       }
       await openReviews(page);
       await card(page, "job-write").getByRole("link", { name: BUSINESS, exact: true }).click();
-      await isAt(page, "Account", ["Contractor"]);
-      await says(page, "Contractor", BUSINESS, BUSINESS);
+      await arrives(page, "Account", ["Contractor"]);
+      await isTitled(page, "Contractor", BUSINESS, BUSINESS);
       await back(page).click();
       await writeButton(page, "job-write").click();
-      await isAt(page, "Account", [], ["WriteReview"]);
-      await says(page, "WriteReview", titles.WriteReview, copy.reviews.write);
+      await arrives(page, "Account", [], ["WriteReview"]);
+      await isTitled(page, "WriteReview", titles.WriteReview, copy.reviews.write);
       await shot("write-your-review");
       await close(page).click();
       await signOut(page);
@@ -627,15 +618,15 @@ module.exports = {
       // meanwhile, which has the email's name in it: neither counts yet.
       await pressAndHold(net, settingName, await newAccount(page, "Request Tester", email));
       await page.waitForTimeout(500);
-      await isAt(page, "Home", [], ["RequestProject", "CreateAccount"]);
+      await arrives(page, "Home", [], ["RequestProject", "CreateAccount"]);
       await letGo(net);
-      await isAt(page, "Home", [], ["RequestProject"]);
+      await arrives(page, "Home", [], ["RequestProject"]);
       await holds(name, "Request Tester");
       await holds(form.getByLabel(copy.match.email, { exact: true }), email);
       await shot("request-after-signing-up");
       await form.getByRole("button", { name: copy.match.submit, exact: true }).click();
       await form.getByRole("link", { name: copy.match.doneAccount, exact: true }).click();
-      await isAt(page, "Account", ["Requests"]);
+      await arrives(page, "Account", ["Requests"]);
       await on(page, "Requests").getByText("Test request: new floor tiles.", { exact: false }).waitFor();
       assert.deepEqual((await all("inquiries", email)).map((request) => request.name), ["Request Tester"]);
       await signOut(page);
@@ -652,12 +643,12 @@ module.exports = {
         await toSignUp.click();
         await pressAndHold(net, signingIn, await newAccount(page, `Tester ${n + 2}`, own(`request-${n + 2}@example.test`)));
         await way.click();
-        await isAt(page, "Home", [], sheet);
+        await arrives(page, "Home", [], sheet);
         await letGo(net, settingName);
         await page.waitForTimeout(500);
-        await isAt(page, "Home", [], sheet);
+        await arrives(page, "Home", [], sheet);
         await letGo(net);
-        await isAt(page, "Home", [], ["RequestProject"]);
+        await arrives(page, "Home", [], ["RequestProject"]);
         await holds(name, `Tester ${n + 2}`);
         await close(page).click();
         await signOut(page);
@@ -671,7 +662,7 @@ module.exports = {
       try {
         await (await newAccount(page, "Nameless Tester", own("nameless@example.test"))).click();
         await toast(page, copy.auth.registerSuccess);
-        await isAt(page, "Account", []);
+        await arrives(page, "Account", []);
       } finally {
         net.fail = null;
       }
@@ -700,7 +691,7 @@ module.exports = {
       await letGo(net);
       await toast(page, copy.auth.loginSuccess);
       await page.waitForTimeout(500);
-      await isAt(page, "Account", [], ["Contact"]);
+      await arrives(page, "Account", [], ["Contact"]);
       assert.equal(await message.inputValue(), "Typed while the sign-in was on its way");
       await shot("contact-after-a-late-sign-in", { toast: true });
       await close(page).click();
@@ -718,7 +709,7 @@ module.exports = {
       await letGo(net);
       await toast(page, copy.auth.registerSuccess);
       await page.waitForTimeout(500);
-      await isAt(page, "Home", [], ["RequestProject"]);
+      await arrives(page, "Home", [], ["RequestProject"]);
       assert.equal(await postal.inputValue(), "M5V");
       await close(page).click();
       await signOut(page);
@@ -726,9 +717,9 @@ module.exports = {
       // The other form of the two, opened in its place, is done with as well.
       await logInAndHold();
       await on(page, "LogIn").getByRole("link", { name: copy.auth.freeSignup, exact: true }).click();
-      await isAt(page, "Account", [], ["CreateAccount"]);
+      await arrives(page, "Account", [], ["CreateAccount"]);
       await letGo(net);
-      await isAt(page, "Account", []);
+      await arrives(page, "Account", []);
       await account.getByRole("heading", { name: people.homeowner.name, exact: true }).waitFor();
       await signOut(page);
     }],
@@ -764,7 +755,7 @@ module.exports = {
 
       // The other form of the two, opened in its place.
       await on(page, "LogIn").getByRole("link", { name: copy.auth.freeSignup, exact: true }).click();
-      await isAt(page, "Account", [], ["CreateAccount"]);
+      await arrives(page, "Account", [], ["CreateAccount"]);
       await letGo(net);
       await why("CreateAccount", wrong).waitFor();
       // And the other way round, with no form open when it fails: the next one
@@ -773,14 +764,14 @@ module.exports = {
       await pressAndHold(net, signingIn, await newAccount(page, "Taken Tester", people.homeowner.email));
       assert.equal(await why("CreateAccount", wrong).count(), 0);
       await close(page).click();
-      await isAt(page, "Account", []);
+      await arrives(page, "Account", []);
       await letGo(net);
       await page.waitForTimeout(500);
       await account.getByRole("button", { name: copy.auth.login, exact: true }).click();
       await why("LogIn", taken).waitFor();
       // Read here, it is not said again over the form that the person goes to.
       await on(page, "LogIn").getByRole("link", { name: copy.auth.freeSignup, exact: true }).click();
-      await isAt(page, "Account", [], ["CreateAccount"]);
+      await arrives(page, "Account", [], ["CreateAccount"]);
       assert.equal(await why("CreateAccount", taken).count(), 0, "told once");
       await close(page).click();
     }],
@@ -822,7 +813,7 @@ module.exports = {
           await on(page, "LogIn").getByRole("link", { name: copy.auth.freeSignup, exact: true }).click();
           await made();
           await back(page).click();
-          await isAt(page, "Home", [], ["RequestProject"]);
+          await arrives(page, "Home", [], ["RequestProject"]);
           await form.getByRole("button", { name: copy.match.back, exact: true }).click();
           await next.click();
         },
@@ -856,9 +847,9 @@ module.exports = {
       await on(page, "Account").getByRole("button", { name: copy.auth.freeSignup, exact: true }).click();
       await pressAndHold(net, signingIn, await newAccount(page, "Terms Tester", own("terms@example.test")));
       await on(page, "CreateAccount").getByRole("link", { name: copy.auth.terms, exact: true }).click();
-      await isAt(page, "Account", [], ["CreateAccount", "Terms"]);
+      await arrives(page, "Account", [], ["CreateAccount", "Terms"]);
       await letGo(net);
-      await isAt(page, "Account", [], ["Terms"]);
+      await arrives(page, "Account", [], ["Terms"]);
       await close(page).click();
       await signOut(page);
 
@@ -867,11 +858,11 @@ module.exports = {
       await on(page, "LogIn").getByRole("link", { name: copy.auth.freeSignup, exact: true }).click();
       await pressAndHold(net, signingIn, await newAccount(page, "Terms Tester", own("terms-2@example.test")));
       await on(page, "CreateAccount").getByRole("link", { name: copy.auth.terms, exact: true }).click();
-      await isAt(page, "Home", [], ["RequestProject", "CreateAccount", "Terms"]);
+      await arrives(page, "Home", [], ["RequestProject", "CreateAccount", "Terms"]);
       await letGo(net);
-      await isAt(page, "Home", [], ["RequestProject", "Terms"]);
+      await arrives(page, "Home", [], ["RequestProject", "Terms"]);
       await back(page).click();
-      await isAt(page, "Home", [], ["RequestProject"]);
+      await arrives(page, "Home", [], ["RequestProject"]);
       await holds(form.getByLabel(copy.match.name, { exact: true }), "Terms Tester");
       await close(page).click();
       await signOut(page);
@@ -886,14 +877,14 @@ module.exports = {
       await sendReview(page);
       await until(() => net.held.length, { what: "the review on its way" });
       await on(page, "WriteReview").getByRole("link", { name: copy.auth.terms, exact: true }).first().click();
-      await isAt(page, "Account", [], ["WriteReview", "Terms"]);
+      await arrives(page, "Account", [], ["WriteReview", "Terms"]);
       await letGo(net);
       await toast(page, live.sentToast);
       await page.waitForTimeout(500);
-      await isAt(page, "Account", [], ["WriteReview", "Terms"]);
+      await arrives(page, "Account", [], ["WriteReview", "Terms"]);
       await shot("terms-after-the-review", { toast: true });
       await back(page).click();
-      await isAt(page, "Account", ["Reviews"]);
+      await arrives(page, "Account", ["Reviews"]);
       assert.deepEqual(await groupsShown(page), [[live.sentTitle, ["job-write"]]]);
       await signOut(page);
     }],

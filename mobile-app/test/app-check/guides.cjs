@@ -11,28 +11,15 @@ const { countText, guidesOf, searchGuides } = require("../../src/guide-search.js
 const { copy } = require("../../src/web/content.js");
 const { serviceImage, serviceKeys } = require("../../src/web/data.js");
 const { guides } = require("../../src/web/guides.js");
-const { appTab, back, close, colorAt, iconSizes, isAt, onScreen, says, searchField, shown, until, withTextSize } = require("./page.cjs");
+const { appTab, back, close, colorAt, iconSizes, isAt, offset, on, onScreen, rest, says, scrollTo, searchField, until, withTextSize } = require("./page.cjs");
 
 const byId = (id) => guides.find((guide) => guide.id === id);
 const titleOf = (id) => byId(id).title;
 const shortOf = (service) => copy.serviceShort[service];
 
-const on = (page, name) => page.locator(shown(name));
 const button = (page, screen, name) => on(page, screen).getByRole("button", { name, exact: true });
 const search = (page) => searchField(page, "Search guides");
-const offset = (page, name) => on(page, name).evaluate((screen) => screen.scrollTop);
-// A page that has moved comes to rest: the web build tells the app of it a tenth of a second
-// later. It would tell 0 for a page that is covered by then, and take the keyboard from a field
-// that has been opened meanwhile, as if somebody dragged the page: the letters typed after that
-// are lost. Waited for by the page's own clock, which a busy machine holds up with the rest.
-const rest = (page) => page.evaluate(() => new Promise((rested) => setTimeout(rested, 150)));
-// Scrolls a page to that place.
-async function scrollTo(page, name, y) {
-  await on(page, name).evaluate((screen, to) => void (screen.scrollTop = to), y);
-  await rest(page);
-  return offset(page, name);
-}
-const toEnd = (page, name) => scrollTo(page, name, 1e6);
+const toEnd = (screen) => scrollTo(screen, 1e6);
 // The first page of Guides from its top, with nothing typed: the open tab pressed again. The
 // library goes back to it a moment after the press, also from what a step opens meanwhile. The
 // page goes to its top only if the app has been told that it was scrolled. It may not have been
@@ -40,10 +27,10 @@ const toEnd = (page, name) => scrollTo(page, name, 1e6);
 async function goToGuides(page) {
   await appTab(page, copy.nav.guides).click();
   await isAt(page, "GuidesTab", ["Guides"]);
-  await scrollTo(page, "Guides", 1);
+  await scrollTo(on(page, "Guides"), 1);
   await appTab(page, copy.nav.guides).click();
   await page.waitForTimeout(100);
-  await until(async () => (await offset(page, "Guides")) === 0, { timeout: 3000, what: "the top of the page" });
+  await until(async () => (await offset(on(page, "Guides"))) === 0, { timeout: 3000, what: "the top of the page" });
   await rest(page);
 }
 // Waits until the bar over the page has this title.
@@ -103,7 +90,7 @@ module.exports = {
           const column = (width - 2 * margin - 12) / 2;
           assert.deepEqual(boxes.map((box) => [box.x, box.width]), types.map((_, index) => [margin + (index % 2) * (column + 12), column]), `the tiles in a window of ${width}`);
           assert.deepEqual(boxes.map((box) => box.y), boxes.map((_, index) => boxes[index - (index % 2)].y), "two and two beside each other");
-          await toEnd(page, "Guides");
+          await toEnd(on(page, "Guides"));
           assert.ok(await onScreen(on(page, "Guides").getByText(note, { exact: true })), "the last line stands above the tabs");
           await shot(`overview-end-${width}`);
         }
@@ -129,12 +116,12 @@ module.exports = {
         assert.deepEqual(await grounds(page), pale);
         if (service === "kitchen") await shot("kitchen-guides");
         // Its checklist opens over it, in this tab, and Back returns.
-        const end = await toEnd(page, "GuideType");
+        const end = await toEnd(on(page, "GuideType"));
         await button(page, "GuideType", ofType(service).at(-1)).click();
         assert.equal((await isAt(page, "GuidesTab", ["Guides", "GuideType", "Checklist"])).params.service, service);
         await back(page).click();
         await isAt(page, "GuidesTab", ["Guides", "GuideType"]);
-        assert.equal(await offset(page, "GuideType"), end, "the page is where it was left");
+        assert.equal(await offset(on(page, "GuideType")), end, "the page is where it was left");
         const [first] = guidesOf(service);
         await button(page, "GuideType", `${first.title}, ${first.summary}`).click();
         assert.equal((await isAt(page, "GuidesTab", ["Guides", "GuideType", "Guide"])).params.id, first.id);
@@ -178,20 +165,20 @@ module.exports = {
     }],
 
     ["what is found begins at the top of the page, and so does the page after it", async ({ page }) => {
-      assert.equal(await scrollTo(page, "Guides", 200), 200);
+      assert.equal(await scrollTo(on(page, "Guides"), 200), 200);
       const field = await search(page);
       const many = searchGuides("the");
       for (const [text, wanted] of [["the", found(many)], ["the ", found(many)], ["", overview]]) {
         await field.fill(text);
         await says(page, wanted);
-        await until(async () => (await offset(page, "Guides")) === 0, { timeout: 3000, what: `the top of the page with "${text}"` });
-        await scrollTo(page, "Guides", 200);
+        await until(async () => (await offset(on(page, "Guides"))) === 0, { timeout: 3000, what: `the top of the page with "${text}"` });
+        await scrollTo(on(page, "Guides"), 200);
       }
       // And after Clear search, which closes the field.
       await field.fill("zzz");
       await button(page, "Guides", "Clear search").click();
       await says(page, overview);
-      assert.equal(await offset(page, "Guides"), 0);
+      assert.equal(await offset(on(page, "Guides")), 0);
     }],
 
     ["how many were found is said once, half a second after the last letter", async ({ page }) => {
@@ -229,7 +216,7 @@ module.exports = {
       await says(page, all);
       await field.click();
       assert.equal(await isFocused(field), true);
-      await scrollTo(page, "Guides", 150);
+      await scrollTo(on(page, "Guides"), 150);
       await until(async () => !(await isFocused(field)), { timeout: 3000, what: "the page to close the keyboard as it moves" });
       await says(page, all);
       assert.equal(await field.inputValue(), "the", "the search goes on");
@@ -239,11 +226,11 @@ module.exports = {
       const field = await search(page);
       await field.fill("the");
       await says(page, found(searchGuides("the")));
-      await scrollTo(page, "Guides", 300);
+      await scrollTo(on(page, "Guides"), 300);
       // From the very page that has the search, or the web build would have emptied it by itself.
       await page.evaluate(() => globalThis.__app.open.tab("GuidesTab"));
       await says(page, overview);
-      assert.equal(await offset(page, "Guides"), 0);
+      assert.equal(await offset(on(page, "Guides")), 0);
       assert.equal(await field.count(), 0, "the field is closed");
       assert.equal(await (await search(page)).inputValue(), "");
     }],
@@ -265,17 +252,17 @@ module.exports = {
       const { y, height } = await title(first).boundingBox();
       const end = y + height - top;
       for (const [place, inTheBar] of [[end - 1, ""], [end + 1, first.title], [end - 1, ""], [500, first.title]]) {
-        await scrollTo(page, "Guide", Math.round(place));
+        await scrollTo(on(page, "Guide"), Math.round(place));
         await bar(page, inTheBar);
       }
       await shot("guide-scrolled");
 
       // Another guide, over the first: from its own top and with its own bar.
-      const left = await toEnd(page, "Guide");
+      const left = await toEnd(on(page, "Guide"));
       await button(page, "Guide", second.title).click();
       assert.equal((await isAt(page, "GuidesTab", ["Guides", "Guide", "Guide"])).params.id, second.id);
       await title(second).waitFor();
-      assert.equal(await offset(page, "Guide"), 0);
+      assert.equal(await offset(on(page, "Guide")), 0);
       await bar(page, "");
       await button(page, "Guide", third.title).click();
       assert.equal((await isAt(page, "GuidesTab", ["Guides", "Guide", "Guide", "Guide"])).params.id, third.id);
@@ -283,7 +270,7 @@ module.exports = {
       await title(second).waitFor();
       await back(page).click();
       await title(first).waitFor();
-      assert.equal(await offset(page, "Guide"), left, "the first guide is where it was left");
+      assert.equal(await offset(on(page, "Guide")), left, "the first guide is where it was left");
       await bar(page, first.title);
       await back(page).click();
       await isAt(page, "GuidesTab", ["Guides"]);
@@ -297,7 +284,7 @@ module.exports = {
         const [photo, ...more] = await on(page, "Guide").locator("img").evaluateAll((all) => all.map(({ src }) => src.split("/").at(-1)));
         assert.match(photo, new RegExp(`\\b${serviceImage[guide.category]}\\b`), "the picture of its type");
         assert.deepEqual(more, []);
-        await toEnd(page, "Guide");
+        await toEnd(on(page, "Guide"));
         assert.ok(await onScreen(on(page, "Guide").getByRole("button").last()), "the last row stands above the tabs");
         if (guide.id === "whole-home-budget") await shot("guide-end");
         await page.evaluate(() => globalThis.__app.open.tab("GuidesTab"));
