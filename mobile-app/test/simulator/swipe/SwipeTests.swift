@@ -107,12 +107,13 @@ final class SwipeTests: XCTestCase {
 
   // Puts a finger down and draws it across, from and to a part of the screen's
   // width, and holds it still before it is lifted: so only how far it came
-  // counts, and not how fast.
+  // counts, and not how fast. For a whole second: after half of one the iPad now and
+  // then left the tour although the swipe had been given up.
   @MainActor
   private func draw(from: CGFloat, to: CGFloat, in app: XCUIApplication) {
     let first = app.coordinate(withNormalizedOffset: CGVector(dx: from, dy: 0.6))
     let last = app.coordinate(withNormalizedOffset: CGVector(dx: to, dy: 0.6))
-    first.press(forDuration: 0.1, thenDragTo: last, withVelocity: .slow, thenHoldForDuration: 0.5)
+    first.press(forDuration: 0.1, thenDragTo: last, withVelocity: .slow, thenHoldForDuration: 1)
   }
 
   @MainActor
