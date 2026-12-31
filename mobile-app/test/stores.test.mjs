@@ -199,6 +199,16 @@ test("progress and the next item", () => {
   assert.equal(nextItem(new Set(ids.filter((id) => id !== "kitchen-1-0")), "kitchen"), lists.kitchen.stages[1][0]);
 });
 
+test("each stage of a list counts its own items, and together they are the list's", () => {
+  for (const [service, { stages }] of Object.entries(lists)) {
+    // Two of the first stage, one of the third, and one of another list's third.
+    const checks = new Set([...["0-0", "0-2", "2-1"].map((place) => `${service}-${place}`), service === "home" ? "kitchen-2-0" : "home-2-0"]);
+    const counted = stages.map((_, stage) => progress(checks, service, stage));
+    assert.deepEqual(counted, stages.map((items, stage) => ({ done: [2, 0, 1, 0][stage], total: items.length })), service);
+    assert.deepEqual(progress(checks, service), { done: 3, total: counted.reduce((sum, { total }) => sum + total, 0) }, service);
+  }
+});
+
 // --------------------------------------------------------------- the account
 
 const anna = { uid: "anna", email: "anna@example.test" };

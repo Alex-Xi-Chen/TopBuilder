@@ -7,6 +7,7 @@ import { AccessibilityInfo, Alert, Image, Platform, Pressable, ScrollView, Style
 import { Ionicons } from "@expo/vector-icons";
 import { useRoute, useScrollToTop } from "@react-navigation/native";
 import { SvgXml } from "react-native-svg";
+import { howFar } from "./format";
 import { copy } from "./web/content";
 import { houseSection, messageArt, vignette } from "./web/drawing";
 import { houseWithoutWords, nativeSvg, withoutGround } from "./svg";
@@ -439,12 +440,12 @@ export function Bar({ done, total, label }) {
   );
 }
 
-// The same with its numbers in words.
-export function Progress({ done, total, label }) {
+// The same and beneath it in words, or `words` in their place.
+export function Progress({ done, total, label, words = howFar({ done, total }) }) {
   return (
     <View style={styles.progress}>
       <Bar done={done} total={total} label={label} />
-      <Text style={type.second}>{copy.checklists.progress(done, total)}</Text>
+      <Text style={type.second}>{words}</Text>
     </View>
   );
 }
@@ -472,6 +473,19 @@ export function Nothing({ children, action }) {
         </Actions>
       ) : null}
     </View>
+  );
+}
+
+// In the place of a page that there is not, such as that of a guide with a wrong name. No
+// link in the app leads to one. `action` leads to those that there are, [its words, what it
+// does].
+export function NotThere({ action }) {
+  return (
+    <Screen>
+      <PageTitle>{copy.notFound.title}</PageTitle>
+      <Text style={type.lead}>{copy.notFound.lead}</Text>
+      <Button onPress={action[1]}>{action[0]}</Button>
+    </Screen>
   );
 }
 

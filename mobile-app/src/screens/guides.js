@@ -8,12 +8,13 @@ import { useSearch, useTitleOnceGone } from "../nav/header";
 import { open } from "../nav/open";
 import { useTextSize } from "../text-size";
 import { colors, markSize, radius, type } from "../theme";
-import { announce, Beside, Button, Group, Heading, Icon, Nothing, PageTitle, Photo, Row, Screen, SmallPrint, Text, Tile, Tiles } from "../ui";
+import { announce, Beside, Button, Group, Heading, Icon, Nothing, NotThere, PageTitle, Photo, Row, Screen, SmallPrint, Text, Tile, Tiles } from "../ui";
 import { copy } from "../web/content";
 import { serviceImage, serviceKeys } from "../web/data";
 import { guides, guidesUpdated } from "../web/guides";
 
 const guideOf = (id) => guides.find((guide) => guide.id === id);
+const notThere = <NotThere action={[copy.nav.guides, () => open.tab("GuidesTab")]} />;
 const checklistRow = (service) => <Row title={copy.guides.nextChecklist(copy.serviceShort[service].toLowerCase())} onPress={() => open.checklist(service)} />;
 
 export function GuidesScreen() {
@@ -74,7 +75,7 @@ function Found({ typed, onClear }) {
 export function GuideTypeScreen({ route }) {
   const { service } = route.params || {};
   const list = guidesOf(service);
-  if (!list.length) return <NotThere />;
+  if (!list.length) return notThere;
   return (
     <Screen>
       <Group>
@@ -89,7 +90,7 @@ export function GuideTypeScreen({ route }) {
 
 export function GuideScreen({ route }) {
   const guide = guideOf(route.params?.id);
-  return guide ? <Guide guide={guide} /> : <NotThere />;
+  return guide ? <Guide guide={guide} /> : notThere;
 }
 
 function Guide({ guide: { id, title, summary, category, sections, takeaways } }) {
@@ -124,17 +125,6 @@ function Guide({ guide: { id, title, summary, category, sections, takeaways } })
           <Row key={other.id} title={other.title} onPress={() => open.guide(other.id)} />
         ))}
       </Group>
-    </Screen>
-  );
-}
-
-// No link in the app leads to a guide or a type of project that there is not.
-function NotThere() {
-  return (
-    <Screen>
-      <PageTitle>{copy.notFound.title}</PageTitle>
-      <Text style={type.lead}>{copy.notFound.lead}</Text>
-      <Button onPress={() => open.tab("GuidesTab")}>{copy.nav.guides}</Button>
     </Screen>
   );
 }

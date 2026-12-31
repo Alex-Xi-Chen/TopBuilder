@@ -1,6 +1,8 @@
 # Home at the text size accessibility-large, at which every flow runs whose name
 # ends in -large (see run.cjs): for somebody new from its top to its end, with a
-# list in use, whose row holds all that a row can hold, and signed in.
+# list in use, whose row holds all that a row can hold, and signed in. And on the way
+# to that list Checklists, whose rows have their words beneath the drawings, and which
+# only here is longer than the screen on every phone, so that its title shrinks.
 appId: com.topbuilderhome.app
 ---
 - runFlow: parts/start.yaml
@@ -24,14 +26,29 @@ appId: com.topbuilderhome.app
 
 - tapOn:
     id: tab-Checklists
-- scrollUntilVisible: # beneath the tabs at first on the smallest phone
-    element: "Kitchen"
-    centerElement: true
-- tapOn: "Kitchen"
+- extendedWaitUntil:
+    visible: "Whole home, Not started"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: checklists-large-top
+- scrollUntilVisible:
+    element: "Your ticks are saved on this device\\."
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: checklists-large-end
+- tapOn: # to the top of the page
+    id: tab-Checklists
+- waitForAnimationToEnd
+- scrollUntilVisible: # what stands below the row: on the smallest phone it lies beneath the tabs at first
+    element: "Bathroom, Not started"
+    timeout: 60000
+- tapOn: "Kitchen, Not started"
 - scrollUntilVisible: # not centered: rows are so tall here that a swipe could pass by them
     element: "Measure the room.*"
     timeout: 60000
 - tapOn: "Measure the room.*"
+- waitForAnimationToEnd
+- takeScreenshot: checklist-large
 - tapOn:
     id: tab-Home
 - tapOn: # and from the top of its page

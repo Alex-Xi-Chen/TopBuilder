@@ -15,9 +15,10 @@ import { toWrite } from "../review-parts";
 import { colors } from "../theme";
 import { Icon } from "../ui";
 import { copy } from "../web/content";
+import { serviceKeys } from "../web/data";
 import { AccountScreen, AuthScreen } from "../screens/account";
 import { AssistantScreen } from "../screens/assistant";
-import { ChecklistsScreen } from "../screens/checklists";
+import { ChecklistScreen, ChecklistsScreen, shareList } from "../screens/checklists";
 import { ContractorScreen } from "../screens/contractor";
 import { GuideScreen, GuidesScreen, GuideTypeScreen } from "../screens/guides";
 import { HomeScreen } from "../screens/home";
@@ -25,7 +26,7 @@ import { MatchScreen } from "../screens/match";
 import { AboutScreen, ContactScreen, HelpScreen, HowScreen, LegalScreen, ProsScreen, ReviewScreen } from "../screens/pages";
 import { WriteReviewScreen } from "../screens/reviews";
 import { TourScreen } from "../screens/tour";
-import { bar, close, ground, largeTitle, theme } from "./header";
+import { bar, barButton, close, ground, largeTitle, theme } from "./header";
 import { navigationRef, unknown } from "./open";
 import { pages, sheetPages, tabs, titles } from "./routes";
 
@@ -70,12 +71,12 @@ const Legal = today(LegalScreen);
 const screens = {
   Home: HomeScreen,
   Guides: titled(GuidesScreen),
-  Checklists: titled(ChecklistsScreen),
+  Checklists: ChecklistsScreen,
   Ask,
   Account: titled(AccountScreen),
   GuideType: GuideTypeScreen,
   Guide: GuideScreen,
-  Checklist: today(ChecklistsScreen),
+  Checklist: ChecklistScreen,
   Contractor: today(ContractorScreen),
   Tour: today(TourScreen),
   Requests: Account,
@@ -111,21 +112,25 @@ const sheetScreens = {
 
 // What a page has beside its title: the pages that carry names of their own,
 // the large titles, the pale ground under white groups, a bar that is empty until
-// the title in the page has gone (useTitleOnceGone), and the 3D tour, where a swipe
-// across the page turns the model, so that only one from the edge goes back.
+// the title in the page has gone (useTitleOnceGone), a checklist's button to share it,
+// and the 3D tour, where a swipe across the page turns the model, so that only one from
+// the edge goes back.
 const ofType = (titleOf, all) => ({ route }) => {
   const type = copy.serviceShort[route.params?.service];
   return { title: type ? titleOf(type) : all };
 };
+const shareButtons = Object.fromEntries(
+  serviceKeys.map((service) => [service, barButton({ label: texts.checklists.share, symbol: "square.and.arrow.up", icon: "share-outline", onPress: () => shareList(service) })]),
+);
 const accountPart = ({ route }) => ({ title: titles[{ requests: "Requests", reviews: "Reviews", profile: "Profile" }[route.params?.tab] || route.name] });
 const options = {
   Home: largeTitle(colors.sheet),
   Guides: largeTitle(colors.sheet),
-  Checklists: largeTitle(),
+  Checklists: largeTitle(colors.sheet),
   Account: largeTitle(),
   GuideType: (props) => ({ ...ground(colors.sheet), ...ofType(texts.guides.title, titles.Guides)(props) }),
   Guide: { headerTitle: "" },
-  Checklist: ofType(texts.checklists.title, titles.Checklists),
+  Checklist: (props) => ({ ...ground(colors.sheet), ...ofType(texts.checklists.title, titles.Checklists)(props), ...shareButtons[props.route.params?.service] }),
   Contractor: { title: "" }, // its name, once it is loaded
   Requests: accountPart,
   Reviews: accountPart,

@@ -41,6 +41,7 @@ final class SwipeTests: XCTestCase {
   func testTheLargeTitleComesBack() throws {
     let app = start()
     app.buttons["tab-Checklists"].tap()
+    press(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Whole home, ")).firstMatch, in: app)
     press(app.descendants(matching: .any)["Have wiring, plumbing, and structure assessed before finalizing scope"].firstMatch, in: app)
     app.buttons["tab-Home"].tap()
     let title = app.navigationBars[home].staticTexts[home].firstMatch

@@ -145,13 +145,15 @@ appId: com.topbuilderhome.app
 - waitForAnimationToEnd
 - takeScreenshot: guides-again
 
-# The other two pages with a large title, scrolled until it is small.
+# The other two pages with a large title, scrolled until it is small. Checklists is long
+# enough for that on a small phone only: elsewhere it comes back to its top by itself, and
+# home-large.yaml has its small title.
 - tapOn:
     id: tab-Checklists
-- scrollUntilVisible:
-    element: "Approve every change in writing.*"
-    centerElement: true
-    timeout: 90000
+- extendedWaitUntil:
+    visible: "Kitchen, Not started"
+    timeout: 15000
+- scroll
 - waitForAnimationToEnd
 - takeScreenshot: checklists-scrolled
 - tapOn:

@@ -11,7 +11,10 @@ const { countText, guidesOf, searchGuides } = require("../../src/guide-search.js
 const { copy } = require("../../src/web/content.js");
 const { serviceImage, serviceKeys } = require("../../src/web/data.js");
 const { guides } = require("../../src/web/guides.js");
-const { appTab, back, close, colorAt, iconSizes, isAt, measure, offset, on, onScreen, rest, says, scrollTo, searchField, until, withTextSize } = require("./page.cjs");
+const {
+  appTab, back, bar, close, colorAt, grounds, iconSizes, isAt, measure, offset, on, onScreen, rest, says, scrollTo, searchField, typeChosen, until,
+  withTextSize,
+} = require("./page.cjs");
 
 const byId = (id) => guides.find((guide) => guide.id === id);
 const titleOf = (id) => byId(id).title;
@@ -33,15 +36,8 @@ async function goToGuides(page) {
   await until(async () => (await offset(on(page, "Guides"))) === 0, { timeout: 3000, what: "the top of the page" });
   await rest(page);
 }
-// Waits until the bar over the page has this title.
-async function bar(page, title) {
-  let is;
-  const read = () => page.locator('[aria-level="1"]:not([aria-hidden="true"] *)').allInnerTexts();
-  await until(async () => String((is = await read())) === title, { timeout: 5000 }).catch(() => assert.deepEqual(is, [title], "the title in the bar"));
-}
 
-// The colours of the bar and of the page under it, beside all that stands in the two.
-const grounds = async (page) => [await colorAt(page, 4, 4), await colorAt(page, 4, 400)];
+// The bar and the page beneath it (see grounds in page.cjs).
 const pale = [colors.sheet, colors.sheet];
 const white = [colors.paper, colors.paper];
 
@@ -403,10 +399,7 @@ module.exports = {
         await page.evaluate((guide) => globalThis.__app.open.guide(guide), id);
         await button(page, "Guide", "Get matched").click();
         await isAt(page, "GuidesTab", ["Guides", "Guide"], ["RequestProject"]);
-        // The web build does not say which type is chosen; a phone is told.
-        const chosen = await on(page, "RequestProject").getByRole("radio").evaluateAll((all) =>
-          all.filter((one) => __given(one).accessibilityState?.checked).map((one) => one.textContent));
-        assert.ok(chosen[0]?.startsWith(copy.services[category]), `chosen: ${chosen}`);
+        assert.equal(await typeChosen(page), copy.services[category]);
         await close(page).click();
         await isAt(page, "GuidesTab", ["Guides", "Guide"]);
         // The checklist of the type opens in this tab.

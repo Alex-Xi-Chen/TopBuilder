@@ -28,10 +28,7 @@ appId: com.topbuilderhome.app
 # One item is ticked, and Home has that list in the place of the drawing.
 - tapOn:
     id: tab-Checklists
-- tapOn: "Kitchen"
-- scrollUntilVisible:
-    element: "Measure the room.*"
-    centerElement: true
+- tapOn: "Kitchen, Not started"
 - tapOn: "Measure the room.*"
 - tapOn:
     id: tab-Home
@@ -44,14 +41,14 @@ appId: com.topbuilderhome.app
 # Its row can be pressed without scrolling, on the smallest phone too.
 - tapOn: "Kitchen checklist.*"
 - extendedWaitUntil:
-    visible: "One checklist per project type.*"
+    visible: "Kitchens have the longest ordering times.*"
     timeout: 15000
 - waitForAnimationToEnd
 - tapOn:
     text: "Back|Your renovation" # iOS names it, after the page before or not
-    above: "One checklist per project type.*"
+    above: "Kitchens have the longest ordering times.*"
 - extendedWaitUntil:
-    notVisible: "One checklist per project type.*"
+    notVisible: "Kitchens have the longest ordering times.*"
     timeout: 15000
 - waitForAnimationToEnd
 - assertVisible: "Kitchen checklist, 1 of 18 done.*"

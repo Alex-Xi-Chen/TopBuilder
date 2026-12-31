@@ -2,12 +2,18 @@
 // (src/format.js). Runs with the other app tests: npm run test:app.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkId, formatDate, formatMonth, isEmail, needAttention, plain, serviceLabel } from "../src/format.js";
+import { checkId, formatDate, formatMonth, howFar, isEmail, needAttention, plain, serviceLabel } from "../src/format.js";
 import { copy } from "../src/web/content.js";
 import { serviceKeys } from "../src/web/data.js";
 
 test("a checklist item's id is the one 1.2.0 saved", () => {
   assert.equal(checkId("kitchen", 1, 2), "kitchen-1-2");
+});
+
+test("how far a checklist is, in the design's words", () => {
+  const said = (total, ...ticked) => ticked.map((done) => howFar({ done, total }));
+  assert.deepEqual(said(18, 0, 1, 5, 17, 18), ["Not started", "1 of 18 done", "5 of 18 done", "17 of 18 done", "All 18 done"]);
+  assert.deepEqual(said(20, 0, 19, 20), ["Not started", "19 of 20 done", "All 20 done"]);
 });
 
 test("a type of project by its key, and nothing for any other text", () => {

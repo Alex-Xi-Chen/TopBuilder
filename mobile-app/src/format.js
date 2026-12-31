@@ -1,9 +1,16 @@
 // How the app writes dates, names and counts, and the small checks that more
 // than one screen makes. No React Native in here, so that Node tests can run it.
+import { texts } from "./app-copy.js";
 import { copy } from "./web/content.js";
 import { serviceKeys } from "./web/data.js";
 
 export const checkId = (service, stage, index) => `${service}-${stage}-${index}`;
+
+// How far a checklist is: "Not started", "5 of 18 done" or "All 18 done".
+export function howFar({ done, total }) {
+  if (!done) return texts.checklists.none;
+  return done === total ? texts.checklists.all(total) : copy.checklists.progress(done, total);
+}
 
 // "" for anything but the app's own keys: a job's service is typed by staff in
 // the console and copied into its reviews, so it can be any text, even

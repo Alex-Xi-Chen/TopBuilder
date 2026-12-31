@@ -9,6 +9,7 @@
 const assert = require("node:assert/strict");
 const { texts } = require("../../src/app-copy.js");
 const { tabs, titles } = require("../../src/nav/routes.js");
+const { checklists, stageNames } = require("../../src/web/checklists.js");
 const { copy } = require("../../src/web/content.js");
 const { guides } = require("../../src/web/guides.js");
 const { all, BUSINESS, drafts, jobPlan, PASSWORD } = require("./data.cjs");
@@ -19,9 +20,9 @@ const {
 
 const live = copy.liveReviews;
 const titleOf = (id) => guides.find((guide) => guide.id === id).title;
-// The tabs in their order, each named like its first screen, and a heading that is
-// there. Not read from routes.js: that is where the app has them from.
-const greetings = { Home: texts.home.checklist, Guides: copy.guides.featured, Checklists: copy.checklists.title, Ask: copy.assistant.title, Account: copy.nav.account };
+// The tabs in their order, each named like its first screen, and a text that is there.
+// Not read from routes.js: that is where the app has them from.
+const greetings = { Home: texts.home.checklist, Guides: copy.guides.featured, Checklists: texts.checklists.note, Ask: copy.assistant.title, Account: copy.nav.account };
 
 const tab = (page, first) => page.getByTestId(`tab-${first}`);
 const search = (page) => searchField(page, copy.guides.search);
@@ -158,7 +159,7 @@ module.exports = {
         await arrives(page, first, []);
         assert.equal(await tab(page, first).getAttribute("aria-selected"), "true");
         assert.equal(await page.locator('[role="tab"][aria-selected="true"]').count(), 1, "the only tab that is open");
-        await on(page, first).getByRole("heading", { name: greetings[first], exact: true }).waitFor();
+        await on(page, first).getByText(greetings[first], { exact: true }).first().waitFor();
         await page.getByRole("heading", { name: titles[first], exact: true }).first().waitFor();
         assert.equal(await back(page).count(), 0, "nothing to go back to");
         // The page stands between the bars and fills all that is there.
@@ -247,14 +248,23 @@ module.exports = {
       await shot("guides-from-a-link");
       assert.equal(await (await search(page)).inputValue(), "", "no search from before");
 
-      // Checklists: the link in How it works.
+      // Checklists, scrolled, which only a low window lets it, and a list open: the link in
+      // How it works.
+      const { width, height } = page.viewportSize();
       await tab(page, "Checklists").click();
-      await scrollDown(on(page, "Checklists"), 300);
-      await openAccount(page);
-      await listLink(page, titles.How).click();
-      await on(page, "How").getByRole("button", { name: "Open the checklists", exact: true }).click();
-      await arrives(page, "Checklists", []);
-      await isAtTop(on(page, "Checklists"));
+      try {
+        await page.setViewportSize({ width, height: 568 });
+        await scrollDown(on(page, "Checklists"), 100);
+        await on(page, "Checklists").getByRole("button", { name: `${copy.serviceShort.kitchen}, ${texts.checklists.none}`, exact: true }).click();
+        await arrives(page, "Checklists", ["Checklist kitchen"]);
+        await openAccount(page);
+        await listLink(page, titles.How).click();
+        await on(page, "How").getByRole("button", { name: "Open the checklists", exact: true }).click();
+        await arrives(page, "Checklists", []);
+        await isAtTop(on(page, "Checklists"));
+      } finally {
+        await page.setViewportSize({ width, height });
+      }
 
       // Ask, where the newest message counts, not the top.
       await tab(page, "Ask").click();
@@ -341,7 +351,9 @@ module.exports = {
       await tab(page, "Guides").click();
       const guide = await scrollDown(on(page, "Guide"), 420);
       await tab(page, "Checklists").click();
-      const checklists = await scrollDown(on(page, "Checklists"), 260);
+      await on(page, "Checklists").getByRole("button", { name: `${copy.serviceShort.kitchen}, ${texts.checklists.none}`, exact: true }).click();
+      await arrives(page, "Checklists", ["Checklist kitchen"]);
+      const checklist = await scrollDown(on(page, "Checklist"), 260);
       // The same conversation as in the sheet: it goes to what is new there first.
       await tab(page, "Ask").click();
       await on(page, "Ask").getByText("A test answer with a guide.", { exact: true }).waitFor();
@@ -356,8 +368,8 @@ module.exports = {
       assert.equal(await question(page).inputValue(), "Half a question");
       assert.equal(await offset(on(page, "Ask")), ask);
       await tab(page, "Checklists").click();
-      await arrives(page, "Checklists", []);
-      assert.equal(await offset(on(page, "Checklists")), checklists);
+      await arrives(page, "Checklists", ["Checklist kitchen"]);
+      assert.equal(await offset(on(page, "Checklist")), checklist);
       await tab(page, "Guides").click();
       await arrives(page, "Guides", ["whole-home-budget"]);
       assert.equal(await offset(on(page, "Guide")), guide);
@@ -400,7 +412,8 @@ module.exports = {
       await arrives(page, "Guides", ["GuideType kitchen", "kitchen-layout"]);
       await on(page, "Guide").getByRole("button", { name: copy.guides.nextChecklist("kitchen"), exact: true }).click();
       await arrives(page, "Guides", ["GuideType kitchen", "kitchen-layout", "Checklist kitchen"]);
-      await isTitled(page, "Checklist", "Kitchen checklist", copy.services.kitchen);
+      await isTitled(page, "Checklist", "Kitchen checklist", stageNames[0]);
+      await on(page, "Checklist").getByText(checklists.kitchen.intro, { exact: true }).waitFor();
       await shot("kitchen-checklist");
       await back(page).click();
       await on(page, "Guide").getByRole("button", { name: copy.nav.match, exact: true }).click();

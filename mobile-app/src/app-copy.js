@@ -55,6 +55,9 @@ export const texts = {
     all: (total) => `All ${total} done`,
     stage: (done, total) => `${done} of ${total}`,
     note: "Your ticks are saved on this device.",
+    share: "Share",
+    // The last line of a list that is shared.
+    from: (service) => `From the TopBuilder checklists: https://topbuilderhome.com/#checklists/${service}`,
   },
   ask: {
     note: "AI answers can be wrong. Leave out personal details.",

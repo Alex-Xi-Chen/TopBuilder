@@ -1,0 +1,111 @@
+# Checklists: the six lists, and one of them, in which three items are ticked: its count
+# follows on both pages. What only a phone shows of them is the question before the ticks
+# are cleared, its own page for sharing, and the end of the longest list, where an iPhone
+# once left out the last line of a row's words.
+appId: com.topbuilderhome.app
+---
+- runFlow: parts/start.yaml
+- tapOn:
+    id: tab-Checklists
+- extendedWaitUntil:
+    visible: "Kitchen, Not started"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: checklists-new
+- tapOn: "Kitchen, Not started"
+- extendedWaitUntil:
+    visible: "Kitchens have the longest ordering times.*"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: checklist-new
+
+# Three ticks, and nothing but them is to be seen.
+- tapOn: "Measure the room.*"
+- tapOn: "Choose a layout.*"
+- tapOn: "Pick appliances first.*"
+- extendedWaitUntil:
+    visible: "3 of 18 done"
+    timeout: 15000
+- assertVisible: "3 of 5"
+- waitForAnimationToEnd
+- takeScreenshot: checklist-ticked
+- tapOn:
+    text: "Back|Checklists" # iOS names it, after the page before or not
+    above: "Kitchens have the longest ordering times.*"
+- extendedWaitUntil:
+    visible: "Kitchen, 3 of 18 done"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: checklists-ticked
+
+# "Clear ticks" asks first. Cancelled, it has cleared nothing: asked again, it says the
+# same. (Scrolled until what stands below it is in sight, so that it does not lie beneath
+# the tabs. Then the question, in the middle of the screen, has its own button nearest.)
+- tapOn: "Kitchen, 3 of 18 done"
+- scrollUntilVisible:
+    element: "Choosing a kitchen layout that fits the room"
+    timeout: 60000
+- tapOn: "Clear ticks"
+- extendedWaitUntil:
+    visible: "Kitchen remodel: 3 of 18 done"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: checklist-question
+- tapOn: "Cancel"
+- extendedWaitUntil:
+    notVisible: "Cancel"
+    timeout: 15000
+- tapOn: "Clear ticks"
+- extendedWaitUntil:
+    visible: "Kitchen remodel: 3 of 18 done"
+    timeout: 15000
+- tapOn:
+    text: "Clear ticks"
+    below: "Kitchen remodel: 3 of 18 done"
+- extendedWaitUntil:
+    notVisible: "Cancel"
+    timeout: 15000
+- takeScreenshot: checklist-cleared
+- tapOn:
+    text: "Back|Checklists"
+    above: "Choosing a kitchen layout that fits the room"
+- extendedWaitUntil:
+    visible: "Kitchen, Not started"
+    timeout: 15000
+
+# The phone's own page for sharing, closed without having shared: by a press beside it. The
+# page beneath is there as before.
+- tapOn: "Whole home, Not started"
+- extendedWaitUntil:
+    visible: "For renovations that touch several rooms at once.*"
+    timeout: 15000
+- waitForAnimationToEnd
+- tapOn: "Share"
+- extendedWaitUntil:
+    visible: "Copy"
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: checklist-share
+- tapOn:
+    point: "50%, 8%"
+- extendedWaitUntil:
+    notVisible: "Copy"
+    timeout: 15000
+- waitForAnimationToEnd
+- tapOn: "List every room's work.*"
+- extendedWaitUntil:
+    visible: "1 of 20 done"
+    timeout: 15000
+
+# Its last rows, one of them ticked, and the end of the page.
+- scrollUntilVisible:
+    element: "Clear ticks"
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: checklist-last-rows
+- tapOn: "Hold back the final payment.*"
+- scroll
+- scroll
+- waitForAnimationToEnd
+- assertVisible: "Get matched"
+- takeScreenshot: checklist-end

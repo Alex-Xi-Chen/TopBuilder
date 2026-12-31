@@ -12,9 +12,7 @@ import { AppContext, BegunRequest } from "./src/app-context";
 import { onReturnToForeground } from "./src/foreground";
 import { plain } from "./src/format";
 import { canOpen, LONGEST } from "./src/opening";
-import { writeJson } from "./src/storage";
 import { account, checklists, messages, requests } from "./src/stores";
-import { LIST_KEY, listInUse, progress } from "./src/stores/checklists";
 import { useStore } from "./src/stores/use-store";
 import { colors, fontFiles } from "./src/theme";
 import { Button, iconFont, P, QuestionHost } from "./src/ui";
@@ -47,16 +45,8 @@ class AppErrorBoundary extends React.Component {
   }
 }
 
-// Chooses a list on today's Checklists, where that is a press of its own. (On the
-// rebuilt one only a tick chooses, see stores/checklists.js.)
-function setCurrentList(service) {
-  checklists.store.set((now) => ({ ...now, saved: service }));
-  writeJson(LIST_KEY, service);
-}
-
 function TopBuilderApp() {
   const { ready: authReady, user, uid, version: userVersion, profile } = useStore(account.store);
-  const ticks = useStore(checklists.store);
   const reviews = useReviews();
   const reviewDrafts = useReviewDrafts();
   const [match, setMatch] = useState(newMatch);
@@ -110,10 +100,6 @@ function TopBuilderApp() {
   const started = !done && (step > 1 || typed);
   const begun = useMemo(() => ({ started, service, step }), [started, service, step]);
 
-  // The list that today's Checklists begins with stays its list until another is
-  // chosen, also once its ticks are cleared.
-  const firstList = useMemo(() => (ticks.ready ? listInUse(ticks) : ""), [ticks.ready]);
-
   const value = useMemo(
     () => ({
       authReady,
@@ -132,16 +118,10 @@ function TopBuilderApp() {
       setAuthDraft,
       requestsChanged: requests.arrived,
       toast: messages.say,
-      checks: ticks.checks,
-      currentList: ticks.saved || firstList,
-      setCurrentList,
-      toggleCheck: checklists.toggle,
-      resetChecks: checklists.clear,
-      progress: (service) => progress(ticks.checks, service),
       ...reviews,
       ...reviewDrafts,
     }),
-    [authReady, user, userVersion, profile, match, contactDraft, prosDraft, authDraft, ticks, firstList, reviews, reviewDrafts],
+    [authReady, user, userVersion, profile, match, contactDraft, prosDraft, authDraft, reviews, reviewDrafts],
   );
 
   return (

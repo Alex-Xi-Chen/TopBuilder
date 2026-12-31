@@ -12,11 +12,12 @@ import { createStore } from "./store.js";
 export const CHECKS_KEY = "topbuilder:checks";
 export const LIST_KEY = "topbuilder:checklist";
 
-// The items of one list in their order, as [id, text].
-const itemsOf = (service) => checklists[service].stages.flatMap((items, stage) => items.map((text, index) => [checkId(service, stage, index), text]));
+// The items of one list in their order, as [id, text, stage].
+const itemsOf = (service) => checklists[service].stages.flatMap((items, stage) => items.map((text, index) => [checkId(service, stage, index), text, stage]));
 
-export function progress(checks, service) {
-  const items = itemsOf(service);
+// How many items of a list are ticked, or of one of its stages, by its number from 0 on.
+export function progress(checks, service, stage) {
+  const items = itemsOf(service).filter((item) => stage === undefined || item[2] === stage);
   return { done: items.filter(([id]) => checks.has(id)).length, total: items.length };
 }
 

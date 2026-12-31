@@ -7,6 +7,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+const { texts } = require("../../src/app-copy.js");
 const { writeCopy } = require("../../src/review-writing.js");
 const { checklists } = require("../../src/web/checklists.js");
 const { copy } = require("../../src/web/content.js");
@@ -14,7 +15,7 @@ const { REVIEW_DAYS } = require("../../src/web/reviews.js");
 const { completedOf, DAY, drafts, jobPlan, NOW, requestPlan, seed, seedRequests, stored, titleOf } = require("./data.cjs");
 const {
   appHolds, appTab, awayAndBack, card, close, countLoads, dialog, fillReview, forRequests, forReviews, fromStorage, groupsShown, hurry, leftAtThat,
-  lines, liteRead, loadsInVain, lose, notLoaded, openReviews, pageShows, passTime, pullDown, quietly, sendReview, shown, signIn, signOut, toast,
+  lines, liteRead, loadsInVain, lose, notLoaded, openReviews, passTime, pullDown, quietly, sendReview, shown, signIn, signOut, toast,
   toAuth, toFirestore, until, withBadge, writeButton,
 } = require("./page.cjs");
 
@@ -32,6 +33,13 @@ const groupsAre = (page, wanted) => until(async () => JSON.stringify(await group
 const jobs = [[copy.reviews.waitingTitle, ["job-write"]], [live.upcomingTitle, ["job-upcoming"]]];
 
 const openTab = (page, name) => appTab(page, name).click();
+
+// How far a checklist is, in words; its row on Checklists; and Home's row for the list in
+// use, with the first of its items that is still to do.
+const howFar = (service, done) => (done ? copy.checklists.progress(done, checklists[service].stages.flat().length) : texts.checklists.none);
+const rowOf = (page, service, done) => page.locator(shown("Checklists")).getByRole("button", { name: `${copy.serviceShort[service]}, ${howFar(service, done)}`, exact: true });
+const inUse = (page, service, done, next = checklists[service].stages[0][0]) =>
+  page.locator(shown("Home")).getByRole("button", { name: `${texts.checklists.title(copy.serviceShort[service])}, ${howFar(service, done)}, ${texts.home.next(next)}`, exact: true }).waitFor();
 const toRequests = (page) => openTab(page, copy.account.messages);
 const toReviews = (page) => openTab(page, copy.account.reviews);
 // To another tab, and back to what Account showed. One that loads nothing: Home would
@@ -344,23 +352,26 @@ module.exports = {
     ["the ticks that 1.2.0 saved are there, and the next one is added to them", async ({ page, shot }) => {
       const ticked = ["kitchen-0-0", "kitchen-1-2", "bathroom-0-1"];
       const saved = () => page.evaluate(() => ["topbuilder:checks", "topbuilder:checklist"].map((key) => localStorage.getItem(key)));
-      // The app as it opens on what is on the phone: the list it shows, and how much of it is done.
-      async function openOn(list, service, done) {
-        await page.evaluate(([checks, chosen]) => {
+      // The app as it opens on what is on the phone: the list that is in use, with the first
+      // of its items that is still to do, and how far each list is.
+      async function openOn(chosen, service, done, next) {
+        await page.evaluate(([checks, list]) => {
           localStorage.clear();
           localStorage.setItem("topbuilder:checks", checks);
-          if (chosen) localStorage.setItem("topbuilder:checklist", chosen);
-        }, [JSON.stringify(ticked), list && JSON.stringify(list)]);
+          if (list) localStorage.setItem("topbuilder:checklist", list);
+        }, [JSON.stringify(ticked), chosen && JSON.stringify(chosen)]);
         const before = await saved();
         await page.reload();
+        await inUse(page, service, done, next);
         await openTab(page, copy.nav.checklists);
-        await page.getByRole("heading", { name: copy.services[service], exact: true }).waitFor();
-        assert.ok(await pageShows(page, copy.checklists.progress(done, checklists[service].stages.flat().length)));
+        for (const [list, ticks] of [["kitchen", 2], ["bathroom", 1], ["home", 0]]) await rowOf(page, list, ticks).waitFor();
+        await rowOf(page, service, done).click();
+        await page.locator(shown("Checklist")).getByText(howFar(service, done), { exact: true }).waitFor();
         assert.deepEqual(await saved(), before, "nothing is written by looking");
       }
       // With no list chosen, the one with the most ticks.
-      await openOn("", "kitchen", 2);
-      await openOn("bathroom", "bathroom", 1);
+      await openOn("", "kitchen", 2, checklists.kitchen.stages[0][1]);
+      await openOn("bathroom", "bathroom", 1, checklists.bathroom.stages[0][0]);
       const [first, second] = checklists.bathroom.stages[0].map((text) => page.getByRole("checkbox").filter({ hasText: text }));
       assert.deepEqual([await first.getAttribute("aria-checked"), await second.getAttribute("aria-checked")], ["false", "true"]);
       await first.click();
@@ -370,34 +381,44 @@ module.exports = {
     }],
 
     ["the list chosen, and that its ticks were cleared, outlast the app being closed", async ({ page, shot }) => {
-      const choose = (service) => page.getByRole("button", { name: copy.serviceShort[service], exact: true }).click();
-      const isList = async (service, done) => {
-        await page.getByRole("heading", { name: copy.services[service], exact: true }).waitFor();
-        await until(() => pageShows(page, copy.checklists.progress(done, checklists[service].stages.flat().length)), { what: `${done} ticks` });
-      };
-      async function openAgain() {
-        await page.reload();
+      const list = page.locator(shown("Checklist"));
+      const box = (n) => list.getByRole("checkbox").nth(n);
+      // Checklists' first page, whatever is open there, and from it a list.
+      async function choose(service, done) {
         await openTab(page, copy.nav.checklists);
+        if ((await page.evaluate(() => globalThis.__app.view())).stack.length > 1) await openTab(page, copy.nav.checklists);
+        await rowOf(page, service, done).click();
       }
-      // One without ticks, which the app would not open at by itself.
-      await choose("basement");
-      await isList("basement", 0);
-      await openAgain();
-      await isList("basement", 0);
+      const isList = (service, done) => list.getByText(howFar(service, done), { exact: true }).waitFor();
 
-      await choose("kitchen");
-      await isList("kitchen", 2);
-      const clear = page.getByRole("button", { name: copy.checklists.reset, exact: true });
+      // One without ticks, which Home would not show by itself: a tick chooses it, also one
+      // that is taken back.
+      await choose("basement", 0);
+      await box(0).click();
+      await isList("basement", 1);
+      await box(0).click();
+      await isList("basement", 0);
+      await openTab(page, "Home");
+      await inUse(page, "basement", 0);
+      await page.reload();
+      await inUse(page, "basement", 0);
+
+      await choose("kitchen", 2);
+      await box(1).click();
+      await isList("kitchen", 3);
+      const clear = list.getByRole("button", { name: copy.checklists.reset, exact: true });
       const answer = (name) => dialog(page, copy.checklists.reset).getByRole("button", { name, exact: true }).click();
       await clear.click();
       await answer("Cancel");
-      await isList("kitchen", 2);
+      await isList("kitchen", 3);
       await clear.click();
       await shot("clear-ticks");
       await answer(copy.checklists.reset);
       await toast(page, copy.checklists.resetDone);
       await isList("kitchen", 0);
-      await openAgain();
+      await page.reload();
+      await inUse(page, "kitchen", 0);
+      await choose("kitchen", 0);
       await isList("kitchen", 0);
       assert.deepEqual(await fromStorage(page, "topbuilder:checks"), ["bathroom-0-1", "bathroom-0-0"], "the other list's stay");
     }],

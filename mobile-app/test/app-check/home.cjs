@@ -15,7 +15,7 @@ const { guides } = require("../../src/web/guides.js");
 const { REVIEW_DAYS } = require("../../src/web/reviews.js");
 const { BUSINESS, DAY, deadlineOf, drafts, jobPlan, NOW, requestPlan, seed, seedRequests, titleOf } = require("./data.cjs");
 const {
-  appTab, back, close, countLoads, day, fillReview, forRequests, forReviews, hurry, iconSizes, isAt, isPulled, leftAtThat, lines, liteRead, lose, passTime,
+  appTab, back, close, countLoads, day, filled, fillReview, forRequests, forReviews, hurry, iconSizes, isAt, isPulled, leftAtThat, lines, liteRead, lose, passTime,
   pullDown, quietly, readsSettled, says, scrollView, sendReview, shown, signIn, signOut, toast, toAuth, toFirestore, until, withTextSize,
 } = require("./page.cjs");
 
@@ -79,8 +79,7 @@ const jobOf = async (page, daysAgo) => [`Review ${BUSINESS}`, `Job of ${daysAgo}
 // A review that is sent, for net.hold and net.watch.
 const reviewGoesOut = (request, url) => toFirestore(request, url) && url.pathname.endsWith(":commit");
 // For how many of the kitchen's 18 items the bar in its row is filled.
-const filled = (page) =>
-  onHome(page).getByRole("progressbar", { includeHidden: true }).evaluate((bar) => Math.round((18 * bar.firstElementChild.getBoundingClientRect().width) / bar.clientWidth));
+const kitchenBar = (page) => filled(onHome(page).getByRole("progressbar", { includeHidden: true }), 18);
 
 // How many of what is held are for the requests, and how many for the reviews.
 const held = (net, kind) => net.held.filter((handled) => kind(handled.request(), new URL(handled.request().url()))).length;
@@ -196,19 +195,20 @@ module.exports = {
         let is;
         await until(async () => String((is = await sides(part))) === String(wanted), { timeout: 3000 }).catch(() => assert.deepEqual(is, wanted, `${what} in a window of ${page.viewportSize().width}`));
       };
-      const chip = page.locator(shown("Checklists")).getByRole("button", { name: copy.serviceShort.home, exact: true });
+      const chip = page.locator(shown("Tour")).getByRole("button", { name: "Kitchen", exact: true });
       const pale = page.locator(shown("ForContractors")).getByRole("heading", { name: copy.pros.stepsTitle, exact: true }).locator("xpath=..");
       try {
         for (const [width, margin] of [[320, 16], [375, 16], [413, 16], [414, 20], [440, 20], [820, 20]]) {
           await page.setViewportSize({ width, height: 844 });
           await standsAt(block(page), [margin, margin], "the block");
-          // What goes on to both sides of the page: a row of chips, whose first one begins
-          // with the page, and the pale box in For contractors. That page is no wider than 760.
+          // What goes on to both sides of the page: the 3D tour's row of chips, whose first
+          // one begins with the page, and the pale box in For contractors. Those pages are no
+          // wider than 760.
           const beside = Math.max(0, (width - 760) / 2);
-          await appTab(page, copy.nav.checklists).click();
+          await page.evaluate(() => globalThis.__app.open.tour());
           await standsAt(chip.locator("xpath=../.."), [beside, beside], "the row of chips");
           assert.equal((await chip.boundingBox()).x, beside + margin);
-          await goHome(page);
+          await back(page).click();
           await page.evaluate(() => globalThis.__app.open.forContractors());
           await standsAt(pale, [beside, beside], "the pale box");
           await back(page).click();
@@ -231,13 +231,12 @@ module.exports = {
     ["the list in use, its next item and the way to it", async ({ page, shot }) => {
       await button(page, `${home.start}, ${home.startNote}`).click();
       await isAt(page, "ChecklistsTab", ["Checklists"]);
-      const list = page.locator(shown("Checklists"));
-      await list.getByRole("button", { name: copy.serviceShort.kitchen, exact: true }).click();
-      await list.getByRole("checkbox").first().click();
+      await page.locator(shown("Checklists")).getByRole("button", { name: "Kitchen, Not started", exact: true }).click();
+      await page.locator(shown("Checklist")).getByRole("checkbox").first().click();
       await goHome(page);
       await says(page, match, kitchen(1), tour);
       assert.equal(await house(page).count(), 0, "the drawing and the sentence are for whoever has nothing yet");
-      const first = await filled(page);
+      const first = await kitchenBar(page);
       await shot("list");
 
       await button(page, `Kitchen checklist, 1 of 18 done, Next: ${items[1]}`).click();
@@ -246,7 +245,7 @@ module.exports = {
       await page.locator(shown("Checklist")).getByRole("checkbox").nth(1).click();
       await back(page).click();
       await says(page, match, kitchen(2), tour);
-      assert.deepEqual([first, await filled(page)], [1, 2], "how far the bar is filled");
+      assert.deepEqual([first, await kitchenBar(page)], [1, 2], "how far the bar is filled");
       // It is the phone's, and there from the first moment when the app is opened again.
       await page.reload();
       await says(page, match, kitchen(2), tour);

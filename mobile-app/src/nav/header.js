@@ -1,14 +1,15 @@
 // The bars at the top of the pages: the theme of the navigation, the large
 // titles that shrink into the bar, the title of a page that moves into it, the
-// search field in it, and the sheet's "Close". On a phone the system draws the
-// bars; in the web build, which the checks use, the library draws its own.
+// search field in it, and the buttons at its right end, such as the sheet's "Close".
+// On a phone the system draws the bars; in the web build, which the checks use, the
+// library draws its own.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Platform, Pressable, StyleSheet } from "react-native";
 import { HeaderBackButton, useHeaderHeight } from "@react-navigation/elements";
 import { DefaultTheme, StackActions, useNavigation, useRoute } from "@react-navigation/native";
 import { texts } from "../app-copy";
 import { colors, fonts, type } from "../theme";
-import { Text, watchPlace } from "../ui";
+import { Icon, Text, watchPlace } from "../ui";
 import { open } from "./open";
 
 const web = Platform.OS === "web";
@@ -117,22 +118,30 @@ export function useSearch(placeholder) {
   return { typed, clear: () => field.current?.cancelSearch(), page: { scrollRef, searchBar: searching ? barHeight : undefined, keyboardDismissMode: "on-drag" } };
 }
 
-// "Close" on every page of the sheet: iOS's own button on an iPhone or iPad,
-// where a button that is not its own can hang the app with VoiceOver on. Its
-// options never change while the sheet is open, or a press could be lost.
-const closeItems = [{ type: "button", label: texts.sheet.close, onPress: () => open.close() }];
-export const close =
-  Platform.OS === "ios"
-    ? { unstable_headerRightItems: () => closeItems }
-    : {
-        headerRight: () => (
-          <Pressable onPress={() => open.close()} accessibilityRole="button" testID="close" style={styles.close}>
-            <Text style={styles.closeText}>{texts.sheet.close}</Text>
-          </Pressable>
-        ),
-      };
+// A button at the right end of a bar, as options of its page: iOS's own on an iPhone or
+// iPad, where a button that is not its own can hang the app with VoiceOver on. It shows its
+// `label`, or a sign with that for a name: `symbol` is iOS's, `icon` the one for elsewhere.
+// It is made once and never changes while the page is open, or a press could be lost: what
+// may have changed by then `onPress` finds out when it is pressed.
+export function barButton({ label, symbol, icon, testID, onPress }) {
+  if (Platform.OS === "ios") {
+    const items = [{ type: "button", label, icon: symbol && { type: "sfSymbol", name: symbol }, onPress }];
+    return { unstable_headerRightItems: () => items };
+  }
+  return {
+    headerRight: () => (
+      <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} testID={testID} style={[styles.button, icon && styles.sign]}>
+        {icon ? <Icon name={icon} size={24} color={colors.ink} /> : <Text style={styles.buttonText}>{label}</Text>}
+      </Pressable>
+    ),
+  };
+}
+
+// "Close" on every page of the sheet.
+export const close = barButton({ label: texts.sheet.close, testID: "close", onPress: () => open.close() });
 
 const styles = StyleSheet.create({
-  close: { minHeight: 44, minWidth: 44, justifyContent: "center", alignItems: "center", marginRight: 16 },
-  closeText: { ...type.row, fontWeight: "600" },
+  button: { minHeight: 44, minWidth: 44, justifyContent: "center", alignItems: "center", marginRight: 16 },
+  buttonText: { ...type.row, fontWeight: "600" },
+  sign: { marginRight: 6 }, // it stands in the middle of its 44 points, 10 of them beside it
 });

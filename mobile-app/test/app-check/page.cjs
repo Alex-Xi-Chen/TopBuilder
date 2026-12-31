@@ -361,6 +361,20 @@ async function withTextSize(page, size, work) {
   }
 }
 
+// `work` in windows of these widths, one after the other, each as tall as `heights` says for
+// it, or as a phone. Then the window is as before.
+async function inWindows(page, widths, work, heights = {}) {
+  const before = page.viewportSize();
+  try {
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: heights[width] ?? before.height });
+      await work(width);
+    }
+  } finally {
+    await page.setViewportSize(before);
+  }
+}
+
 // Takes one phone's screenshots, numbered in the order taken: `${place}-01-…`.
 // Each waits until the toast is gone (up to 7 s), unless it shows the toast.
 // What is in the picture is also asked for what a picture of the web build does not
@@ -389,6 +403,9 @@ async function colorAt(page, x, y) {
     return `#${[...canvas.getImageData(0, 0, 1, 1).data.slice(0, 3)].map((part) => part.toString(16).padStart(2, "0")).join("")}`;
   }, picture.toString("base64"));
 }
+
+// The colours of the bar and of the page under it, beside all that stands in the two.
+const grounds = async (page) => [await colorAt(page, 4, 4), await colorAt(page, 4, 400)];
 
 // Scrolls the screen so that `locator` is near its top, for a screenshot: a
 // little lower, so that the top of a box around it shows too.
@@ -471,6 +488,16 @@ const measure = (page) =>
       button: topOf(inView('[data-testid="fixed-button"]')[0]) ?? null,
     };
   });
+
+// Waits until the bar over the page in front has this title.
+async function bar(page, title) {
+  let is;
+  const read = () => page.locator('[aria-level="1"]:not([aria-hidden="true"] *)').allInnerTexts();
+  await until(async () => String((is = await read())) === title, { timeout: 5000 }).catch(() => assert.deepEqual(is, [title], "the title in the bar"));
+}
+
+// For how many of `total` things a bar is filled (Bar in src/ui.js).
+const filled = (line, total) => line.evaluate((all, count) => Math.round((count * all.firstElementChild.getBoundingClientRect().width) / all.clientWidth), total);
 
 // Whether `locator` is on the screen, between the bars and above a fixed button.
 async function onScreen(locator) {
@@ -622,6 +649,11 @@ async function signOut(page) {
   await page.getByRole("button", { name: copy.auth.login, exact: true }).waitFor();
 }
 
+// The type of project that is chosen on the first page of the request, by its name. The web
+// build does not say which one is; a phone is told.
+const typeChosen = (page) =>
+  on(page, "RequestProject").getByRole("radio").evaluateAll((all) => all.find((one) => __given(one).accessibilityState?.checked)?.innerText.split("\n")[0]);
+
 async function openReviews(page) {
   await openAccount(page);
   await appTab(page, copy.account.reviews).click();
@@ -709,8 +741,9 @@ const hurry = (page, ms) =>
   }, ms);
 
 module.exports = {
-  accountOf, appHolds, appTab, awayAndBack, back, bodyOf, camera, card, close, colorAt, connect, countLoads, day, dialog, fillReview, forRequests, forReviews,
-  fromStorage, groupsShown, hurry, iconSizes, inFront, isAt, isPulled, left, leftAtThat, lines, listLink, liteRead, loadsInVain, lose, measure, notLoaded, offset, on,
-  onScreen, openAccount, openReviews, pageShows, passTime, pullDown, quietly, readsSettled, reportButtons, rest, says, scrollTo, scrollView, searchField, sendReview,
-  shown, showProps, signIn, signOut, toast, toAssistant, toAuth, toFirestore, toTop, until, view, withBadge, withTextSize, writeButton,
+  accountOf, appHolds, appTab, awayAndBack, back, bar, bodyOf, camera, card, close, colorAt, connect, countLoads, day, dialog, filled, fillReview, forRequests,
+  forReviews, fromStorage, grounds, groupsShown, hurry, iconSizes, inFront, inWindows, isAt, isPulled, left, leftAtThat, lines, listLink, liteRead, loadsInVain, lose,
+  measure, notLoaded, offset, on, onScreen, openAccount, openReviews, pageShows, passTime, pullDown, quietly, readsSettled, reportButtons, rest, says, scrollTo, scrollView,
+  searchField, sendReview, shown, showProps, signIn, signOut, toast, toAssistant, toAuth, toFirestore, toTop, typeChosen, until, view, withBadge, withTextSize,
+  writeButton,
 };

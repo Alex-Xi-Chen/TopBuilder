@@ -4,7 +4,7 @@ The TopBuilder app for iOS and Android, built with Expo (React Native). It follo
 
 - Home: the person's own renovation. The reviews they can write, Get matched or the request they have begun, the requests they have sent, the checklist in use with its next item, three guides that go with it, and the 3D tour. For somebody new, the house section drawing and a sentence on what the app is for.
 - Guides: the same 36 guides. Three to start with, all of them by type of project, and a search in the top bar that looks in their titles, summaries, types and headings.
-- Checklists: one per project type, in four stages. Ticks are kept on the phone (AsyncStorage, under the same keys the website uses in the browser), and a list can be shared as text.
+- Checklists: one per project type, each on a page of its own, in four stages. A press anywhere on an item ticks it; the list itself, the overview and Home say how far it is. Ticks are kept on the phone (AsyncStorage, under the same keys the website uses in the browser), and a list can be shared as text.
 - Get matched: the same three-step request as the website. It is written to the `inquiries` collection with `contractorId: "topbuilder-match"`.
 - Account: log in or create an account (email and password, with email verification), then three tabs: Requests (the requests you have sent), Reviews (below), and Profile (change your name, unblock the people you blocked, delete the account, and log out). Below them are the help centre, how it works, the contractor application, how contractors are reviewed, about, contact, Privacy Policy, and Terms.
 - Reviews: the website's two-way reviews. Account → Reviews (`src/screens/reviews.js`) lists the jobs staff registered for the account, in the website's groups and with its text; a homeowner also sees their client rating, and an approved contractor a link to their public profile. "Write your review" opens a form with the website's checks, plus a box to tick to agree to the Terms; the draft is kept on the phone (`src/review-writing.js`) until the review is stored. A send that takes longer than 15 seconds shows the app's own text, "This is taking longer than usual. Keep the app open: we will tell you when your review is through, or if you need to send it again.", not the website's: the app writes reviews with Firestore lite, which sends a write once instead of waiting for the connection to return. A contractor's name opens their profile (`src/screens/contractor.js`), with the reviews homeowners have published. Every review the person did not write has Report, which reports it through Contact or blocks its author on this phone (`src/moderation.js`); the website has neither, and Apple's guideline 1.2 asks for both. Delete account first sends staff a request to remove the reviews the account wrote, the reviews about it, its project records, any contractor profile, and its requests, then deletes the sign-in and the profile.
@@ -35,7 +35,7 @@ The colours are the variables at the top of `../src/styles.css` (`src/colors.js`
 
 ```text
 index.js                   Registers the app
-App.js                     Tabs, navigation, sign-in state, checklist ticks
+App.js                     Tabs, navigation, sign-in state
 src/colors.js              Colours
 src/theme.js               Fonts, type sizes, corners
 src/text-size.js           How large the phone's text is

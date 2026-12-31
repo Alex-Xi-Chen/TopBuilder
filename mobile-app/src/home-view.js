@@ -2,7 +2,7 @@
 // which rows they have, and the words in them. The screen (screens/home.js) only draws
 // it. No React in here, so that the tests can run it (test/home-view.test.mjs).
 import { texts } from "./app-copy.js";
-import { formatDate, plain, serviceLabel } from "./format.js";
+import { formatDate, howFar, plain, serviceLabel } from "./format.js";
 import { guidesOf, startHere } from "./guide-search.js";
 import { jobsToReview } from "./review-writing.js";
 import { listInUse, nextItem, progress } from "./stores/checklists.js";
@@ -51,7 +51,7 @@ function checklistOf({ ready = true, saved, checks }) {
     title: texts.checklists.title(copy.serviceShort[service]),
     done,
     total,
-    state: next ? (done ? copy.checklists.progress(done, total) : texts.checklists.none) : texts.checklists.all(total),
+    state: howFar({ done, total }),
     next: next ? home.next(next) : "",
   };
 }
