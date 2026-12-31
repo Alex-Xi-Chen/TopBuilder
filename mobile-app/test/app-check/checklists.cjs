@@ -96,14 +96,16 @@ async function homeSays(page, service, done) {
 }
 
 // What the phone is asked to share from now on, in the order asked, and how it vibrates. What
-// is shared goes nowhere. With `open` the phone's page for it stays open until __close(), which
-// is as if the person closed it without sharing.
+// is shared goes nowhere. With `open` the phone's page for it stays open until __close(), as if
+// the person closed it without sharing: that tells of the first page not told of yet.
 const keepShared = (page, open = false) =>
   page.evaluate((stays) => {
     globalThis.__shared ??= [];
+    const pages = [];
+    globalThis.__close = () => pages.shift()(new DOMException("Share canceled", "AbortError"));
     navigator.share = async (what) => {
       globalThis.__shared.push(what);
-      if (stays) await new Promise((_, refuse) => (globalThis.__close = () => refuse(new DOMException("Share canceled", "AbortError"))));
+      if (stays) await new Promise((_, refuse) => pages.push(refuse));
     };
   }, open);
 const shared = (page) => page.evaluate(() => globalThis.__shared.splice(0));
@@ -364,8 +366,9 @@ module.exports = {
       assert.equal(await share(page).count(), 0);
     }],
 
-    // From iOS 26 on a press beside that page closes it and goes on to what lies there. That a
-    // phone does so only the simulators show: their flow closes the page by a press on a row.
+    // From iOS 26 on a press beside that page goes on to what lies there. That a phone does so
+    // only the simulators show: their flow closes the page by a press on a row. Here the phone
+    // closes nothing by itself, but tells that a page has closed when a step says so.
     ["the press that closes the phone's page for sharing ticks nothing, and any other does", async ({ page }) => {
       await openWith(page, { kitchen: 7 });
       await keepShared(page, true);
@@ -386,14 +389,15 @@ module.exports = {
         await has(many);
         assert.deepEqual(await felt(page), [[40]]);
       };
-      // The phone tells that the page is closed after the press.
+      // The phone tells of it a moment after the press, and until then another one ticks nothing either.
       await share(page).click();
-      await changesNothing(() => rows[7].click(), 7, "beside the open page");
+      await changesNothing(() => rows[7].dblclick(), 7, "beside the open page");
       await close();
       await ticks(rows[7], 8);
-      // A slow press does not close the page on a phone. The next one does, and ticks nothing either.
+      // A slow press leaves the page open. The next one closes it, and ticks nothing either.
       await share(page).click();
       await changesNothing(() => rows[8].click({ delay: 900 }), 8, "of a finger that stays on the row");
+      await page.waitForTimeout(1200);
       await changesNothing(() => rows[8].click(), 8, "after a slow one");
       await close();
       // It tells so while the finger still lies there. The press would have taken a tick away.
@@ -411,14 +415,25 @@ module.exports = {
       await share(page).click();
       await close();
       await ticks(rows[9], 10);
-      // It never tells: one press is lost, and no more, and none once the list has been left.
+      // Opened again before the phone has told of the page before.
       await share(page).click();
-      await changesNothing(() => rows[10].click(), 10, "after which the phone tells nothing");
+      await changesNothing(() => rows[10].click(), 10, "beside the first page");
+      await share(page).click();
+      await close();
+      await page.waitForTimeout(1200);
+      await changesNothing(() => rows[10].click(), 10, "beside the second page");
+      await close();
       await ticks(rows[10], 11);
+      // It never tells: a second after a press beside it the page counts as closed, and once the
+      // list has been left.
+      await share(page).click();
+      await changesNothing(() => rows[11].click(), 11, "after which the phone tells nothing");
+      await page.waitForTimeout(1200);
+      await ticks(rows[11], 12);
       await share(page).click();
       await appTab(page, "Home").click();
       await appTab(page, copy.nav.checklists).click();
-      await ticks(rows[11], 12);
+      await ticks(rows[12], 13);
       assert.equal(await page.getByRole("alert").count(), 0, "nothing is said of a page that is closed");
     }],
 

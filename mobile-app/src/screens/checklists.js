@@ -122,30 +122,36 @@ export function shareList(service) {
   ]);
   const message = [copy.services[service], "", ...stages, texts.checklists.from(service)].join("\n");
   const page = (sharing = goesOn ? {} : null);
-  const closed = () => {
-    if (sharing === page) sharing = null;
-  };
-  Share.share({ message }).then(closed, closed);
+  const told = () => closed(page);
+  Share.share({ message }).then(told, told);
 }
 
 // From iOS 26 on a press beside that page goes on to what lies there. On a list that is a row
 // nearly everywhere, and nobody means to tick it then, or to take its tick away. So a press on
 // a row counts for nothing if the page was open, as far as the phone had told, when the finger
-// went down. A quick press closes the page: the next one counts, also if the phone never tells.
-// A slow one leaves it open. (The web build does as these phones do, so that the check can try
-// it.)
+// went down. A quick press closes the page, and the phone tells so about half a second later;
+// a slow one leaves it open. Should the phone ever not tell, the page counts as closed a
+// second after a quick press, or the rows would stay dead. (The web build does as these phones
+// do, so that the check can try it.)
 const goesOn = Platform.OS === "web" || (Platform.OS === "ios" && parseInt(Platform.Version, 10) >= 26);
 const QUICK = 500;
-let sharing = null; // the page that is open, one for each time the button is pressed
-let beside = 0; // when the finger went down that is on a row beside it, or else 0
+const CLOSES = 1000;
+let sharing = null; // the page that is open, not the same twice: the next can open while the last still closes
+let beside = null; // the page beside which the finger on a row went down
+let since = 0; // and when it did
+
+function closed(page) {
+  if (sharing === page) sharing = null;
+}
 
 function pressBegins() {
-  beside = sharing ? Date.now() : 0;
+  beside = sharing;
+  since = Date.now();
 }
 
 function wasBeside() {
-  if (beside && Date.now() - beside < QUICK) sharing = null;
-  return beside > 0;
+  if (beside && Date.now() - since < QUICK) setTimeout(closed, CLOSES, beside);
+  return beside !== null;
 }
 
 const styles = StyleSheet.create({
