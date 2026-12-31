@@ -39,6 +39,24 @@ appId: com.topbuilderhome.app
 - assertVisible: "Start here"
 - takeScreenshot: search-open
 
+# Given up without a word. An iPhone has a button for it beside the field. An iPad has
+# none: there the keyboard is closed, by dragging the page, and the search has to be over
+# with that. Then the tab, for the top of the page.
+- runFlow:
+    when:
+      notVisible: "Cancel|Close"
+    commands:
+      - swipe: # down, so that the page stays at its top
+          start: "50%, 45%"
+          end: "50%, 60%"
+          duration: 1500
+      - waitForAnimationToEnd
+      - takeScreenshot: search-given-up
+      - tapOn:
+          id: tab-Guides
+      - waitForAnimationToEnd
+      - takeScreenshot: search-given-up-tab
+
 # What a word finds closes the keyboard as it is dragged, and the word is still
 # there. (On the larger screens the finger is put down below the one guide it finds,
 # on nothing.)

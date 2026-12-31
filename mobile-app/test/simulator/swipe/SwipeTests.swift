@@ -105,6 +105,19 @@ final class SwipeTests: XCTestCase {
     sleep(1) // here and below: until nothing moves any more
     let atFirst = first.frame
 
+    // A search without a word: an iPhone ends it with its button, an iPad has to as soon as
+    // the keyboard is closed. The large title is back then, and the page where it was.
+    field.tap()
+    XCTAssertTrue(keyboard.waitForExistence(timeout: 5), "the field opens no keyboard")
+    page.swipeDown()
+    XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5), "the keyboard stays while the page is pulled down")
+    if cancel.exists { cancel.tap() }
+    sleep(1)
+    XCTAssertEqual(first.frame, atFirst, "after a search without a word the page is not as it was")
+    tab.tap()
+    sleep(1)
+    XCTAssertEqual(first.frame, atFirst, "after a search without a word the tab does not go to the top of the page")
+
     page.swipeUp()
     field.tap()
     field.typeText("wall")
