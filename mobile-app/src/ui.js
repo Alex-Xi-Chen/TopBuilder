@@ -11,6 +11,7 @@ import { howFar } from "./format";
 import { copy } from "./web/content";
 import { houseSection, messageArt, vignette } from "./web/drawing";
 import { houseWithoutWords, nativeSvg, withoutGround } from "./svg";
+import { note } from "./trial";
 import { emulatorHost } from "./test-build";
 import { useGrown, useTextSize } from "./text-size";
 import { colors, LARGE_TEXT_SCALE, markSize, pageMargin, radius, type, wholeWords, withRoom } from "./theme";
@@ -91,6 +92,7 @@ export function Screen({ children, wide, scrollRef, searchBar = Infinity, conten
         const top = () => (seen.searchBar < -seen.rest - LARGE_TITLE - SMALL_TITLE / 2 ? -seen.searchBar : seen.rest);
         const go = (y, animated) => {
           seen.scrolled = true;
+          note(animated ? "slides to" : "jumps to", y);
           element.scrollTo({ y, animated });
         };
         // As long as nobody has scrolled the page iOS keeps it at its top by itself, also
@@ -105,9 +107,9 @@ export function Screen({ children, wide, scrollRef, searchBar = Infinity, conten
           go(Math.min(top() + Math.max(0, y), end), animated);
         };
         // That a finger drags the page iOS tells in the same moment, before this or after.
-        element.searchLeft = () => {
-          Object.assign(seen, { left: -seen.searchBar, searchBar: Infinity });
-          setTimeout(() => seen.held || afterSearch(seen.y), 100);
+        element.searchLeft = (wait = 100, from = seen.searchBar) => {
+          Object.assign(seen, { left: -from, searchBar: Infinity });
+          setTimeout(() => seen.held || afterSearch(seen.y), wait);
         };
       }
       view.current = element;
@@ -130,14 +132,17 @@ export function Screen({ children, wide, scrollRef, searchBar = Infinity, conten
         if (y > 0) seen.scrolled = true;
         else if (!seen.scrolled) seen.rest = Math.min(seen.rest, y);
         seen.y = y;
+        if (name === "Guides") note("at", y);
         places.get(key)?.(y - seen.rest);
       }}
       onScrollBeginDrag={() => {
         seen.scrolled = true;
         seen.held = true;
+        note("held");
       }}
       onScrollEndDrag={({ nativeEvent: { contentOffset, targetContentOffset = contentOffset } }) => {
         seen.held = false;
+        note("let go, to", targetContentOffset.y);
         afterSearch(targetContentOffset.y);
       }}
       onLayout={(event) => {

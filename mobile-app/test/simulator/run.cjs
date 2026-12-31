@@ -158,7 +158,7 @@ const SWITCHES = "/var/tmp";
 // job, so that the run still tells how each flow ended and shuts the simulator
 // down: with one running, a Mac may never hand over the job's log.
 const MINUTE = 60000;
-const LIMITS = { call: 5 * MINUTE, boot: 8 * MINUTE, open: 10000, quiet: 8 * MINUTE, xcode: 10 * MINUTE, all: 50 * MINUTE };
+const LIMITS = { call: 5 * MINUTE, boot: 8 * MINUTE, open: 10000, quiet: 8 * MINUTE, xcode: 20 * MINUTE, all: 60 * MINUTE };
 const NO_TIME = "the time for all flows is up";
 
 // Something the flows need is not there: the run ends, and says so in one line.

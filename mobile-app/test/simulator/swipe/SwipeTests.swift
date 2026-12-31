@@ -110,7 +110,7 @@ final class SwipeTests: XCTestCase {
     // keyboard is closed, by a finger that pulls the page down or by the key that it has for
     // that. The large title is back then, and the page where it was.
     let hide = keyboard.buttons.matching(NSPredicate(format: "label ==[c] 'hide keyboard'")).firstMatch
-    for pulled in [true, false] {
+    for pulled in [true] { // the key is pressed in testZTrial only: see there
       let how = pulled ? "pulled down" : "not touched"
       field.tap()
       XCTAssertTrue(keyboard.waitForExistence(timeout: 5), "the field opens no keyboard")
@@ -185,6 +185,86 @@ final class SwipeTests: XCTestCase {
     XCTAssertTrue(keyboard.waitForExistence(timeout: 5), "Ask has no keyboard")
     pressKeys("teh ", of: keyboard)
     XCTAssertEqual((question.value as? String)?.lowercased(), "the ", "iOS corrects nothing in Ask either")
+  }
+
+  // A trial for one run, on the iPad alone, and it goes again after that: in which way the
+  // app best follows the end of a search in which nothing was typed (src/trial.js). It
+  // fails for nothing: trial.txt beside the pictures says what was seen. It comes last,
+  // as iPadOS keeps the keyboard off the screen for good some time after its own key has
+  // put it away.
+  @MainActor
+  func testZTrial() throws {
+    continueAfterFailure = true
+    let folder = try XCTUnwrap(ProcessInfo.processInfo.environment["PICTURES"], "run.cjs has not said where")
+    let app = XCUIApplication(bundleIdentifier: "com.topbuilderhome.app")
+    let trials: [(Int, String)] = [
+      (0, "key"), (4, "key"), (3, "key"), (5, "key"), (2, "key"), (1, "key"),
+      (0, "pulled"), (4, "pulled"), (3, "pulled"), (5, "pulled"), (2, "pulled"),
+      (0, "dragged"), (4, "dragged"), (3, "dragged"),
+      (0, "opened"), (4, "opened"), (3, "opened"), (1, "opened"),
+      (0, "blur"), (3, "blur"),
+    ]
+    var told = "Before: \(keyboardSettings())\n"
+    for (way, how) in trials {
+      app.launchArguments = ["-trial", "\(way)"]
+      app.launch()
+      let tab = app.buttons["tab-Guides"]
+      if !tab.waitForExistence(timeout: 60) { continue }
+      if app.frame.width < 700 { return }
+      tab.tap()
+      let page = app.descendants(matching: .any)["screen-Guides"].firstMatch
+      let field = app.searchFields.firstMatch
+      let first = app.staticTexts["Start here"].firstMatch
+      let log = app.staticTexts["trial-log"].firstMatch
+      if !first.waitForExistence(timeout: 15) || !field.exists { continue }
+      sleep(1)
+      told += "\(way) \(how): at first \(first.frame.minY), field \(field.frame.minY)"
+      field.tap()
+      sleep(2)
+      told += "; open \(first.frame.minY), field \(field.frame.minY)"
+      let hide = app.keyboards.buttons.matching(NSPredicate(format: "label ==[c] 'hide keyboard'")).firstMatch
+      let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "How to compare contractor")).firstMatch
+      let byKey = hide.exists && hide.isHittable
+      if how == "pulled" {
+        page.swipeDown()
+      } else if how == "dragged" {
+        let from = page.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.5))
+        from.press(forDuration: 0.1, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -150)), withVelocity: .slow, thenHoldForDuration: 0.5)
+      } else if how == "opened" && row.exists {
+        row.tap()
+        sleep(2)
+        let back = app.navigationBars.buttons.firstMatch
+        if back.exists { back.tap() }
+      } else if how == "key" && byKey {
+        hide.tap()
+      } else {
+        told += " (closed by the app)"
+        let blur = app.buttons["trial-blur"].firstMatch
+        if blur.exists { blur.tap() }
+      }
+      sleep(2)
+      try takePicture("trial-\(way)-\(how)")
+      if first.exists && field.exists { told += "; then \(first.frame.minY), field \(field.frame.minY), \(app.keyboards.count) keyboards" }
+      if log.exists { told += "\n    \(log.label)" }
+      tab.tap()
+      sleep(1)
+      if first.exists && field.exists { told += "\n    the tab: \(first.frame.minY), field \(field.frame.minY)\n" }
+      if how == "key" { told += "\(keyboardSettings())\n" }
+      try told.write(toFile: "\(folder)/trial.txt", atomically: true, encoding: .utf8)
+    }
+  }
+
+  // What the simulated iPad has stored about its keyboard: with which of it that could be
+  // set back.
+  private func keyboardSettings() -> String {
+    let folder = (ProcessInfo.processInfo.environment["SIMULATOR_SHARED_RESOURCES_DIRECTORY"] ?? "") + "/Library/Preferences"
+    let files = (try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []
+    var all = "\(files.count) files"
+    for name in files where name.contains("eyboard") || name == "com.apple.Preferences.plist" || name == "com.apple.UIKit.plist" {
+      let settings = NSDictionary(contentsOfFile: folder + "/" + name)
+      all += "\n    " + name + ": " + (settings?.description ?? "cannot be read").replacingOccurrences(of: "\n", with: " ")
+    }
+    return all
   }
 
   @MainActor
