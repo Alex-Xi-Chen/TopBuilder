@@ -40,9 +40,8 @@ appId: com.topbuilderhome.app
 
 # "Clear ticks" asks first. Cancelled, it has cleared nothing: asked again, it says the
 # same. (Scrolled until what stands below it is in sight, so that it does not lie beneath
-# the tabs. The question's own button has the same name. On iOS 26 and 27 Maestro takes the
-# page's, which lies behind the question, unless it is told that it is the one beside
-# "Cancel".)
+# the tabs. The question's own button has the same name as the page's behind it, but only
+# that one is to the right of "Cancel".)
 - tapOn: "Kitchen, 3 of 18 done"
 - scrollUntilVisible:
     element: "Choosing a kitchen layout that fits the room"
@@ -76,8 +75,9 @@ appId: com.topbuilderhome.app
     visible: "Kitchen, Not started"
     timeout: 15000
 
-# The phone's own page for sharing, closed without having shared: by a press beside it. The
-# page beneath is there as before.
+# The phone's own page for sharing, closed without having shared: by a press beside it, on a
+# row of the list, which does not tick that. (An iPad does not tell Maestro what stands on
+# its page for sharing. That it was there only this press shows, and the picture.)
 - tapOn: "Whole home, Not started"
 - extendedWaitUntil:
     visible: "For renovations that touch several rooms at once.*"
@@ -86,21 +86,23 @@ appId: com.topbuilderhome.app
 - tapOn: "Share"
 - extendedWaitUntil:
     visible: "Copy"
-    timeout: 60000
+    timeout: 30000
+    optional: true
 - waitForAnimationToEnd
 - takeScreenshot: checklist-share
 - tapOn:
-    point: "50%, 8%"
+    point: "15%, 36%"
 - extendedWaitUntil:
     notVisible: "Copy"
     timeout: 15000
 - waitForAnimationToEnd
+- assertVisible: "Not started"
 - tapOn: "List every room's work.*"
 - extendedWaitUntil:
     visible: "1 of 20 done"
     timeout: 15000
 
-# Its last rows, one of them ticked, and the end of the page.
+# Its last rows, one of them ticked, and the end of the page. Both ticks count.
 - scrollUntilVisible:
     element: "Clear ticks"
     timeout: 60000
@@ -112,3 +114,8 @@ appId: com.topbuilderhome.app
 - waitForAnimationToEnd
 - assertVisible: "Get matched"
 - takeScreenshot: checklist-end
+- tapOn: # back to the first page
+    id: tab-Checklists
+- extendedWaitUntil:
+    visible: "Whole home, 2 of 20 done"
+    timeout: 15000

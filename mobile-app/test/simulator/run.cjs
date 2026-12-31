@@ -18,6 +18,9 @@
 // Maestro finds a thing by its whole name, the one VoiceOver has: every word that
 // can be read in it, or its accessibilityLabel. "Kitchen remodel.*" finds a row that
 // goes on after these words, "Kitchen remodel" does not. An icon is not in a name.
+// Of several things with one name it takes the first that iOS tells it of, and that can
+// be the page's button behind a question with the same one. `below` and `rightOf` leave
+// out what is elsewhere, but do not look for the nearest.
 //
 // To log in as one of `people` in ../app-check/data.cjs (their jobs and
 // requests are there too):
