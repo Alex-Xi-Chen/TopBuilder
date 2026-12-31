@@ -36,7 +36,7 @@ People open an app for a reason: to go on with their renovation. The redesign ke
 
 ## Goals
 
-1. Someone who opens the app sees their own renovation first: what to do, what they sent, how far their checklist is. Home is at most about two screens long.
+1. Someone who opens the app sees their own renovation first: what to do, what they sent, how far their checklist is. Home is at most about two screens long, measured on an iPhone 17: 1.9 for somebody new, who has 2.4 on the smaller iPhone SE.
 2. Moving around feels like an iPhone app: real navigation bars, slides, edge swipe, sheets and header search, drawn by iOS and not imitated.
 3. Every form is a sheet with its main button always in reach, and nothing typed is lost by closing it.
 4. Every function of 1.2.0 is still there and works at least as well. "Where everything goes" lists them.
@@ -137,7 +137,7 @@ Signed out, first time                  Signed in
 
 - **The sentence**, only while Home has nothing of the person's own (signed out, no checklist in use, no request started): "TopBuilder helps you plan a renovation in the Greater Toronto Area, with free guides and a checklist for each type of project."
 - **The house drawing** stands above it. It is decoration: hidden from VoiceOver, and without the small labels, which are links on the website and too small to read here. Above 1.4 times the normal text size it is left out, because it would push "Get matched" off the first screen.
-- **To do** (signed in, only when there is something): one row for each review to write, nearest deadline first, at most three, then "See all {n}", which opens Reviews. A row opens the review form. While a review is being sent its row says "Sending…"; once it is stored the row is gone. When a review may not have arrived, the row says "It may not have reached us. Check it and send it again by {date}."
+- **To do** (signed in, only when there is something): one row for each review to write, nearest deadline first, at most three. When there are more, "See all {n}" stands beside the title and opens Reviews. A row opens the review form. While a review is being sent its row says "Sending…"; once it is stored the row is gone. When a review may not have arrived, the row says "It may not have reached us. Check it and send it again by {date}."
 - **Get matched**: a full-width orange block, the only orange block on Home: "Get matched", "Tell us about your project. When we have a contractor who fits, we introduce you. It is free." It opens the sheet. A request counts as started when something has been typed or its second step has been reached; then the block says "Continue your request" and "Kitchen remodel · step 2 of 3". While one is being sent, or was not sent, or was sent after the sheet had been closed, the block says that instead (see "Sending").
 - **Your requests** (signed in): the two latest, each with the project type and "Sent {date}", and at the right "Replied" or "Quote received" once there is an answer. (A request without a date has no second line, and says "Sent" at the right.) A row opens Your requests at that request, "See all" opens the list. When there are none, the section is left out.
 - **Loading and failing**: while the requests load for the first time their section says so. When the requests, the reviews or both cannot be loaded, one line says which, with "Try again"; for the reviews it stands where To do goes. Home never says or suggests that there is nothing. After a failure it tries again quietly when it comes into view.
