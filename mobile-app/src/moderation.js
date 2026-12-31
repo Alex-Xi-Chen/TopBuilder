@@ -53,7 +53,6 @@ export const moderationCopy = {
   blockTitle: (name) => (name ? `Block ${name}?` : "Block this person?"),
   blockText: "You will no longer see their reviews on this phone. If you are signed in, we also let TopBuilder know so we can look into it.",
   block: "Block",
-  cancel: "Cancel",
   // In place of a review by someone blocked.
   hidden: "A review is hidden because you blocked its author.",
   blockedPeople: (n) => `Blocked people (${n})`,

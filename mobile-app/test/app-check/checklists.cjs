@@ -13,8 +13,8 @@ const { copy } = require("../../src/web/content.js");
 const { serviceKeys } = require("../../src/web/data.js");
 const { guides } = require("../../src/web/guides.js");
 const {
-  appTab, back, bar, close, colorAt, dialog, filled, fromStorage, grounds, iconSizes, inWindows, isAt, offset, on, onScreen, says, scrollTo, toast, typeChosen,
-  until, withTextSize,
+  appTab, back, bar, close, colorAt, dialog, filled, fromStorage, goToLists, grounds, iconSizes, inWindows, isAt, offset, on, onScreen, rgb, says, scrollTo, toast,
+  typeChosen, until, withTextSize,
 } = require("./page.cjs");
 
 const shortOf = (service) => copy.serviceShort[service];
@@ -54,11 +54,22 @@ const pale = [colors.sheet, colors.sheet];
 // All that the app keeps on the phone, as it is written there.
 const kept = (page) => page.evaluate(() => ({ ...localStorage }));
 
-async function goToLists(page) {
-  await appTab(page, copy.nav.checklists).click();
-  if ((await page.evaluate(() => globalThis.__app.view())).stack.length > 1) await appTab(page, copy.nav.checklists).click();
-  await isAt(page, "ChecklistsTab", ["Checklists"]);
-}
+// What the app tells of a part, which the web build leaves out in part: whether a button is
+// off, and what VoiceOver has of a bar.
+const isOff = (part) => part.evaluate((element) => [element.getAttribute("aria-disabled"), __given(element).accessibilityState.disabled]);
+const spoken = (part) =>
+  part.evaluate((element) => {
+    const { accessible, accessibilityLabel: label, accessibilityValue: value } = __given(element);
+    return { accessible, label, value };
+  });
+const ofBar = (service, done) => ({ accessible: true, label: `${shortOf(service)} checklist`, value: { min: 0, max: itemsOf(service).length, now: done } });
+// How large the box to tick is in a row, the one part of it with a line around it.
+const boxSize = (row) =>
+  row.evaluate((element) => {
+    const { width, height } = [...element.querySelectorAll("*")].find((part) => parseFloat(getComputedStyle(part).borderTopWidth)).getBoundingClientRect();
+    return [width, height].map((points) => Math.round(points * 10) / 10);
+  });
+
 // The app as it opens on a phone that keeps these ticks, the first so many of each list, and
 // `saved` as the list in use: on the first page of Checklists.
 async function openWith(page, many, saved = "") {
@@ -130,7 +141,10 @@ module.exports = {
       await says(page, overview(many));
       const rows = serviceKeys.map((service) => listRow(page, service, many[service]));
       for (const [place, service] of serviceKeys.entries()) {
-        assert.equal(await filled(rows[place].locator('[role="progressbar"]'), itemsOf(service).length), many[service] ?? 0, `the bar of ${service}`);
+        const line = rows[place].locator('[role="progressbar"]');
+        assert.equal(await filled(line, itemsOf(service).length), many[service] ?? 0, `the bar of ${service}`);
+        const { accessible, label } = await spoken(line);
+        assert.deepEqual([accessible, label], [false, undefined], "its row says in words what it shows");
       }
       // Each is one white button from side to side, with a drawing of its own beside its words.
       const drawn = await Promise.all(rows.map((row) => row.locator("svg").innerHTML()));
@@ -182,11 +196,12 @@ module.exports = {
         await says(page, whole("kitchen", ticked));
         assert.equal(await rows[place].getAttribute("aria-checked"), "true", items[place]);
         assert.equal(await filled(listBar(page), items.length), ticked.length, "the bar");
+        assert.deepEqual(await spoken(listBar(page)), ofBar("kitchen", ticked.length));
       }
       assert.deepEqual(await Promise.all(rows.map((row) => row.getAttribute("aria-checked"))), ids.map((id) => String(ticked.includes(id))));
       const look = (row) => row.getByText(/./).last().evaluate((words) => [getComputedStyle(words).textDecorationLine, getComputedStyle(words).color]);
-      const ink = (color) => `rgb(${color.match(/\w\w/g).map((part) => parseInt(part, 16)).join(", ")})`;
-      assert.deepEqual([await look(rows[1]), await look(rows[0])], [["line-through", ink(colors.ink3)], ["none", ink(colors.ink)]], "ticked, and not");
+      assert.deepEqual([await look(rows[1]), await look(rows[0])], [["line-through", rgb(colors.ink3)], ["none", rgb(colors.ink)]], "ticked, and not");
+      assert.deepEqual([await boxSize(rows[1]), await iconSizes(rows[1]), await boxSize(rows[0])], [[24, 24], [18], [24, 24]]);
       await shot("list-five");
       // The first page and Home count the same.
       await back(page).click();
@@ -275,15 +290,25 @@ module.exports = {
     }],
 
     ["Clear ticks asks, clears this list only, and is off while nothing is ticked", async ({ page, shot }) => {
-      await openWith(page, { kitchen: 5, bathroom: 3 }, "kitchen");
       const question = dialog(page, "Clear ticks");
+      const asks = async (what) => assert.deepEqual((await question.innerText()).split("\n").filter(Boolean), ["Clear ticks", what, "Clear ticks", "Cancel"]);
       const answer = (name) => question.getByRole("button", { name, exact: true }).click();
       const clear = button(page, "Clear ticks");
-      const isOff = () => clear.evaluate((element) => [element.getAttribute("aria-disabled"), __given(element).accessibilityState.disabled]);
-      await openList(page, "kitchen", 5);
-      assert.deepEqual(await isOff(), [null, false]);
+      // The list on the page, though another one is in use, which stays so.
+      await openWith(page, { kitchen: 5, bathroom: 18 }, "kitchen");
+      await openList(page, "bathroom", 18);
       await clear.click();
-      assert.deepEqual((await question.innerText()).split("\n").filter(Boolean), ["Clear ticks", "Kitchen remodel: 5 of 18 done", "Clear ticks", "Cancel"]);
+      await asks("Bathroom remodel: All 18 done");
+      await answer("Clear ticks");
+      await toast(page, "Checklist cleared.");
+      await says(page, whole("bathroom"));
+      assert.deepEqual([await fromStorage(page, "topbuilder:checks"), await fromStorage(page, "topbuilder:checklist")], [idsOf("kitchen", 5), "kitchen"]);
+
+      await openWith(page, { kitchen: 5, bathroom: 3 }, "kitchen");
+      await openList(page, "kitchen", 5);
+      assert.deepEqual(await isOff(clear), [null, false]);
+      await clear.click();
+      await asks("Kitchen remodel: 5 of 18 done");
       await shot("clear-ticks");
       await answer("Cancel");
       await question.waitFor({ state: "detached" });
@@ -294,7 +319,7 @@ module.exports = {
       await says(page, whole("kitchen"));
       assert.deepEqual(await fromStorage(page, "topbuilder:checks"), idsOf("bathroom", 3), "the other list's stay");
       // Now there is nothing to clear. The button says so, and a press on it does nothing.
-      assert.deepEqual(await isOff(), ["true", true]);
+      assert.deepEqual(await isOff(clear), ["true", true]);
       await clear.click({ force: true });
       await page.waitForTimeout(300);
       assert.equal(await question.count(), 0);
@@ -341,7 +366,7 @@ module.exports = {
 
     // From iOS 26 on a press beside that page closes it and goes on to what lies there. That a
     // phone does so only the simulators show: their flow closes the page by a press on a row.
-    ["the press that closes the phone's page for sharing ticks nothing, and the next one does", async ({ page }) => {
+    ["the press that closes the phone's page for sharing ticks nothing, and any other does", async ({ page }) => {
       await openWith(page, { kitchen: 7 });
       await keepShared(page, true);
       await keepFelt(page);
@@ -349,9 +374,9 @@ module.exports = {
       const rows = itemsOf("kitchen").map((text) => itemRow(page, text));
       const has = (many) => says(page, whole("kitchen", idsOf("kitchen", many)));
       const close = () => page.evaluate(() => globalThis.__close());
-      const changesNothing = async (row, many, when) => {
+      const changesNothing = async (press, many, when) => {
         const before = await kept(page);
-        await row.click();
+        await press();
         await page.waitForTimeout(200);
         await has(many).catch(() => assert.fail(`the press ${when} changes the list`));
         assert.deepEqual([await kept(page), await felt(page)], [before, []], when);
@@ -363,23 +388,32 @@ module.exports = {
       };
       // The phone tells that the page is closed after the press.
       await share(page).click();
-      await changesNothing(rows[7], 7, "beside the open page");
+      await changesNothing(() => rows[7].click(), 7, "beside the open page");
       await close();
       await ticks(rows[7], 8);
-      // It tells so before the finger is lifted. The press would have taken a tick away.
+      // It tells so while the finger still lies there. The press would have taken a tick away.
       await share(page).click();
-      await close();
-      await changesNothing(rows[2], 8, "that has just closed the page");
+      await changesNothing(async () => {
+        await rows[2].hover();
+        await page.mouse.down();
+        await page.waitForTimeout(200);
+        await close();
+        await page.waitForTimeout(700);
+        await page.mouse.up();
+      }, 8, "during which the page closes");
       await ticks(rows[8], 9);
-      // Closed in another way, a while ago.
+      // Closed in another way, right before the press.
       await share(page).click();
       await close();
-      await page.waitForTimeout(700);
       await ticks(rows[9], 10);
-      // It never tells: one press is lost, and no more.
+      // It never tells: one press is lost, and no more, and none once the list has been left.
       await share(page).click();
-      await changesNothing(rows[10], 10, "after which the phone tells nothing");
+      await changesNothing(() => rows[10].click(), 10, "after which the phone tells nothing");
       await ticks(rows[10], 11);
+      await share(page).click();
+      await appTab(page, "Home").click();
+      await appTab(page, copy.nav.checklists).click();
+      await ticks(rows[11], 12);
       assert.equal(await page.getByRole("alert").count(), 0, "nothing is said of a page that is closed");
     }],
 
@@ -454,6 +488,8 @@ module.exports = {
         assert.deepEqual(await iconSizes(lists(page)), serviceKeys.map(() => 28.8), "the chevrons grow too");
 
         await openList(page, "kitchen", 7);
+        const [ticked, open] = [itemRow(page, itemsOf("kitchen")[0]), itemRow(page, itemsOf("kitchen")[7])];
+        assert.deepEqual([await boxSize(ticked), await iconSizes(ticked), await boxSize(open)], [[38.4, 38.4], [28.8], [38.4, 38.4]], "the boxes and their ticks grow too");
         await inWindows(page, [390, 320], async (width) => {
           await says(page, whole("kitchen", idsOf("kitchen", 7)));
           await scrollTo(list(page), 0);
@@ -489,10 +525,15 @@ module.exports = {
         await itemRow(page, first).click();
         await until(async () => (await itemRow(page, first).getAttribute("aria-checked")) === "true", { what: "the tick" });
         await says(page, whole("bathroom", null));
+        // Neither by the bar, and nobody is asked whether to clear so and so many.
+        const clear = button(page, "Clear ticks");
+        assert.deepEqual([await spoken(listBar(page)), await filled(listBar(page), 18)], [{ ...ofBar("bathroom"), value: undefined }, 0], "the bar");
+        assert.deepEqual(await isOff(clear), ["true", true]);
         await shot("list-not-yet-told");
         assert.deepEqual(await kept(page), before, "it is not written over the others");
         await page.evaluate(() => globalThis.__tell());
         await says(page, whole("bathroom", idsOf("bathroom", 1)));
+        assert.deepEqual([await spoken(listBar(page)), await isOff(clear)], [ofBar("bathroom", 1), [null, false]]);
         await back(page).click();
         await says(page, overview({ kitchen: 5, bathroom: 1 }));
       } finally {

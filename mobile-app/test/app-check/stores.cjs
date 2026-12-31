@@ -14,7 +14,7 @@ const { copy } = require("../../src/web/content.js");
 const { REVIEW_DAYS } = require("../../src/web/reviews.js");
 const { completedOf, DAY, drafts, jobPlan, NOW, requestPlan, seed, seedRequests, stored, titleOf } = require("./data.cjs");
 const {
-  appHolds, appTab, awayAndBack, card, close, countLoads, dialog, fillReview, forRequests, forReviews, fromStorage, groupsShown, hurry, leftAtThat,
+  appHolds, appTab, awayAndBack, card, close, countLoads, dialog, fillReview, forRequests, forReviews, fromStorage, goToLists, groupsShown, hurry, leftAtThat,
   lines, liteRead, loadsInVain, lose, notLoaded, openReviews, passTime, pullDown, quietly, sendReview, shown, signIn, signOut, toast,
   toAuth, toFirestore, until, withBadge, writeButton,
 } = require("./page.cjs");
@@ -383,10 +383,8 @@ module.exports = {
     ["the list chosen, and that its ticks were cleared, outlast the app being closed", async ({ page, shot }) => {
       const list = page.locator(shown("Checklist"));
       const box = (n) => list.getByRole("checkbox").nth(n);
-      // Checklists' first page, whatever is open there, and from it a list.
       async function choose(service, done) {
-        await openTab(page, copy.nav.checklists);
-        if ((await page.evaluate(() => globalThis.__app.view())).stack.length > 1) await openTab(page, copy.nav.checklists);
+        await goToLists(page);
         await rowOf(page, service, done).click();
       }
       const isList = (service, done) => list.getByText(howFar(service, done), { exact: true }).waitFor();

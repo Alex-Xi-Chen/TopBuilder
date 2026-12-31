@@ -177,7 +177,7 @@ function BlockedPeople() {
   }
   function confirm() {
     ask(moderationCopy.unblockTitle, moderationCopy.unblockText, [
-      { text: moderationCopy.cancel, style: "cancel" },
+      { text: texts.question.cancel, style: "cancel" },
       { text: moderationCopy.unblockAll, onPress: unblock },
     ]);
   }
@@ -199,7 +199,7 @@ function LogOut() {
   }
   function confirm() {
     ask(texts.account.logOutTitle, undefined, [
-      { text: moderationCopy.cancel, style: "cancel" },
+      { text: texts.question.cancel, style: "cancel" },
       { text: copy.account.signOut, style: "destructive", onPress: logOut },
     ]);
   }
@@ -407,7 +407,7 @@ function ProfileForm() {
       return;
     }
     ask(moderationCopy.deleteTitle, moderationCopy.deleteText, [
-      { text: moderationCopy.cancel, style: "cancel" },
+      { text: texts.question.cancel, style: "cancel" },
       { text: moderationCopy.delete, style: "destructive", onPress: remove },
     ]);
   }

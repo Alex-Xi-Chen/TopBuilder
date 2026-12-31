@@ -1,8 +1,9 @@
 // Checklists: the first page of their tab, with the six lists and how far each is, and a
 // list on a page of its own, where a press anywhere on a row ticks it. Only a tick chooses
 // the list in use and writes anything, never a look (see ../stores/checklists.js).
-import React from "react";
-import { Share, StyleSheet, View } from "react-native";
+import React, { useCallback } from "react";
+import { Platform, Share, StyleSheet, View } from "react-native";
+import { useFocusEffect } from "@react-navigation/native";
 import { texts } from "../app-copy";
 import { CheckRow } from "../fields";
 import { checkId, howFar } from "../format";
@@ -54,16 +55,18 @@ function Checklist({ service }) {
   const { ready, checks } = useStore(checklists.store);
   const { done, total } = progress(checks, service);
   const { intro, stages } = lists[service];
+  // Whoever leaves the list has left the phone's page for sharing before.
+  useFocusEffect(useCallback(() => () => void (sharing = null), []));
 
   function press(id) {
-    if (closesSharing()) return;
+    if (closing) return;
     checklists.toggle(service, id);
     tick();
   }
 
   const clear = () =>
-    ask(copy.checklists.reset, `${copy.services[service]}: ${copy.checklists.progress(done, total)}`, [
-      { text: "Cancel", style: "cancel" },
+    ask(copy.checklists.reset, `${copy.services[service]}: ${howFar({ done, total })}`, [
+      { text: texts.question.cancel, style: "cancel" },
       {
         text: copy.checklists.reset,
         style: "destructive",
@@ -77,7 +80,12 @@ function Checklist({ service }) {
   return (
     <Screen>
       <View style={styles.head}>
-        <Progress done={done} total={total} label={texts.checklists.title(copy.serviceShort[service])} words={ready ? undefined : texts.home.checklistLoading} />
+        <Progress
+          done={ready ? done : undefined}
+          total={total}
+          label={texts.checklists.title(copy.serviceShort[service])}
+          words={ready ? undefined : texts.home.checklistLoading}
+        />
         <SmallPrint>{intro}</SmallPrint>
       </View>
       {stages.map((items, stage) => {
@@ -86,12 +94,12 @@ function Checklist({ service }) {
           <Group key={stageNames[stage]} title={stageNames[stage]} action={ready ? [texts.checklists.stage(own.done, own.total)] : null}>
             {items.map((text, index) => {
               const id = checkId(service, stage, index);
-              return <CheckRow key={id} checked={checks.has(id)} onToggle={() => press(id)}>{text}</CheckRow>;
+              return <CheckRow key={id} checked={checks.has(id)} onPressIn={pressBegins} onToggle={() => press(id)}>{text}</CheckRow>;
             })}
           </Group>
         );
       })}
-      <Button variant="secondary" disabled={!done} onPress={clear}>{copy.checklists.reset}</Button>
+      <Button variant="secondary" disabled={!ready || !done} onPress={clear}>{copy.checklists.reset}</Button>
       <Group title={copy.checklists.related}>
         {guidesOf(service).slice(0, GUIDES).map(({ id, title }) => (
           <Row key={id} title={title} onPress={() => open.guide(id)} />
@@ -113,26 +121,27 @@ export function shareList(service) {
     "",
   ]);
   const message = [copy.services[service], "", ...stages, texts.checklists.from(service)].join("\n");
-  closesUntil = Infinity;
-  Share.share({ message }).then(sharingClosed, sharingClosed);
+  const page = (sharing = goesOn ? {} : null);
+  const closed = () => {
+    if (sharing === page) sharing = null;
+  };
+  Share.share({ message }).then(closed, closed);
 }
 
 // From iOS 26 on a press beside that page closes it and goes on to what lies there. On a list
 // that is a row nearly everywhere, and nobody means to tick it then, or to take its tick away.
-// So a press on a row counts for nothing while that page is open, and for a moment after the
-// phone has told that it is closed, as it may tell this before the finger is lifted. Only one
-// press closes it: the next counts, also if the phone never tells, as it does not when a
-// message begun there is given up.
-let closesUntil = 0;
+// So a press on a row counts for nothing if that page is still open, as far as the phone has
+// told, when the finger goes down: once it is lifted the phone may have told that the page is
+// closed. Only one press closes it: the next counts, also if the phone never tells, as it does
+// not when a message begun there is given up. (The web build does as these phones do: so the
+// check can try it.)
+const goesOn = Platform.OS === "web" || (Platform.OS === "ios" && parseInt(Platform.Version, 10) >= 26);
+let sharing = null; // the page that is open, one for each time the button is pressed
+let closing = false; // whether the press that is being made closes it
 
-function sharingClosed() {
-  if (closesUntil) closesUntil = Date.now() + 500;
-}
-
-function closesSharing() {
-  const closes = Date.now() < closesUntil;
-  closesUntil = 0;
-  return closes;
+function pressBegins() {
+  closing = sharing !== null;
+  sharing = null;
 }
 
 const styles = StyleSheet.create({

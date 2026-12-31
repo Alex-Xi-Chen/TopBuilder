@@ -12,7 +12,7 @@ const { copy } = require("../../src/web/content.js");
 const { serviceImage, serviceKeys } = require("../../src/web/data.js");
 const { guides } = require("../../src/web/guides.js");
 const {
-  appTab, back, bar, close, colorAt, grounds, iconSizes, isAt, measure, offset, on, onScreen, rest, says, scrollTo, searchField, typeChosen, until,
+  appTab, back, bar, close, colorAt, grounds, iconSizes, isAt, measure, offset, on, onScreen, rest, rgb, says, scrollTo, searchField, typeChosen, until,
   withTextSize,
 } = require("./page.cjs");
 
@@ -87,7 +87,7 @@ async function saysNothing(page) {
   const [words, below] = [await sentence.boundingBox(), await way.boundingBox()];
   assert.equal(words.y - (await measure(page)).bar, 40, "below the bar");
   assert.ok(below.y >= words.y + words.height + 12, "one beneath the other");
-  assert.equal(await sentence.evaluate((element) => getComputedStyle(element).color), `rgb(${colors.ink3.match(/\w\w/g).map((part) => parseInt(part, 16)).join(", ")})`);
+  assert.equal(await sentence.evaluate((element) => getComputedStyle(element).color), rgb(colors.ink3));
 }
 
 module.exports = {

@@ -83,6 +83,10 @@ export const texts = {
     close: "Close",
     done: "Done",
   },
+  // In every question (`ask` in ui.js).
+  question: {
+    cancel: "Cancel",
+  },
   // How it stands with something sent, on Home and in the short messages.
   sending: {
     request: "Sending your request…",

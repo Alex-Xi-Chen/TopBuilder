@@ -169,6 +169,18 @@ module.exports = {
         assert.ok(Math.abs(box.y - bar) <= 1 && Math.abs(box.y + box.height - foot) <= 1, `the page: ${box.y} to ${box.y + box.height}, the bars: ${bar} and ${foot}`);
         await shot(`tab-${first.toLowerCase()}`);
       }
+      // Nothing of the app's own lies around what scrolls in them, or a phone draws the large title
+      // over the page's words (see `titled` in src/nav/navigator.js). The web build shows nothing of
+      // it, but there is a box more then around that one page. (Home has one: with it, it is pulled
+      // down to be refreshed.)
+      const boxesAround = (first) =>
+        page.getByTestId(`screen-${first}`).evaluate((element) => {
+          let count = 0;
+          for (let box = element.parentElement; box; box = box.parentElement) count += 1;
+          return count;
+        });
+      const [guides, ...others] = await Promise.all(["Guides", "Checklists", "Account"].map(boxesAround));
+      assert.deepEqual(others, [guides, guides], "as many boxes around Checklists and Account as around Guides");
     }],
 
     ["a page opens in the tab one is in, Back returns", async ({ page, shot }) => {

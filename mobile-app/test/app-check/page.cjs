@@ -407,6 +407,9 @@ async function colorAt(page, x, y) {
 // The colours of the bar and of the page under it, beside all that stands in the two.
 const grounds = async (page) => [await colorAt(page, 4, 4), await colorAt(page, 4, 400)];
 
+// A colour of src/colors.js as the browser writes the one that a text has.
+const rgb = (color) => `rgb(${color.match(/\w\w/g).map((part) => parseInt(part, 16)).join(", ")})`;
+
 // Scrolls the screen so that `locator` is near its top, for a screenshot: a
 // little lower, so that the top of a box around it shows too.
 async function toTop(locator) {
@@ -598,6 +601,14 @@ async function openAccount(page) {
   await back(page).waitFor({ state: "detached" });
 }
 
+// The first page of Checklists, whatever is open there: that tab, and pressed once more if it
+// shows another page.
+async function goToLists(page) {
+  await appTab(page, copy.nav.checklists).click();
+  if ((await view(page)).stack.length > 1) await appTab(page, copy.nav.checklists).click();
+  await isAt(page, "ChecklistsTab", ["Checklists"]);
+}
+
 // The app goes to the background and is back on the screen: the web build's
 // AppState follows the page's visibility.
 const awayAndBack = (page) =>
@@ -742,8 +753,8 @@ const hurry = (page, ms) =>
 
 module.exports = {
   accountOf, appHolds, appTab, awayAndBack, back, bar, bodyOf, camera, card, close, colorAt, connect, countLoads, day, dialog, filled, fillReview, forRequests,
-  forReviews, fromStorage, grounds, groupsShown, hurry, iconSizes, inFront, inWindows, isAt, isPulled, left, leftAtThat, lines, listLink, liteRead, loadsInVain, lose,
-  measure, notLoaded, offset, on, onScreen, openAccount, openReviews, pageShows, passTime, pullDown, quietly, readsSettled, reportButtons, rest, says, scrollTo, scrollView,
-  searchField, sendReview, shown, showProps, signIn, signOut, toast, toAssistant, toAuth, toFirestore, toTop, typeChosen, until, view, withBadge, withTextSize,
-  writeButton,
+  forReviews, fromStorage, goToLists, grounds, groupsShown, hurry, iconSizes, inFront, inWindows, isAt, isPulled, left, leftAtThat, lines, listLink, liteRead,
+  loadsInVain, lose, measure, notLoaded, offset, on, onScreen, openAccount, openReviews, pageShows, passTime, pullDown, quietly, readsSettled, reportButtons, rest,
+  rgb, says, scrollTo, scrollView, searchField, sendReview, shown, showProps, signIn, signOut, toast, toAssistant, toAuth, toFirestore, toTop, typeChosen, until,
+  view, withBadge, withTextSize, writeButton,
 };

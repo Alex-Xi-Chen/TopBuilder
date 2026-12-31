@@ -9,6 +9,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { copy } from "./web/content";
 import { useApp } from "./app-context";
+import { texts } from "./app-copy";
 import { FieldError } from "./fields";
 import { plain } from "./format";
 import { authorOf, blockedAuthor, blockNotice, moderationCopy, reportable, senderName } from "./moderation";
@@ -188,7 +189,7 @@ export function useReportOrBlock() {
   function confirmBlock(id, review, author) {
     const name = plain(review?.authorDisplay);
     ask(moderationCopy.blockTitle(name), moderationCopy.blockText, [
-      { text: moderationCopy.cancel, style: "cancel" },
+      { text: texts.question.cancel, style: "cancel" },
       {
         text: moderationCopy.block,
         style: "destructive",
@@ -209,7 +210,7 @@ export function useReportOrBlock() {
     const author = authorOf(review);
     const report = { text: moderationCopy.reportReview, onPress: () => open.report(id) };
     const blocking = { text: moderationCopy.blockPerson, onPress: () => confirmBlock(id, review, author) };
-    ask(moderationCopy.title, undefined, [report, ...(author ? [blocking] : []), { text: moderationCopy.cancel, style: "cancel" }]);
+    ask(moderationCopy.title, undefined, [report, ...(author ? [blocking] : []), { text: texts.question.cancel, style: "cancel" }]);
   }
   return {
     hidden: (review) => blockedAuthor(blocked, review),

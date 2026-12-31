@@ -435,11 +435,19 @@ export function Badge({ count, style }) {
 }
 
 // How much of a list is done, as a bar: orange with a thin dark edge, as orange by
-// itself is too pale to be seen. `label` says what it is the progress of.
+// itself is too pale to be seen. `label` says what it is the progress of. VoiceOver stops
+// at a bar that has one. It is left out where the words beside the bar are read anyway, as
+// in a row. Without `done` nobody knows yet: the bar is empty and tells no number.
 export function Bar({ done, total, label }) {
   return (
-    <View style={styles.bar} accessibilityRole="progressbar" accessibilityLabel={label} accessibilityValue={{ min: 0, max: total, now: done }}>
-      <View style={[styles.barDone, { width: `${total ? (done / total) * 100 : 0}%` }]} />
+    <View
+      style={styles.bar}
+      accessible={!!label}
+      accessibilityRole="progressbar"
+      accessibilityLabel={label}
+      accessibilityValue={done === undefined ? undefined : { min: 0, max: total, now: done }}
+    >
+      <View style={[styles.barDone, { width: `${done ? (done / total) * 100 : 0}%` }]} />
     </View>
   );
 }

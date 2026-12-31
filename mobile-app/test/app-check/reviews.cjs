@@ -226,7 +226,7 @@ module.exports = {
       await page.getByRole("button", { name: moderationCopy.reportLabel(people.second.display), exact: true }).click();
       const choices = dialog(page, moderationCopy.title);
       await choices.waitFor();
-      assert.deepEqual(await choices.getByRole("button").allInnerTexts(), [moderationCopy.reportReview, moderationCopy.blockPerson, moderationCopy.cancel]);
+      assert.deepEqual(await choices.getByRole("button").allInnerTexts(), [moderationCopy.reportReview, moderationCopy.blockPerson, "Cancel"]);
       await shot("report-or-block");
       await choices.getByRole("button", { name: moderationCopy.reportReview, exact: true }).click();
       await message.waitFor();

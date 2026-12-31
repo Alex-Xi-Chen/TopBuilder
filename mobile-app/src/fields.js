@@ -3,7 +3,8 @@
 // read out with it. (The stars are in review-parts.js.)
 import React, { useContext } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
-import { colors, radius, type } from "./theme";
+import { useTextSize } from "./text-size";
+import { colors, markSize, radius, type } from "./theme";
 import { Beside, Icon, InGroup, lined, Pictured, rowLook, Text, WholeWords } from "./ui";
 
 // A labelled text field. `inputRef` is its TextInput's ref (to focus it), and
@@ -81,9 +82,11 @@ export function ChoiceRows({ label, options, value, onChange, error, ...rest }) 
 // reach such a link: so the whole gets a label then, and the links as actions
 // (`rest`; see WriteReviewScreen). Whether it is ticked is given as aria-checked,
 // which React Native passes on as accessibilityState and the web build as the
-// attribute.
+// attribute. The box grows with the words, as a row's other marks do.
 export function CheckRow({ checked, onToggle, error, children, style, ...rest }) {
   const row = useContext(InGroup);
+  const fontScale = useTextSize();
+  const size = markSize(24, fontScale);
   return (
     <Pressable
       onPress={onToggle}
@@ -95,7 +98,9 @@ export function CheckRow({ checked, onToggle, error, children, style, ...rest })
     >
       <View style={styles.tickLine}>
         <Beside look={type.row}>
-          <View style={[styles.box, checked && styles.boxOn, error && styles.wrong]}>{checked ? <Icon name="checkmark" size={18} color={colors.ink} /> : null}</View>
+          <View style={[styles.box, { width: size, height: size }, checked && styles.boxOn, error && styles.wrong]}>
+            {checked ? <Icon name="checkmark" size={markSize(18, fontScale)} color={colors.ink} /> : null}
+          </View>
         </Beside>
         <View style={styles.words}>{typeof children === "string" ? <Text style={[type.row, row && checked && styles.done]}>{children}</Text> : children}</View>
       </View>
@@ -133,7 +138,7 @@ const styles = StyleSheet.create({
   tick: { minHeight: 44, justifyContent: "center", gap: 6, paddingVertical: 8 },
   tickRow: { minHeight: 52, paddingHorizontal: 16, paddingVertical: 12 },
   tickLine: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
-  box: { width: 24, height: 24, borderWidth: 1.5, borderColor: colors.ink, borderRadius: radius.sm, alignItems: "center", justifyContent: "center", backgroundColor: colors.paper },
+  box: { borderWidth: 1.5, borderColor: colors.ink, borderRadius: radius.sm, alignItems: "center", justifyContent: "center", backgroundColor: colors.paper },
   boxOn: { backgroundColor: colors.brand },
   done: { color: colors.ink3, textDecorationLine: "line-through" },
 });
