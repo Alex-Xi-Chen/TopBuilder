@@ -114,7 +114,9 @@ final class SwipeTests: XCTestCase {
     let top = count.frame.minY
     try takePicture("search-from-below")
     XCTAssertEqual(top - field.frame.maxY, 30, accuracy: 15, "what was found does not begin beneath the field")
-    XCTAssertEqual(page.frame.maxY, keyboard.frame.minY, accuracy: 60, "the page does not end where the keyboard begins")
+    // The keyboard's frame begins at its keys. What it proposes stands in a bar above them.
+    XCTAssertLessThanOrEqual(page.frame.maxY, keyboard.frame.minY + 1, "the page goes on beneath the keyboard")
+    XCTAssertGreaterThanOrEqual(page.frame.maxY, keyboard.frame.minY - 60, "the page ends well above the keyboard")
 
     page.swipeUp()
     XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5), "the keyboard stays while the page is dragged")
