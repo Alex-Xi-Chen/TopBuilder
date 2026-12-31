@@ -77,18 +77,16 @@ export function useTitleOnceGone(title) {
 // Search key closes the keyboard: iOS leaves that to the app. `onOpen(true)` is called once
 // somebody has pressed the field, when iOS takes the title out of the bar, and
 // `onOpen(false)` after Cancel, when it puts it back. (An iPad has no Cancel. It ends a
-// search by itself, and does not always tell: see Screen in ui.js.) `onLeave()` is called
-// once the field is left. That closes the keyboard; but where only this is closed, by the
-// key that an iPad has for it, the search stays open. iOS corrects no word that is typed
-// here, unlike in the app's own fields.
-export const searchOptions = ({ placeholder, onChange, onOpen = () => {}, onLeave = () => {}, ref }) => ({
+// search by itself, and mostly tells it in the same way: see Screen in ui.js.) That the
+// field is left says less: the search may go on without a keyboard. iOS corrects no word
+// that is typed here, unlike in the app's own fields.
+export const searchOptions = ({ placeholder, onChange, onOpen = () => {}, ref }) => ({
   ref,
   placeholder,
   placement: "stacked", // or from iOS 26 on it may stand at the foot of the screen
   hideWhenScrolling: false,
   autoCapitalize: "none",
   onFocus: () => onOpen(true),
-  onBlur: () => onLeave(),
   onCancelButtonPress: () => onOpen(false),
   onChangeText: ({ nativeEvent }) => onChange(nativeEvent.text),
   onSearchButtonPress: () => ref.current?.blur(),
@@ -105,14 +103,12 @@ export function useSearch(placeholder) {
   const scrollRef = useRef(null);
   const [typed, setTyped] = useState("");
   const [searching, setSearching] = useState(false);
-  const leave = useRef(null);
-  leave.current = () => {
-    if (!Platform.isPad || typed) return;
-    scrollRef.current?.searchLeft();
-    setSearching(false);
-  };
   useLayoutEffect(() => {
-    const options = { placeholder, onChange: setTyped, onOpen: setSearching, onLeave: () => leave.current(), ref: field };
+    const onOpen = (is) => {
+      if (!is && Platform.isPad) scrollRef.current?.searchLeft();
+      setSearching(is);
+    };
+    const options = { placeholder, onChange: setTyped, onOpen, ref: field };
     navigation.setOptions({ headerSearchBarOptions: searchOptions(options) });
   }, [navigation, placeholder]);
   useEffect(() => scrollRef.current?.scrollToTop({ animated: false }), [typed]);

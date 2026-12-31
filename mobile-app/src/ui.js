@@ -105,8 +105,11 @@ export function Screen({ children, wide, scrollRef, searchBar = Infinity, conten
           const end = seen.height && seen.content ? Math.max(top(), seen.content - seen.height) : Infinity;
           go(Math.min(top() + Math.max(0, y), end), animated);
         };
-        // That a finger drags the page iOS tells in the same moment, before this or after.
+        // That a finger drags the page iOS tells in the same moment, before this or after. The
+        // end of a search it may tell twice: by the second time the page no longer knows how
+        // high the bar was in it.
         element.searchLeft = () => {
+          if (seen.searchBar === Infinity) return;
           Object.assign(seen, { left: -seen.searchBar, searchBar: Infinity });
           setTimeout(() => seen.held || afterSearch(seen.y), 100);
         };

@@ -263,6 +263,44 @@ module.exports = {
       assert.equal(await (await search(page)).inputValue(), "");
     }],
 
+    // The finger that drags the page closes an iPad's keyboard, and where nothing is typed the
+    // search is over with that. iOS tells it as by "Cancel", and also that the field was left,
+    // before or after that, and the app may draw the page between the two. If it goes by the
+    // field, the page then stays where the finger has let it go, without its large title, as
+    // run 53008748347 showed it. (The web build knows of no iPad, and its bar has no such top:
+    // so this step says what iOS says, and sees where the page goes.)
+    ["on an iPad a search without a word ends at the page's top, however iOS tells it", async ({ page }) => {
+      const screen = on(page, "Guides");
+      const [cancel, left] = ["onCancelButtonPress", "onBlur"];
+      await page.evaluate(() => Object.defineProperty(Object.prototype, "isPad", { configurable: true, value: true }));
+      try {
+        for (const [told, letGo, place] of [
+          [[cancel, left], -146, 0],
+          [[left, cancel], -146, 0],
+          [[cancel, cancel], -146, 0], // as the app's own cancelSearch() has it
+          [[cancel, left], 25, 25], // pushed up: there it stays
+        ]) {
+          await page.evaluate(() => globalThis.__app.open.tab("GuidesTab")); // anew, without a search
+          await says(page, overview);
+          await scrollTo(screen, 25);
+          await rest(page); // the end of this scrolling would close the field again
+          const field = await search(page);
+          await field.click();
+          for (const name of told) await field.evaluate((input, name) => __given(input)[name]?.({ nativeEvent: {} }), name);
+          await screen.evaluate((element, y) => {
+            const nativeEvent = { contentOffset: { y }, targetContentOffset: { y } };
+            __given(element).onScrollBeginDrag({ nativeEvent });
+            __given(element).onScrollEndDrag({ nativeEvent });
+          }, letGo);
+          await page.waitForTimeout(300);
+          const what = `the page at ${place}, let go at ${letGo} after ${told.join(" and ")}`;
+          await until(async () => (await offset(screen)) === place, { timeout: 3000, what });
+        }
+      } finally {
+        await page.evaluate(() => delete Object.prototype.isPad);
+      }
+    }],
+
     ["a guide's title moves into the bar, another guide slides in, Back returns to the first", async ({ page, shot }) => {
       const first = byId("permit-timeline");
       // The first of the rows at its foot, and then the last of those at the other's.

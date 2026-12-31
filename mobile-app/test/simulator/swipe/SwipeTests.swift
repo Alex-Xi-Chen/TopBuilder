@@ -107,25 +107,26 @@ final class SwipeTests: XCTestCase {
     let atFirst = first.frame
 
     // A search without a word: an iPhone ends it with its button, an iPad by itself, once a
-    // finger drags the page and so closes the keyboard. Pulled down, the page is as it was
-    // after that, with its large title. Pushed up, it stays where the finger left it, until
-    // the tab is pressed. (An iPad's keyboard has a key that closes it too. It leaves the
-    // search open, and is not pressed here: after that a simulator shows no keyboard at all.)
-    for up in [false, true] where !up || app.frame.width > 700 {
-      let how = up ? "pushed up" : "pulled down"
+    // finger drags the page and so closes the keyboard. Pulled down, quickly or slowly, the
+    // page is as it was after that, with its large title. Pushed up, it stays where the finger
+    // left it, until the tab is pressed. (An iPad's keyboard has a key that closes it too. It
+    // leaves the search open, and is not pressed here: after that a simulator shows no
+    // keyboard at all.)
+    let ways: [(String, CGFloat?)] = [("pulled down", nil), ("pulled down slowly", 180), ("pushed up", -150)]
+    for (how, slowly) in ways where slowly == nil || app.frame.width > 700 {
       let then = "after a search without a word, the page \(how),"
       field.tap()
       XCTAssertTrue(keyboard.waitForExistence(timeout: 5), "the field opens no keyboard")
-      if up {
+      if let slowly {
         let finger = page.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.5))
-        finger.press(forDuration: 0.1, thenDragTo: finger.withOffset(CGVector(dx: 0, dy: -150)), withVelocity: .slow, thenHoldForDuration: 0.5)
+        finger.press(forDuration: 0.1, thenDragTo: finger.withOffset(CGVector(dx: 0, dy: slowly)), withVelocity: .slow, thenHoldForDuration: 0.5)
       } else {
         page.swipeDown()
       }
       if cancel.exists { cancel.tap() }
       XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5), "\(then) the keyboard stays")
       sleep(1)
-      if up {
+      if how == "pushed up" {
         XCTAssertLessThan(first.frame.minY, atFirst.minY - 100, "\(then) it does not stay there")
       } else {
         XCTAssertEqual(first.frame, atFirst, "\(then) it is not as it was")
