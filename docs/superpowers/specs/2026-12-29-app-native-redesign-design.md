@@ -724,6 +724,10 @@ Guides is the first page with iOS's own search field in its bar, so the two had 
 
 So the text behind small titles that was reported for apps from Xcode 26.6 shows with either Xcode, and with neither once the bar has a colour. Nothing else set the two builds apart: of the 115 pictures that the first run took of both, 78 on 18.6, 80 on 26.5, 80 on 27.0 and 86 on the iPad are the same. That count leaves out the clock, the strip at the right edge where the scroll mark fades, and differences of up to 2 of 255 in how bright a point is. In most of the others the finger had drawn the page a little more or less far; in ten the caret, a word the keyboard proposed or the glass of iOS's own bar differs.
 
+### iOS 16.4, the oldest one
+
+The app runs from iOS 16.4 on, and no Mac of GitHub's has a system older than 18.5. So one run loaded 16.4 from Apple and walked through the app with it on an iPhone 14 (December 31, run 52976903355, `iphone-16`; the app was the one from Xcode 26.6 that the others got). All nine flows passed, and each of the 57 pictures shows the page as it is on 18.6: the large title, the small one with its thin line and nothing behind it, the search field with "Cancel" beside it, the sheet over a page that iOS draws back on black, with a white clock, the fields above the keyboard, the message over the sheet, and large text. Nothing had to be changed for it.
+
 ### The swipe from the left edge
 
 After the flows of every simulator run a small test of Xcode's own (`mobile-app/test/simulator/swipe/`) puts a finger down at the very edge, draws it across, and holds it still before it is lifted. First tried in run 52666181661; the log tells how each test ended.
