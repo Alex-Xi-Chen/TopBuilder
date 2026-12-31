@@ -60,7 +60,10 @@ export const usePageMargin = () => pageMargin(useWindowDimensions().width);
 // While a search is open in the page's bar iOS has taken the title out of it, the large
 // one and the small one, and the page's top is where the rest of the bar ends: `searchBar`
 // is how high the bar is then (see useSearch in nav/header.js). An iPad also ends a search
-// by itself, and tells nobody; but the bar is higher again after that.
+// by itself, and tells nobody; but the bar is higher again after that. As long as nothing is
+// typed it does so when the keyboard is closed, mostly by the finger that drags the page. If
+// this was at its top it comes to rest there without the large title: so useSearch calls
+// `searchLeft()`, and the page goes to the top with it, as if the tab had been pressed.
 //
 // A phone moves a page only by a finger that is put down on something in it. So
 // something lies behind all of it that reaches beyond its edges: a short page can be
@@ -74,6 +77,12 @@ export function Screen({ children, wide, scrollRef, searchBar = Infinity, conten
   const view = useRef(null);
   const seen = useRef({ rest: 0, scrolled: false, height: 0, content: 0 }).current;
   seen.searchBar = searchBar;
+  // `left` is where the page's top was in the search that has just been left, and `y` where
+  // the page is, or where it comes to rest once a finger has let it go.
+  const afterSearch = (y) => {
+    if (y <= seen.left + 1) view.current?.scrollToTop();
+    seen.left = undefined;
+  };
   const hold = useCallback(
     (element) => {
       if (element) {
@@ -93,6 +102,11 @@ export function Screen({ children, wide, scrollRef, searchBar = Infinity, conten
         element.scrollToPlace = (y, { animated = true } = {}) => {
           const end = seen.height && seen.content ? Math.max(top(), seen.content - seen.height) : Infinity;
           go(Math.min(top() + Math.max(0, y), end), animated);
+        };
+        // That a finger drags the page iOS tells in the same moment, before this or after.
+        element.searchLeft = () => {
+          Object.assign(seen, { left: -seen.searchBar, searchBar: Infinity });
+          setTimeout(() => seen.held || afterSearch(seen.y), 100);
         };
       }
       view.current = element;
@@ -114,10 +128,16 @@ export function Screen({ children, wide, scrollRef, searchBar = Infinity, conten
         // VoiceOver scrolls without a drag.
         if (y > 0) seen.scrolled = true;
         else if (!seen.scrolled) seen.rest = Math.min(seen.rest, y);
+        seen.y = y;
         places.get(key)?.(y - seen.rest);
       }}
       onScrollBeginDrag={() => {
         seen.scrolled = true;
+        seen.held = true;
+      }}
+      onScrollEndDrag={({ nativeEvent: { contentOffset, targetContentOffset = contentOffset } }) => {
+        seen.held = false;
+        afterSearch(targetContentOffset.y);
       }}
       onLayout={(event) => {
         seen.height = event.nativeEvent.layout.height;

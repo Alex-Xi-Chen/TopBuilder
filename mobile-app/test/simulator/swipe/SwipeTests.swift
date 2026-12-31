@@ -105,18 +105,23 @@ final class SwipeTests: XCTestCase {
     sleep(1) // here and below: until nothing moves any more
     let atFirst = first.frame
 
-    // A search without a word: an iPhone ends it with its button, an iPad has to as soon as
-    // the keyboard is closed. The large title is back then, and the page where it was.
-    field.tap()
-    XCTAssertTrue(keyboard.waitForExistence(timeout: 5), "the field opens no keyboard")
-    page.swipeDown()
-    XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5), "the keyboard stays while the page is pulled down")
-    if cancel.exists { cancel.tap() }
-    sleep(1)
-    XCTAssertEqual(first.frame, atFirst, "after a search without a word the page is not as it was")
-    tab.tap()
-    sleep(1)
-    XCTAssertEqual(first.frame, atFirst, "after a search without a word the tab does not go to the top of the page")
+    // A search without a word: an iPhone ends it with its button, an iPad as soon as the
+    // keyboard is closed, by a finger that pulls the page down or by the key that it has for
+    // that. The large title is back then, and the page where it was.
+    let hide = keyboard.buttons.matching(NSPredicate(format: "label ==[c] 'hide keyboard'")).firstMatch
+    for pulled in [true, false] {
+      let how = pulled ? "pulled down" : "not touched"
+      field.tap()
+      XCTAssertTrue(keyboard.waitForExistence(timeout: 5), "the field opens no keyboard")
+      if pulled { page.swipeDown() } else if hide.exists { hide.tap() }
+      if cancel.exists { cancel.tap() }
+      XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5), "the keyboard stays after a search without a word, the page \(how)")
+      sleep(1)
+      XCTAssertEqual(first.frame, atFirst, "after a search without a word, the page \(how), it is not as it was")
+      tab.tap()
+      sleep(1)
+      XCTAssertEqual(first.frame, atFirst, "after a search without a word, the page \(how), the tab does not go to its top")
+    }
 
     page.swipeUp()
     field.tap()
