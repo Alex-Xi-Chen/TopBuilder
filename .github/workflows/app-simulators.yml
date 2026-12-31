@@ -80,7 +80,7 @@ jobs:
     needs: build
     strategy:
       fail-fast: false
-      max-parallel: 4
+      max-parallel: 5 # no more Macs work for us at a time
       matrix:
         include:
           - name: small-18
@@ -99,8 +99,14 @@ jobs:
             image: macos-26
             os: "26.5"
             device: iPad Air 11-inch (M4)
+          # The oldest one that the app runs on. No Mac here has it (see "Load an older iOS").
+          - name: iphone-16
+            image: macos-15
+            os: "16.4"
+            device: iPhone 14
+            load: true
     runs-on: ${{ matrix.image }}
-    timeout-minutes: 75 # more than run.cjs gives the flows
+    timeout-minutes: ${{ matrix.load && 110 || 75 }} # more than run.cjs gives the flows
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -150,11 +156,57 @@ jobs:
       # The Mac searches through all that is new on it, and needs its three cores for the simulator.
       - name: Switch Spotlight off
         run: sudo mdutil -a -i off > /dev/null
+      # Xcode fetches it from Apple, about 6 GB, or else a tool that GitHub has on its Macs.
+      # If neither can, iOS 17.5 takes its place. The first start of a system that is new on
+      # a Mac takes long, so that happens here, outside of the time that run.cjs gives it.
+      - name: Load an older iOS
+        id: older
+        if: ${{ matrix.load }}
+        timeout-minutes: 45
+        env:
+          OS: ${{ matrix.os }}
+          DEVICE: ${{ matrix.device }}
+        run: |
+          xcodebuild -version
+          xcodebuild -help | grep -A 2 -e '-downloadPlatform' -e '-buildVersion' || true
+          df -h /
+          # Loads one in the way it is told, and waits until simctl knows it.
+          load() {
+            local os="$1" log="$RUNNER_TEMP/load.log"
+            shift
+            echo "== $*"
+            if ! "$@" > "$log" 2>&1; then
+              tr '\r' '\n' < "$log" | tail -n 8
+              return 1
+            fi
+            tr '\r' '\n' < "$log" | tail -n 2
+            for _ in $(seq 30); do
+              if xcrun simctl list runtimes available | grep "^iOS $os "; then return 0; fi
+              sleep 10
+            done
+            echo "It has come, but simctl does not know it."
+            return 1
+          }
+          for os in "$OS" 17.5; do
+            if load "$os" xcodebuild -downloadPlatform iOS -buildVersion "$os" ||
+              load "$os" sudo xcodes runtimes install "iOS $os"; then
+              echo "os=$os" >> "$GITHUB_OUTPUT"
+              df -h /
+              udid=$(xcrun simctl create first "$DEVICE" "com.apple.CoreSimulator.SimRuntime.iOS-${os/./-}")
+              time xcrun simctl bootstatus "$udid" -b
+              xcrun simctl shutdown "$udid"
+              xcrun simctl delete "$udid"
+              exit 0
+            fi
+          done
+          xcrun simctl runtime list
+          echo "::error::Neither iOS $OS nor iOS 17.5 can be loaded, see above."
+          exit 1
       - name: Walk through the app
         working-directory: test/rules
         env:
           NAME: ${{ matrix.name }}
-          OS: ${{ matrix.os }}
+          OS: ${{ steps.older.outputs.os || matrix.os }}
           DEVICE: ${{ matrix.device }}
         run: |
           started="$RUNNER_TEMP/started"
