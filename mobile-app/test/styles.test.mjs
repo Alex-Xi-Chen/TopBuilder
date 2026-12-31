@@ -135,9 +135,19 @@ test("no page has a margin of its own", () => {
 
 // The web build has no text size of its own. The browser check gives it one, and sees only
 // what asks for it there: what asks the window by itself stays as it is for the check, whatever
-// becomes of it on a phone.
+// becomes of it on a phone. (`fontScale` may be the name of what useTextSize gives.)
 test("the phone's text size is asked for in one place", () => {
-  assert.deepEqual(using(/fontScale[^;]*useWindowDimensions|useWindowDimensions[^;]*fontScale|getFontScale/), ["src/text-size.js"]);
+  const read = /\.fontScale\b|[{,]\s*fontScale\s*[}:=,]|["'`]fontScale\b|getFontScale/; // off something, out of it, by its name
+  const ways = [
+    "const { width, fontScale } = useWindowDimensions();",
+    "const {\n  fontScale: size,\n} = Dimensions.get(\"window\");",
+    "const screen = useWindowDimensions();\n  return screen.width > 300 ? screen.fontScale : 1;",
+    "useWindowDimensions()?.fontScale",
+    "Dimensions.addEventListener(\"change\", ({ window: { fontScale } }) => fontScale);",
+    "PixelRatio.getFontScale()",
+  ];
+  assert.deepEqual(ways.filter((way) => !read.test(way)), []);
+  assert.deepEqual(using(read), ["src/text-size.js"]);
 });
 
 // An icon is a sign of a font, and would be read out with the words of the row or
