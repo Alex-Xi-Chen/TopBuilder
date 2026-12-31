@@ -77,39 +77,6 @@ final class SwipeTests: XCTestCase {
     }
   }
 
-  // A trial for one run, out again with the next push. On an iPad a pull that was given up
-  // now and then goes back to Home all the same: does that hang on how far the finger came,
-  // or on how long it stood still? One line for each kind of pull, a letter for each pull:
-  // "-" stayed, "B" went back. The log has only the last lines of a test, so they come last.
-  @MainActor
-  func testTrialOfThePull() {
-    let app = start()
-    guard app.frame.width > 500 else { return }
-    let pulls: [(points: CGFloat, hold: TimeInterval)] = [(205, 0.5), (205, 1), (100, 0.5), (100, 1), (150, 0.5), (300, 0.5)]
-    var lines: [String] = []
-    for page in ["Whole home checklist", "Try a 3D tour"] {
-      var seen = pulls.map { _ in "" }
-      for _ in 1...10 {
-        for (index, pull) in pulls.enumerated() {
-          if app.navigationBars[home].exists { visit(page, in: app) }
-          let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.6))
-          let end = edge.withOffset(CGVector(dx: pull.points, dy: 0))
-          edge.press(forDuration: 0.1, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: pull.hold)
-          usleep(400_000)
-          seen[index] += app.navigationBars[home].exists ? "B" : "-"
-        }
-      }
-      for (index, pull) in pulls.enumerated() {
-        lines.append("TRIAL \(page), \(Int(pull.points)) points, held \(pull.hold) s: \(seen[index])")
-      }
-      if !app.navigationBars[home].exists { draw(from: 0, to: 0.9, in: app) }
-      _ = app.navigationBars[home].waitForExistence(timeout: 10)
-    }
-    for line in lines {
-      XCTContext.runActivity(named: line) { _ in }
-    }
-  }
-
   @MainActor
   private func start() -> XCUIApplication {
     continueAfterFailure = false
@@ -155,7 +122,9 @@ final class SwipeTests: XCTestCase {
   }
 
   // Given up a little way in, the swipe leaves the page open; drawn across the
-  // screen, it goes back to Home.
+  // screen, it goes back to Home. A little way is 100 points, and no part of the
+  // width: from 205 points, a quarter of it, an iPad goes back now and then, and
+  // from 300 always.
   @MainActor
   private func leave(_ app: XCUIApplication) {
     draw(from: 0, to: 100 / app.frame.width, in: app)
