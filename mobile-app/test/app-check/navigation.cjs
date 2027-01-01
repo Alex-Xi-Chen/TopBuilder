@@ -525,7 +525,7 @@ module.exports = {
       assert.equal(await close(page).count(), 0, "the sheet is gone");
     }],
 
-    ["an answer that Close cuts off stands in the Ask tab", async ({ page, assistant, shot }) => {
+    ["an answer asked for in the sheet arrives in the Ask tab after Close", async ({ page, assistant, shot }) => {
       const use = on(page, "Ask").getByRole("button", { name: copy.assistant.useDraft, exact: true });
       const toAssistant = on(page, "RequestProject").getByRole("link", { name: copy.assistant.launcher, exact: true });
       // A request made ready in the tab: the form opens over it, and the
