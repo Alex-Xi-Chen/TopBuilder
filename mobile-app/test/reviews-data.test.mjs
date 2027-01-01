@@ -381,10 +381,11 @@ test("a review already stored counts as sent, and as published when it is public
 
 // Lite sends each request once, with fetch. While `run` goes on, `network`
 // stands in for the connection: it passes a request on (`send`), or fails it as
-// a phone does when the connection drops, before or after the server has it.
+// a phone does when the connection drops, before or after the server has it. What the
+// request asks for it gets as well, as it is sent.
 async function throughNetwork(network, run) {
   const realFetch = globalThis.fetch;
-  globalThis.fetch = async (url, init) => network(String(url), () => realFetch(url, init));
+  globalThis.fetch = async (url, init) => network(String(url), () => realFetch(url, init), init?.body);
   try {
     return await run();
   } finally {
@@ -644,6 +645,42 @@ test("a repair refused because the pair was published meanwhile shows it publish
   assert.equal(liveStage(item, Date.now()), "published");
 });
 
+// Each request is a way to the server and back, which can take long, and the list comes
+// after the last: what need not wait for an answer is asked for beside it.
+test("the jobs are asked for with the contractor's document, and only a contractor's own after it", async () => {
+  const other = { contractorUid: "c3", contractorName: "Other Co." };
+  await seed({
+    contractors: { c1: activeContractor, c2: { ...activeContractor, active: false } },
+    jobs: { j1: job(), byC1: job({ homeownerUid: "c1", ...other }), byC2: job({ homeownerUid: "c2", ...other }) },
+  });
+  // What a request reads: a document by its path, jobs by the field they are found by.
+  const reads = (url, body) => {
+    const { documents, structuredQuery } = JSON.parse(body);
+    return url.includes(":runQuery") ? structuredQuery.where.fieldFilter.field.fieldPath : documents.map((path) => path.split("/documents/")[1]).join();
+  };
+  const reviewsOf = (...jobs) => jobs.flatMap((id) => [`reviews/${id}_contractor`, `reviews/${id}_homeowner`]);
+  for (const [uid, wanted] of Object.entries({
+    h1: [["contractors/h1", "homeownerUid"], reviewsOf("j1")],
+    c1: [["contractors/c1", "homeownerUid"], ["contractorUid"], reviewsOf("byC1", "j1")],
+    c2: [["contractors/c2", "homeownerUid"], reviewsOf("byC2")],
+  })) {
+    // All that is asked for before an answer comes, then the answers, and so on.
+    const rounds = [];
+    const asked = [];
+    const answer = async () => {
+      await delay(100);
+      rounds.push(asked.map(({ what }) => what).sort());
+      asked.splice(0).forEach(({ go }) => go());
+    };
+    await throughNetwork(async (url, send, body) => {
+      if (!asked.length) answer();
+      await new Promise((go) => asked.push({ what: reads(url, body), go }));
+      return send();
+    }, () => createReviewsData({ db: dbFor(uid) }).loadReviews(uid));
+    assert.deepEqual(rounds, wanted, uid);
+  }
+});
+
 test("a load that stalls fails once it has taken too long", async () => {
   // A connection that stalls: the server takes each request and never answers.
   const sockets = new Set();
@@ -663,6 +700,21 @@ test("a load that stalls fails once it has taken too long", async () => {
     for (const socket of sockets) socket.destroy();
     await new Promise((resolve) => server.close(resolve));
   }
+});
+
+// On a very slow connection every load is given up, and each has an answer all the same.
+test("what was given up still brings its answer, with the error", async () => {
+  await seed({ jobs: { j1: job() } });
+  const data = createReviewsData({ db: dbFor("h1"), loadTimeout: 100 });
+  let letGo;
+  const open = new Promise((resolve) => (letGo = resolve));
+  await throughNetwork((url, send) => open.then(send), async () => {
+    const error = await rejection(data.loadReviews("h1"));
+    assert.equal(error.code, "deadline-exceeded");
+    letGo();
+    const { isContractor, items } = await error.late;
+    assert.deepEqual([isContractor, items.map(({ job: { id }, role }) => [id, role])], [false, [["j1", "homeowner"]]]);
+  });
 });
 
 test("a send after the review period is refused", async () => {

@@ -15,8 +15,9 @@ const { guides } = require("../../src/web/guides.js");
 const { REVIEW_DAYS } = require("../../src/web/reviews.js");
 const { BUSINESS, DAY, deadlineOf, drafts, jobPlan, NOW, requestPlan, seed, seedRequests, titleOf } = require("./data.cjs");
 const {
-  appTab, back, close, countLoads, day, filled, fillReview, forRequests, forReviews, hurry, iconSizes, isAt, isPulled, leftAtThat, lines, liteRead, lose, passTime,
-  pullDown, quietly, readsSettled, says, scrollView, sendReview, shown, signIn, signOut, toast, toAuth, toFirestore, until, withTextSize,
+  appTab, back, bodyOf, close, countLoads, day, filled, fillReview, forRequests, forReviews, hurry, iconSizes, isAt, isPulled, leftAtThat, lines, liteRead,
+  loadsInVain, lose, passTime, pullDown, quietly, readsSettled, says, scrollView, sendReview, shown, signIn, signOut, toast, toAuth, toFirestore, until,
+  withTextSize,
 } = require("./page.cjs");
 
 const { home } = texts;
@@ -81,9 +82,11 @@ const reviewGoesOut = (request, url) => toFirestore(request, url) && url.pathnam
 // For how many of the kitchen's 18 items the bar in its row is filled.
 const kitchenBar = (page) => filled(onHome(page).getByRole("progressbar", { includeHidden: true }), 18);
 
-// How many of what is held are for the requests, and how many for the reviews.
+// How many of the loads that are held are for the requests, and how many for the reviews. One
+// of the reviews begins with several questions, and asks for the contractor's record once.
 const held = (net, kind) => net.held.filter((handled) => kind(handled.request(), new URL(handled.request().url()))).length;
-const asked = (net) => [forRequests, forReviews].map((kind) => held(net, kind));
+const forRecord = (request, url) => forReviews(request, url) && bodyOf(request).includes("/documents/contractors/");
+const asked = (net) => [forRequests, forRecord].map((kind) => held(net, kind));
 
 // To another tab, and back.
 async function lookAway(page) {
@@ -605,6 +608,24 @@ module.exports = {
         net.hold = null;
         await net.letGo();
       }
+    }],
+
+    ["reviews that take longer than twenty seconds are there once they come", async ({ page, net, people }) => {
+      const whole = await lines(page);
+      await signOut(page);
+      await goHome(page);
+      await hurry(page, 20000);
+      net.hold = forReviews;
+      try {
+        await loadsInVain(page, "reviews", () => signIn(page, people.homeowner));
+        // Home tries again as it comes into view, and that is given up as well.
+        await loadsInVain(page, "reviews", () => goHome(page));
+        await onHome(page).getByText("Your reviews could not be loaded.").waitFor();
+      } finally {
+        net.hold = null;
+        await net.letGo();
+      }
+      await says(page, whole);
     }],
 
     ["the next person finds their own Home; long names fit a narrow phone", async ({ page, people, uid, shot }) => {

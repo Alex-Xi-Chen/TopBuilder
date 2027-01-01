@@ -35,10 +35,11 @@ export const SEND_TIMEOUT = 15000;
 // fails, and on Android it may never; the website's SDK answers from its cache
 // within seconds, and the page shows the failure. A load that has not finished
 // in this time fails the same way (code deadline-exceeded), so its screen shows
-// the failure, with Try again. Its requests cannot be stopped; what they bring
-// is dropped. Long enough for a slow connection, and for a profile's reading of
-// the site's clock (which gives up after 5 seconds). The end-to-end check
-// (test/app-check/reviews.cjs) lets a held load go on within it.
+// the failure, with Try again. Its requests cannot be stopped: what they bring
+// after all is in the error, as `late` (see stores/reviews.js). Long enough for a
+// slow connection, and for a profile's reading of the site's clock (which gives up
+// after 5 seconds). The end-to-end check (test/app-check/reviews.cjs) lets a held
+// load go on within it.
 export const LOAD_TIMEOUT = 20000;
 
 // A write whose answer did not come may still have been stored (see
@@ -123,12 +124,14 @@ export function createReviewsData({
   // (and refuse it a review of its own there). A pair left half-published is
   // finished before this resolves (see finishPublishing). Any other read that
   // fails rejects: lite has no local copy to answer from, so no connection is
-  // never mistaken for "no jobs".
+  // never mistaken for "no jobs". On a slow connection each answer that is waited
+  // for before the next question is heard by the person, so the jobs as the
+  // homeowner are asked for beside the contractor's record: everybody has those.
   async function loadReviews(uid) {
-    const contractor = await getDoc(doc(db, "contractors", uid));
+    const jobsBy = (field) => getDocs(query(collection(db, "jobs"), where(field, "==", uid)));
+    const [contractor, asHomeowner] = await Promise.all([getDoc(doc(db, "contractors", uid)), jobsBy("homeownerUid")]);
     const isContractor = contractor.exists() && contractor.data().active === true;
-    const fields = isContractor ? ["homeownerUid", "contractorUid"] : ["homeownerUid"];
-    const snapshots = await Promise.all(fields.map((field) => getDocs(query(collection(db, "jobs"), where(field, "==", uid)))));
+    const snapshots = [asHomeowner, ...(isContractor ? [await jobsBy("contractorUid")] : [])];
     const jobs = new Map();
     snapshots.forEach((snapshot) => snapshot.docs.forEach((item) => jobs.set(item.id, { ...item.data(), id: item.id })));
     // A review copies completedAt as stored, so it has to be a timestamp (not text, or a number typed in the console).
@@ -437,13 +440,14 @@ export function createReviewsData({
   }
 
   // A load, failed once it has taken longer than loadTimeout (see
-  // LOAD_TIMEOUT), or a single request, once it has taken longer than `limit`.
+  // LOAD_TIMEOUT), or a single request, once it has taken longer than `limit`. The
+  // error then has what may still come as `late`, a promise.
   function bounded(load, limit = loadTimeout) {
     let timer;
-    const late = new Promise((resolve, reject) => {
-      timer = setTimeout(() => reject(Object.assign(new Error(`No answer in ${limit} ms.`), { code: "deadline-exceeded" })), limit);
+    const timeUp = new Promise((resolve, reject) => {
+      timer = setTimeout(() => reject(Object.assign(new Error(`No answer in ${limit} ms.`), { code: "deadline-exceeded", late: load })), limit);
     });
-    return Promise.race([load, late]).finally(() => clearTimeout(timer));
+    return Promise.race([load, timeUp]).finally(() => clearTimeout(timer));
   }
 
   return {

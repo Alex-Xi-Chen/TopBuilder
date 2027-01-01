@@ -1,10 +1,10 @@
 // Account → Reviews, held at app level: the signed-in user's finished jobs,
-// each with their own review and the other side's (see reviews-data.js), for
-// the Reviews tab and the count on the Account tab. The app has no listeners
-// (the website's watch and timed checks): the jobs are loaded when someone
-// signs in, again, quietly, when the app comes back to the foreground, when
-// the Reviews tab is shown and what it shows is more than STALE_AFTER old, and
-// on pull-to-refresh.
+// each with their own review and the other side's (stores/reviews.js, which
+// says what a load keeps and whose answer counts), for that page, for Home and
+// for the count on the Account tab. The app has no listeners (the website's
+// watch and timed checks): the jobs are loaded when someone signs in, again,
+// quietly, when the app comes back to the foreground, when the Reviews page is
+// shown and what it shows is more than STALE_AFTER old, and on pull-to-refresh.
 //
 // Reviews being written are held here too, so that a draft outlives its
 // screen (Back, the Terms, another tab) and the app itself: each change is
@@ -14,11 +14,10 @@
 // here, so that a send the screen stopped waiting for is reported when it
 // ends, wherever the user is by then, and handled as one that ends in time.
 //
-// Nothing from one account is shown for another. A load that comes back for
-// an account no longer signed in, or after a newer load began, is dropped, and
-// what this returns always belongs to the user passed in: right after a switch
-// of accounts, before the new one's load has begun, it is an empty list, with
-// no drafts. A send is reported only to the account that made it.
+// Nothing from one account is shown for another. The list changes hands in the
+// same moment as the account does, and right after a switch of accounts, until
+// the phone's drafts have been read, there are none. A send is reported only to
+// the account that made it.
 //
 // The people blocked on this phone are kept here too (see moderation.js): the
 // reviews they wrote are hidden wherever the app shows reviews. The list is
@@ -35,9 +34,10 @@ import { liteDb } from "./firebase";
 import { onReturnToForeground } from "./foreground";
 import { keepBlocked } from "./moderation";
 import { createReviewsData, sendErrorKind } from "./reviews-data";
-import { draftOf, draftsKey, markStored, readDraft, reportSend, reviewsToWrite, sendFailedText, spentDraftJobs, unsentJobs, writeCopy } from "./review-writing";
+import { draftOf, draftsKey, readDraft, reportSend, reviewsToWrite, sendFailedText, spentDraftJobs, unsentJobs, writeCopy } from "./review-writing";
 import { readJson, writeJson } from "./storage";
 import { account, messages } from "./stores";
+import { createReviews } from "./stores/reviews";
 import { useStore } from "./stores/use-store";
 import { copy } from "./web/content";
 import { reviewDeadline, toMillis } from "./web/reviews";
@@ -68,11 +68,13 @@ async function siteTime() {
   }
 }
 
-// The app's one instance, on the signed-in user's Firestore lite connection.
+// The app's one instance, on the signed-in user's Firestore lite connection, and the
+// list it brings. That changes hands with the account (the requests do the same, see
+// stores/index.js).
 export const reviewsData = createReviewsData({ db: liteDb, siteTime });
-
-// What the Reviews tab shows for `uid` before anything has been loaded.
-const blank = (uid) => ({ status: "idle", uid, isContractor: false, items: [], loadedAt: 0, stored: [] });
+const list = createReviews({ load: reviewsData.loadReviews, now: () => Date.now(), tell: messages.say });
+const signedIn = () => account.store.get().uid;
+account.onChange(() => list.signedIn(signedIn()));
 
 // The drafts of `uid` before what the phone keeps for it has been read.
 const noDrafts = (uid) => ({ uid, saved: {}, ready: false });
@@ -86,8 +88,7 @@ export const useReviewDrafts = () => useContext(DraftsContext);
 
 // Holds it all for the account signed in, and stands around every screen.
 export function ReviewsProvider({ children }) {
-  const uid = useStore(account.store, (now) => now.uid);
-  const [reviews, drafts] = useReviewsStore(uid, messages.say);
+  const [reviews, drafts] = useReviewsStore();
   return (
     <ReviewsContext.Provider value={reviews}>
       <DraftsContext.Provider value={drafts}>{children}</DraftsContext.Provider>
@@ -95,81 +96,13 @@ export function ReviewsProvider({ children }) {
   );
 }
 
-// `reviews.status`: "idle" or "loading" until a load comes back, then "ready",
-// or "error" when the last load failed, unless it was a quiet one, which
-// keeps the list (see reloadReviews). `items` are those of the last load
-// that came back for this user: kept while a reload is on its way and after
-// one fails (the count on the Account tab and a review being written still
-// need them), cleared only when the user changes. `loadedAt`: when they came.
-// `stored`: the jobs whose review a send from here has stored since then (see
-// markStored), kept the same way; the next load that comes back shows them.
-// `toast` shows the result of a send, and a reload that failed when asked for.
-function useReviewsStore(uid, toast) {
-  const [state, setState] = useState(() => blank(uid));
-  // The latest state, for changes made one after the other before a redraw
-  // (as draftsNow, below).
-  const stateNow = useRef(state);
-  const show = useCallback((next) => {
-    stateNow.current = next;
-    setState(next);
-  }, []);
-  // Whom loads are for now, and the newest load: the result of any other is dropped.
-  const signedIn = useRef(uid);
-  const newest = useRef(0);
-
-  // A quiet reload keeps what is on the screen, the list or the error, until
-  // the new list comes, and when the load fails (the app back in the
-  // foreground before its connection is, say), as a contractor's profile does
-  // (ContractorScreen). A load the person asked for (`asked`: pull-to-refresh
-  // on the Reviews tab) then says so in a toast, as nothing on screen changes.
-  // Any other load shows that it is loading, then the list or the error.
-  // Resolves, once the load is over, to whether it went well. It counts as well
-  // if nobody is signed in, or if something newer has taken its place: then
-  // there is nothing to tell of it.
-  const reloadReviews = useCallback(
-    async ({ quiet = false, asked = false } = {}) => {
-      const forUid = signedIn.current;
-      if (!forUid) return true;
-      const load = (newest.current += 1);
-      const current = () => newest.current === load && signedIn.current === forUid;
-      const own = () => (stateNow.current.uid === forUid ? stateNow.current : blank(forUid));
-      const keep = quiet && ["ready", "error"].includes(own().status);
-      if (!keep) show({ ...own(), status: "loading" });
-      try {
-        const { isContractor, items } = await reviewsData.loadReviews(forUid);
-        // The newest load, so begun with or after each mark of `stored` (each
-        // comes with a reload, see sendReviewDraft): it shows those reviews itself.
-        if (current()) show({ status: "ready", uid: forUid, isContractor, items, loadedAt: Date.now(), stored: [] });
-        return true;
-      } catch (error) {
-        if (!current()) return true;
-        console.warn("Could not load reviews", error?.code || error);
-        // Kept, the list is still the newest load's (none began since), and
-        // its `loadedAt` unchanged: shown again once old, the tab loads again.
-        if (!keep) show({ ...own(), status: "error" });
-        else if (asked) toast(copy.liveReviews.loadFailed);
-        return false;
-      }
-    },
-    [show, toast],
-  );
-
-  useEffect(() => {
-    signedIn.current = uid;
-    newest.current += 1; // whatever was on its way for the account before is dropped
-    show(blank(uid));
-    if (uid) reloadReviews();
-  }, [uid, reloadReviews, show]);
+function useReviewsStore() {
+  const uid = useStore(account.store, (now) => now.uid);
+  const reviews = useStore(list.store);
 
   // Back in the foreground (see foreground.js): reviews may have been sent,
   // published or released meanwhile.
-  useEffect(
-    () =>
-      onReturnToForeground(AppState, () => {
-        if (signedIn.current) reloadReviews({ quiet: true });
-      }),
-    [reloadReviews],
-  );
+  useEffect(() => onReturnToForeground(AppState, () => list.reload({ quiet: true })), []);
 
   // A job's stage follows the clock (liveStage): it can be reviewed from its
   // completion until its deadline. `now` is the time that the list and the count
@@ -180,15 +113,15 @@ function useReviewsStore(uid, toast) {
   // what the server has by then is read at the next load. A timer waits at most
   // about 24 days.
   const [moved, setMoved] = useState(() => Date.now());
-  const now = Math.max(state.loadedAt, moved);
+  const now = Math.max(reviews.loadedAt, moved);
   useEffect(() => {
-    const times = state.items
+    const times = reviews.items
       .flatMap(({ job, own }) => [toMillis(job.completedAt), reviewDeadline(job), toMillis(own?.visibleFrom)])
       .filter((time) => time > now);
     if (!times.length) return undefined;
     const timer = setTimeout(() => setMoved(Date.now()), Math.min(Math.min(...times) - Date.now() + 100, 2147483647));
     return () => clearTimeout(timer);
-  }, [state.items, moved]);
+  }, [reviews.items, moved]);
 
   // The drafts of the account signed in: { uid, saved, ready }, `saved` being
   // each draft as it was saved, by job id. `ready` once what the phone keeps
@@ -207,7 +140,7 @@ function useReviewsStore(uid, toast) {
   const changeDrafts = useCallback(
     (change) => {
       const current = draftsNow.current;
-      if (!current.uid || current.uid !== signedIn.current) return;
+      if (!current.uid || current.uid !== signedIn()) return;
       const saved = change(current.saved);
       showDrafts({ ...current, saved });
       if (current.ready) writeJson(draftsKey(current.uid), saved);
@@ -240,10 +173,10 @@ function useReviewsStore(uid, toast) {
   // review period over for a day (see spentDraftJobs): it can no longer be
   // sent, and would stay on the phone for good.
   useEffect(() => {
-    if (!drafts.ready || drafts.uid !== state.uid) return;
-    const spent = spentDraftJobs(drafts.saved, state, Date.now());
+    if (!drafts.ready || drafts.uid !== reviews.uid) return;
+    const spent = spentDraftJobs(drafts.saved, reviews, Date.now());
     if (spent.length) changeDrafts((saved) => without(saved, spent));
-  }, [state, drafts, changeDrafts]);
+  }, [reviews, drafts, changeDrafts]);
 
   const setReviewDraft = useCallback(
     (jobId, patch) => changeDrafts((saved) => ({ ...saved, [jobId]: { ...draftOf(saved, jobId), ...patch } })),
@@ -264,8 +197,8 @@ function useReviewsStore(uid, toast) {
   // one that may not have arrived.
   // - Stored: the toast says so, the job counts as stored (markStored, so its
   //   write screen gives way to Account → Reviews even when the reload that
-  //   follows fails, as it may on the connection that made the send slow),
-  //   the draft is dropped, and the reviews are loaded again.
+  //   follows fails, as it may on the connection that made the send slow), and
+  //   the draft is dropped.
   // - Failed: the toast says why, and the draft is kept. A refusal is not a
   //   send that may not have arrived: the server answered, and sending it
   //   again will not help, so the draft loses its mark (see writeCopy.unsent).
@@ -274,7 +207,7 @@ function useReviewsStore(uid, toast) {
   // Resolves to true when the review was stored in time.
   const sendReviewDraft = useCallback(
     async (item, entered) => {
-      const forUid = signedIn.current;
+      const forUid = signedIn();
       if (!forUid) return false;
       const jobId = item.job.id;
       setReviewDraft(jobId, { sentAt: Date.now() });
@@ -282,22 +215,21 @@ function useReviewsStore(uid, toast) {
       countSend();
       send.promise.then(countSend, countSend);
       return reportSend(send, {
-        stillHere: () => signedIn.current === forUid,
-        slow: () => toast(writeCopy.slow),
+        stillHere: () => signedIn() === forUid,
+        slow: () => messages.say(writeCopy.slow),
         stored: (published, late) => {
-          if (stateNow.current.uid === forUid) show(markStored(stateNow.current, jobId));
+          list.stored(jobId);
           clearReviewDraft(jobId);
-          reloadReviews();
-          toast(published && !late ? copy.reviews.published : copy.liveReviews.sentToast);
+          messages.say(published && !late ? copy.reviews.published : copy.liveReviews.sentToast);
         },
         failed: (error) => {
           console.warn("Could not send review", error?.code || error);
           if (sendErrorKind(error) === "refused") setReviewDraft(jobId, { sentAt: null });
-          toast(sendFailedText(error));
+          messages.say(sendFailedText(error));
         },
       });
     },
-    [setReviewDraft, clearReviewDraft, reloadReviews, show, toast],
+    [setReviewDraft, clearReviewDraft],
   );
 
   // The people blocked on this phone, as account ids: [] until the list kept
@@ -311,7 +243,6 @@ function useReviewsStore(uid, toast) {
   const block = useCallback((authorUid) => blockedList.current?.block(authorUid), []);
   const unblockAll = useCallback(() => blockedList.current?.unblockAll(), []);
 
-  const reviews = useMemo(() => (state.uid === uid ? state : blank(uid)), [state, uid]);
   const ownDrafts = useMemo(() => (drafts.uid === uid ? drafts.saved : {}), [drafts, uid]);
   // The draft of the review of `jobId`, or a new one (see readDraft).
   const reviewDraft = useCallback(
@@ -334,8 +265,8 @@ function useReviewsStore(uid, toast) {
   const unsent = useMemo(() => (unsentIds ? unsentIds.split("/") : []), [unsentIds]);
   return [
     useMemo(
-      () => ({ reviews, reloadReviews, reviewsWaiting: reviewsToWrite(reviews, now), reviewsData, sending, unsent, now, blocked, block, unblockAll }),
-      [reviews, reloadReviews, sending, unsent, now, blocked, block, unblockAll],
+      () => ({ reviews, reloadReviews: list.reload, reviewsWaiting: reviewsToWrite(reviews, now), reviewsData, sending, unsent, now, blocked, block, unblockAll }),
+      [reviews, sending, unsent, now, blocked, block, unblockAll],
     ),
     useMemo(
       () => ({ reviewDraft, setReviewDraft, clearReviewDraft, sendReviewDraft }),
