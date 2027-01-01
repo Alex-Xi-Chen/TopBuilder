@@ -302,19 +302,19 @@ final class SwipeTests: XCTestCase {
 
     // Between the field and what it stands on there are 9 points, its border one of them. The
     // keyboard's frame begins at its keys. What it proposes stands in a bar above them, 44
-    // points high, or 55 on an iPad. (A sheet in the middle leaves 5 more, see SheetScreen.)
+    // points high, or 55 on an iPad, and the field stands on that bar: nearer to the keys it
+    // would go on beneath it. (A sheet in the middle, one that is narrower than the screen,
+    // leaves 5 more, see SheetScreen.)
+    let proposals: CGFloat = isPad ? 55 : 44
     @MainActor func stands(_ place: String, on foot: CGFloat) {
       sleep(1) // until nothing moves any more
       let typing = keyboard.exists
       let end = typing ? keyboard.frame.minY : foot
       let gap = end - field.frame.maxY
       note("\(place): \(gap) from the field at \(field.frame) to \(typing ? "the keys" : "its foot") at \(end), page \(page.frame), screen \(app.frame)")
-      if typing {
-        XCTAssertGreaterThanOrEqual(gap, 8, "\(place) the field goes on beneath the keyboard")
-        XCTAssertLessThanOrEqual(gap, 72, "\(place) the field stands well above the keyboard")
-      } else {
-        XCTAssertEqual(gap, 9, accuracy: 1, "\(place) the closed field stands elsewhere")
-      }
+      let more: CGFloat = page.frame.width < app.frame.width ? 5 : 0
+      let between = typing ? proposals + more : 0
+      XCTAssertEqual(gap, between + 9, accuracy: 1, "\(place) the field does not stand on \(typing ? "what the keyboard proposes" : "its foot")")
     }
     // Presses the field behind what is in it. (XCTest's own `tap()` leaves the caret before the
     // first letter.)
