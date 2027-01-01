@@ -205,7 +205,7 @@ final class SwipeTests: XCTestCase {
   // together by questions, as the last of them is answered in writing. What stands under
   // either, a guide to read or the button that fills in the form, is pressed right then. The
   // keyboard may not lie over what opens, and back in Ask all is at rest: the keyboard is
-  // closed, and the field stands on the tabs.
+  // closed, and the field stands on the tabs. (One that was left open iOS opens again there.)
   @MainActor
   func testWhatAskLeadsToIsFreeOfItsKeyboard() throws {
     let app = start()
@@ -221,6 +221,11 @@ final class SwipeTests: XCTestCase {
       try needs(keyboard.waitForExistence(timeout: 5), "the field opens no keyboard")
       field.typeText(text)
       key.tap()
+    }
+    // (Nothing is sent before the last question is there.)
+    @MainActor func isAsked(_ question: String) throws {
+      let words = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", question)).firstMatch
+      try needs(words.waitForExistence(timeout: 15), "nobody asks \"\(question)\"")
     }
     @MainActor func presses(_ name: String) throws {
       let button = app.buttons[name].firstMatch
@@ -249,9 +254,11 @@ final class SwipeTests: XCTestCase {
 
     try presses("Help me describe my project")
     try presses("Kitchen")
+    try isAsked("Where is the property?")
     try says("M4K")
     try presses("As soon as possible")
     try presses("$25,000 to $75,000")
+    try isAsked("Tell me what you want changed")
     try says("New cabinets and a longer counter.")
     try presses("Use this request")
     let close = app.buttons["Close"].firstMatch

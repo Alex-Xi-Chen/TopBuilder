@@ -2,7 +2,7 @@
 // of `open` and never dispatches a navigation action itself: decide.js knows
 // what is to happen, by where the person is, and this module does it. (Until
 // every screen is rebuilt, old-names.js gives today's screens their old way in.)
-import { Platform } from "react-native";
+import { Keyboard, Platform } from "react-native";
 import { CommonActions, createNavigationContainerRef, StackActions } from "@react-navigation/native";
 import { auth } from "../firebase";
 import { reportMessage } from "../moderation";
@@ -89,6 +89,10 @@ function go(target) {
     unknown(wrong[0]);
     return;
   }
+  // An open keyboard closes for good. iOS closes it with its page by itself, but opens it
+  // again on the way back, and there what stands on it goes up only once that page is the one
+  // in front. (A search in a bar is iOS's own field: this does not reach it.)
+  Keyboard.dismiss();
   const action = decide(viewOf(root()), target);
   actions[action.do](action);
 }
