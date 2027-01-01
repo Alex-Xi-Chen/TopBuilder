@@ -343,7 +343,7 @@ module.exports = {
       await says(page, overview({ bathroom: 3 }));
     }],
 
-    ["the text that is shared is 1.2.0's", async ({ page }) => {
+    ["the text that is shared begins with the list's own name, and goes on as 1.2.0's did", async ({ page }) => {
       const many = { home: 20, kitchen: 7, basement: 1 };
       await openWith(page, many);
       await keepShared(page);
@@ -351,7 +351,7 @@ module.exports = {
         const ticked = idsOf(service, many[service] ?? 0);
         const { stages } = checklists[service];
         const text = [
-          copy.services[service], "",
+          `${shortOf(service)} checklist`, "",
           ...stages.flatMap((items, stage) => [stageNames[stage], ...items.map((item, index) => `${ticked.includes(`${service}-${stage}-${index}`) ? "[x]" : "[ ]"} ${item}`), ""]),
           `From the TopBuilder checklists: https://topbuilderhome.com/#checklists/${service}`,
         ].join("\n");

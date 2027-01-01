@@ -119,7 +119,7 @@ export function shareList(service) {
     ...items.map((text, index) => `${checks.has(checkId(service, stage, index)) ? "[x]" : "[ ]"} ${text}`),
     "",
   ]);
-  const message = [copy.services[service], "", ...stages, texts.checklists.from(service)].join("\n");
+  const message = [texts.checklists.title(copy.serviceShort[service]), "", ...stages, texts.checklists.from(service)].join("\n");
   const page = (sharing = goesOn ? {} : null);
   const told = () => closed(page);
   Share.share({ message }).then(told, told);
