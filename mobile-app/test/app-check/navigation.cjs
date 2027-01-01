@@ -556,6 +556,30 @@ module.exports = {
       await shot("answer-after-close");
     }],
 
+    ["the keyboard closes before a page opens", async ({ page }) => {
+      // An iPhone would open it again on the way back (see `go` in src/nav/open.js). Here a field
+      // that has the focus stands for it. A press on something takes that away by itself, and a
+      // moment later so does the page that is hidden: so the app itself is asked, and at once.
+      await tab(page, "Ask").click();
+      const typing = (name, id) =>
+        page.evaluate(([way, given]) => {
+          const isTyping = () => document.activeElement.matches("input, textarea");
+          const before = isTyping();
+          globalThis.__app.open[way](given);
+          return [before, isTyping()];
+        }, [name, id]);
+      await question(page).click();
+      assert.deepEqual(await typing("guide", "permit-timeline"), [true, false], "a guide");
+      await arrives(page, "Ask", ["permit-timeline"]);
+      await back(page).click();
+      await arrives(page, "Ask", []);
+      await question(page).click();
+      assert.deepEqual(await typing("request"), [true, false], "a form");
+      await arrives(page, "Ask", [], ["RequestProject"]);
+      await close(page).click();
+      await arrives(page, "Ask", []);
+    }],
+
     ["each page opens under its name, with a heading of its own", async ({ page, people, shot }) => {
       // From Account, signed out: pages in the tab, forms in the sheet.
       const rows = [
