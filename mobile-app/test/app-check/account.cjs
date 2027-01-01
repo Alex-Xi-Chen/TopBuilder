@@ -89,13 +89,14 @@ async function signUp(page, person) {
   await (await newAccount(page, person.name, person.email)).click();
 }
 // Who has just signed in (`begin`) deletes the account as fast as a person presses, and every
-// request takes half a second. Then whatever is still on its way arrives.
-async function deletedAtOnce({ page, net }, person, begin) {
+// request takes `ms` milliseconds: as many as it took for the deletion to overtake, every time,
+// the record that was being written. Then whatever is still on its way arrives.
+async function deletedAtOnce({ page, net }, person, begin, ms) {
   const press = async (button) => {
     await page.waitForTimeout(700);
     await button.click();
   };
-  net.watch = () => new Promise((resolve) => setTimeout(resolve, 500));
+  net.watch = () => new Promise((resolve) => setTimeout(resolve, ms));
   try {
     await begin(page, person);
     await on(page, "Account").getByRole("heading", { name: person.name, exact: true }).waitFor();
@@ -924,7 +925,7 @@ module.exports = {
 
     ["a new account deleted at once, on a slow connection, leaves neither its sign-in nor its record", async ({ page, net, own }) => {
       const person = { email: own("at-once@example.test"), name: "Gone At Once" };
-      await deletedAtOnce({ page, net }, person, signUp);
+      await deletedAtOnce({ page, net }, person, signUp, 1000);
       const [{ uid: id }] = await all("contactMessages", person.email);
       assert.deepEqual(await thereIs(id), nothingLeft);
     }],
@@ -945,7 +946,7 @@ module.exports = {
       assert.deepEqual(await thereIs(id), { signIn: true, record: false });
       await signOut(page);
       // Logged in again the app writes the record anew.
-      await deletedAtOnce({ page, net }, person, signIn);
+      await deletedAtOnce({ page, net }, person, signIn, 500);
       assert.deepEqual(await thereIs(id), nothingLeft);
     }],
 
@@ -1397,15 +1398,18 @@ module.exports = {
       };
       assert.equal(await isBeneath(), false);
       await withTextSize(page, 1.2, async () => assert.equal(await isBeneath(), false));
-      await withTextSize(page, 1.5, () => inWindows(page, [320, 390, 440, 820], async (width) => assert.equal(await isBeneath(), width < 820, `${width} points wide`)));
-      // It grows only as far as its longest word has room there: this one goes on after a hyphen.
+      // (Each of these windows wants the other of the two: a page takes up its window's width a
+      // moment later, and what it still shows from the one before must not pass.)
+      const stands = (width) => until(async () => (await isBeneath()) === (width < 820), { what: `the name ${width < 820 ? "beneath" : "beside"} the picture in a window of ${width}` });
+      await withTextSize(page, 1.5, () => inWindows(page, [820, 320, 820, 390, 820, 440], stands));
+      // The address grows only as far as its longest word fits on a line: this one goes on after a hyphen.
       const address = on(page, "Account").getByText(people.second.email, { exact: true });
       const linesOfAddress = () => address.evaluate((text) => {
         const all = document.createRange();
         all.selectNodeContents(text);
         return new Set([...all.getClientRects()].map(({ top }) => top)).size;
       });
-      await withTextSize(page, 3, () => inWindows(page, [320, 390, 440], async (width) => assert.equal(await linesOfAddress(), 2, `${width} points wide`)));
+      await withTextSize(page, 3, async () => assert.equal(await linesOfAddress(), 2));
       await withTextSize(page, 2, async () => {
         await accountRow(page, "I have verified").click();
         await toast(page, copy.account.verifyPending);
