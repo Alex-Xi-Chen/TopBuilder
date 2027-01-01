@@ -17,6 +17,10 @@ export function howFar({ done, total }) {
 // "constructor", which every object has.
 export const serviceLabel = (key) => (serviceKeys.includes(key) ? copy.services[key] : "");
 
+// The words for a value of the request's lists, such as copy.match.budgets, where each is
+// [value, words]. "" for a value that is not in the list.
+export const labelIn = (list, value) => list.find(([key]) => key === value)?.[1] || "";
+
 const dayFormat = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "short", day: "numeric" });
 const monthFormat = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "long" });
 

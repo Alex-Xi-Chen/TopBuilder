@@ -4,6 +4,7 @@ import { copy } from "../web/content";
 import { MATCH_ID, parsePostal, serviceKeys } from "../web/data";
 import { useApp } from "../app-context";
 import { Field, FieldError } from "../fields";
+import { labelIn } from "../format";
 import { sendDocument, displayName } from "../services";
 import { useTextSize } from "../text-size";
 import { colors, LARGE_TEXT_SCALE, radius, type } from "../theme";
@@ -131,9 +132,8 @@ export function MatchScreen() {
       return;
     }
     const final = { ...match, ...patch };
-    const label = (list, value) => list.find(([key]) => key === value)?.[1] || "";
-    const details = [`Timeline: ${label(copy.match.timelines, final.timeline || "asap")}`];
-    if (final.budget) details.push(`Budget: ${label(copy.match.budgets, final.budget)}`);
+    const details = [`Timeline: ${labelIn(copy.match.timelines, final.timeline || "asap")}`];
+    if (final.budget) details.push(`Budget: ${labelIn(copy.match.budgets, final.budget)}`);
     setSending(true);
     const result = await sendDocument("inquiries", {
       contractorId: MATCH_ID,

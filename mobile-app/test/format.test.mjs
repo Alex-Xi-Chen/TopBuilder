@@ -2,7 +2,7 @@
 // (src/format.js). Runs with the other app tests: npm run test:app.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkId, formatDate, formatMonth, howFar, isEmail, needAttention, plain, serviceLabel } from "../src/format.js";
+import { checkId, formatDate, formatMonth, howFar, isEmail, labelIn, needAttention, plain, serviceLabel } from "../src/format.js";
 import { copy } from "../src/web/content.js";
 import { serviceKeys } from "../src/web/data.js";
 
@@ -20,6 +20,11 @@ test("a type of project by its key, and nothing for any other text", () => {
   assert.deepEqual(serviceKeys.map(serviceLabel), serviceKeys.map((key) => copy.services[key]));
   assert.ok(serviceKeys.map(serviceLabel).every(Boolean));
   for (const typed of ["garage", "constructor", "Kitchen", "", undefined, null, {}]) assert.equal(serviceLabel(typed), "", String(typed));
+});
+
+test("the words for a value of the form's lists, and nothing for any other", () => {
+  assert.deepEqual(["asap", "1-3", "sometime", "", undefined, null].map((value) => labelIn(copy.match.timelines, value)), ["As soon as possible", "In 1 to 3 months", "", "", "", ""]);
+  assert.deepEqual(["", "25-75", "a lot"].map((value) => labelIn(copy.match.budgets, value)), ["Not sure yet", "$25,000 to $75,000", ""]);
 });
 
 test("dates as people here write them, and nothing for what is no date", () => {

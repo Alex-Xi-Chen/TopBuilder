@@ -9,6 +9,7 @@ import { useIsFocused, useScrollToTop } from "@react-navigation/native";
 import { AppContext } from "../app-context";
 import { texts } from "../app-copy";
 import { spokenStart } from "../ask";
+import { labelIn } from "../format";
 import { useFootRoom } from "../keyboard";
 import { open } from "../nav/open";
 import { conversation, messages } from "../stores";
@@ -216,8 +217,6 @@ function Bubble({ mine, children }) {
   );
 }
 
-const nameIn = (list, value) => list.find(([key]) => key === value)?.[1];
-
 // The request that was put together here, to be looked over and taken into the form.
 function Draft({ draft: { service, postal, timeline, budget, description } }) {
   const { setMatch } = useContext(AppContext);
@@ -235,8 +234,8 @@ function Draft({ draft: { service, postal, timeline, budget, description } }) {
       <Group>
         <Row title={words.draftLabels.service} value={copy.services[service]} />
         <Row title={words.draftLabels.postal} value={postal || words.notGiven} />
-        <Row title={words.draftLabels.timeline} value={nameIn(copy.match.timelines, timeline)} />
-        <Row title={words.draftLabels.budget} value={nameIn(copy.match.budgets, budget)} />
+        <Row title={words.draftLabels.timeline} value={labelIn(copy.match.timelines, timeline)} />
+        <Row title={words.draftLabels.budget} value={labelIn(copy.match.budgets, budget)} />
         <Text style={styles.description}>{description}</Text>
       </Group>
       <Actions>

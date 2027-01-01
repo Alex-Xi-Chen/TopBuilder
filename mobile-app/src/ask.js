@@ -12,6 +12,7 @@
 // It knows neither React nor the phone, so that Node tests can run it.
 import { texts } from "./app-copy.js";
 import { Problem, restFor } from "./assistant-service.js";
+import { labelIn } from "./format.js";
 import { helpItems } from "./help-answers.js";
 import { createStore } from "./stores/store.js";
 import { ASSISTANT_SERVICE } from "./web/assistant-config.js";
@@ -40,7 +41,6 @@ const links = {
 };
 
 const engine = createEngine({ copy, guides, serviceKeys, parsePostal, links, places: Object.keys(cityFsas) });
-const label = (list, value) => list.find(([key]) => key === value)?.[1] || "";
 
 // A question by its mark, that of a Chinese keyboard too.
 const MARKED = /[?？]\s*$/;
@@ -158,12 +158,12 @@ export function createAsk({ call, now, later }) {
         known.postal = postal.value;
         noted.push(text.notedPostal(postal.value));
       }
-      const timeline = label(copy.match.timelines, found?.timeline);
+      const timeline = labelIn(copy.match.timelines, found?.timeline);
       if (!known.timeline && timeline) {
         known.timeline = found.timeline;
         noted.push(text.notedTimeline(timeline));
       }
-      const budget = found?.budget ? label(copy.match.budgets, found.budget) : "";
+      const budget = found?.budget ? labelIn(copy.match.budgets, found.budget) : "";
       if (known.budget === undefined && budget) {
         known.budget = found.budget;
         noted.push(text.notedBudget(budget));
