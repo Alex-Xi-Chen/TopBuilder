@@ -55,6 +55,9 @@ export const texts = {
     all: (total) => `All ${total} done`,
     stage: (done, total) => `${done} of ${total}`,
     note: "Your ticks are saved on this device.",
+    // Asked before the ticks go: by the list's title, and how far it is.
+    clearTitle: "Clear ticks?",
+    clear: (title, state) => `${title}: ${state}. This cannot be undone.`,
     share: "Share",
     // The last line of a list that is shared.
     from: (service) => `From the TopBuilder checklists: https://topbuilderhome.com/#checklists/${service}`,

@@ -405,7 +405,7 @@ module.exports = {
       await box(1).click();
       await isList("kitchen", 3);
       const clear = list.getByRole("button", { name: copy.checklists.reset, exact: true });
-      const answer = (name) => dialog(page, copy.checklists.reset).getByRole("button", { name, exact: true }).click();
+      const answer = (name) => dialog(page, texts.checklists.clearTitle).getByRole("button", { name, exact: true }).click();
       await clear.click();
       await answer("Cancel");
       await isList("kitchen", 3);

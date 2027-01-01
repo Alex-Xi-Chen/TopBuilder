@@ -151,7 +151,7 @@ function YourChecklist({ list }) {
   return (
     <Row title={title} value={state} label={[title, state, next].filter(Boolean).join(", ")} onPress={() => open.checklist(service)}>
       <View style={styles.progress}>
-        <Bar done={done} total={total} />
+        {done ? <Bar done={done} total={total} /> : null}
         {next ? <Text style={type.second}>{next}</Text> : null}
       </View>
     </Row>

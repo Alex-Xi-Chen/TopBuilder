@@ -38,18 +38,19 @@ appId: com.topbuilderhome.app
 - waitForAnimationToEnd
 - takeScreenshot: checklists-ticked
 
-# "Clear ticks" asks first. Cancelled, it has cleared nothing: asked again, it says the
-# same. (Scrolled until what stands below it is in sight, so that it does not lie beneath
-# the tabs. The question's own button has the same name as the page's behind it, but only
-# that one is to the right of "Cancel".)
+# "Clear ticks" asks first, and says what would be lost. Cancelled, it has cleared nothing:
+# asked again, it says the same. (Scrolled until what stands below it is in sight, so that
+# it does not lie beneath the tabs. The question's own button has the same name as the
+# page's behind it, but only that one is to the right of "Cancel".)
 - tapOn: "Kitchen, 3 of 18 done"
 - scrollUntilVisible:
     element: "Choosing a kitchen layout that fits the room"
     timeout: 60000
 - tapOn: "Clear ticks"
 - extendedWaitUntil:
-    visible: "Kitchen remodel: 3 of 18 done"
+    visible: "Kitchen checklist: 3 of 18 done\\. This cannot be undone\\."
     timeout: 15000
+- assertVisible: "Clear ticks\\?"
 - waitForAnimationToEnd
 - takeScreenshot: checklist-question
 - tapOn: "Cancel"
@@ -58,11 +59,11 @@ appId: com.topbuilderhome.app
     timeout: 15000
 - tapOn: "Clear ticks"
 - extendedWaitUntil:
-    visible: "Kitchen remodel: 3 of 18 done"
+    visible: "Kitchen checklist: 3 of 18 done\\. This cannot be undone\\."
     timeout: 15000
 - tapOn:
     text: "Clear ticks"
-    below: "Kitchen remodel: 3 of 18 done"
+    below: "Kitchen checklist: 3 of 18 done\\. This cannot be undone\\."
     rightOf: "Cancel"
 - extendedWaitUntil:
     notVisible: "Cancel"

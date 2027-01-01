@@ -47,6 +47,9 @@ const list = (page) => on(page, "Checklist");
 const listRow = (page, service, done) => lists(page).getByRole("button", { name: `${shortOf(service)}, ${howFar(service, done)}`, exact: true });
 const itemRow = (page, text) => list(page).getByRole("checkbox", { name: text, exact: true });
 const listBar = (page) => list(page).getByRole("progressbar");
+// The bars in rows, which are hidden from VoiceOver: a list's row has one once something in
+// it is ticked.
+const rowBars = (part) => part.locator('[role="progressbar"]');
 const button = (page, name) => list(page).getByRole("button", { name, exact: true });
 // The button at the right end of a list's bar.
 const share = (page) => page.getByRole("button", { name: "Share", exact: true });
@@ -87,12 +90,14 @@ async function openList(page, service, done) {
   await listRow(page, service, done).click();
   assert.equal((await isAt(page, "ChecklistsTab", ["Checklists", "Checklist"])).params.service, service);
 }
-// What Home says of the list in use, in its row.
+// What Home says of the list in use, in its row, which has a bar by the same rule.
 async function homeSays(page, service, done) {
   await appTab(page, "Home").click();
   const next = itemsOf(service)[done];
-  const row = [`${shortOf(service)} checklist`, howFar(service, done), next && `Next: ${next}`].filter(Boolean).join(", ");
-  await on(page, "Home").getByRole("button", { name: row, exact: true }).waitFor();
+  const row = on(page, "Home").getByRole("button", { name: [`${shortOf(service)} checklist`, howFar(service, done), next && `Next: ${next}`].filter(Boolean).join(", "), exact: true });
+  await row.waitFor();
+  const bars = await Promise.all((await rowBars(row).all()).map((line) => filled(line, itemsOf(service).length)));
+  assert.deepEqual(bars, done ? [done] : [], "the bar in Home's row");
 }
 
 // What the phone is asked to share from now on, in the order asked, and how it vibrates. What
@@ -137,14 +142,17 @@ module.exports = {
       await bar(page, "Checklists");
       await says(page, overview());
       assert.deepEqual(await grounds(page), pale);
+      assert.equal(await rowBars(lists(page)).count(), 0, "where nothing is ticked there is no bar");
       await shot("lists-new");
       const many = { home: 1, kitchen: 5, bathroom: 18, commercial: 16 };
       await openWith(page, many);
       await says(page, overview(many));
       const rows = serviceKeys.map((service) => listRow(page, service, many[service]));
       for (const [place, service] of serviceKeys.entries()) {
-        const line = rows[place].locator('[role="progressbar"]');
-        assert.equal(await filled(line, itemsOf(service).length), many[service] ?? 0, `the bar of ${service}`);
+        const line = rowBars(rows[place]);
+        assert.equal(await line.count(), many[service] ? 1 : 0, `whether ${service} has a bar`);
+        if (!many[service]) continue;
+        assert.equal(await filled(line, itemsOf(service).length), many[service], `the bar of ${service}`);
         const { accessible, label } = await spoken(line);
         assert.deepEqual([accessible, label], [false, undefined], "its row says in words what it shows");
       }
@@ -257,7 +265,7 @@ module.exports = {
       await keepShared(page);
       await share(page).click();
       await button(page, "Clear ticks").click();
-      await dialog(page, "Clear ticks").getByRole("button", { name: "Clear ticks", exact: true }).click();
+      await dialog(page, "Clear ticks?").getByRole("button", { name: "Clear ticks", exact: true }).click();
       await toast(page, "Checklist cleared.");
       await back(page).click();
       assert.deepEqual(await felt(page), []);
@@ -292,15 +300,15 @@ module.exports = {
     }],
 
     ["Clear ticks asks, clears this list only, and is off while nothing is ticked", async ({ page, shot }) => {
-      const question = dialog(page, "Clear ticks");
-      const asks = async (what) => assert.deepEqual((await question.innerText()).split("\n").filter(Boolean), ["Clear ticks", what, "Clear ticks", "Cancel"]);
+      const question = dialog(page, "Clear ticks?");
+      const asks = async (what) => assert.deepEqual((await question.innerText()).split("\n").filter(Boolean), ["Clear ticks?", `${what}. This cannot be undone.`, "Clear ticks", "Cancel"]);
       const answer = (name) => question.getByRole("button", { name, exact: true }).click();
       const clear = button(page, "Clear ticks");
       // The list on the page, though another one is in use, which stays so.
       await openWith(page, { kitchen: 5, bathroom: 18 }, "kitchen");
       await openList(page, "bathroom", 18);
       await clear.click();
-      await asks("Bathroom remodel: All 18 done");
+      await asks("Bathroom checklist: All 18 done");
       await answer("Clear ticks");
       await toast(page, "Checklist cleared.");
       await says(page, whole("bathroom"));
@@ -310,7 +318,7 @@ module.exports = {
       await openList(page, "kitchen", 5);
       assert.deepEqual(await isOff(clear), [null, false]);
       await clear.click();
-      await asks("Kitchen remodel: 5 of 18 done");
+      await asks("Kitchen checklist: 5 of 18 done");
       await shot("clear-ticks");
       await answer("Cancel");
       await question.waitFor({ state: "detached" });
@@ -328,6 +336,7 @@ module.exports = {
       await shot("cleared");
       // It stays the list in use, also when the app is opened again.
       await homeSays(page, "kitchen", 0);
+      await shot("cleared-home");
       await page.reload();
       await homeSays(page, "kitchen", 0);
       await goToLists(page);
@@ -491,7 +500,7 @@ module.exports = {
         await inWindows(page, [390, 320], async (width) => {
           for (const service of serviceKeys) {
             const row = listRow(page, service, many[service]);
-            const parts = [row.getByText(shortOf(service), { exact: true }), row.getByText(howFar(service, many[service]), { exact: true }), row.locator('[role="progressbar"]')];
+            const parts = [row.getByText(shortOf(service), { exact: true }), row.getByText(howFar(service, many[service]), { exact: true }), ...(many[service] ? [rowBars(row)] : [])];
             const above = [row.locator("svg"), ...parts];
             for (const [place, part] of parts.entries()) {
               await inside(part, row, `${service}: ${place ? "a part" : "the name"} in a window of ${width}`);
@@ -538,6 +547,7 @@ module.exports = {
         await page.reload();
         await goToLists(page);
         await says(page, serviceKeys.map(shortOf), "Your ticks are saved on this device.");
+        assert.equal(await rowBars(lists(page)).count(), 0);
         await shot("lists-not-yet-told");
         await lists(page).getByRole("button", { name: "Bathroom", exact: true }).click();
         await says(page, whole("bathroom", null));

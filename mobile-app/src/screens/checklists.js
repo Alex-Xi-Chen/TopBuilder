@@ -21,7 +21,9 @@ import { serviceKeys } from "../web/data";
 const GUIDES = 4; // at the end of a list
 
 export function ChecklistsScreen() {
-  // Until the phone has told its ticks (`ready`) nothing is said of them.
+  // Until the phone has told its ticks (`ready`) nothing is said of them. And a bar stands
+  // where something is ticked only: for somebody new six empty ones, one below the other,
+  // would look like the fields of a form.
   const { ready, checks } = useStore(checklists.store);
   return (
     <Screen wide>
@@ -36,7 +38,7 @@ export function ChecklistsScreen() {
               detail={ready ? howFar({ done, total }) : ""}
               onPress={() => open.checklist(service)}
             >
-              <Bar done={done} total={total} />
+              {ready && done ? <Bar done={done} total={total} /> : null}
             </Row>
           );
         })}
@@ -55,6 +57,7 @@ function Checklist({ service }) {
   const { ready, checks } = useStore(checklists.store);
   const { done, total } = progress(checks, service);
   const { intro, stages } = lists[service];
+  const title = texts.checklists.title(copy.serviceShort[service]);
   // Whoever leaves the list has left the phone's page for sharing before.
   useFocusEffect(useCallback(() => () => void (sharing = null), []));
 
@@ -65,7 +68,7 @@ function Checklist({ service }) {
   }
 
   const clear = () =>
-    ask(copy.checklists.reset, `${copy.services[service]}: ${howFar({ done, total })}`, [
+    ask(texts.checklists.clearTitle, texts.checklists.clear(title, howFar({ done, total })), [
       { text: texts.question.cancel, style: "cancel" },
       {
         text: copy.checklists.reset,
@@ -80,12 +83,8 @@ function Checklist({ service }) {
   return (
     <Screen>
       <View style={styles.head}>
-        <Progress
-          done={ready ? done : undefined}
-          total={total}
-          label={texts.checklists.title(copy.serviceShort[service])}
-          words={ready ? undefined : texts.home.checklistLoading}
-        />
+        {/* Here the bar stands from the start, or the first tick would move all the rows. */}
+        <Progress done={ready ? done : undefined} total={total} label={title} words={ready ? undefined : texts.home.checklistLoading} />
         <SmallPrint>{intro}</SmallPrint>
       </View>
       {stages.map((items, stage) => {
