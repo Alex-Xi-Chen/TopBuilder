@@ -32,7 +32,8 @@ export function MessageBar({ place }) {
 }
 
 const styles = StyleSheet.create({
-  place: { position: "absolute", left: 0, right: 0, paddingHorizontal: 12, alignItems: "center" },
+  // (So near to the edge it covers the whole of iOS's back arrow, which begins 10 points from it.)
+  place: { position: "absolute", left: 0, right: 0, paddingHorizontal: 8, alignItems: "center" },
   bar: { width: "100%", maxWidth: 560, paddingHorizontal: 16, paddingVertical: 12, borderRadius: radius.lg, backgroundColor: colors.ink },
   text: { ...type.second, color: colors.paper, textAlign: "center" },
 });

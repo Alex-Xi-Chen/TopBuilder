@@ -1385,6 +1385,15 @@ module.exports = {
       await accountRow(page, "I have verified").click();
       await toast(page, copy.account.verifyPending);
       await shot("message", { toast: true });
+      // The name and the address stand beside the round picture, and beneath it once the text is
+      // large: there an address, which is one long word, has the whole line.
+      const isBeneath = async () => {
+        const [letter, name] = await Promise.all([people.second.name[0], people.second.name].map((text) => on(page, "Account").getByText(text, { exact: true }).boundingBox()));
+        return letter.y + letter.height < name.y;
+      };
+      assert.equal(await isBeneath(), false);
+      await withTextSize(page, 1.35, async () => assert.equal(await isBeneath(), false));
+      await withTextSize(page, 1.5, async () => assert.equal(await isBeneath(), true));
       await withTextSize(page, 2, async () => {
         await accountRow(page, "I have verified").click();
         await toast(page, copy.account.verifyPending);

@@ -302,14 +302,15 @@ export function Beside({ look, children }) {
 
 // Words with a picture at their left, or without one. Where there is no room for a
 // long word beside it, as with large text on a phone, the words go beneath the
-// picture and take the whole line. The picture is for the eye only.
+// picture and take the whole line; with `beneath` they do so in any case. The picture
+// is for the eye only.
 const LONG_WORD = 120; // points, in a row's title
-export function Pictured({ picture, children }) {
+export function Pictured({ picture, beneath, children }) {
   const fontScale = useTextSize();
   return (
     <View style={styles.pictured}>
       {picture ? <View aria-hidden style={styles.shrinks}>{picture}</View> : null}
-      <View style={[styles.words, { flexBasis: LONG_WORD * fontScale }]}>{children}</View>
+      <View style={[styles.words, { flexBasis: beneath ? "100%" : LONG_WORD * fontScale }]}>{children}</View>
     </View>
   );
 }
