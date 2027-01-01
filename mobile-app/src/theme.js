@@ -84,8 +84,9 @@ const widthOf = (word) => [...word].reduce((sum, letter) => sum + (WIDTHS.find((
 
 // How far a heading may grow with the phone's text size (its
 // maxFontSizeMultiplier): until its longest word takes the whole line of `room`
-// points. Beyond that a phone breaks the word in the middle, without a hyphen.
+// points. Beyond that a phone breaks the word in the middle, without a hyphen. (A word
+// that may break at some place has the sign U+200B there, which has no width.)
 export function wholeWords(text, fontSize, room) {
-  const longest = Math.max(...text.split(/[\s-]+/).map(widthOf));
+  const longest = Math.max(...text.split(/[\s\u200B-]+/).map(widthOf));
   return Math.max(1, room / (longest * fontSize));
 }

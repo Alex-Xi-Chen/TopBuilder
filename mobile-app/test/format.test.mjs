@@ -2,7 +2,7 @@
 // (src/format.js). Runs with the other app tests: npm run test:app.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkId, formatDate, formatMonth, howFar, initialOf, isEmail, labelIn, lostByLogOut, needAttention, plain, requestWords, serviceLabel } from "../src/format.js";
+import { addressToShow, checkId, formatDate, formatMonth, howFar, initialOf, isEmail, labelIn, lostByLogOut, needAttention, plain, requestWords, serviceLabel } from "../src/format.js";
 import { copy } from "../src/web/content.js";
 import { serviceKeys } from "../src/web/data.js";
 
@@ -68,6 +68,13 @@ test("what a log-out would take for good is named, if there is anything", () => 
 test("what looks like an email address", () => {
   for (const good of ["anna@example.test", "a.b+c@mail.example.test"]) assert.ok(isEmail(good), good);
   for (const bad of ["", "anna", "anna@example", "anna@ example.test", "anna@@example.test", "anna@example.test and more"]) assert.ok(!isEmail(bad), bad);
+});
+
+test("a shown address may break after its @ and its dots, and nowhere else", () => {
+  const parts = (address) => addressToShow(address).split("\u200B");
+  assert.deepEqual(parts("anna.tester@mail.example.test"), ["anna.", "tester@", "mail.", "example.", "test"]);
+  // No line begins with nothing: what staff typed wrong may end in a dot.
+  assert.deepEqual(["nobody", "anna@", "anna.", ""].map(parts), [["nobody"], ["anna@"], ["anna."], [""]]);
 });
 
 test("how many fields need attention", () => {

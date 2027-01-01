@@ -60,6 +60,11 @@ export function lostByLogOut(names) {
 // own. It can be two characters to JavaScript, as an emoji is and many a Chinese sign.
 export const initialOf = (name) => ([...name.trim()][0] || "T").toUpperCase();
 
+// An email address as it is drawn: one long word, in which a line may end after the "@" and
+// after each dot, where a sign without a width stands. It is for the eye alone: an address
+// that is spoken, sent or put in a field has no such signs.
+export const addressToShow = (address) => address.replace(/[@.](?!$)/g, "$&\u200B");
+
 // The month and year, as the website dates a review on a profile: "December 2026".
 export const formatMonth = (value) => formatDate(value, monthFormat);
 

@@ -210,7 +210,7 @@ Signed out                              Signed in
 ```
 
 - Large title "Account". Until the sign-in is known, a loading line stands where the account goes and the groups below are already there. Pull to refresh reloads the reviews and with them the count.
-- The round picture is the account's own, or the first letter of the name. On a phone large text stands beneath it: an email address is one long word and needs the whole line.
+- The round picture is the account's own, or the first letter of the name. On a phone large text stands beneath it, where it has the whole line. An email address is one long word: a line may end after its "@" and after its dots, and it grows only as far as its longest part fits on a line.
 - **Verify your email** keeps its text and its two buttons (Resend email, I have verified).
 - **Blocked people** ("Blocked people (2)", "Their reviews are hidden on this phone.", Unblock all with its question) is here for everyone, signed in or not. It is no longer repeated in Profile.
 - **Log out** is a row of its own near the end; it asks first. What the person has begun and the app keeps nowhere is named there, if there is any: a request, a message or an application that was not sent, and the conversation with the assistant ("Your unsent request and your conversation with the assistant will be lost. This cannot be undone."). Once TopBuilder has been asked to delete the account, a log-out waits until that is over, well or not. "Deleting…" stays that long, and then the person is told which. If the connection is lost during the very last request, nobody knows whether the account is gone, and they are told only that there is no connection.

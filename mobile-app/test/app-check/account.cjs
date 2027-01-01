@@ -1390,6 +1390,59 @@ module.exports = {
       await signOut(page);
     }],
 
+    ["in large text an email address breaks after its @ and its dots only, and is no smaller than its longest part needs", async ({ page, people, own, shot }) => {
+      // 27, 37 and 49 letters. (A hyphen ends a line everywhere.)
+      const addresses = [own("anna.t@example.test"), people.second.email, own("alexandra.tester@mail.examplecompany.test")];
+      for (const email of addresses) {
+        const person = { ...people.second, email };
+        if (email !== people.second.email) await createPerson(person);
+        await signIn(page, person);
+        const address = on(page, "Account").getByText(email, { exact: true });
+        // The lines it stands in, how large its letters are, and how wide its longest part is, as
+        // the app reckons: in the widest of its fonts, for letters of one point.
+        const look = () => address.evaluate(async (text) => {
+          await document.fonts.load("17px Archivo-Bold");
+          const pencil = new OffscreenCanvas(1, 1).getContext("2d");
+          pencil.font = "100px Archivo-Bold";
+          const [{ data }, letter, drawn] = [text.firstChild, document.createRange(), []];
+          for (let at = 0, last; at < data.length; at += 1) {
+            letter.setStart(text.firstChild, at);
+            letter.setEnd(text.firstChild, at + 1);
+            const { top, width } = letter.getBoundingClientRect();
+            if (!width) continue;
+            if (top !== last) drawn.push("");
+            last = top;
+            drawn[drawn.length - 1] += data[at];
+          }
+          const widest = Math.max(...data.replace(/\u200B/g, "").match(/[^@.-]+[@.]?/g).map((part) => pencil.measureText(part).width / 100));
+          return { lines: drawn, size: parseFloat(getComputedStyle(text).fontSize), widest };
+        });
+        for (const size of [2, 3]) {
+          await withTextSize(page, size, () => inWindows(page, [320, 390], async (width) => {
+            let is;
+            await until(async () => {
+              is = await look();
+              // Beneath the round picture it has the page's line, without the sides of page and card.
+              const atLeast = Math.min(size * 15, (0.85 * (width - 64)) / is.widest);
+              return is.lines.join("") === email && is.lines.slice(0, -1).every((line) => /[@.-]$/.test(line)) && is.size >= atLeast;
+            }, { timeout: 5000 }).catch(() => assert.fail(`${email}, ${size} times, in ${width} points: ${JSON.stringify(is)}`));
+          }));
+        }
+        assert.equal(await address.evaluate((text) => __given(text).accessibilityLabel), email, "what VoiceOver says");
+        await withTextSize(page, 3, () => shot(`address-${email.length}`));
+        // The signs that mark these places are there and nowhere else: not on Profile, and not in
+        // a message, whose address staff answer to.
+        await openPart(page, "Profile");
+        await page.evaluate(() => globalThis.__app.open.contact());
+        assert.equal(await on(page, "Contact").getByLabel(copy.contact.email, { exact: true }).inputValue(), email);
+        const marked = await page.evaluate(() =>
+          [...document.querySelectorAll("#root *")].filter((element) => [element.value, ...[...element.childNodes].map(({ data }) => data)].some((text) => String(text).includes("\u200B"))).map(({ textContent }) => textContent.replace(/\u200B/g, "")));
+        assert.deepEqual(marked, [email]);
+        await close(page).click();
+        await signOut(page);
+      }
+    }],
+
     ["with text twice as large the pages and a short message over them still fit", async ({ page, people, uid, shot }) => {
       await changeAccount(uid.second, { emailVerified: false });
       await signIn(page, people.second);
@@ -1408,14 +1461,6 @@ module.exports = {
       // moment later, and what it still shows from the one before must not pass.)
       const stands = (width) => until(async () => (await isBeneath()) === (width < 820), { what: `the name ${width < 820 ? "beneath" : "beside"} the picture in a window of ${width}` });
       await withTextSize(page, 1.5, () => inWindows(page, [820, 320, 820, 390, 820, 440], stands));
-      // The address grows only as far as its longest word fits on a line: this one goes on after a hyphen.
-      const address = on(page, "Account").getByText(people.second.email, { exact: true });
-      const linesOfAddress = () => address.evaluate((text) => {
-        const all = document.createRange();
-        all.selectNodeContents(text);
-        return new Set([...all.getClientRects()].map(({ top }) => top)).size;
-      });
-      await withTextSize(page, 3, async () => assert.equal(await linesOfAddress(), 2));
       await withTextSize(page, 2, async () => {
         await accountRow(page, "I have verified").click();
         await toast(page, copy.account.verifyPending);

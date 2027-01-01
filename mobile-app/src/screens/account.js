@@ -16,7 +16,7 @@ import { useApp } from "../app-context";
 import { texts } from "../app-copy";
 import { Field } from "../fields";
 import { auth } from "../firebase";
-import { initialOf, lostByLogOut } from "../format";
+import { addressToShow, initialOf, lostByLogOut } from "../format";
 import { moderationCopy } from "../moderation";
 import { open } from "../nav/open";
 import { titles } from "../nav/routes";
@@ -94,10 +94,11 @@ export function LoggedOut() {
   return <Nothing action={[copy.auth.login, () => open.logIn()]}>{texts.account.loggedOut}</Nothing>;
 }
 
-// Their own picture, or the first letter of their name. An email address is one long word, and
-// grows with the phone's text size only as far as it fits on a line. Beside the picture one of
-// some 25 letters needs a window 300 points wide, times that size. So on every phone large text
-// stands beneath the picture, where it has the whole line, and on an iPad beside it.
+// Their own picture, or the first letter of their name. An email address breaks nowhere but after
+// its "@" and its dots, and grows with the phone's text size only as far as the longest part
+// between them fits on a line. Beside the picture one of some 25 letters needs a window 300
+// points wide, times that size, to stand on one line. So on every phone large text stands
+// beneath the picture, where it has the whole line, and on an iPad beside it.
 const AVATAR = 60;
 function Person({ user, name }) {
   const beneath = useWindowDimensions().width < 300 * useTextSize();
@@ -113,7 +114,7 @@ function Person({ user, name }) {
     <View style={styles.person}>
       <Pictured picture={picture} beneath={beneath}>
         <Heading beside={beside}>{name}</Heading>
-        {user.email ? <WholeWords less={2 * 16 + beside} style={type.second}>{user.email}</WholeWords> : null}
+        {user.email ? <WholeWords less={2 * 16 + beside} accessibilityLabel={user.email} style={type.second}>{addressToShow(user.email)}</WholeWords> : null}
       </Pictured>
     </View>
   );

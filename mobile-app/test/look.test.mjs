@@ -102,4 +102,6 @@ test("a heading grows with the phone's text size as long as its words stay whole
   }
   assert.ok(wholeWords("Kitchen guides", size, 335) > 2.143); // at the second of the accessibility sizes nothing holds it back
   assert.equal(wholeWords("Donaudampfschifffahrtsgesellschaft", size, 335), 1); // never smaller than it is without them
+  // A word that may break at a place, which a sign without a width marks, is two.
+  assert.equal(wholeWords("Donaudampfschiff\u200Bfahrtsgesellschaft", size, 335), wholeWords("Donaudampfschiff fahrtsgesellschaft", size, 335));
 });
