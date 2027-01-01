@@ -201,6 +201,69 @@ final class SwipeTests: XCTestCase {
     XCTAssertEqual((question.value as? String)?.lowercased(), "the ", "iOS corrects nothing in Ask either")
   }
 
+  // An answer comes while the keyboard is still open, and so does the request that is put
+  // together by questions, as the last of them is answered in writing. What stands under
+  // either, a guide to read or the button that fills in the form, is pressed right then. The
+  // keyboard may not lie over what opens, and back in Ask all is at rest: the keyboard is
+  // closed, and the field stands on the tabs.
+  @MainActor
+  func testWhatAskLeadsToIsFreeOfItsKeyboard() throws {
+    let app = start()
+    continueAfterFailure = true // so that one run tells all that is wrong
+    let tab = app.buttons["tab-Ask"]
+    let page = app.descendants(matching: .any)["screen-Ask"].firstMatch
+    let field = app.textViews.firstMatch
+    let keyboard = app.keyboards.firstMatch
+    let key = keyboard.buttons.matching(NSPredicate(format: "label ==[c] 'send'")).firstMatch
+
+    @MainActor func says(_ text: String) throws {
+      if !keyboard.exists { field.tap() }
+      try needs(keyboard.waitForExistence(timeout: 5), "the field opens no keyboard")
+      field.typeText(text)
+      key.tap()
+    }
+    @MainActor func presses(_ name: String) throws {
+      let button = app.buttons[name].firstMatch
+      try needs(button.waitForExistence(timeout: 15), "there is no \"\(name)\" to press")
+      sleep(1) // here and below: until nothing moves any more
+      button.tap()
+    }
+    @MainActor func isAtRest(_ after: String) throws {
+      try needs(page.waitForExistence(timeout: 15), "\(after) Ask is not there again")
+      sleep(2)
+      XCTAssertFalse(keyboard.exists, "\(after) the keyboard is open again")
+      XCTAssertEqual(tab.frame.minY - field.frame.maxY, 9, accuracy: 1, "\(after) the field does not stand on the tabs")
+    }
+
+    tab.tap()
+    try needs(field.waitForExistence(timeout: 15), "Ask has no field")
+    try says("How long does a kitchen take?")
+    let link = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Read: How long a kitchen remodel really takes")).firstMatch
+    try needs(link.waitForExistence(timeout: 30), "the answer names no guide")
+    sleep(1)
+    link.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.3)).tap()
+    try needs(page.waitForNonExistence(timeout: 15), "the guide does not open")
+    XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5), "Ask's keyboard lies over the guide")
+    draw(from: 0, to: 0.9, in: app)
+    try isAtRest("back from the guide")
+
+    try presses("Help me describe my project")
+    try presses("Kitchen")
+    try says("M4K")
+    try presses("As soon as possible")
+    try presses("$25,000 to $75,000")
+    try says("New cabinets and a longer counter.")
+    try presses("Use this request")
+    let close = app.buttons["Close"].firstMatch
+    try needs(close.waitForExistence(timeout: 15), "the form does not open")
+    XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5), "Ask's keyboard lies over the form")
+    sleep(1)
+    try takePicture("ask-request-form")
+    close.tap()
+    try isAtRest("once the form is closed")
+    try takePicture("ask-request")
+  }
+
   // Where Ask's field stands, in its tab and in the request's sheet. No other check can tell:
   // the web build has no keyboard, and no picture shows the bar by which an iPhone is left.
   // Closed it stands on the tabs, or above that bar, and with the keyboard open right on that,
