@@ -74,7 +74,9 @@ export function createAsk({ call, now, later }) {
   function finish(mine, next, reply) {
     if (mine !== turn) return;
     turn = null;
-    flow = next;
+    // A request that was taken into its form while this was on its way is over. One that still
+    // asks for something goes on: its question stands under this reply.
+    flow = mine.filled && next?.ask === "done" ? null : next;
     // A step of the request, or the request itself: not part of what a model is told later.
     const local = reply.topic !== "model" && Boolean(flow?.ask || reply.draft);
     store.set((held) => ({ ...held, messages: [...held.messages, { from: "bot", ...reply, local }], busy: false, writing: "" }));
@@ -225,10 +227,12 @@ export function createAsk({ call, now, later }) {
       else if (!isOpen(flow)) say(text.starters[0]);
     },
     setInput: (input) => store.set((held) => ({ ...held, input })),
-    // The request that was put together here is in its form by now.
+    // The request that was put together here is in its form by now. That is said once, also
+    // where the button was pressed twice.
     filledIn() {
       flow = null;
-      store.set((held) => ({ ...held, messages: [...held.messages, { from: "bot", text: text.filled }] }));
+      if (turn) turn.filled = true;
+      store.set((held) => (held.messages.at(-1).text === text.filled ? held : { ...held, messages: [...held.messages, { from: "bot", text: text.filled }] }));
     },
     // The next person begins a new one, and nothing that is on its way comes into it. (The
     // service goes on resting, if it does.)

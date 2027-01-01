@@ -459,6 +459,30 @@ test("a filled-in form ends the request, and the conversation says so", async ()
   assert.equal(phone.now().messages.length, length);
 });
 
+test("a form filled in while an answer is on its way ends the request too, and is spoken of once", async () => {
+  const phone = onPhone();
+  phone.requestUpTo("description");
+  phone.says("New cabinets and a longer counter");
+  phone.say("How long does a permit take?");
+  phone.filledIn();
+  phone.filledIn(); // the button was pressed twice
+  assert.equal(phone.now().messages.filter((message) => message.text === text.filled).length, 1);
+  await phone.calls[0].answers("Two to eight weeks.");
+  // What the phone answers from then on belongs to the conversation again.
+  phone.says("Thank you");
+  assert.deepEqual([phone.last().text, phone.last().local], [text.welcome, false]);
+
+  // A new request has been begun since, and the form is filled in from the one above: the
+  // question that stands under the answer is open, and what is said to it stays on the phone.
+  phone.requestUpTo("postal");
+  phone.say(permits);
+  phone.filledIn();
+  await phone.calls[1].answers("Mostly yes.");
+  assert.ok(phone.last().text.endsWith(text.askPostal), phone.last().text);
+  phone.says("My house is on Birchmount Road in Scarborough");
+  assert.deepEqual([phone.calls.length, phone.last().text], [2, text.postalRetry]);
+});
+
 // ------------------------------------------------- without the service
 
 test("after a failure the phone answers, says why once, and rests", async () => {
