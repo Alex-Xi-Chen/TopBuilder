@@ -14,8 +14,8 @@ const { copy } = require("../../src/web/content.js");
 const { REVIEW_DAYS } = require("../../src/web/reviews.js");
 const { completedOf, DAY, drafts, jobPlan, NOW, requestPlan, seed, seedRequests, stored, titleOf } = require("./data.cjs");
 const {
-  appHolds, appTab, awayAndBack, card, close, countLoads, dialog, fillReview, forRequests, forReviews, fromStorage, goToLists, groupsShown, hurry, leftAtThat,
-  lines, liteRead, loadsInVain, lose, notLoaded, openReviews, passTime, pullDown, quietly, sendReview, shown, signIn, signOut, toast,
+  appHolds, appTab, awayAndBack, card, close, countLoads, dialog, fillReview, forRequests, forReviews, fromStorage, goToLists, groupsShown, hurry, isPulled,
+  leftAtThat, lines, liteRead, loadsInVain, lose, notLoaded, on, openPart, openReviews, passTime, pullDown, quietly, sendReview, shown, signIn, signOut, toast,
   toAuth, toFirestore, until, withBadge, writeButton,
 } = require("./page.cjs");
 
@@ -40,10 +40,10 @@ const howFar = (service, done) => (done ? copy.checklists.progress(done, checkli
 const rowOf = (page, service, done) => page.locator(shown("Checklists")).getByRole("button", { name: `${copy.serviceShort[service]}, ${howFar(service, done)}`, exact: true });
 const inUse = (page, service, done, next = checklists[service].stages[0][0]) =>
   page.locator(shown("Home")).getByRole("button", { name: `${texts.checklists.title(copy.serviceShort[service])}, ${howFar(service, done)}, ${texts.home.next(next)}`, exact: true }).waitFor();
-const toRequests = (page) => openTab(page, copy.account.messages);
-const toReviews = (page) => openTab(page, copy.account.reviews);
-// To another tab, and back to what Account showed. One that loads nothing: Home would
-// bring the lists as well.
+const toRequests = (page) => openPart(page, "Requests");
+const toReviews = (page) => openPart(page, "Reviews");
+// To another tab, and back to the page that was open in Account's. One that loads nothing:
+// Home would bring the lists as well.
 async function lookAway(page) {
   await openTab(page, copy.nav.guides);
   await openTab(page, copy.nav.account);
@@ -84,7 +84,7 @@ module.exports = {
         const [asked, failed] = await Promise.all([
           page.waitForRequest((sent) => forRequests(sent, new URL(sent.url()))).then(() => Date.now()),
           notLoaded(page, "requests", { timeout: 20000 }).then(() => Date.now()),
-          signIn(page, people.homeowner),
+          signIn(page, people.homeowner).then(() => toRequests(page)),
         ]);
         assert.ok(failed - asked > 9000, `given up after ${failed - asked} ms`);
         await page.getByText(copy.account.messagesFailed, { exact: true }).waitFor();
@@ -120,6 +120,7 @@ module.exports = {
       net.hold = forRequests;
       try {
         await signIn(page, people.homeowner);
+        await toRequests(page);
         await until(() => net.held.length > 0, { what: "the requests to be asked for" });
         await awayAndBack(page);
       } finally {
@@ -134,6 +135,7 @@ module.exports = {
       net.fail = toFirestore;
       try {
         await signIn(page, people.homeowner);
+        await toRequests(page);
         await leftAtThat(page);
         // Three looks, each as soon as the one more of the last has failed.
         for (let look = 0; look < 3; look += 1) {
@@ -154,15 +156,13 @@ module.exports = {
       await toReviews(page);
       await groupsAre(page, jobs);
       await toRequests(page);
+      await requestsAre(page, planned);
       const loads = countLoads(page);
       try {
-        // The reviews are loaded as well, for the count on their tab. Nothing is
-        // said of them on a page that does not show them.
-        net.fail = forReviews;
-        await loadsInVain(page, "reviews", () => pullDown(page));
-        await page.waitForTimeout(500);
-        assert.equal(loads.requests, 1);
-        assert.deepEqual(await page.getByRole("alert").allInnerTexts(), []);
+        // Its own list, and no other. (Account's first page loads the reviews: account.cjs.)
+        await pullDown(page);
+        await until(async () => loads.requests > 0 && !(await isPulled(page)), { what: "the page to go back up" });
+        assert.deepEqual(loads, { requests: 1, reviews: 0 });
         net.fail = toFirestore;
         await pullDown(page);
         await toast(page, copy.account.messagesFailed);
@@ -250,7 +250,7 @@ module.exports = {
       await openReviews(page);
       const published = [copy.reviews.publishedTitle, ["job-published"]];
       const waiting = (...ids) => [copy.reviews.waitingTitle, ids];
-      const counted = (n) => page.getByRole("tab", { name: withBadge(copy.account.reviews, n), exact: true }).waitFor();
+      const counted = (n) => page.getByRole("tab", { name: withBadge(copy.nav.account, n), exact: true }).waitFor();
       await groupsAre(page, [waiting("job-write", "job-hidden"), published, [live.closedTitle, ["job-closed"]], jobs[1]]);
       await counted(2);
       const onProfile = card(page, "job-published").getByText(live.onProfile, { exact: true });
@@ -274,6 +274,7 @@ module.exports = {
       // Not only out of sight: whatever shows them reads the store.
       assert.deepEqual(await page.evaluate(() => globalThis.__app.requests()), { uid: null, status: "idle", items: [], loadedAt: 0 });
       await signIn(page, people.second);
+      await toRequests(page);
       await requestsAre(page, [another.message]);
       for (const text of [later.message, ...planned]) assert.equal(await appHolds(page, text), false, text);
     }],
@@ -328,13 +329,11 @@ module.exports = {
     }],
 
     ["a name still being saved is not the next person's", async ({ page, net, people, uid }) => {
-      const account = page.locator(shown("Account"));
-      await appTab(page, copy.nav.account).click();
-      await appTab(page, copy.account.profile).click();
-      await account.getByLabel(copy.account.name, { exact: true }).fill("Late Tester");
+      await openPart(page, "Profile");
+      await on(page, "Profile").getByLabel(copy.account.name, { exact: true }).fill("Late Tester");
       net.hold = (sent, url) => toAuth(sent, url) && url.pathname.endsWith("accounts:update");
       try {
-        await account.getByRole("button", { name: copy.account.saveProfile, exact: true }).click();
+        await on(page, "Profile").getByRole("button", { name: copy.account.saveProfile, exact: true }).click();
         await until(() => net.held.length > 0, { what: "the name to be sent" });
         await signOut(page);
         await signIn(page, people.second);
@@ -345,7 +344,7 @@ module.exports = {
       }
       await page.waitForTimeout(1500);
       assert.deepEqual(await page.getByRole("alert").allInnerTexts(), [], "nobody is told whose it is not");
-      await account.getByRole("heading", { name: people.second.name, exact: true }).waitFor();
+      await on(page, "Account").getByRole("heading", { name: people.second.name, exact: true }).waitFor();
       assert.equal((await stored("users", uid.second)).name, people.second.name);
     }],
 

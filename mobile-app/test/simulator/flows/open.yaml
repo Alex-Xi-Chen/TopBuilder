@@ -23,10 +23,11 @@ appId: com.topbuilderhome.app
     file: parts/log-in.yaml
     env:
       WHO: planning
+- tapOn: "Your requests"
 - extendedWaitUntil:
     visible: "Replied"
     timeout: 30000
-- assertVisible: "Sent"
+- assertVisible: "Sent .*"
 
 # The assistant: the stand-in gives this answer to every question.
 - tapOn:

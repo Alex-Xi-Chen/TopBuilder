@@ -12,7 +12,7 @@ import { account, checklists, messages, requests } from "../stores";
 import { useStore } from "../stores/use-store";
 import { useTextSize } from "../text-size";
 import { colors, LARGE_TEXT_SCALE, radius, type } from "../theme";
-import { Bar, Button, Group, HouseDrawing, Icon, Row, Screen, Text, WholeWords } from "../ui";
+import { Bar, Button, Group, HouseDrawing, Icon, Loading, Row, Screen, Text, WholeWords } from "../ui";
 import { copy } from "../web/content";
 import { guides } from "../web/guides";
 import { TourCard } from "./tour";
@@ -158,16 +158,6 @@ function YourChecklist({ list }) {
   );
 }
 
-// In a group whose rows are on their way: as tall as a row with two lines, so that as
-// little as possible moves when they come.
-function Loading({ children }) {
-  return (
-    <View style={styles.loading}>
-      <Text style={type.second}>{children}</Text>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   page: { gap: 24 },
   // No wider, so that the orange block is on the first screen of the smallest iPhone too.
@@ -177,7 +167,6 @@ const styles = StyleSheet.create({
   matchTitle: type.heading,
   matchDetail: { ...type.second, color: colors.ink },
   progress: { gap: 8 },
-  loading: { minHeight: 68, justifyContent: "center", paddingHorizontal: 16, paddingVertical: 12 },
   // The button stands beside the words where there is room for both.
   problem: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 12, rowGap: 10, paddingHorizontal: 16, paddingVertical: 12 },
   problemText: { flexGrow: 1, flexShrink: 1 },

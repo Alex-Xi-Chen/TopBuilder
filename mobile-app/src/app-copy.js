@@ -82,6 +82,8 @@ export const texts = {
     about: "About",
     loggedOut: "You are logged out.",
     logOutTitle: "Log out?",
+    nameMissing: "Enter your name.",
+    delete: "Delete account",
   },
   pros: {
     // The website's step says "below", where its form is; the app's is in the sheet.

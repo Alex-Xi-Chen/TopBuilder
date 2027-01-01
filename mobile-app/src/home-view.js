@@ -2,22 +2,18 @@
 // which rows they have, and the words in them. The screen (screens/home.js) only draws
 // it. No React in here, so that the tests can run it (test/home-view.test.mjs).
 import { texts } from "./app-copy.js";
-import { formatDate, howFar, plain, serviceLabel } from "./format.js";
+import { formatDate, howFar, plain, requestWords, serviceLabel } from "./format.js";
 import { guidesOf, startHere } from "./guide-search.js";
 import { jobsToReview } from "./review-writing.js";
 import { listInUse, nextItem, progress } from "./stores/checklists.js";
 import { copy } from "./web/content.js";
-import { reviewDeadline, toMillis } from "./web/reviews.js";
+import { reviewDeadline } from "./web/reviews.js";
 
 const { home, sending } = texts;
 
 const TO_DO = 3; // rows at most
 const REQUESTS = 2;
 const GUIDES = 3;
-
-// Staff type jobs, and change a request, by hand: a status can be any text.
-const statuses = new Map(Object.entries(copy.account.status));
-const SENT = copy.account.status.new;
 
 // A review to write. On its way it is nothing to do, whatever happened before.
 function toDoRow({ job, role }, { sending: onTheirWay }, unsent) {
@@ -29,15 +25,9 @@ function toDoRow({ job, role }, { sending: onTheirWay }, unsent) {
   return { jobId: job.id, title: home.review(name), detail };
 }
 
-function requestRow({ id, service, status, createdAt }) {
-  const date = formatDate(toMillis(createdAt));
-  const state = statuses.get(status) || SENT;
-  return {
-    id,
-    title: serviceLabel(service) || copy.account.matchRequest,
-    detail: date && home.sent(date),
-    status: date && state === SENT ? "" : state, // the line with the date says that already
-  };
+function requestRow(request) {
+  const { title, sent, status } = requestWords(request);
+  return { id: request.id, title, detail: sent, status };
 }
 
 // The list in use, null for none, or "loading" while the phone has not said yet.

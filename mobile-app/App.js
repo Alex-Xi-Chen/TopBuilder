@@ -12,13 +12,13 @@ import { AppContext, BegunRequest } from "./src/app-context";
 import { onReturnToForeground } from "./src/foreground";
 import { plain } from "./src/format";
 import { canOpen, LONGEST } from "./src/opening";
-import { account, checklists, conversation, messages, requests } from "./src/stores";
+import { account, checklists, messages, onClearForms, requests } from "./src/stores";
 import { useStore } from "./src/stores/use-store";
 import { colors, fontFiles } from "./src/theme";
 import { Button, iconFont, P, QuestionHost } from "./src/ui";
 import { ReviewsProvider, useReviewDrafts, useReviews } from "./src/reviews-store";
 import { Navigator } from "./src/nav/navigator";
-import { onRequest, open } from "./src/nav/open";
+import { onRequest } from "./src/nav/open";
 import { newMatch } from "./src/screens/match";
 
 class AppErrorBoundary extends React.Component {
@@ -46,7 +46,7 @@ class AppErrorBoundary extends React.Component {
 }
 
 function TopBuilderApp() {
-  const { ready: authReady, user, uid, version: userVersion, profile } = useStore(account.store);
+  const { ready: authReady, user, version: userVersion, profile } = useStore(account.store);
   const reviews = useReviews();
   const reviewDrafts = useReviewDrafts();
   const [match, setMatch] = useState(newMatch);
@@ -59,27 +59,18 @@ function TopBuilderApp() {
   const [prosDraft, setProsDraft] = useState({});
   const [authDraft, setAuthDraft] = useState({});
 
-  // The forms held here start again empty when the account signed in signs
-  // out (or is deleted), or another signs in after it: what one person typed
-  // is not shown to the next. That takes in the request form, with the name
-  // and email the account filled in and a request sent (its done screen shows
-  // the email), and the conversation with the assistant, with a text not sent and
-  // an answer still on its way. The tabs start again at their first screens, so
-  // that nothing a page holds itself (a password, a search) stays either, in front
-  // or under another. Signing in from signed out keeps it all, as the same person
-  // usually does both.
-  const draftsOf = useRef(null);
-  useEffect(() => {
-    if (draftsOf.current && draftsOf.current !== uid) {
-      setContactDraft({});
-      setProsDraft({});
-      setAuthDraft({});
-      setMatch(newMatch());
-      conversation.clear();
-      open.startAgain();
-    }
-    draftsOf.current = uid;
-  }, [uid]);
+  // They all start again empty once their person has logged out, or another is there (see
+  // stores/index.js). That takes in a request that was sent: its last page shows the email.
+  useEffect(
+    () =>
+      onClearForms(() => {
+        setContactDraft({});
+        setProsDraft({});
+        setAuthDraft({});
+        setMatch(newMatch());
+      }),
+    [],
+  );
 
   // What opening the request form does to its draft (see `open` in
   // nav/open.js): a finished request starts over, a draft in progress keeps

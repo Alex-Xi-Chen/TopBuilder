@@ -1,0 +1,43 @@
+# Reviews, pulled down once, and a contractor's profile, for the homeowner who has jobs. A
+# contractor and reviews are on these pages, if only made-up ones. So there is no picture of
+# them, and of a step that fails only its kind is told (see run.cjs).
+appId: com.topbuilderhome.app
+---
+- runFlow: parts/start.yaml
+- runFlow:
+    file: parts/log-in.yaml
+    env:
+      WHO: homeowner
+- extendedWaitUntil:
+    visible: "Reviews, 2 reviews to write"
+    timeout: 30000
+- tapOn: "Reviews, 2 reviews to write"
+- extendedWaitUntil:
+    visible: "Waiting for your review"
+    timeout: 30000
+- waitForAnimationToEnd
+- swipe:
+    start: "50%, 35%"
+    end: "50%, 85%"
+    duration: 800
+- waitForAnimationToEnd
+- assertVisible: "Waiting for your review"
+- assertNotVisible: "Not refreshed.*"
+
+# The contractor of the first job. (Scrolled until what stands below the name is in sight, so
+# that the name does not lie beneath the tabs.)
+- scrollUntilVisible:
+    element: "Kitchen remodel.*"
+    timeout: 60000
+- tapOn: "Test Contractor Co\\."
+- extendedWaitUntil:
+    visible: "Send a request"
+    timeout: 30000
+- scrollUntilVisible:
+    element: ".*Second T\\., .*" # the older of its two reviews, by who wrote it
+    timeout: 60000
+- tapOn:
+    id: tab-Account
+- extendedWaitUntil:
+    visible: "Reviews, 2 reviews to write"
+    timeout: 15000

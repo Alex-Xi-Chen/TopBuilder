@@ -8,6 +8,7 @@ const assert = require("node:assert/strict");
 const { texts } = require("../../src/app-copy.js");
 const { serviceAddress } = require("../../src/assistant-service.js");
 const { moderationCopy } = require("../../src/moderation.js");
+const { titles } = require("../../src/nav/routes.js");
 const { writeCopy } = require("../../src/review-writing.js");
 const { copy } = require("../../src/web/content.js");
 const { AUTH, FIRESTORE, jobPlan, PASSWORD, titleOf } = require("./data.cjs");
@@ -210,9 +211,8 @@ async function linesWrap(page) {
 // what they fall short of below. They stay as they were, and go with those screens.
 const chip = { borderWidth: 1.5, paddingHorizontal: 14, paddingVertical: 6 };
 const question = { gap: 12, paddingVertical: 16 }; // in Help
-const report = { minHeight: 44, marginTop: -10, marginBottom: -12 }; // under a review
 const oldTick = { gap: 12, paddingVertical: 2 };
-const OLD = { breaks: [chip, question, report], low: [chip, oldTick] };
+const OLD = { breaks: [chip, question], low: [chip, oldTick] };
 
 // What a picture of the web build does not show, as its text grows only while a step has it
 // so (withTextSize) and never shrinks, or what is easily overlooked in one. Asked of all that
@@ -223,8 +223,7 @@ const OLD = { breaks: [chip, question, report], low: [chip, oldTick] };
 //           leave out its last line (withRoom in src/theme.js)
 //   breaks  a heading, or what a button, a row or a choice says first, that may grow with
 //           the phone's text size until a word no longer fits on a line and breaks in the
-//           middle (WholeWords in src/ui.js). A row's second line may. What is a link is
-//           not asked, so the rows of 1.2.0 (ListLink) are not either: they still break
+//           middle (WholeWords in src/ui.js). A row's second line may, and so may a link
 //   broken  one of the same with a word in two lines at the text size it has now, as its line
 //           has less room than the app reckoned with. For this they are all set in the widest
 //           of the app's fonts, by which it reckons (wholeWords in src/theme.js), as this
@@ -512,6 +511,14 @@ async function onScreen(locator) {
   return box.y >= bar && box.y + box.height <= Math.min(tabs, button ?? tabs);
 }
 
+// Waits until `box` is at the top of its page: as far below the bar as the first part of a
+// page is, where one begins that was opened for this card.
+const isAtTheTop = (page, box) =>
+  until(async () => {
+    const place = await box.boundingBox();
+    return place && Math.abs(place.y - (await measure(page)).bar - 20) < 2;
+  }, { timeout: 5000, what: "the card at the top of the page" });
+
 // The text of the page in front, by lines, without the bars, and without its icons,
 // which are signs of a font. It is read at once, or there are no lines: the page may have
 // been left since it was the one in front, and would be waited for in vain.
@@ -541,9 +548,10 @@ const day = (page, ms) => page.evaluate((time) => new Intl.DateTimeFormat("en-CA
 const fromStorage = (page, key) => page.evaluate((name) => JSON.parse(localStorage.getItem(name) || "null"), key);
 
 const literally = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-// A tab, with or without its badge.
+// A tab, and a row of Account's first screen, each with or without its badge.
 const appTab = (page, name) => page.getByRole("tab", { name: new RegExp(`^${literally(name)}(,|$)`) });
-// A tab's name with its badge, as toWrite in src/review-parts.js says it (that
+const accountRow = (page, name) => on(page, "Account").getByRole("button", { name: new RegExp(`^${literally(name)}(,|$)`) });
+// Their name with the badge, as toWrite in src/review-parts.js says it (that
 // file draws, so Node does not load it).
 const withBadge = (name, n) => `${name}, ${n === 1 ? "1 review to write" : `${n} reviews to write`}`;
 // The bar's way back, which is a link in the web build; its name says where to,
@@ -561,14 +569,12 @@ async function searchField(page, words) {
   return field;
 }
 const dialog = (page, title) => page.getByRole("alertdialog", { name: title, exact: true });
-// A row that opens a screen (ListLink in src/ui.js).
-const listLink = (page, title) => page.getByRole("link", { name: title, exact: true });
 // Report under each review the viewer did not write, whoever wrote it.
 const reportButtons = (scope) => scope.getByRole("button", { name: new RegExp(`^${literally(moderationCopy.reportLabel("NAME")).replace("NAME", ".+")}$`) });
 const writeButton = (page, jobId) => page.getByRole("button", { name: `${copy.reviews.write}: ${titleOf(jobId)}`, exact: true });
 
-// A job's card on Account → Reviews: the box around its title.
-const card = (page, jobId) => page.locator("div").filter({ has: page.getByRole("heading", { name: titleOf(jobId), exact: true }) }).last();
+// A job's card on Reviews: the largest box around its title that has no other heading.
+const card = (page, jobId) => page.getByRole("heading", { name: titleOf(jobId), exact: true }).locator('xpath=ancestor::div[count(.//*[@role="heading"])=1][last()]');
 
 // Waits for the short message, which VoiceOver says as well.
 async function toast(page, text) {
@@ -580,7 +586,7 @@ async function toast(page, text) {
 
 const groupTitles = [copy.reviews.waitingTitle, live.sentTitle, copy.reviews.publishedTitle, live.closedTitle, live.upcomingTitle];
 
-// The groups on Account → Reviews, in the order shown, each with its jobs' ids.
+// The groups on Reviews, in the order shown, each with its jobs' ids.
 async function groupsShown(page) {
   const titles = new Map(Object.keys(jobPlan).map((id) => [titleOf(id), id]));
   const groups = [];
@@ -601,6 +607,13 @@ async function openAccount(page) {
   await tab.click();
   await tab.click();
   await back(page).waitFor({ state: "detached" });
+}
+
+// One of the three pages that Account's first screen leads to.
+async function openPart(page, name) {
+  await openAccount(page);
+  await accountRow(page, titles[name]).click();
+  await isAt(page, "AccountTab", ["Account", name]);
 }
 
 // The first page of Checklists, whatever is open there: that tab, and pressed once more if it
@@ -642,38 +655,55 @@ const pullDown = async (page) =>
   });
 const isPulled = async (page) => (await scrollView(await inFront(page))).evaluate(({ props }) => props.refreshControl.props.refreshing);
 
-async function signIn(page, person) {
-  await openAccount(page);
-  await page.getByRole("button", { name: copy.auth.login, exact: true }).click();
+// The web build tells a part how large it is, and once more only when that has changed. A phone
+// tells it of every new place as well: this does so for all that is on the page in front.
+const tellPlaces = async (page) =>
+  (await inFront(page)).evaluate((screen) => {
+    for (const part of screen.querySelectorAll("*")) {
+      const [own, around] = [part, part.parentElement].map((box) => box.getBoundingClientRect());
+      __given(part).onLayout?.({ nativeEvent: { layout: { x: own.left - around.left, y: own.top - around.top, width: own.width, height: own.height } } });
+    }
+  });
+
+// Logs in from the page in front, which has a button for it.
+async function logIn(page, person) {
+  await (await inFront(page)).getByRole("button", { name: copy.auth.login, exact: true }).click();
   const form = page.locator(shown("LogIn"));
   await form.getByLabel(copy.auth.email, { exact: true }).fill(person.email);
   await form.getByLabel(copy.auth.password, { exact: true }).fill(PASSWORD);
   await form.getByRole("button", { name: copy.auth.login, exact: true }).click();
-  await appTab(page, copy.account.profile).waitFor();
-  await page.getByRole("heading", { name: person.name, exact: true }).waitFor();
+  await form.waitFor({ state: "detached" });
+}
+
+// From Account, until their name stands there.
+async function signIn(page, person) {
+  await openAccount(page);
+  await logIn(page, person);
+  await on(page, "Account").getByRole("heading", { name: person.name, exact: true }).waitFor();
 }
 
 // Log out asks first.
 async function signOut(page) {
   await openAccount(page);
-  await appTab(page, copy.account.profile).click();
-  await page.getByRole("button", { name: copy.account.signOut, exact: true }).click();
+  await accountRow(page, copy.account.signOut).click();
   await dialog(page, texts.account.logOutTitle).getByRole("button", { name: copy.account.signOut, exact: true }).click();
-  await page.getByRole("button", { name: copy.auth.login, exact: true }).waitFor();
+  await accountRow(page, copy.auth.login).waitFor();
 }
 
-// The type of project that is chosen on the first page of the request, by its name. The web
-// build does not say which one is; a phone is told.
+// The type of project that is chosen on the first page of the request, by its name, if one is.
+// The web build does not say which; a phone is told.
 const typeChosen = (page) =>
-  on(page, "RequestProject").getByRole("radio").evaluateAll((all) => all.find((one) => __given(one).accessibilityState?.checked)?.innerText.split("\n")[0]);
+  on(page, "RequestProject").getByRole("radio").evaluateAll(
+    (all, types) => all.filter((one) => __given(one).accessibilityState?.checked).map((one) => one.innerText.split("\n")[0]).find((name) => types.includes(name)),
+    Object.values(copy.services),
+  );
 
 async function openReviews(page) {
-  await openAccount(page);
-  await appTab(page, copy.account.reviews).click();
+  await openPart(page, "Reviews");
   await until(async () => {
     const listed = await lines(page);
     return !listed.includes(live.reviewsLoading) && (listed.includes(copy.reviews.empty) || listed.includes(live.loadFailed) || listed.some((line) => groupTitles.includes(line)));
-  }, { what: "Account → Reviews to load" });
+  }, { what: "Reviews to load" });
 }
 
 async function fillReview(page, side, { rating, scores, text }) {
@@ -754,9 +784,9 @@ const hurry = (page, ms) =>
   }, ms);
 
 module.exports = {
-  accountOf, appHolds, appTab, awayAndBack, back, bar, bodyOf, camera, card, close, colorAt, connect, countLoads, day, dialog, filled, fillReview, forRequests,
-  forReviews, fromStorage, goToLists, grounds, groupsShown, hurry, iconSizes, inFront, inWindows, isAt, isPulled, left, leftAtThat, lines, listLink, liteRead,
-  loadsInVain, lose, measure, notLoaded, offset, on, onScreen, openAccount, openReviews, pageShows, passTime, pullDown, quietly, readsSettled, reportButtons, rest,
-  rgb, says, scrollTo, scrollView, searchField, sendReview, shown, showProps, signIn, signOut, toast, toAssistant, toAuth, toFirestore, toTop, typeChosen, until,
+  accountOf, accountRow, appHolds, appTab, awayAndBack, back, bar, bodyOf, camera, card, close, colorAt, connect, countLoads, day, dialog, filled, fillReview, forRequests,
+  forReviews, fromStorage, goToLists, grounds, groupsShown, hurry, iconSizes, inFront, inWindows, isAt, isAtTheTop, isPulled, left, leftAtThat, lines, liteRead,
+  loadsInVain, logIn, lose, measure, notLoaded, offset, on, onScreen, openAccount, openPart, openReviews, pageShows, passTime, pullDown, quietly, readsSettled, reportButtons, rest,
+  rgb, says, scrollTo, scrollView, searchField, sendReview, shown, showProps, signIn, signOut, tellPlaces, toast, toAssistant, toAuth, toFirestore, toTop, typeChosen, until,
   view, withBadge, withTextSize, writeButton,
 };

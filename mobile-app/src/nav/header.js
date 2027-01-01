@@ -46,7 +46,7 @@ export const ground = (color) => ({ contentStyle: { backgroundColor: color }, he
 // title lies the page's colour, or the words of the page can be read through it.
 // Nothing lies behind the large one: with a colour there it is not to be seen
 // from iOS 26 on.
-export const largeTitle = (color = theme.colors.card) => ({
+export const largeTitle = (color) => ({
   headerLargeTitleEnabled: true,
   headerLargeStyle: { backgroundColor: "transparent" },
   ...ground(color),

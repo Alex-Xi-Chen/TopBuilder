@@ -175,9 +175,13 @@ export const open = {
   },
   // Every tab at its first screen, Account shown. The screen that holds the
   // tabs stays the same one, or the whole app would slide in like a new page.
+  // Where there are no tabs, as on the logo while the app opens, they will begin
+  // like that anyway.
   startAgain() {
+    const stack = tabsRoute()?.state?.key;
+    if (!stack) return;
     actions.closeSheet();
-    dispatch(CommonActions.reset({ index: tabs.length - 1, routes: tabs.map(({ tab }) => ({ name: tab })) }), tabsRoute().state.key);
+    dispatch(CommonActions.reset({ index: tabs.length - 1, routes: tabs.map(({ tab }) => ({ name: tab })) }), stack);
   },
 };
 

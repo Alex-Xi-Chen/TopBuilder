@@ -214,7 +214,7 @@ Signed out                              Signed in
 - **Verify your email** keeps its text and its two buttons (Resend email, I have verified).
 - **Blocked people** ("Blocked people (2)", "Their reviews are hidden on this phone.", Unblock all with its question) is here for everyone, signed in or not. It is no longer repeated in Profile.
 - **Log out** is a row of its own near the end; it asks first.
-- **Your requests**: one card per request with the project type, status, "Sent {date}" and the text (up to six lines); an older request sent to a named contractor also says "Request to {name}". Empty: "Requests you send appear here." with "Get matched". Failed: today's text with "Try again". Pull to refresh.
+- **Your requests**: one card per request with the project type, "Sent {date}" and the text (up to six lines), and beside the type "Replied" or "Quote received" once there is an answer. (A request without a date has no line for it, and says "Sent" beside the type.) An older request sent to a named contractor also says "Request to {name}". Empty: "Requests you send appear here." with "Get matched". Failed: today's text with "Try again". Pull to refresh.
 - **Reviews**: today's five groups, cards, sentences, dates, client rating and "Your public profile", in the new look. Pull to refresh. After a review has been sent from here, the list scrolls to that job's card, every time.
 - **Profile**: name with "Save profile"; email and sign-in method, which cannot be changed; "Delete account" with its note and today's steps. The name follows the account until the person has typed in the field.
 

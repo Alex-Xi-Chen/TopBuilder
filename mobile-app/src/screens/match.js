@@ -6,6 +6,7 @@ import { useApp } from "../app-context";
 import { Field, FieldError } from "../fields";
 import { labelIn } from "../format";
 import { sendDocument, displayName } from "../services";
+import { theseForms } from "../stores";
 import { useTextSize } from "../text-size";
 import { colors, LARGE_TEXT_SCALE, radius, type } from "../theme";
 import { Actions, Button, Card, H2, Icon, LinkText, Notice, Options, P, PageHead, PageTitle, Screen, SidePanel, Small, Text, Vignette } from "../ui";
@@ -135,6 +136,7 @@ export function MatchScreen() {
     const details = [`Timeline: ${labelIn(copy.match.timelines, final.timeline || "asap")}`];
     if (final.budget) details.push(`Budget: ${labelIn(copy.match.budgets, final.budget)}`);
     setSending(true);
+    const stillTheirs = theseForms();
     const result = await sendDocument("inquiries", {
       contractorId: MATCH_ID,
       contractorName: copy.match.contractorName,
@@ -146,11 +148,12 @@ export function MatchScreen() {
       message: `${final.description}\n\n${details.join("\n")}`,
       status: "new",
     });
+    if (!stillTheirs()) return;
     setSending(false);
     if (!result.ok) {
       app.toast(result.message);
       // If it is still on its way, the list is to have it once it has arrived.
-      result.arrival?.then(() => app.requestsChanged(), () => {});
+      result.arrival?.then(() => stillTheirs() && app.requestsChanged(), () => {});
       return;
     }
     // `uid`: the account the request was sent from, if any; only that account

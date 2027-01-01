@@ -2,7 +2,8 @@
 # ends in -large (see run.cjs): for somebody new from its top to its end, with a
 # list in use, whose row holds all that a row can hold, and signed in. And on the way
 # to that list Checklists, whose rows have their words beneath the drawings, and which
-# only here is longer than the screen on every phone, so that its title shrinks.
+# only here is longer than the screen on every phone, so that its title shrinks. And what
+# logging in leads past, Account, and where a request on Home leads, Your requests.
 appId: com.topbuilderhome.app
 ---
 - runFlow: parts/start.yaml
@@ -76,6 +77,10 @@ appId: com.topbuilderhome.app
     file: parts/log-in.yaml
     env:
       WHO: planning
+- tapOn: # to the top of the page
+    id: tab-Account
+- waitForAnimationToEnd
+- takeScreenshot: account-large
 - tapOn:
     id: tab-Home
 - tapOn:
@@ -85,3 +90,14 @@ appId: com.topbuilderhome.app
     timeout: 60000
 - waitForAnimationToEnd
 - takeScreenshot: home-large-signed-in
+# The second of them has its card below the first, which fills a phone's screen by itself:
+# the page opens at that card, or at its end.
+- scrollUntilVisible:
+    element: "Your checklist"
+    timeout: 60000
+- tapOn: ".*, Replied, Sent .*"
+- extendedWaitUntil:
+    visible: "Replied"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: requests-large

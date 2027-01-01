@@ -152,6 +152,9 @@ async function stored(collectionName, id) {
   return snapshot.exists() ? snapshot.data() : null;
 }
 
+// Changes fields of a document, as the website or staff do.
+const changeDocument = (collectionName, id, fields) => setDoc(doc(owner, collectionName, id), fields, { merge: true });
+
 // One person's documents. Without `email` everyone's, those of a group running
 // beside this one too: good for proving that something is nowhere.
 async function all(collectionName, email = "") {
@@ -171,11 +174,16 @@ async function authApi(endpoint, body, { asOwner = false } = {}) {
   return result;
 }
 
+// Changes an account from outside the app, as the website, a link in an email or staff do:
+// `emailVerified`, `displayName`, `photoUrl`, or `disableUser`, which ends its sign-ins the
+// next time that one of them asks for a token.
+const changeAccount = (uid, change) => authApi(`projects/${PROJECT}/accounts:update`, { localId: uid, ...change }, { asOwner: true });
+
 // Makes the person's account, with its email verified, as after the link in
 // the email. Resolves to its id.
 async function createPerson({ email, name }) {
   const { localId } = await authApi("accounts:signUp?key=test", { email, password: PASSWORD, displayName: name, returnSecureToken: true });
-  await authApi(`projects/${PROJECT}/accounts:update`, { localId, emailVerified: true }, { asOwner: true });
+  await changeAccount(localId, { emailVerified: true });
   return localId;
 }
 
@@ -187,9 +195,7 @@ async function accountExists(uid) {
 // Moves the account's last sign-in back by `ms`. The emulator takes the
 // auth_time of the tokens it issues from it, so the session signed in then:
 // the next token the app asks for says so.
-async function signedInAgo(uid, ms) {
-  await authApi(`projects/${PROJECT}/accounts:update`, { localId: uid, lastLoginAt: String(Date.now() - ms) }, { asOwner: true });
-}
+const signedInAgo = (uid, ms) => changeAccount(uid, { lastLoginAt: String(Date.now() - ms) });
 
 // Everything in both emulators goes, also what a group that is running needs.
 async function clearEmulators() {
@@ -243,14 +249,16 @@ async function seed(uids, plan = {}) {
 }
 
 // Stores a person's requests (see requestPlan) as if the app had sent them for
-// that account.
+// that account. One without `daysAgo` has no date: staff have taken it away.
 async function seedRequests({ uid, name, email }, requests) {
-  const write = ({ daysAgo, ...request }) =>
-    addDoc(collection(owner, "inquiries"), { contractorId: MATCH_ID, contractorName: copy.match.contractorName, name, email, phone: "", ...request, source: "app", createdAt: at(NOW - daysAgo * DAY), uid });
+  const write = ({ daysAgo, ...request }) => {
+    const sent = daysAgo === undefined ? {} : { createdAt: at(NOW - daysAgo * DAY) };
+    return addDoc(collection(owner, "inquiries"), { contractorId: MATCH_ID, contractorName: copy.match.contractorName, name, email, phone: "", ...request, source: "app", ...sent, uid });
+  };
   await Promise.all(requests.map(write));
 }
 
 module.exports = {
-  accountExists, all, at, AUTH, BUSINESS, clearEmulators, completedOf, createPerson, DAY, deadlineOf, drafts, FIRESTORE,
-  jobPlan, MINUTE, NOW, PASSWORD, people, PROJECT, requestPlan, seed, seedRequests, signedInAgo, stored, texts, titleOf,
+  accountExists, all, at, AUTH, BUSINESS, changeAccount, changeDocument, clearEmulators, completedOf, createPerson, DAY, deadlineOf, drafts,
+  FIRESTORE, jobPlan, MINUTE, NOW, PASSWORD, people, PROJECT, requestPlan, seed, seedRequests, signedInAgo, stored, texts, titleOf,
 };

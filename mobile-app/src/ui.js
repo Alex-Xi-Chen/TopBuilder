@@ -3,7 +3,7 @@
 // fills in is in fields.js, the short message in message-bar.js.) Then the parts
 // that only the screens of 1.2.0 use, until each of them is rebuilt.
 import React, { createContext, Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AccessibilityInfo, Alert, Image, Platform, Pressable, ScrollView, StyleSheet, Text as PlainText, useWindowDimensions, View } from "react-native";
+import { AccessibilityInfo, Alert, Image, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text as PlainText, useWindowDimensions, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRoute, useScrollToTop } from "@react-navigation/native";
 import { SvgXml } from "react-native-svg";
@@ -50,9 +50,12 @@ export const usePageMargin = () => pageMargin(useWindowDimensions().width);
 // screen. `scrollRef` gets the scroll view with two functions of its own, the only
 // ones that screens scroll with: scrollToTop({ animated }), which pressing the open
 // tab again calls too, and scrollToPlace(y, { animated }), to a place in the page's
-// content.
+// content. And openAt(y), for a page that was opened for something in it, such as one
+// card of a list: what stands at that place is as far below the bar as a page's first
+// part is, without a movement. It is called whenever that place has been laid out, also
+// when the list comes later or changes, and the page follows, until somebody has moved it.
 //
-// Both start from where the page rests at its top. That is 0 under a solid bar,
+// They start from where the page rests at its top. That is 0 under a solid bar,
 // but above it where the page begins beneath the bar, as it does under a large
 // title: at 0 the title would be a small one, with the page's first lines under
 // it. Nothing tells that offset but the scroll events, as iOS moves the page
@@ -70,12 +73,24 @@ export const usePageMargin = () => pageMargin(useWindowDimensions().width);
 // Behind all of it lies `Behind`, as a page has to be moved also beside its words.
 const LARGE_TITLE = 52; // iOS's heights of the two titles in a bar, of the small one at least
 const SMALL_TITLE = 44;
+const TOP = 20; // the room above the first part of a page
 export function Screen({ children, wide, scrollRef, searchBar = Infinity, contentStyle, onLayout, onContentSizeChange, ...rest }) {
   const { key, name } = useRoute();
   const paddingHorizontal = usePageMargin();
   const view = useRef(null);
   const seen = useRef({ rest: 0, scrolled: false, height: 0, content: 0 }).current;
   seen.searchBar = searchBar;
+  // Where a page that was opened at a place has been moved to (`openedAt`) it stays as long as
+  // it is found there. How high the page and its content are may be told after the place.
+  const openAgain = () => {
+    if (seen.openAt === undefined || seen.held || !seen.height || !seen.content) return;
+    if (seen.openedAt !== undefined && Math.abs(seen.y - seen.openedAt) > 1) {
+      seen.openAt = undefined;
+      return;
+    }
+    view.current?.scrollToPlace(seen.openAt - TOP, { animated: false });
+    seen.openedAt = seen.y;
+  };
   // `left` is where the page's top was in the search that has just been left, and `y` where
   // the page is, or where it comes to rest once a finger has let it go.
   const afterSearch = (y) => {
@@ -89,6 +104,7 @@ export function Screen({ children, wide, scrollRef, searchBar = Infinity, conten
         const top = () => (seen.searchBar < -seen.rest - LARGE_TITLE - SMALL_TITLE / 2 ? -seen.searchBar : seen.rest);
         const go = (y, animated) => {
           seen.scrolled = true;
+          if (!animated) seen.y = y;
           element.scrollTo({ y, animated });
         };
         // As long as nobody has scrolled the page iOS keeps it at its top by itself, also
@@ -101,6 +117,11 @@ export function Screen({ children, wide, scrollRef, searchBar = Infinity, conten
         element.scrollToPlace = (y, { animated = true } = {}) => {
           const end = seen.height && seen.content ? Math.max(top(), seen.content - seen.height) : Infinity;
           go(Math.min(top() + Math.max(0, y), end), animated);
+        };
+        element.openAt = (y) => {
+          if (seen.openedAt !== undefined && seen.openAt === undefined) return;
+          seen.openAt = y;
+          openAgain();
         };
         // That a finger drags the page iOS tells in the same moment, before this or after. The
         // end of a search it may tell twice: by the second time the page no longer knows how
@@ -139,14 +160,17 @@ export function Screen({ children, wide, scrollRef, searchBar = Infinity, conten
       }}
       onScrollEndDrag={({ nativeEvent: { contentOffset, targetContentOffset = contentOffset } }) => {
         seen.held = false;
+        openAgain();
         afterSearch(targetContentOffset.y);
       }}
       onLayout={(event) => {
         seen.height = event.nativeEvent.layout.height;
+        openAgain();
         onLayout?.(event);
       }}
       onContentSizeChange={(width, height) => {
         seen.content = height;
+        openAgain();
         onContentSizeChange?.(width, height);
       }}
       {...rest}
@@ -162,6 +186,19 @@ export function Screen({ children, wide, scrollRef, searchBar = Infinity, conten
 // can be dragged below its end too, and one with free sides beside its words.
 const BEYOND = 4000;
 export const Behind = () => <View style={StyleSheet.absoluteFill} hitSlop={BEYOND} collapsable={false} />;
+
+// The `refreshControl` of a page that loads again when it is pulled down: `load` does that, and
+// resolves once it is over. Until then iOS keeps its sign above the page. A page has it also
+// while it has nothing to load: with one a ScrollView is another view than without, and the
+// whole page would be made anew as it comes or goes.
+export function usePull(load) {
+  const [pulled, setPulled] = useState(false);
+  const pull = () => {
+    setPulled(true);
+    load().finally(() => setPulled(false));
+  };
+  return <RefreshControl refreshing={pulled} onRefresh={pull} tintColor={colors.ink3} colors={[colors.ink]} />;
+}
 
 // Tells `scrolled` from now on how far the page of a route, by its key, has been scrolled
 // down from its top. Gives the function that ends it.
@@ -334,7 +371,7 @@ export function Group({ title, action, note, children }) {
 export function Row({ title, detail, value, left, badge, onPress, opens = true, danger, label, children }) {
   const fontScale = useTextSize();
   const chevron = markSize(18, fontScale);
-  const less = 2 * 16 + 12 + chevron; // the room at its sides, and the chevron
+  const less = 2 * 16 + 12 + chevron + (badge ? 12 + widthOfBadge(badge) : 0); // the room at its sides, and what stands beside the words
   const inside = (
     <>
       <Pictured picture={left}>
@@ -355,6 +392,16 @@ export function Row({ title, detail, value, left, badge, onPress, opens = true, 
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={spoken} style={rowLook}>
       {inside}
     </Pressable>
+  );
+}
+
+// In a group whose rows are on their way: as tall as a row with two lines, so that as
+// little as possible moves when they come.
+export function Loading({ children }) {
+  return (
+    <View style={styles.loading}>
+      <Text style={type.second}>{children}</Text>
+    </View>
   );
 }
 
@@ -428,14 +475,18 @@ if (emulatorHost) {
 // The control it sits on says the count in words, so it is not read itself.
 // It grows with the text size, up to a point, so that its digits stay inside
 // it without covering what it sits on.
-export function Badge({ count, style }) {
+const BADGE_GROWS = 1.4;
+const inBadge = (count) => (count > 99 ? "99+" : String(count));
+export function Badge({ count }) {
   if (!count) return null;
   return (
-    <View style={[styles.badge, style]} aria-hidden>
-      <Text style={styles.badgeText} numberOfLines={1} maxFontSizeMultiplier={1.4}>{count > 99 ? "99+" : String(count)}</Text>
+    <View style={styles.badge} aria-hidden>
+      <Text style={styles.badgeText} numberOfLines={1} maxFontSizeMultiplier={BADGE_GROWS}>{inBadge(count)}</Text>
     </View>
   );
 }
+// The most that one can take of its line: its edges, and a sign's width as in wholeWords.
+const widthOfBadge = (count) => 12 + 0.68 * 12 * BADGE_GROWS * inBadge(count).length;
 
 // How much of a list is done, as a bar: orange with a thin dark edge, as orange by
 // itself is too pale to be seen. `label` says what it is the progress of. VoiceOver stops
@@ -631,71 +682,6 @@ export function ChipRow({ children }) {
   );
 }
 
-// The role of a tab for screen readers. React Native gives "tab" no trait on
-// iOS, so VoiceOver would read a tab as plain text, without saying it can be
-// pressed; there it is a button, and the one shown is also read as selected.
-// TalkBack and the web build (used for testing) have a tab role.
-export const tabRole = Platform.OS === "ios" ? "button" : "tab";
-
-// How far a tab's label grows with the phone's text size (see Tabs).
-const TAB_TEXT_SCALE = 1.3;
-
-// Underlined tabs, as the website's account tabs on a phone: equal widths, the
-// one shown marked in brand orange. `badge` adds a count (see Badge), which
-// `badgeLabel` says in words to VoiceOver and TalkBack. The selected state is
-// given as aria-selected, which React Native passes on as accessibilityState
-// and the web build as the attribute.
-// A label and its count stay inside their tab, on phones from 320 points wide
-// and at every text size:
-// - The count keeps its whole width: beside the label when the tab has room
-//   for both, otherwise under it (the tab's row wraps). Both stay centred.
-// - A label takes the room it needs in bold, as in the tab chosen, whichever
-//   tab is chosen: so choosing a tab does not move its count to the next line
-//   or back, and the tabs keep their height.
-// - The label grows with the text size only up to TAB_TEXT_SCALE, as a tab
-//   bar's labels stop growing. Each is one word, so it never wraps: on a phone
-//   too narrow for it at that size, it shrinks to fit its tab instead (iOS
-//   and Android; the web build, used for testing, does not shrink text, and
-//   its text never grows).
-export function Tabs({ items, value, onChange }) {
-  return (
-    <View style={styles.tabs} accessibilityRole="tablist">
-      {items.map(({ key, label, badge, badgeLabel }) => {
-        const selected = key === value;
-        return (
-          <Pressable
-            key={key}
-            onPress={() => onChange(key)}
-            accessibilityRole={tabRole}
-            aria-selected={selected}
-            accessibilityLabel={badge ? `${label}, ${badgeLabel || badge}` : label}
-            style={({ pressed }) => [styles.tabItem, selected && styles.tabItemSelected, pressed && { backgroundColor: colors.sheet }]}
-          >
-            <View style={styles.tabLabel}>
-              {/* Unseen: the label in bold, which sizes the room. */}
-              <Text style={[styles.tabText, styles.tabTextSelected, styles.tabRoom]} numberOfLines={1} maxFontSizeMultiplier={TAB_TEXT_SCALE} aria-hidden>
-                {label}
-              </Text>
-              <View style={styles.tabLabelShown}>
-                <Text
-                  style={[styles.tabText, selected && styles.tabTextSelected]}
-                  numberOfLines={1}
-                  maxFontSizeMultiplier={TAB_TEXT_SCALE}
-                  adjustsFontSizeToFit
-                  minimumFontScale={0.7}
-                >
-                  {label}
-                </Text>
-              </View>
-            </View>
-            <Badge count={badge} style={styles.tabCount} />
-          </Pressable>
-        );
-      })}
-    </View>
-  );
-}
-
 export function Card({ children, style, onLayout }) {
   return <View style={[styles.card, style]} onLayout={onLayout}>{children}</View>;
 }
@@ -784,24 +770,12 @@ export function Faq({ items }) {
   );
 }
 
-export function ListLink({ title, summary, onPress, compact }) {
-  return (
-    <Pressable onPress={onPress} accessibilityRole="link" style={({ pressed }) => [styles.listLink, compact && styles.listLinkCompact, pressed && { backgroundColor: colors.sheet }]}>
-      <View style={{ flex: 1, gap: 4 }}>
-        <Text style={type.h3}>{title}</Text>
-        {summary ? <Text style={type.second}>{summary}</Text> : null}
-      </View>
-      <Icon name="chevron-forward" size={18} color={colors.ink3} />
-    </Pressable>
-  );
-}
-
 export function Divider() {
   return <View style={styles.divider} />;
 }
 
 const styles = StyleSheet.create({
-  screen: { width: "100%", maxWidth: PAGE_WIDTH, alignSelf: "center", paddingTop: 20, paddingBottom: 48, gap: 20 },
+  screen: { width: "100%", maxWidth: PAGE_WIDTH, alignSelf: "center", paddingTop: TOP, paddingBottom: 48, gap: 20 },
   wide: { maxWidth: "100%" },
   // A button is 50 points tall, a small one 44, also where the phone's text is small and
   // its lines are low; with large text, or words on more lines than one, it is taller.
@@ -854,6 +828,7 @@ const styles = StyleSheet.create({
   rowValue: { color: colors.ink3 },
   rowMore: { marginTop: 6 },
   danger: { color: colors.danger },
+  loading: { minHeight: 68, justifyContent: "center", paddingHorizontal: 16, paddingVertical: 12 },
   tiles: { gap: TILE_GAP },
   tileLine: { flexDirection: "row", gap: TILE_GAP },
   tileLess: { flex: 1 },
@@ -900,35 +875,6 @@ const styles = StyleSheet.create({
   chipActive: { borderColor: colors.ink, backgroundColor: colors.ink },
   chipText: { fontWeight: "600", fontSize: 15, color: colors.ink },
   chipTextActive: { color: colors.paper },
-  tabs: { flexDirection: "row", borderBottomWidth: 1, borderBottomColor: colors.line },
-  // A tab's label and count, in a row that wraps: the count goes under the
-  // label when the two do not fit side by side (see Tabs).
-  tabItem: {
-    flex: 1,
-    minHeight: 48,
-    flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "center",
-    alignContent: "center",
-    justifyContent: "center",
-    columnGap: 5,
-    rowGap: 2,
-    paddingHorizontal: 4,
-    marginBottom: -1,
-    borderBottomWidth: 3,
-    borderBottomColor: "transparent",
-  },
-  tabItemSelected: { borderBottomColor: colors.brand },
-  // A label's room. Alone on its line, and still wider than the tab, it gives
-  // way (and the label shrinks its text, see Tabs); one that fits is never
-  // made narrower.
-  tabLabel: { flexShrink: 1, maxWidth: "100%" },
-  tabRoom: { opacity: 0 },
-  tabLabelShown: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center" },
-  tabText: { fontWeight: "600", fontSize: 16, color: colors.ink2 },
-  tabTextSelected: { fontWeight: "700", color: colors.ink },
-  // The count never gives up any of its width: it moves to the next line instead.
-  tabCount: { flexShrink: 0 },
   card: { borderWidth: 1, borderColor: colors.line, borderRadius: radius.lg, backgroundColor: colors.paper, padding: CARD, gap: 16 },
   sidePanel: { borderTopWidth: 3, borderTopColor: colors.ink, paddingTop: 18, gap: 14 },
   optionsField: { gap: 6 },
@@ -956,7 +902,5 @@ const styles = StyleSheet.create({
   faqSummary: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 16 },
   faqQuestion: { ...type.h3, flex: 1 },
   faqAnswer: { paddingBottom: 16, color: colors.ink2 },
-  listLink: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: colors.line },
-  listLinkCompact: { paddingVertical: 12 },
   divider: { height: 1, backgroundColor: colors.line },
 });

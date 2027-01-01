@@ -3,6 +3,7 @@
 import { texts } from "./app-copy.js";
 import { copy } from "./web/content.js";
 import { serviceKeys } from "./web/data.js";
+import { toMillis } from "./web/reviews.js";
 
 export const checkId = (service, stage, index) => `${service}-${stage}-${index}`;
 
@@ -28,6 +29,21 @@ export function formatDate(value, format = dayFormat) {
   if (!value) return "";
   const date = value instanceof Date ? value : new Date(value);
   return Number.isNaN(date.getTime()) ? "" : format.format(date);
+}
+
+// What a request that was sent says of itself, on Home and in Your requests: the type of
+// project; `sent`, the line with its date; and its `status`, "" where that line says as much
+// already. Staff change requests by hand, so each of these can be missing or be anything.
+const statuses = new Map(Object.entries(copy.account.status));
+const SENT = copy.account.status.new;
+export function requestWords({ service, status, createdAt }) {
+  const date = formatDate(toMillis(createdAt));
+  const state = statuses.get(status) || SENT;
+  return {
+    title: serviceLabel(service) || copy.account.matchRequest,
+    sent: date && texts.home.sent(date),
+    status: date && state === SENT ? "" : state,
+  };
 }
 
 // The month and year, as the website dates a review on a profile: "December 2026".

@@ -1,0 +1,113 @@
+# Account and its pages: signed out, as the homeowner without jobs, and logged out again.
+# What only a phone shows of them: that the pages can be pulled down, the large title that is
+# there again after it, and the tabs that all start anew with a log-out.
+appId: com.topbuilderhome.app
+---
+- runFlow: parts/start.yaml
+- tapOn:
+    id: tab-Account
+- extendedWaitUntil:
+    visible: "You can send a request without an account.*"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: account-signed-out # its end is navigation.yaml's account-scrolled
+
+- runFlow:
+    file: parts/log-in.yaml
+    env:
+      WHO: planning
+- waitForAnimationToEnd
+- takeScreenshot: account-signed-in
+- swipe:
+    start: "50%, 35%"
+    end: "50%, 85%"
+    duration: 800
+- waitForAnimationToEnd
+- assertVisible: "Your requests"
+- assertNotVisible: "Not refreshed.*"
+- takeScreenshot: account-pulled
+
+# Their two requests. The second has had an answer.
+- tapOn: "Your requests"
+- extendedWaitUntil:
+    visible: "Replied"
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: requests
+- swipe:
+    start: "50%, 35%"
+    end: "50%, 85%"
+    duration: 800
+- waitForAnimationToEnd
+- assertVisible: "Replied"
+- assertNotVisible: "Not refreshed.*"
+- takeScreenshot: requests-pulled
+- tapOn:
+    text: "Back|Account" # iOS names it, after the page before or not
+    above: "Replied"
+- extendedWaitUntil:
+    visible: "Profile"
+    timeout: 15000
+
+# No reviews without a job. A page is left by its tab too.
+- tapOn: "Reviews"
+- extendedWaitUntil:
+    visible: "Reviews appear here after a project is finished\\."
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: reviews-none
+- tapOn:
+    id: tab-Account
+- extendedWaitUntil:
+    visible: "Profile"
+    timeout: 15000
+- tapOn: "Profile"
+- extendedWaitUntil:
+    visible: "Save profile"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: profile
+- tapOn:
+    id: tab-Account
+
+# A page is left open in another tab, and Account at its end. Logged out, Account is at its
+# top, and the other tab at its first page.
+- tapOn:
+    id: tab-Guides
+- extendedWaitUntil:
+    visible: "Start here"
+    timeout: 15000
+- tapOn: "How to set a realistic whole-home renovation budget.*"
+- extendedWaitUntil:
+    visible: "A budget that survives.*"
+    timeout: 15000
+- tapOn:
+    id: tab-Account
+- scrollUntilVisible:
+    element: "TopBuilder .* \\(test\\)"
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: account-signed-in-end
+- tapOn: "Log out"
+- extendedWaitUntil:
+    visible: "Log out\\?"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: log-out-question
+- tapOn:
+    text: "Log out"
+    rightOf: "Cancel" # the row behind the question has the same name
+- extendedWaitUntil:
+    visible: "Create an account"
+    timeout: 30000
+- assertVisible: "You can send a request without an account.*"
+- waitForAnimationToEnd
+- takeScreenshot: account-logged-out
+- tapOn:
+    id: tab-Guides
+- extendedWaitUntil:
+    visible: "Start here"
+    timeout: 15000
+- assertNotVisible: "A budget that survives.*"
+- waitForAnimationToEnd
+- takeScreenshot: guides-after-log-out

@@ -1,8 +1,8 @@
-// Account → Reviews: the user's finished jobs, grouped by where their reviews
-// stand, as on the website (LiveReviewsPanel and LiveReviewCard in
-// src/main.js), with its text, and the screen that writes a review
-// (LiveReviewForm). The store (reviews-store.js) loads the jobs and keeps what
-// is being written; a contractor who is also a homeowner sees both kinds of job.
+// Reviews, a page of Account's: the person's finished jobs, grouped by where their reviews
+// stand, as on the website (LiveReviewsPanel and LiveReviewCard in src/main.js), with its
+// text, and the screen that writes a review (LiveReviewForm). The store (reviews-store.js)
+// loads the jobs and keeps what is being written; a contractor who is also a homeowner sees
+// both kinds of job.
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Platform, Pressable, StyleSheet, View } from "react-native";
 import { useFocusEffect, useIsFocused } from "@react-navigation/native";
@@ -10,31 +10,32 @@ import { copy } from "../web/content";
 import { onPublicProfile, otherSide, reviewDeadline, reviewId, toMillis } from "../web/reviews";
 import { useApp } from "../app-context";
 import { Field, FieldError } from "../fields";
+import { open } from "../nav/open";
 import { clientRatingOf, liveStage } from "../reviews-data";
-import { BlockedSide, ClientRatingCard, NoReview, plain, ReviewPair, ReviewSide, scoreLabels, StarInput, useReportOrBlock } from "../review-parts";
+import { BlockedSide, ClientRatingCard, NoReview, plain, ReviewSide, scoreLabels, StarInput, useReportOrBlock } from "../review-parts";
 import { agreeActions, draftErrors, reviewStored, TEXT_MAX, writeCopy } from "../review-writing";
-import { STALE_AFTER } from "../reviews-store";
+import { STALE_AFTER, useReviews } from "../reviews-store";
+import { account } from "../stores";
+import { useStore } from "../stores/use-store";
 import { colors, radius, type } from "../theme";
-import { Button, Card, Check, H3, Heading, LinkText, ListLink, Notice, P, PageTitle, Screen, Text } from "../ui";
+import { Button, Check, Group, Heading, LinkText, Notice, Nothing, P, PageTitle, Row, Screen, Text, usePull } from "../ui";
+import { LoggedOut } from "./account";
 import { formatDate, serviceLabel } from "./shared";
 
 const order = ["write", "sent", "published", "closed", "upcoming"];
 
-// Shown by Account for its Reviews tab; pull-to-refresh is the Account
-// screen's (see AccountScreen). After a review is sent, Account opens it with
-// the job's id (`showJob`): once the job's card is drawn in its new place, it
-// is scrolled to (`scrollTo(y)`, y in Account's scroll view), as the website
-// does (submitLiveReview), since other jobs may still be waiting above it.
-// `onShown` then, or when the job is not in the list that came.
-export function ReviewsPanel({ showJob, scrollTo, onShown }) {
-  const { nav, reviews, reloadReviews, now } = useApp();
+// `jobId`: the page opens at the card of that job, as after its review has been sent: others
+// may still be waiting above it. (The website does the same, in submitLiveReview.)
+export function ReviewsScreen({ route }) {
+  const { jobId } = route.params || {};
+  const ready = useStore(account.store, (known) => known.ready);
+  const { reviews, reloadReviews } = useReviews();
+  const scrollRef = useRef(null);
+  const refreshControl = usePull(() => reloadReviews({ quiet: true, asked: true }));
   const live = copy.liveReviews;
-  // Where the panel is in the scroll view, the card's group in the panel,
-  // and the card in its group: the card's place is their sum.
-  const places = useRef({});
 
-  // Each time the tab comes into view (not each time `reviews` changes): loaded
-  // again if the last load failed, or quietly once what it shows is old.
+  // Each time the page comes into view (not each time the list changes): loaded again if
+  // the last load failed, or quietly once what it shows is old.
   const latest = useRef(null);
   latest.current = { reviews, reloadReviews };
   useFocusEffect(
@@ -45,70 +46,85 @@ export function ReviewsPanel({ showJob, scrollTo, onShown }) {
     }, []),
   );
 
-  const listed = reviews.status === "ready" && reviews.items.some((item) => item.job.id === showJob);
-  useEffect(() => {
-    if (showJob && reviews.status === "ready" && !listed) onShown?.();
-  }, [showJob, reviews.status, listed]);
-  // Each layout below that the card's place depends on: once all three are known, it is shown.
-  const placed = (key) => (event) => {
-    places.current[key] = event.nativeEvent.layout.y;
-    const { panel, group, card } = places.current;
-    if (panel === undefined || group === undefined || card === undefined || places.current.shown) return;
-    places.current.shown = true;
-    scrollTo?.(Math.max(0, panel + group + card - 12));
-    onShown?.();
-  };
+  let page;
+  if (!ready) page = <Nothing>{copy.account.loading}</Nothing>;
+  else if (!reviews.uid) page = <LoggedOut />;
+  else if (reviews.status === "error") page = <Nothing action={[live.retry, () => reloadReviews()]}>{live.loadFailed}</Nothing>;
+  else if (reviews.status !== "ready") page = <Nothing>{live.reviewsLoading}</Nothing>;
+  else page = <Jobs jobId={jobId} scrollRef={scrollRef} />;
+  return (
+    <Screen scrollRef={scrollRef} contentStyle={styles.page} refreshControl={refreshControl}>
+      {page}
+    </Screen>
+  );
+}
 
-  if (reviews.status === "error") {
-    return (
-      <View style={styles.empty}>
-        <P>{live.loadFailed}</P>
-        <Button variant="secondary" onPress={() => reloadReviews()}>{live.retry}</Button>
-      </View>
-    );
-  }
-  if (reviews.status !== "ready") return <P style={{ color: colors.ink3 }}>{live.reviewsLoading}</P>;
-
+function Jobs({ jobId, scrollRef }) {
+  const { reviews, now } = useReviews();
   const { isContractor, items, uid } = reviews;
-  const profile = isContractor ? <ListLink title={live.yourProfile} onPress={() => nav.push("contractor", { uid })} compact /> : null;
-  if (!items.length) {
-    return (
-      <View style={styles.panel}>
-        {profile}
-        <View style={styles.empty}><P>{copy.reviews.empty}</P></View>
-      </View>
-    );
-  }
+  const live = copy.liveReviews;
+  // Where the groups are in the page, by their stage, and the card of `jobId` in its group.
+  const groupsAt = useRef({}).current;
+  const cardAt = useRef(undefined);
+
   const groups = Object.fromEntries(order.map((stage) => [stage, []]));
   items.forEach((item) => groups[liveStage(item, now)].push(item));
   const titles = { write: copy.reviews.waitingTitle, sent: live.sentTitle, published: copy.reviews.publishedTitle, closed: live.closedTitle, upcoming: live.upcomingTitle };
   const homeownerItems = items.filter((item) => item.role === "homeowner");
   // Someone with jobs on both sides is told on each card which side they were on.
   const bothRoles = isContractor && homeownerItems.length > 0 && homeownerItems.length < items.length;
-  const showing = listed && !places.current.shown;
+  const wanted = order.find((stage) => groups[stage].some(({ job }) => job.id === jobId));
+  const openHere = () => {
+    if (groupsAt[wanted] !== undefined && cardAt.current !== undefined) scrollRef.current?.openAt(groupsAt[wanted] + cardAt.current);
+  };
   return (
-    <View style={styles.panel} onLayout={showing ? placed("panel") : undefined}>
-      {profile}
+    <>
+      {isContractor ? (
+        <Group>
+          <Row title={live.yourProfile} onPress={() => open.contractor(uid)} />
+        </Group>
+      ) : null}
       {homeownerItems.length ? <ClientRatingCard rating={clientRatingOf(items)} note={live.clientRatingNote} none={live.clientRatingNone} /> : null}
+      {items.length ? null : <Nothing>{copy.reviews.empty}</Nothing>}
       {order
         .filter((stage) => groups[stage].length)
-        .map((stage) => {
-          const holds = showing && groups[stage].some((item) => item.job.id === showJob);
-          return (
-            <View key={stage} style={styles.group} onLayout={holds ? placed("group") : undefined}>
-              <H3>{titles[stage]}</H3>
-              {groups[stage].map((item) => (
-                <JobCard key={item.job.id} item={item} stage={stage} now={now} roleLabel={bothRoles} onLayout={holds && item.job.id === showJob ? placed("card") : undefined} />
-              ))}
-            </View>
-          );
-        })}
-    </View>
+        .map((stage) => (
+          <View
+            key={stage}
+            style={styles.group}
+            onLayout={({ nativeEvent: { layout } }) => {
+              groupsAt[stage] = layout.y;
+              if (stage === wanted) openHere();
+            }}
+          >
+            <Heading>{titles[stage]}</Heading>
+            {groups[stage].map((item) => (
+              <JobCard
+                key={item.job.id}
+                item={item}
+                stage={stage}
+                now={now}
+                roleLabel={bothRoles}
+                onLayout={
+                  item.job.id === jobId
+                    ? ({ nativeEvent: { layout } }) => {
+                        cardAt.current = layout.y;
+                        openHere();
+                      }
+                    : undefined
+                }
+              />
+            ))}
+          </View>
+        ))}
+    </>
   );
 }
 
+// One job: what it was, with whom, and how it stands with its two reviews, which follow
+// one below the other.
 function JobCard({ item, stage, now, roleLabel, onLayout }) {
-  const { nav, unsent } = useApp();
+  const { unsent } = useReviews();
   const { hidden, canReport, reportOrBlock } = useReportOrBlock();
   const live = copy.liveReviews;
   const { job, role, own, other } = item;
@@ -133,17 +149,15 @@ function JobCard({ item, stage, now, roleLabel, onLayout }) {
   let theirs = null;
   if (other.state === "visible") {
     const report = canReport(other.review) ? () => reportOrBlock(reviewId(job.id, otherSide(role)), other.review) : undefined;
-    theirs = hidden(other.review) ? (
-      <BlockedSide />
-    ) : (
-      <ReviewSide label={opening(copy.reviews.theyWrote(name))} review={other.review} side={otherSide(role)} theirs onMore={report} />
-    );
+    theirs = hidden(other.review) ? <BlockedSide /> : <ReviewSide label={opening(copy.reviews.theyWrote(name))} review={other.review} side={otherSide(role)} onMore={report} />;
   }
 
-  let body;
+  let state = null; // in words
+  let sides = [];
+  let note;
   if (stage === "write") {
     // The button opens the draft, also of a review that may not have arrived.
-    body = (
+    state = (
       <>
         {other.state === "hidden" ? (
           <Notice icon="eye-off-outline">{opening(live.theyWroteHidden(name, deadline))}</Notice>
@@ -153,49 +167,38 @@ function JobCard({ item, stage, now, roleLabel, onLayout }) {
         {unsent.includes(job.id) ? <Notice icon="alert-circle-outline">{writeCopy.unsent}</Notice> : null}
         {/* Named with its job for VoiceOver and TalkBack: a list can have
             several of these buttons. */}
-        <Button onPress={() => nav.push("writeReview", { jobId: job.id })} accessibilityLabel={`${copy.reviews.write}: ${title || name}`}>{copy.reviews.write}</Button>
+        <Button block onPress={() => open.writeReview(job.id)} accessibilityLabel={`${copy.reviews.write}: ${title || name}`}>{copy.reviews.write}</Button>
       </>
     );
   } else if (stage === "sent") {
-    body = (
-      <>
-        <Notice tone="ok" icon="checkmark-circle-outline">{live.sent(name, deadline)}</Notice>
-        <ReviewPair>{mine}</ReviewPair>
-      </>
-    );
+    state = <Notice tone="ok" icon="checkmark-circle-outline">{live.sent(name, deadline)}</Notice>;
+    sides = [mine];
   } else if (stage === "published") {
+    sides = [mine, theirs || <NoReview label={opening(copy.reviews.theyWrote(name))} text={opening(live.didNotReview(name))} />];
     // Only once the homeowner's own review is on the profile: paired, which a
     // device clock behind the server's cannot hide, or visible by now.
-    const onProfile = homeowner && onPublicProfile(own, now);
-    body = (
-      <>
-        <ReviewPair>
-          {mine}
-          {theirs || <NoReview label={opening(copy.reviews.theyWrote(name))} text={opening(live.didNotReview(name))} />}
-        </ReviewPair>
-        {onProfile ? <Text style={type.small}>{live.onProfile}</Text> : null}
-      </>
-    );
+    if (homeowner && onPublicProfile(own, now)) note = live.onProfile;
   } else if (stage === "closed") {
-    body = (
-      <>
-        <P>{live.closed(deadline)}</P>
-        {theirs ? <ReviewPair>{theirs}</ReviewPair> : null}
-      </>
-    );
+    state = <Text style={type.body}>{live.closed(deadline)}</Text>;
+    if (theirs) sides = [theirs];
   } else {
-    body = <P>{live.upcoming(completed)}</P>;
+    state = <Text style={type.body}>{live.upcoming(completed)}</Text>;
   }
 
   return (
-    <Card style={styles.card} onLayout={onLayout}>
-      {title ? <Heading>{title}</Heading> : null}
-      <View style={styles.meta}>
-        {named || label ? <Party label={label} name={named} uid={homeowner ? plain(job.contractorUid) : ""} /> : null}
-        {meta ? <Text style={styles.metaText}>{meta}</Text> : null}
-      </View>
-      {body}
-    </Card>
+    <View onLayout={onLayout}>
+      <Group note={note}>
+        <View style={styles.job}>
+          <View style={styles.what}>
+            {title ? <Heading style={type.h3}>{title}</Heading> : null}
+            {named || label ? <Party label={label} name={named} uid={homeowner ? plain(job.contractorUid) : ""} /> : null}
+            {meta ? <Text style={type.second}>{meta}</Text> : null}
+          </View>
+          {state}
+        </View>
+        {sides}
+      </Group>
+    </View>
   );
 }
 
@@ -204,17 +207,16 @@ function JobCard({ item, stage, now, roleLabel, onLayout }) {
 // homeowner has no profile, and so is a contractor whose uid staff left out or
 // typed as something other than text. Without a name, only the label is shown.
 function Party({ label, name, uid }) {
-  const { nav } = useApp();
   const words = (
     <>
       {label ? <Text style={styles.partyLabel}>{name ? `${label}: ` : label}</Text> : null}
       {name ? <Text style={uid ? styles.partyLink : styles.partyName}>{name}</Text> : null}
     </>
   );
-  if (!uid || !name) return <Text style={styles.party}>{words}</Text>;
+  if (!uid || !name) return <Text style={type.row}>{words}</Text>;
   return (
-    <Pressable onPress={() => nav.push("contractor", { uid })} accessibilityRole="link" hitSlop={{ top: 12, bottom: 12 }} style={styles.partyPress}>
-      <Text style={styles.party}>{words}</Text>
+    <Pressable onPress={() => open.contractor(uid)} accessibilityRole="link" hitSlop={{ top: 11, bottom: 11 }} style={({ pressed }) => [styles.partyPress, pressed && styles.partyPressed]}>
+      <Text style={type.row}>{words}</Text>
     </Pressable>
   );
 }
@@ -379,17 +381,18 @@ export function WriteReviewScreen({ route }) {
 }
 
 const styles = StyleSheet.create({
-  panel: { gap: 24 },
-  group: { gap: 14 },
-  empty: { gap: 14, alignItems: "flex-start", padding: 20, borderWidth: 1.5, borderStyle: "dashed", borderColor: colors.line2, borderRadius: radius.lg },
-  card: { gap: 12, padding: 16 },
-  meta: { gap: 4 },
-  metaText: { fontSize: 14, lineHeight: 20, color: colors.ink3 },
-  party: { fontSize: 16, lineHeight: 22, color: colors.ink },
-  partyPress: { alignSelf: "flex-start" },
+  page: { gap: 28 },
+  group: { gap: 12 },
+  job: { gap: 12, padding: 16 },
+  what: { gap: 4 },
+  partyPress: { alignSelf: "flex-start", maxWidth: "100%" },
+  partyPressed: { opacity: 0.6 },
   partyLabel: { color: colors.ink2 },
   partyName: { fontWeight: "600", color: colors.ink },
   partyLink: { fontWeight: "600", color: colors.link },
+
+  // For the form of 1.2.0.
+  empty: { gap: 14, alignItems: "flex-start", padding: 20, borderWidth: 1.5, borderStyle: "dashed", borderColor: colors.line2, borderRadius: radius.lg },
   writeHead: { gap: 8, paddingTop: 8 },
   areas: { gap: 8 },
   textField: { gap: 4 },

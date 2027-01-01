@@ -14,15 +14,15 @@ const { copy } = require("../../src/web/content.js");
 const { guides } = require("../../src/web/guides.js");
 const { all, BUSINESS, drafts, jobPlan, PASSWORD } = require("./data.cjs");
 const {
-  back, bar, card, close, fillReview, groupsShown, left, listLink, measure, offset, on, onScreen, openAccount, openReviews, scrollTo, searchField, sendReview, signIn,
-  signOut, toast, toAuth, toFirestore, until, view, withTextSize, writeButton,
+  accountRow, back, bar, card, close, fillReview, groupsShown, left, measure, offset, on, onScreen, openAccount, openReviews, scrollTo, searchField, sendReview,
+  signIn, signOut, toast, toAuth, toFirestore, until, view, withTextSize, writeButton,
 } = require("./page.cjs");
 
 const live = copy.liveReviews;
 const titleOf = (id) => guides.find((guide) => guide.id === id).title;
 // The tabs in their order, each named like its first screen, and a text that is there.
 // Not read from routes.js: that is where the app has them from.
-const greetings = { Home: texts.home.checklist, Guides: copy.guides.featured, Checklists: texts.checklists.note, Ask: texts.ask.note, Account: copy.nav.account };
+const greetings = { Home: texts.home.checklist, Guides: copy.guides.featured, Checklists: texts.checklists.note, Ask: texts.ask.note, Account: texts.account.lead };
 
 const tab = (page, first) => page.getByTestId(`tab-${first}`);
 const search = (page) => searchField(page, copy.guides.search);
@@ -171,16 +171,16 @@ module.exports = {
       }
       // Nothing of the app's own lies around what scrolls in them, or a phone draws the large title
       // over the page's words (see `titled` in src/nav/navigator.js). The web build shows nothing of
-      // it, but there is a box more then around that one page. (Home has one: with it, it is pulled
-      // down to be refreshed.)
+      // it, but there is a box more then around that one page. (Home and Account have one: with it
+      // they are pulled down to be refreshed.)
       const boxesAround = (first) =>
         page.getByTestId(`screen-${first}`).evaluate((element) => {
           let count = 0;
           for (let box = element.parentElement; box; box = box.parentElement) count += 1;
           return count;
         });
-      const [guides, ...others] = await Promise.all(["Guides", "Checklists", "Account"].map(boxesAround));
-      assert.deepEqual(others, [guides, guides], "as many boxes around Checklists and Account as around Guides");
+      const [guides, checklists, home, account] = await Promise.all(["Guides", "Checklists", "Home", "Account"].map(boxesAround));
+      assert.deepEqual([checklists, home, account], [guides, guides + 1, guides + 1], "the boxes around Checklists, Home and Account");
     }],
 
     ["a page opens in the tab one is in, Back returns", async ({ page, shot }) => {
@@ -197,7 +197,7 @@ module.exports = {
 
       // Two pages, one on the other, in Account.
       await tab(page, "Account").click();
-      await on(page, "Account").getByRole("link", { name: new RegExp(`^${titles.How}`) }).click();
+      await accountRow(page, titles.How).click();
       await arrives(page, "Account", ["How"]);
       const contract = on(page, "How").getByRole("button", { name: "What a good contract includes", exact: true });
       await contract.scrollIntoViewIfNeeded();
@@ -222,7 +222,7 @@ module.exports = {
       await arrives(page, "Guides", []);
 
       await tab(page, "Account").click();
-      await on(page, "Account").getByRole("link", { name: new RegExp(`^${titles.How}`) }).click();
+      await accountRow(page, titles.How).click();
       await pressTwice(on(page, "How").getByRole("button", { name: "What a good contract includes", exact: true }));
       await arrives(page, "Account", ["How", "renovation-contract"]);
       await pressTwice(back(page));
@@ -270,7 +270,7 @@ module.exports = {
         await on(page, "Checklists").getByRole("button", { name: `${copy.serviceShort.kitchen}, ${texts.checklists.none}`, exact: true }).click();
         await arrives(page, "Checklists", ["Checklist kitchen"]);
         await openAccount(page);
-        await listLink(page, titles.How).click();
+        await accountRow(page, titles.How).click();
         await on(page, "How").getByRole("button", { name: "Open the checklists", exact: true }).click();
         await arrives(page, "Checklists", []);
         await isAtTop(on(page, "Checklists"));
@@ -504,7 +504,7 @@ module.exports = {
       const contactUs = (name) => on(page, name).getByRole("link", { name: copy.contact.title, exact: true });
       const message = on(page, "Contact").getByLabel(copy.contact.message, { exact: true });
       await openAccount(page);
-      await listLink(page, copy.contact.title).click();
+      await accountRow(page, copy.contact.title).click();
       await message.fill("Half a message");
       await on(page, "Contact").getByRole("link", { name: copy.auth.privacy, exact: true }).click();
       await arrives(page, "Account", [], ["Contact", "Privacy"]);
@@ -581,19 +581,20 @@ module.exports = {
     }],
 
     ["each page opens under its name, with a heading of its own", async ({ page, people, shot }) => {
-      // From Account, signed out: pages in the tab, forms in the sheet.
-      const rows = [
-        [copy.nav.how, "How", copy.how.title],
-        [copy.help.title, "Help", copy.help.title],
-        [copy.pros.formTitle, "ForContractors", copy.pros.title],
-        [copy.review.title, "HowWeReview", copy.review.title],
-        ["About", "About", copy.about.title],
-        [copy.legal.privacy.title, "Privacy", copy.legal.privacy.title],
-        [copy.legal.terms.title, "Terms", copy.legal.terms.title],
-      ];
+      // From Account, signed out: pages in the tab, by rows with their names, and forms in
+      // the sheet.
+      const rows = {
+        How: copy.how.title,
+        Help: copy.help.title,
+        ForContractors: copy.pros.title,
+        HowWeReview: copy.review.title,
+        About: copy.about.title,
+        Privacy: copy.legal.privacy.title,
+        Terms: copy.legal.terms.title,
+      };
       await openAccount(page);
-      for (const [row, name, heading] of rows) {
-        await listLink(page, row).click();
+      for (const [name, heading] of Object.entries(rows)) {
+        await accountRow(page, titles[name]).click();
         await arrives(page, "Account", [name]);
         await isTitled(page, name, titles[name], heading);
         // Large text makes an address in it longer than its line: a phone breaks it there.
@@ -601,14 +602,13 @@ module.exports = {
         await back(page).click();
         await arrives(page, "Account", []);
       }
-      const button = (name) => on(page, "Account").getByRole("button", { name, exact: true });
       const forms = [
-        [button(copy.auth.login), "LogIn", copy.auth.loginTitle],
-        [button(copy.auth.freeSignup), "CreateAccount", copy.auth.registerTitle],
-        [listLink(page, copy.contact.title), "Contact", copy.contact.title],
+        [copy.auth.login, "LogIn", copy.auth.loginTitle],
+        [copy.auth.freeSignup, "CreateAccount", copy.auth.registerTitle],
+        [copy.contact.title, "Contact", copy.contact.title],
       ];
       for (const [opens, name, heading] of forms) {
-        await opens.click();
+        await accountRow(page, opens).click();
         await arrives(page, "Account", [], [name]);
         await isTitled(page, name, titles[name], heading);
         await close(page).click();
@@ -631,28 +631,29 @@ module.exports = {
       await on(page, "Ask").getByText(greetings.Ask, { exact: true }).waitFor();
       await close(page).click();
 
-      // Signed in. The first three are tabs of Account today: no button leads to
-      // each of them yet.
+      // Signed in: the three pages of the account, whose name is in the bar alone, and what
+      // opens from Reviews.
       await signIn(page, people.homeowner);
-      const parts = [
-        ["requests", "Requests", copy.account.messagesTitle],
-        ["reviews", "Reviews", copy.account.reviewsTitle],
-        ["profile", "Profile", copy.account.profileTitle],
-      ];
-      for (const [open, name, heading] of parts) {
-        await page.evaluate((does) => globalThis.__app.open[does](), open);
+      const parts = {
+        Requests: on(page, "Requests").getByText(copy.account.messagesEmpty, { exact: true }),
+        Reviews: on(page, "Reviews").getByRole("heading", { name: copy.reviews.waitingTitle, exact: true }),
+        Profile: on(page, "Profile").getByLabel(copy.account.name, { exact: true }),
+      };
+      for (const [name, itsOwn] of Object.entries(parts)) {
+        await accountRow(page, titles[name]).click();
         await arrives(page, "Account", [name]);
-        await isTitled(page, name, titles[name], heading);
+        await bar(page, titles[name]);
+        await itsOwn.waitFor();
         await back(page).click();
         await arrives(page, "Account", []);
       }
       await openReviews(page);
       await card(page, "job-write").getByRole("link", { name: BUSINESS, exact: true }).click();
-      await arrives(page, "Account", ["Contractor"]);
+      await arrives(page, "Account", ["Reviews", "Contractor"]);
       await isTitled(page, "Contractor", BUSINESS, BUSINESS);
       await back(page).click();
       await writeButton(page, "job-write").click();
-      await arrives(page, "Account", [], ["WriteReview"]);
+      await arrives(page, "Account", ["Reviews"], ["WriteReview"]);
       await isTitled(page, "WriteReview", titles.WriteReview, copy.reviews.write);
       await shot("write-your-review");
       await close(page).click();
@@ -737,7 +738,7 @@ module.exports = {
       // Its form closed, and another one opened and typed in by then.
       await logInAndHold();
       await close(page).click();
-      await listLink(page, copy.contact.title).click();
+      await accountRow(page, copy.contact.title).click();
       const message = on(page, "Contact").getByLabel(copy.contact.message, { exact: true });
       await message.fill("Typed while the sign-in was on its way");
       await letGo(net);
@@ -929,11 +930,11 @@ module.exports = {
       await sendReview(page);
       await until(() => net.held.length, { what: "the review on its way" });
       await on(page, "WriteReview").getByRole("link", { name: copy.auth.terms, exact: true }).first().click();
-      await arrives(page, "Account", [], ["WriteReview", "Terms"]);
+      await arrives(page, "Account", ["Reviews"], ["WriteReview", "Terms"]);
       await letGo(net);
       await toast(page, live.sentToast);
       await page.waitForTimeout(500);
-      await arrives(page, "Account", [], ["WriteReview", "Terms"]);
+      await arrives(page, "Account", ["Reviews"], ["WriteReview", "Terms"]);
       await shot("terms-after-the-review", { toast: true });
       await back(page).click();
       await arrives(page, "Account", ["Reviews"]);

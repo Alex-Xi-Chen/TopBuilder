@@ -24,7 +24,9 @@ import { GuideScreen, GuidesScreen, GuideTypeScreen } from "../screens/guides";
 import { HomeScreen } from "../screens/home";
 import { MatchScreen } from "../screens/match";
 import { AboutScreen, ContactScreen, HelpScreen, HowScreen, LegalScreen, ProsScreen, ReviewScreen } from "../screens/pages";
-import { WriteReviewScreen } from "../screens/reviews";
+import { ProfileScreen } from "../screens/profile";
+import { RequestsScreen } from "../screens/requests";
+import { ReviewsScreen, WriteReviewScreen } from "../screens/reviews";
 import { TourScreen } from "../screens/tour";
 import { bar, barButton, close, ground, largeTitle, theme } from "./header";
 import { navigationRef, unknown } from "./open";
@@ -64,7 +66,6 @@ const titled = (Screen) =>
     );
   };
 
-const Account = today(AccountScreen);
 const Auth = today(AuthScreen);
 const Legal = today(LegalScreen);
 const screens = {
@@ -72,15 +73,15 @@ const screens = {
   Guides: titled(GuidesScreen),
   Checklists: ChecklistsScreen,
   Ask: AskScreen,
-  Account: titled(AccountScreen),
+  Account: AccountScreen,
   GuideType: GuideTypeScreen,
   Guide: GuideScreen,
   Checklist: ChecklistScreen,
   Contractor: today(ContractorScreen),
   Tour: today(TourScreen),
-  Requests: Account,
-  Reviews: Account,
-  Profile: Account,
+  Requests: RequestsScreen,
+  Reviews: ReviewsScreen,
+  Profile: today(ProfileScreen),
   Help: today(HelpScreen),
   How: today(HowScreen),
   ForContractors: today(ProsScreen),
@@ -113,20 +114,19 @@ const ofType = (titleOf, all) => ({ route }) => {
 const shareButtons = Object.fromEntries(
   serviceKeys.map((service) => [service, barButton({ label: texts.checklists.share, symbol: "square.and.arrow.up", icon: "share-outline", onPress: () => shareList(service) })]),
 );
-const accountPart = ({ route }) => ({ title: titles[{ requests: "Requests", reviews: "Reviews", profile: "Profile" }[route.params?.tab] || route.name] });
 const options = {
   Home: largeTitle(colors.sheet),
   Guides: largeTitle(colors.sheet),
   Checklists: largeTitle(colors.sheet),
   Ask: ground(colors.sheet),
-  Account: largeTitle(),
+  Account: largeTitle(colors.sheet),
   GuideType: (props) => ({ ...ground(colors.sheet), ...ofType(texts.guides.title, titles.Guides)(props) }),
   Guide: { headerTitle: "" },
   Checklist: (props) => ({ ...ground(colors.sheet), ...ofType(texts.checklists.title, titles.Checklists)(props), ...shareButtons[props.route.params?.service] }),
   Contractor: { title: "" }, // its name, once it is loaded
-  Requests: accountPart,
-  Reviews: accountPart,
-  Profile: accountPart,
+  Requests: ground(colors.sheet),
+  Reviews: ground(colors.sheet),
+  Profile: ground(colors.sheet),
   Tour: { fullScreenGestureEnabled: false },
 };
 

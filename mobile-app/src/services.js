@@ -111,6 +111,13 @@ export async function loadInquiries(uid) {
   return withTimeout(requests, LOAD_TIMEOUT);
 }
 
+// Whether the account `uid` is the one signed in now. What a person asks for can take a while,
+// and a question can stay open: by then the sign-in may have ended, and somebody else hold the
+// phone. So whoever asks for something about an account is remembered by its id (the sign-in
+// library's object for the same person is another one after the next log-in), and for anybody
+// else nothing is done or said any more.
+export const stillSignedIn = (uid) => auth.currentUser?.uid === uid;
+
 export function providerLabel(user) {
   const id = user?.providerData?.[0]?.providerId || "password";
   return id === "google.com" ? "Google" : "Email and password";

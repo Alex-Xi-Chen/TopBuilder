@@ -1,0 +1,888 @@
+// Account and the screens of its own (Your requests, Reviews, Profile), and what a change
+// of account does: what goes when somebody logs out, deletes the account or another one
+// takes its place, what stays when a sign-in ends by itself, and that nothing one person
+// has asked for reaches the next. Where each job stands in Reviews, a review from both
+// sides and the way to delete an account are in reviews.cjs; when the lists load again is
+// in stores.cjs. A group of the browser check: see run.cjs. What iOS draws and does itself
+// is looked at on simulators: see ../simulator/flows/account.yaml and private-reviews.yaml.
+"use strict";
+
+const assert = require("node:assert/strict");
+const app = require("../../app.json");
+const { texts } = require("../../src/app-copy.js");
+const { colors } = require("../../src/colors.js");
+const { BLOCKED_KEY, moderationCopy } = require("../../src/moderation.js");
+const { titles } = require("../../src/nav/routes.js");
+const { draftsKey } = require("../../src/review-writing.js");
+const { copy } = require("../../src/web/content.js");
+const {
+  accountExists, all, BUSINESS, changeAccount, changeDocument, createPerson, DAY, jobPlan, NOW, requestPlan, seed, seedRequests, stored,
+} = require("./data.cjs");
+const {
+  accountRow, appHolds, appTab, awayAndBack, back, bar, card, close, countLoads, day, dialog, forRequests, forReviews, fromStorage, grounds, iconSizes,
+  inFront, inWindows, isAt, isAtTheTop, isPulled, leftAtThat, lines, liteRead, logIn, lose, offset, on, openAccount, openPart, openReviews, passTime,
+  pullDown, reportButtons, says, scrollTo, signIn, signOut, tellPlaces, toast, toAuth, toFirestore, typeChosen, until, view, withBadge, withTextSize,
+} = require("./page.cjs");
+
+const words = texts.account;
+const live = copy.liveReviews;
+const DELETE_ACCOUNT = "Delete account"; // the heading and the button on Profile
+
+// ------------------------------------------------------------ what Account says
+
+const version = `TopBuilder ${app.expo.version} (test)`;
+// The rows of the three groups by their titles. Each opens a page, and "Contact us" a form.
+const pages = ["Help", "How", "ForContractors", "HowWeReview", "About", "Privacy", "Terms"].map((name) => titles[name]);
+const more = ["Help", pages[0], pages[1], "Contact us", "Contractors", pages[2], pages[3], "About", ...pages.slice(4)];
+const blockedLines = (n) => [`Blocked people (${n})`, "Unblock all", "Their reviews are hidden on this phone."];
+const verifyLines = [copy.account.verifyTitle, copy.account.verifyCopy, copy.account.verifyResend, copy.account.verifyRefresh];
+
+const signedOut = ({ blocked = [] } = {}) => [words.lead, "Log in", "Create an account", ...blocked, ...more, version];
+const signedIn = ({ name, email }, { waiting = 0, verify = [], blocked = [] } = {}) => [
+  name[0], name, email, ...verify, "Your requests", "Reviews", ...(waiting ? [String(waiting)] : []), "Profile", ...blocked, ...more, "Log out", version,
+];
+// What Your requests, Reviews and Profile say to nobody.
+const loggedOut = ["You are logged out.", "Log in"];
+
+const nameField = (page) => on(page, "Profile").getByLabel(copy.account.name, { exact: true });
+const save = (page) => on(page, "Profile").getByRole("button", { name: copy.account.saveProfile, exact: true }).click();
+const deleteButton = (page) => on(page, "Profile").getByRole("button", { name: DELETE_ACCOUNT, exact: true });
+const answer = (page, title, name) => dialog(page, title).getByRole("button", { name, exact: true }).click();
+const alerts = (page) => page.getByRole("alert").allInnerTexts();
+// What VoiceOver was told from now on, which is all that a short message said.
+const told = (page) => page.evaluate(() => globalThis.__app.said().splice(0));
+
+// The sign-in ends by itself: the account has been disabled, and the app finds out as it
+// asks for a new token, which it does by itself within the hour.
+async function endSignIn(page, uid) {
+  await changeAccount(uid, { disableUser: true });
+  await page.evaluate(() => globalThis.__app.renewToken().catch(() => {}));
+}
+const allow = (uid) => changeAccount(uid, { disableUser: false });
+
+// --------------------------------------------------- what somebody leaves behind
+
+// The forms, by what opens each and the page it is.
+const forms = { request: ["request", "RequestProject"], contact: ["contact", "Contact"], application: ["forContractors", "ForContractors"] };
+async function openForm(page, form) {
+  const [opens, name] = forms[form];
+  await page.evaluate((does) => globalThis.__app.open[does](), opens);
+  await on(page, name).getByRole("textbox").first().waitFor();
+  return on(page, name);
+}
+const closeForm = (page, form) => (form === "application" ? back(page) : close(page)).click();
+
+// Something typed or begun in each place that a log-out empties: two forms and the
+// application half filled in, a conversation with a question not yet sent.
+const halfway = { request: "M4C", contact: "Half a message.", application: "Half a company" };
+const question = "What does a dumpster cost?";
+const unsent = "And where may it stand";
+async function typeEverywhere(page) {
+  const request = await openForm(page, "request");
+  await request.getByRole("radio", { name: new RegExp(`^${copy.services.bathroom}`) }).click();
+  await request.getByRole("textbox").fill(halfway.request);
+  await closeForm(page, "request");
+  const contact = await openForm(page, "contact");
+  await contact.getByRole("textbox").last().fill(halfway.contact);
+  await closeForm(page, "contact");
+  const application = await openForm(page, "application");
+  await application.getByRole("textbox").first().fill(halfway.application);
+  await closeForm(page, "application");
+  await appTab(page, "Ask").click();
+  const field = on(page, "Ask").getByRole("textbox");
+  await field.fill(question);
+  await field.press("Enter");
+  await until(async () => (await lines(page)).some((line) => line.endsWith("This is its last sentence.")), { what: "the answer" });
+  await field.fill(unsent);
+}
+// What stands in all of them now.
+async function typed(page) {
+  const found = {};
+  for (const form of Object.keys(forms)) {
+    const fields = (await openForm(page, form)).getByRole("textbox");
+    found[form] = await fields.evaluateAll((all) => all.map(({ value }) => value));
+    if (form === "request") found.type = await typeChosen(page);
+    await closeForm(page, form);
+  }
+  // (Pressed while it is open, a tab goes back to its first page in the next moment, and what
+  // has been opened in it by then would go too.)
+  if ((await view(page)).tab !== "AskTab") await appTab(page, "Ask").click();
+  found.unsent = await on(page, "Ask").getByRole("textbox").inputValue();
+  found.asked = (await lines(page)).includes(question);
+  return found;
+}
+// That, with everything still there, and with nothing. The account fills in Contact's first two.
+const everything = ({ name, email }) => ({
+  request: [halfway.request], type: copy.services.bathroom, contact: [name, email, halfway.contact], application: [halfway.application, "", "", "", "", ""], unsent, asked: true,
+});
+const nothing = ({ name, email } = { name: "", email: "" }) => ({
+  request: [""], type: undefined, contact: [name, email, ""], application: ["", "", "", "", "", ""], unsent: "", asked: false,
+});
+
+// What the phone keeps for whoever holds it, and for one person: ticks, blocked people, and
+// the reviews that `uid` has half written.
+const kept = (page, uid) => Promise.all(["topbuilder:checks", "topbuilder:checklist", BLOCKED_KEY, draftsKey(uid)].map((key) => fromStorage(page, key)));
+
+// Every tab is at its first screen, at the top of it.
+const firsts = { Home: "HomeTab", Guides: "GuidesTab", Checklists: "ChecklistsTab", Ask: "AskTab", Account: "AccountTab" };
+async function allTabsAreAtTheirFirst(page) {
+  for (const [name, tab] of Object.entries(firsts)) {
+    await appTab(page, name).click();
+    await isAt(page, tab, [name]);
+    if (name !== "Ask") assert.equal(await offset(on(page, name)), 0, name);
+  }
+}
+// A page open in each tab but Ask's: Your requests, Reviews, Profile and a guide on the way.
+const opened = { HomeTab: "Requests", GuidesTab: "Reviews", ChecklistsTab: "Checklist", AccountTab: "Profile" };
+async function openInEveryTab(page) {
+  for (const [tab, name] of Object.entries(opened)) {
+    await page.evaluate(([to, page_]) => globalThis.__app.open.tab(to, page_), [tab, { name, params: name === "Checklist" ? { service: "kitchen" } : undefined }]);
+  }
+  await isAt(page, "AccountTab", ["Account", "Profile"]);
+}
+
+// ------------------------------------------------------------------ requests
+
+const firstLine = (message) => message.split("\n")[0];
+const sentOn = async (page, { daysAgo }) => (daysAgo === undefined ? [] : [`Sent ${await day(page, NOW - daysAgo * DAY)}`]);
+const [replied, latest] = requestPlan.planning;
+const ofThem = {
+  long: { service: "basement", message: Array.from({ length: 12 }, (_, n) => `Line ${n + 1} of a test request.`).join("\n"), status: "quoted", daysAgo: 30 },
+  named: { contractorId: "a-contractor", contractorName: BUSINESS, service: "kitchen", message: "Test request: to one contractor.", status: "new", daysAgo: 200 },
+  nameless: { contractorId: "a-contractor", contractorName: 7, service: "home", message: "Test request: to a contractor without a name.", status: "new", daysAgo: 250 },
+  strange: { service: "constructor", message: "Test request: a type that there is not.", status: "toString", daysAgo: 300 },
+  undated: { service: "addition", message: "Test request: without a date.", status: "new" },
+};
+
+// The card of a request, by a line of its text: the box around it and its title.
+const requestCard = (page, line) => on(page, "Requests").getByText(line).locator('xpath=ancestor::*[.//*[@role="heading"]][1]');
+
+// Nothing of the page in front is wider than the window, and no text is cut off: none is wider
+// than its place, or higher where it hides what there is no room for. A word that is longer than
+// its line breaks on a phone; a browser lets it stick out of a line whose parts stand side by
+// side, unless it is told not to (`givesWay` in fitsAPhone, page.cjs).
+async function fitsTheWindow(page) {
+  const found = await (await inFront(page)).evaluate((screen) => {
+    const nameOf = (element) => element.textContent.slice(0, 50);
+    const drawn = [...screen.querySelectorAll("*")].filter((element) => element.checkVisibility() && element.getBoundingClientRect().width);
+    const texts = drawn.filter((element) => element.matches('[dir="auto"]'));
+    const giveWay = texts.filter((text) => ["flex", "flexShrink"].some((key) => __given(text).style[key]));
+    for (const text of giveWay) text.style.minWidth = "0";
+    const wide = drawn.filter((element) => {
+      const { left, right } = element.getBoundingClientRect();
+      return !element.closest("svg") && __given(element).style.position !== "absolute" && (left < -0.5 || right > innerWidth + 0.5);
+    });
+    const hides = (text) => getComputedStyle(text).overflowY !== "visible";
+    const cut = texts.filter((text) => text.scrollWidth > text.clientWidth + 1 || (hides(text) && text.scrollHeight > text.clientHeight + 1));
+    for (const text of giveWay) text.style.minWidth = "";
+    return { wide: wide.map(nameOf), cut: cut.map(nameOf) };
+  });
+  assert.deepEqual(found, { wide: [], cut: [] });
+}
+
+const many = (from, count) => Object.fromEntries(Array.from({ length: count }, (_, n) => [`many-${from + n}`, { homeowner: "leaving", title: `Job ${from + n} (test)`, service: "home", daysAgo: 1 + ((from + n) % 12) }]));
+const PHOTO = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==";
+
+module.exports = {
+  people: ["homeowner", "contractor", "second", "leaving", "planning"],
+  jobs: Object.fromEntries(["job-write", "job-hidden", "job-published", "job-second-old", "job-second-new"].map((id) => [id, jobPlan[id]])),
+  steps: [
+    ["signed out: the words, two buttons, three groups", async ({ page, shot }) => {
+      await openAccount(page);
+      await says(page, signedOut());
+      assert.deepEqual(await grounds(page), [colors.sheet, colors.sheet], "the bar and the page");
+      assert.equal(await on(page, "Account").locator("img").count(), 0, "no photograph");
+      // Only a row that a page slides in from has a chevron.
+      for (const name of pages) assert.equal((await iconSizes(accountRow(page, name))).length, 1, name);
+      assert.deepEqual(await iconSizes(accountRow(page, "Contact us")), []);
+      await shot("signed-out");
+      const loads = countLoads(page);
+      await pullDown(page);
+      await until(async () => !(await isPulled(page)), { what: "the page to go back up" });
+      await page.waitForTimeout(300);
+      assert.deepEqual([loads, await alerts(page)], [{ requests: 0, reviews: 0 }, []], "there is nothing to load");
+    }],
+
+    ["signed in: name, email, the rows, the count on Reviews and on the tab", async ({ page, net, people, uid, shot }) => {
+      await signIn(page, people.homeowner);
+      await says(page, signedIn(people.homeowner, { waiting: 2 }));
+      await page.getByRole("tab", { name: withBadge("Account", 2), exact: true }).waitFor();
+      await on(page, "Account").getByRole("button", { name: withBadge("Reviews", 2), exact: true }).waitFor();
+      assert.deepEqual(await iconSizes(accountRow(page, "Log out")), [], "nothing slides in");
+      await shot("signed-in");
+      for (const name of ["Requests", "Reviews", "Profile"]) {
+        await accountRow(page, titles[name]).click();
+        await isAt(page, "AccountTab", ["Account", name]);
+        await bar(page, titles[name]);
+        assert.deepEqual(await grounds(page), [colors.sheet, colors.sheet], `${name}: the bar and the page`);
+        await back(page).click();
+        await isAt(page, "AccountTab", ["Account"]);
+      }
+
+      // Opened again, while it is not known yet who is signed in: all that does not depend
+      // on that is there.
+      net.hold = toAuth;
+      try {
+        await page.reload();
+        await appTab(page, "Account").click();
+        await says(page, "Loading your account…", more, version);
+        await shot("loading");
+      } finally {
+        net.hold = null;
+        await net.letGo();
+      }
+      await says(page, signedIn(people.homeowner, { waiting: 2 }));
+
+      // Who has a picture is shown by that, not by a letter.
+      await signOut(page);
+      await changeAccount(uid.homeowner, { photoUrl: PHOTO });
+      await signIn(page, people.homeowner);
+      await says(page, signedIn(people.homeowner, { waiting: 2 }).slice(1));
+      assert.equal(await on(page, "Account").locator("img").first().getAttribute("src"), PHOTO);
+      await shot("with-a-picture");
+      await changeAccount(uid.homeowner, { deleteAttribute: ["PHOTO_URL"] });
+      await signOut(page);
+    }],
+
+    ["pulled down, Account loads the reviews and their count again, and says so if it cannot", async ({ page, net, people, uid, own }) => {
+      await signIn(page, people.homeowner);
+      await accountRow(page, withBadge("Reviews", 2)).waitFor();
+      await seed(uid, { [own("job-closed")]: { ...jobPlan["job-closed"], daysAgo: 1 } });
+      const loads = countLoads(page);
+      await pullDown(page);
+      await accountRow(page, withBadge("Reviews", 3)).waitFor();
+      await until(async () => !(await isPulled(page)), { what: "the page to go back up" });
+      assert.deepEqual(loads, { requests: 0, reviews: 1 });
+      net.fail = forReviews;
+      try {
+        await pullDown(page);
+        await toast(page, live.loadFailed);
+        await accountRow(page, withBadge("Reviews", 3)).waitFor();
+      } finally {
+        net.fail = null;
+      }
+      await seed(uid, { [own("job-closed")]: jobPlan["job-closed"] });
+      await pullDown(page);
+      await accountRow(page, withBadge("Reviews", 2)).waitFor();
+      await signOut(page);
+    }],
+
+    ["a count of twelve, and one of more than ninety-nine, are whole on the row and on the tab", async ({ page, people, uid, own, shot }) => {
+      const ofGroup = (plan) => Object.fromEntries(Object.entries(plan).map(([id, job]) => [own(id), job]));
+      await seed(uid, ofGroup(many(1, 12)));
+      await signIn(page, people.leaving);
+      await accountRow(page, withBadge("Reviews", 12)).waitFor();
+      await shot("twelve");
+      await seed(uid, ofGroup(many(13, 88)));
+      await pullDown(page);
+      await page.getByRole("tab", { name: withBadge("Account", 100), exact: true }).waitFor({ timeout: 30000 });
+      await accountRow(page, withBadge("Reviews", 100)).waitFor();
+      const badges = page.getByText("99+", { exact: true });
+      assert.equal(await badges.count(), 2, "on the row and on the tab");
+      for (const badge of await badges.all()) assert.ok(await badge.evaluate((text) => text.scrollWidth <= text.clientWidth), "cut off");
+      await shot("more-than-ninety-nine");
+      // Beside it the row's name keeps its word whole, with the largest text on the narrowest phone too.
+      await inWindows(page, [320], () => withTextSize(page, 3.5, () => shot("more-than-ninety-nine-large")));
+      await signOut(page);
+    }],
+
+    ["an email to verify: its two buttons, and the notice goes once it is verified", async ({ page, people, uid, shot }) => {
+      await changeAccount(uid.second, { emailVerified: false });
+      await signIn(page, people.second);
+      await says(page, signedIn(people.second, { waiting: 1, verify: verifyLines }));
+      await shot("to-verify");
+      const press = (name) => accountRow(page, name).click();
+      await press("Resend email");
+      await toast(page, "Verification email sent.");
+      await press("I have verified");
+      await toast(page, copy.account.verifyPending);
+      await says(page, signedIn(people.second, { waiting: 1, verify: verifyLines }));
+      await changeAccount(uid.second, { emailVerified: true });
+      await press("I have verified");
+      await toast(page, "Email verified.");
+      await says(page, signedIn(people.second, { waiting: 1 }));
+      await signOut(page);
+    }],
+
+    ["what one person asked about the email is not told to the next", async ({ page, net, people, uid }) => {
+      await changeAccount(uid.second, { emailVerified: false });
+      for (const [name, asks] of [["I have verified", "accounts:lookup"], ["Resend email", "accounts:sendOobCode"]]) {
+        await signIn(page, people.second);
+        net.hold = (request, url) => toAuth(request, url) && url.pathname.endsWith(asks);
+        try {
+          await accountRow(page, name).click();
+          await until(() => net.held.length > 0, { what: "the question to be asked" });
+          net.hold = null;
+          await signOut(page);
+          await signIn(page, people.homeowner);
+          await page.getByRole("alert").waitFor({ state: "detached" });
+          await told(page);
+        } finally {
+          net.hold = null;
+          await net.letGo();
+        }
+        await page.waitForTimeout(1000);
+        assert.deepEqual([await told(page), await alerts(page)], [[], []], name);
+        await signOut(page);
+      }
+      await changeAccount(uid.second, { emailVerified: true });
+    }],
+
+    ["blocked people are on Account, signed in or not", async ({ page, people, uid, shot }) => {
+      // Two people are blocked, signed out, from the contractor's profile.
+      await page.evaluate((id) => globalThis.__app.open.contractor(id), uid.contractor);
+      for (const { display } of [people.homeowner, people.second]) {
+        await page.getByRole("button", { name: moderationCopy.reportLabel(display), exact: true }).click({ timeout: 25000 });
+        await answer(page, moderationCopy.title, moderationCopy.blockPerson);
+        await answer(page, moderationCopy.blockTitle(display), moderationCopy.block);
+        await toast(page, moderationCopy.blockedToast);
+      }
+      assert.equal(await reportButtons(on(page, "Contractor")).count(), 0);
+      await openAccount(page);
+      await says(page, signedOut({ blocked: blockedLines(2) }));
+      await shot("blocked-signed-out");
+      await signIn(page, people.homeowner);
+      await says(page, signedIn(people.homeowner, { waiting: 2, blocked: blockedLines(2) }));
+      await shot("blocked-signed-in");
+      // Not once more in Profile.
+      await openPart(page, "Profile");
+      assert.deepEqual((await lines(page)).filter((line) => /block/i.test(line)), []);
+      await openAccount(page);
+      const unblock = () => accountRow(page, "Unblock all").click();
+      await unblock();
+      await dialog(page, moderationCopy.unblockTitle).getByText(moderationCopy.unblockText, { exact: true }).waitFor();
+      await answer(page, moderationCopy.unblockTitle, "Cancel");
+      await says(page, signedIn(people.homeowner, { waiting: 2, blocked: blockedLines(2) }));
+      await unblock();
+      await answer(page, moderationCopy.unblockTitle, moderationCopy.unblockAll);
+      await toast(page, moderationCopy.unblockedToast);
+      await says(page, signedIn(people.homeowner, { waiting: 2 }));
+      assert.deepEqual(await fromStorage(page, BLOCKED_KEY), []);
+    }],
+
+    ["log out asks, then every tab is at its first screen and Account is shown", async ({ page, people, shot }) => {
+      await openInEveryTab(page);
+      await openAccount(page);
+      await scrollTo(on(page, "Account"), 300);
+      await accountRow(page, "Log out").click();
+      await dialog(page, "Log out?").waitFor();
+      await shot("log-out");
+      await answer(page, "Log out?", "Cancel");
+      await says(page, signedIn(people.homeowner, { waiting: 2 }));
+      await told(page);
+      await accountRow(page, "Log out").click();
+      await answer(page, "Log out?", "Log out");
+      await toast(page, "Logged out.");
+      await isAt(page, "AccountTab", ["Account"]);
+      await says(page, signedOut());
+      // (That one is logged out is for a sign-in that ended by itself.)
+      assert.deepEqual(await told(page), ["Logged out."]);
+      await allTabsAreAtTheirFirst(page);
+    }],
+
+    ["logging out clears the conversation, the request and the message, and keeps ticks and blocked people", async ({ page, people, uid, own }) => {
+      await signIn(page, people.homeowner);
+      await typeEverywhere(page);
+      assert.deepEqual(await typed(page), everything(people.homeowner));
+      // A tick, somebody blocked, and a review half written.
+      await page.evaluate(() => globalThis.__app.open.checklist("kitchen"));
+      await on(page, "Checklist").getByRole("checkbox").first().click();
+      await page.evaluate((id) => globalThis.__app.open.contractor(id), uid.contractor);
+      await page.getByRole("button", { name: moderationCopy.reportLabel(people.second.display), exact: true }).click({ timeout: 25000 });
+      await answer(page, moderationCopy.title, moderationCopy.blockPerson);
+      await answer(page, moderationCopy.blockTitle(people.second.display), moderationCopy.block);
+      await page.evaluate((id) => globalThis.__app.open.writeReview(id), own("job-write"));
+      await on(page, "WriteReview").getByRole("textbox").fill("Half a review.");
+      await until(async () => (await fromStorage(page, draftsKey(uid.homeowner)))?.[own("job-write")]?.text === "Half a review.", { what: "the draft on the phone" });
+      await close(page).click();
+      const before = await kept(page, uid.homeowner);
+      assert.deepEqual(before.slice(0, 3), [["kitchen-0-0"], "kitchen", [uid.second]]);
+
+      await signOut(page);
+      // Not only out of sight: no page has it any more.
+      for (const text of [halfway.contact, question, people.homeowner.email]) assert.equal(await appHolds(page, text), false, text);
+      assert.deepEqual(await typed(page), nothing());
+      assert.deepEqual(await kept(page, uid.homeowner), before);
+      await openAccount(page);
+      await says(page, signedOut({ blocked: blockedLines(1) }));
+      // And the one who comes back finds their half review.
+      await signIn(page, people.homeowner);
+      await page.evaluate((id) => globalThis.__app.open.writeReview(id), own("job-write"));
+      await until(async () => (await on(page, "WriteReview").getByRole("textbox").inputValue()) === "Half a review.", { what: "the half review" });
+      await close(page).click();
+      await openAccount(page);
+      await accountRow(page, "Unblock all").click();
+      await answer(page, moderationCopy.unblockTitle, moderationCopy.unblockAll);
+      await signOut(page);
+    }],
+
+    ["a form still on its way as its person leaves is told to nobody, and leaves nothing", async ({ page, net, people }) => {
+      const fill = async (form, values) => {
+        const fields = form.getByRole("textbox");
+        for (const [index, value] of values.entries()) await fields.nth(index).fill(value);
+      };
+      const press = (form, name) => form.getByRole("button", { name, exact: true }).click();
+      const sends = {
+        async request() {
+          const form = await openForm(page, "request");
+          await press(form, copy.match.next);
+          await fill(form, ["Test request: on its way as its person leaves."]);
+          await press(form, copy.match.next);
+          await press(form, copy.match.submit);
+        },
+        async contact() {
+          const form = await openForm(page, "contact");
+          await fill(form, [people.homeowner.name, people.homeowner.email, "On its way."]);
+          await press(form, copy.contact.submit);
+        },
+        async application() {
+          const form = await openForm(page, "application");
+          await fill(form, ["A test company", people.homeowner.name, people.homeowner.email, "416-555-0100", "Testville"]);
+          await press(form, copy.pros.submit);
+        },
+      };
+      for (const [form, send] of Object.entries(sends)) {
+        await signIn(page, people.homeowner);
+        // (The type of project is chosen with the request, as from a guide.)
+        if (form === "request") await page.evaluate(() => globalThis.__app.open.request("bathroom"));
+        // What is sent and gets no answer is told of after fifteen seconds, here three.
+        await page.evaluate(() => {
+          const { setTimeout: wait } = window;
+          window.setTimeout = (run, time, ...rest) => wait(run, time === 15000 ? 3000 : time, ...rest);
+        });
+        net.hold = toFirestore;
+        try {
+          await send();
+          await until(() => net.held.length > 0, { what: "the form to be sent" });
+          await closeForm(page, form);
+          await signOut(page);
+          await page.getByRole("alert").waitFor({ state: "detached" });
+          await told(page);
+          await page.waitForTimeout(3000);
+          assert.deepEqual([await told(page), await alerts(page)], [[], []], `${form}: that it takes long`);
+        } finally {
+          net.hold = null;
+          await net.letGo();
+        }
+        await page.waitForTimeout(1500);
+        assert.deepEqual([await told(page), await alerts(page)], [[], []], `${form}: that it was sent`);
+        assert.deepEqual(await typed(page), nothing(), form);
+        await page.reload();
+        await appTab(page, "Account").waitFor();
+      }
+    }],
+
+    ["a sign-in that ends by itself moves nobody and clears nothing", async ({ page, people, uid, shot }) => {
+      await signIn(page, people.homeowner);
+      await typeEverywhere(page);
+      await openInEveryTab(page);
+      await nameField(page).fill("Half a name");
+      await told(page);
+      await endSignIn(page, uid.homeowner);
+      await toast(page, "You are logged out.");
+      await isAt(page, "AccountTab", ["Account", "Profile"]);
+      await says(page, loggedOut);
+      await shot("logged-out", { toast: true });
+      for (const [name, tab] of [["Home", "HomeTab"], ["Guides", "GuidesTab"]]) {
+        await appTab(page, name).click();
+        await isAt(page, tab, [name, opened[tab]]);
+        await says(page, loggedOut);
+      }
+      assert.deepEqual(await told(page), ["You are logged out."], "once");
+      const { contact, ...rest } = everything(people.homeowner);
+      const { contact: now, ...others } = await typed(page);
+      assert.deepEqual(others, rest);
+      assert.equal(now.at(-1), contact.at(-1));
+      await openAccount(page);
+      await says(page, signedOut());
+
+      // The same person again, from the page that said so, and goes on there.
+      await allow(uid.homeowner);
+      await page.evaluate(() => globalThis.__app.open.tab("HomeTab", { name: "Requests" }));
+      await page.evaluate(() => globalThis.__app.open.tab("AccountTab", { name: "Profile" }));
+      await nameField(page).waitFor({ state: "detached" });
+      await logIn(page, people.homeowner);
+      await isAt(page, "AccountTab", ["Account", "Profile"]);
+      await nameField(page).waitFor();
+      assert.deepEqual(await typed(page), everything(people.homeowner));
+      await signOut(page);
+    }],
+
+    ["a name half typed is still there for the one who logs in again", async ({ page, people, uid }) => {
+      await signIn(page, people.homeowner);
+      await openPart(page, "Profile");
+      await nameField(page).fill("Half a name");
+      await endSignIn(page, uid.homeowner);
+      await says(page, loggedOut);
+      await allow(uid.homeowner);
+      await logIn(page, people.homeowner);
+      await nameField(page).waitFor();
+      assert.equal(await nameField(page).inputValue(), "Half a name");
+      await signOut(page);
+    }],
+
+    ["another account afterwards finds nothing of the first", async ({ page, people, uid }) => {
+      await signIn(page, people.homeowner);
+      await typeEverywhere(page);
+      await openInEveryTab(page);
+      await endSignIn(page, uid.homeowner);
+      await toast(page, "You are logged out.");
+      // From Your requests, which the first has left open on Home.
+      await appTab(page, "Home").click();
+      await isAt(page, "HomeTab", ["Home", "Requests"]);
+      await logIn(page, people.second);
+      await isAt(page, "AccountTab", ["Account"]);
+      await says(page, signedIn(people.second, { waiting: 1 }));
+      for (const text of [people.homeowner.name, people.homeowner.email, halfway.contact, question]) assert.equal(await appHolds(page, text), false, text);
+      await allTabsAreAtTheirFirst(page);
+      assert.deepEqual(await typed(page), nothing(people.second));
+      await allow(uid.homeowner);
+      await signOut(page);
+    }],
+
+    ["a question about deleting reaches nobody but the one who asked", async ({ page, net, people }) => {
+      // Before it asks, the app has the server say how old the sign-in is.
+      for (const how of ["letGo", "fail"]) {
+        await signIn(page, people.leaving);
+        await openPart(page, "Profile");
+        net.hold = (request, url) => toAuth(request, url) && url.pathname.endsWith("/token");
+        try {
+          await deleteButton(page).click();
+          await until(() => net.held.length > 0, { what: "the check before the question" });
+          net.hold = null;
+          await signOut(page);
+          await signIn(page, people.second);
+          await page.getByRole("alert").waitFor({ state: "detached" });
+          await told(page);
+        } finally {
+          net.hold = null;
+          if (how === "fail") await lose(net);
+          else await net.letGo();
+        }
+        await page.waitForTimeout(1000);
+        assert.equal(await page.getByRole("alertdialog").count(), 0, "nobody is asked");
+        assert.deepEqual([await told(page), await alerts(page)], [[], []], how);
+        await signOut(page);
+      }
+    }],
+
+    ["a question left open does nothing for the next person: both accounts are still there", async ({ page, people, uid }) => {
+      // Somebody else signs in beneath the question, which covers the app.
+      async function beneath(person) {
+        await page.evaluate(() => globalThis.__app.open.logIn());
+        const form = on(page, "LogIn");
+        await form.getByLabel(copy.auth.email, { exact: true }).fill(person.email);
+        await form.getByLabel(copy.auth.password, { exact: true }).fill("check-password-1");
+        await form.getByRole("button", { name: copy.auth.login, exact: true }).dispatchEvent("click");
+        await on(page, "Account").getByRole("heading", { name: person.name, exact: true }).waitFor();
+      }
+      const asked = {
+        [moderationCopy.deleteTitle]: [async () => { await openPart(page, "Profile"); await deleteButton(page).click(); }, moderationCopy.delete],
+        "Log out?": [() => accountRow(page, "Log out").click(), "Log out"],
+      };
+      for (const [title, [ask, press]] of Object.entries(asked)) {
+        await signIn(page, people.leaving);
+        await ask();
+        await dialog(page, title).waitFor();
+        await endSignIn(page, uid.leaving);
+        await beneath(people.second);
+        await told(page);
+        await answer(page, title, press);
+        await page.waitForTimeout(1500);
+        await on(page, "Account").getByRole("heading", { name: people.second.name, exact: true }).waitFor();
+        assert.deepEqual(await told(page), [], title);
+        assert.deepEqual([await accountExists(uid.leaving), await accountExists(uid.second)], [true, true], title);
+        assert.notEqual(await stored("users", uid.second), null, "the profile too");
+        assert.deepEqual(await all("contactMessages", people.second.email), [], "staff are told nothing");
+        await allow(uid.leaving);
+        await signOut(page);
+      }
+    }],
+
+    ["Your requests: the cards, one to a named contractor, none, and a failed load with Try again", async ({ page, net, people, uid, shot }) => {
+      await seedRequests({ uid: uid.planning, ...people.planning }, [replied, latest, ...Object.values(ofThem)]);
+      await signIn(page, people.planning);
+      await openPart(page, "Requests");
+      const { long, named, nameless, strange, undated } = ofThem;
+      const cardOf = async (request, ...top) => [...top, ...(await sentOn(page, request)), ...request.message.split("\n").filter(Boolean)];
+      const cards = [
+        await cardOf(latest, copy.services.bathroom),
+        await cardOf(replied, copy.services.kitchen, "Replied"),
+        await cardOf(long, copy.services.basement, "Quote received"),
+        await cardOf(named, copy.services.kitchen, `Request to ${BUSINESS}`),
+        await cardOf(nameless, copy.services.home),
+        // What staff typed wrong is left out.
+        await cardOf(strange, "Match request"),
+        // Without a date nothing else says that it was sent.
+        await cardOf(undated, copy.services.addition, "Sent"),
+      ].flat();
+      await says(page, cards);
+      await shot("requests");
+      // Six lines of a text at the most.
+      const text = on(page, "Requests").getByText("Line 1 of a test request.");
+      const lineHeight = await text.evaluate((element) => parseFloat(getComputedStyle(element).lineHeight));
+      assert.ok(Math.abs((await text.boundingBox()).height - 6 * lineHeight) < 1, "six lines");
+      await scrollTo(on(page, "Requests"), 9999);
+      await shot("requests-older");
+      await signOut(page);
+
+      // Nobody's yet.
+      await signIn(page, people.second);
+      await openPart(page, "Requests");
+      await says(page, "Requests you send appear here.", "Get matched");
+      await shot("no-requests");
+      await on(page, "Requests").getByRole("button", { name: "Get matched", exact: true }).click();
+      await isAt(page, "AccountTab", ["Account", "Requests"], ["RequestProject"]);
+      await close(page).click();
+      await signOut(page);
+
+      net.hold = forRequests;
+      try {
+        await signIn(page, people.planning);
+        await openPart(page, "Requests");
+        await says(page, "Loading your requests…");
+        await shot("requests-loading");
+        net.fail = forRequests;
+        await lose(net);
+        await says(page, "Your requests could not be loaded. Try again later.", "Try again");
+        await leftAtThat(page);
+        await shot("requests-not-loaded");
+      } finally {
+        net.hold = null;
+        net.fail = null;
+      }
+      await on(page, "Requests").getByRole("button", { name: "Try again", exact: true }).click();
+      await says(page, cards);
+      await signOut(page);
+    }],
+
+    ["a request's row on Home opens Your requests at that card", async ({ page, net, own, shot }) => {
+      const person = { email: own("five@example.test"), name: "Person With Five" };
+      const mine = { uid: await createPerson(person), ...person };
+      const { long, named, nameless } = ofThem;
+      await seedRequests(mine, [replied, latest, long, named, nameless]);
+      await signIn(page, person);
+      await appTab(page, "Home").click();
+      // The second of the two that Home shows.
+      const row = on(page, "Home").getByRole("button", { name: new RegExp(`^${copy.services.kitchen}, Replied`) });
+      await row.waitFor();
+      const ids = await page.evaluate(() => globalThis.__app.requests().items.map(({ id }) => id));
+      assert.equal(ids.length, 5);
+      const basement = requestCard(page, "Line 1 of a test request.");
+      // A newer one, which comes as the app is looked at again after a while.
+      const oneMore = async (message, daysAgo) => {
+        await seedRequests(mine, [{ service: "addition", message, status: "new", daysAgo }]);
+        await passTime(page, 31000);
+        await awayAndBack(page);
+        await until(async () => (await lines(page)).includes(message), { what: "the newer request" });
+        await tellPlaces(page);
+      };
+      await page.setViewportSize({ width: 390, height: 480 });
+      try {
+        // Every time, however often it is opened.
+        for (let time = 0; time < 2; time += 1) {
+          await appTab(page, "Home").click();
+          await row.click();
+          assert.equal((await isAt(page, "HomeTab", ["Home", "Requests"])).params.requestId, ids[1]);
+          await isAtTheTop(page, requestCard(page, firstLine(replied.message)));
+          if (!time) await shot("at-the-second");
+          await back(page).click();
+        }
+
+        // The list comes only once the page is open, and then a newer request above it.
+        net.hold = forRequests;
+        try {
+          await page.reload();
+          await appTab(page, "Account").waitFor();
+          await page.evaluate((id) => globalThis.__app.open.requests(id), ids[2]);
+          await until(() => net.held.length > 0, { what: "the requests to be asked for" });
+          await says(page, "Loading your requests…");
+        } finally {
+          net.hold = null;
+          await net.letGo();
+        }
+        await isAtTheTop(page, basement);
+        await oneMore("Test request: a newer one.", 0);
+        await isAtTheTop(page, basement);
+
+        // Who has moved the page since stays where they are.
+        await scrollTo(on(page, "Requests"), 40);
+        await oneMore("Test request: the newest one.", -1);
+        await page.waitForTimeout(300);
+        assert.equal(await offset(on(page, "Requests")), 40);
+      } finally {
+        await page.setViewportSize({ width: 390, height: 844 });
+      }
+      await signOut(page);
+    }],
+
+    ["Reviews opens at the job asked for, each time, and when the list comes later", async ({ page, net, people, uid, own }) => {
+      const openAt = (id) => page.evaluate((jobId) => globalThis.__app.open.tab("AccountTab", { name: "Reviews", params: { jobId } }), own(id));
+      await seed(uid, { [own("job-sent")]: jobPlan["job-sent"] });
+      await signIn(page, people.homeowner);
+      await openReviews(page);
+      await page.setViewportSize({ width: 390, height: 480 });
+      try {
+        for (const id of ["job-published", "job-hidden", "job-published"]) {
+          await openAt(id);
+          await isAtTheTop(page, card(page, id));
+        }
+        net.hold = forReviews;
+        try {
+          await page.reload();
+          await appTab(page, "Account").waitFor();
+          await openAt("job-published");
+          await until(() => net.held.length > 0, { what: "the reviews to be asked for" });
+          await says(page, "Loading your reviews…");
+        } finally {
+          net.hold = null;
+          await net.letGo();
+        }
+        await isAtTheTop(page, card(page, "job-published"));
+        // Another job above it pushes it down, and it stays in place.
+        await seed(uid, { [own("one-more")]: { homeowner: "homeowner", title: "One more (test)", service: "home", daysAgo: 1 } });
+        await pullDown(page);
+        await page.getByRole("heading", { name: "One more (test)", exact: true }).waitFor();
+        await tellPlaces(page);
+        await isAtTheTop(page, card(page, "job-published"));
+        // But for who has moved the page.
+        await scrollTo(on(page, "Reviews"), 40);
+        await seed(uid, { [own("and-one-more")]: { homeowner: "homeowner", title: "And one more (test)", service: "home", daysAgo: 1 } });
+        await pullDown(page);
+        await page.getByRole("heading", { name: "And one more (test)", exact: true }).waitFor();
+        await tellPlaces(page);
+        await page.waitForTimeout(300);
+        assert.equal(await offset(on(page, "Reviews")), 40);
+        // A job that there is not any more: the page begins at its top.
+        await openAt("no-such-job");
+        await page.getByRole("heading", { name: "One more (test)", exact: true }).waitFor();
+        await page.waitForTimeout(300);
+        assert.equal(await offset(on(page, "Reviews")), 0);
+      } finally {
+        await page.setViewportSize({ width: 390, height: 844 });
+      }
+      await signOut(page);
+    }],
+
+    ["the name in Profile follows the account until something is typed", async ({ page, net, people, uid, shot }) => {
+      const fromWebsite = "Name From The Website";
+      const isNamed = (name) => until(async () => (await nameField(page).inputValue()) === name, { what: `the name "${name}"` });
+      // The sign-in has a name, and the account's record another, which comes a moment later.
+      const records = (request, url) => toFirestore(request, url) && !liteRead(request, url);
+      const signInAhead = async () => {
+        net.hold = records;
+        await signIn(page, people.second);
+        await openPart(page, "Profile");
+        await isNamed(people.second.name);
+      };
+      const letThemCome = async () => {
+        net.hold = null;
+        await net.letGo();
+      };
+      await changeDocument("users", uid.second, { name: fromWebsite });
+      try {
+        await signInAhead();
+        await letThemCome();
+        await isNamed(fromWebsite);
+        await says(page, "Name", "Save profile", "Email", people.second.email, "Sign-in method", "Email and password", DELETE_ACCOUNT, moderationCopy.deleteNote, DELETE_ACCOUNT);
+        await shot("profile");
+        await signOut(page);
+        await signInAhead();
+        await nameField(page).fill("Typed Name");
+        await letThemCome();
+        await page.waitForTimeout(1500);
+        await isNamed("Typed Name");
+      } finally {
+        await letThemCome();
+      }
+
+      // Saved, it is the account's.
+      await save(page);
+      await toast(page, copy.account.profileSaved);
+      await isNamed("Typed Name");
+      assert.equal((await stored("users", uid.second)).name, "Typed Name");
+      await nameField(page).fill("  ");
+      await save(page);
+      await on(page, "Profile").getByText("Enter your name.", { exact: true }).waitFor();
+      await shot("no-name");
+      await nameField(page).fill(people.second.name);
+      assert.equal(await on(page, "Profile").getByText("Enter your name.", { exact: true }).count(), 0);
+      await save(page);
+      await toast(page, copy.account.profileSaved);
+      await back(page).click();
+      await on(page, "Account").getByRole("heading", { name: people.second.name, exact: true }).waitFor();
+      await signOut(page);
+    }],
+
+    ["long names fit a phone 320 points wide", async ({ page, uid, own, shot }) => {
+      const sixty = (start) => start.padEnd(60, " and more of it");
+      const person = { email: own("long@example.test"), name: sixty("Test Person with a long name") };
+      const mine = await createPerson(person);
+      const jobOf = (contractorName, more_) => ({ homeowner: "leaving", contractorName, title: sixty("Test job with a long name"), service: "bathroom", daysAgo: 2, ...more_ });
+      const requestTo = (contractorName, daysAgo) => ({ contractorId: "a-contractor", contractorName, service: "bathroom", message: "Test request: with a long name.", status: "quoted", daysAgo });
+      const contractor = sixty("Test Contractor with a long name");
+      const forty = "Testcontractorswithoutaspaceintheirnames";
+      assert.deepEqual([person.name.length, contractor.length, forty.length], [60, 60, 40]);
+      const { reviews } = jobPlan["job-published"];
+      await seed({ ...uid, leaving: mine }, {
+        [own("long-write")]: jobOf(contractor),
+        [own("long-published")]: jobOf(contractor, { daysAgo: 25, reviews }),
+      });
+      // (A type of sixty letters is none of the app's: it is left out.)
+      await seedRequests({ uid: mine, ...person }, [requestTo(contractor, 3), { ...requestTo(contractor, 4), service: sixty("a type with a long name") }]);
+      const everywhere = async (look) => {
+        for (const open of [() => appTab(page, "Home").click(), () => openAccount(page), () => openPart(page, "Requests"), () => openReviews(page)]) {
+          await open();
+          await look((await view(page)).stack.at(-1).name);
+        }
+      };
+      await signIn(page, person);
+      await inWindows(page, [320], async () => {
+        await everywhere(async (name) => {
+          await fitsTheWindow(page);
+          await shot(`long-${name}`);
+        });
+      }, { 320: 568 });
+      // A word that no line has room for breaks.
+      await seed({ ...uid, leaving: mine }, { [own("long-word")]: jobOf(forty, { title: forty }), [own("long-word-published")]: jobOf(forty, { daysAgo: 24, reviews }) });
+      await seedRequests({ uid: mine, ...person }, [requestTo(forty, 1)]);
+      await page.reload();
+      await on(page, "Home").getByText(`Review ${forty}`).waitFor();
+      await inWindows(page, [320], () => everywhere(() => fitsTheWindow(page)), { 320: 568 });
+      await signOut(page);
+    }],
+
+    ["with text twice as large the pages and a short message over them still fit", async ({ page, people, uid, shot }) => {
+      await changeAccount(uid.second, { emailVerified: false });
+      await signIn(page, people.second);
+      await accountRow(page, "I have verified").click();
+      await toast(page, copy.account.verifyPending);
+      await shot("message", { toast: true });
+      await withTextSize(page, 2, async () => {
+        await accountRow(page, "I have verified").click();
+        await toast(page, copy.account.verifyPending);
+        await shot("message-large", { toast: true });
+        await shot("account-large");
+        await openPart(page, "Requests");
+        await shot("no-requests-large");
+        await openPart(page, "Profile");
+        await shot("profile-large");
+        await openReviews(page);
+        await shot("reviews-large");
+      });
+      await changeAccount(uid.second, { emailVerified: true });
+      await signOut(page);
+      await seedRequests({ uid: uid.planning, ...people.planning }, [replied, ofThem.named]);
+      await signIn(page, people.planning);
+      await openPart(page, "Requests");
+      await on(page, "Requests").getByRole("heading").first().waitFor();
+      await withTextSize(page, 2, () => shot("requests-large"));
+      await signOut(page);
+      // What nobody is shown, in large text too.
+      await page.evaluate(() => globalThis.__app.open.requests());
+      await says(page, loggedOut);
+      await shot("nobody");
+      await withTextSize(page, 2, () => shot("nobody-large"));
+    }],
+  ],
+};

@@ -8,6 +8,7 @@ import { helpItems } from "../help-answers";
 import { open } from "../nav/open";
 import { TourCard } from "./tour";
 import { sendDocument, displayName } from "../services";
+import { theseForms } from "../stores";
 import { colors, LARGE_TEXT_SCALE, radius, type } from "../theme";
 import { Actions, Button, Card, Chip, Faq, H2, H3, Icon, LinkText, MessageArt, moveFocusTo, Options, P, PageHead, PageTitle, Screen, SidePanel, Small, Steps, Text, usePageMargin } from "../ui";
 import { LegalLinks } from "./match";
@@ -235,7 +236,9 @@ export function ProsScreen() {
       return;
     }
     setBusy(true);
+    const stillTheirs = theseForms();
     const result = await sendDocument("contractorApplications", { ...clean, status: "new" });
+    if (!stillTheirs()) return;
     setBusy(false);
     if (!result.ok) {
       app.toast(result.message);
@@ -372,7 +375,9 @@ export function ContactScreen({ route }) {
       return;
     }
     setBusy(true);
+    const stillTheirs = theseForms();
     const result = await sendDocument("contactMessages", clean);
+    if (!stillTheirs()) return;
     setBusy(false);
     if (!result.ok) {
       app.toast(result.message);

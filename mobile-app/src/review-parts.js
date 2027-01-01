@@ -8,22 +8,25 @@ import React from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { copy } from "./web/content";
-import { useApp } from "./app-context";
 import { texts } from "./app-copy";
 import { FieldError } from "./fields";
 import { plain } from "./format";
 import { authorOf, blockedAuthor, blockNotice, moderationCopy, reportable, senderName } from "./moderation";
 import { open } from "./nav/open";
 import { wellFormed } from "./reviews-data";
-import { sendDocument } from "./services";
+import { useReviews } from "./reviews-store";
+import { sendDocument, stillSignedIn } from "./services";
+import { account, messages } from "./stores";
+import { useStore } from "./stores/use-store";
 import { useTextSize } from "./text-size";
 import { colors, LARGE_TEXT_SCALE, radius, type } from "./theme";
-import { ask, H3, Text } from "./ui";
+import { ask, Group, Heading, Text, WholeWords } from "./ui";
 
 // Homeowners rate the contractor in five areas, contractors the client in four.
 export const scoreLabels = (side) => (side === "homeowner" ? copy.reviews.categories : copy.reviews.clientCategories);
 
-// The count on the Account and Reviews tabs, in words, for VoiceOver and TalkBack.
+// The count on the Account tab and on its row for the reviews, in words, for VoiceOver and
+// TalkBack.
 export const toWrite = (n) => (n === 1 ? "1 review to write" : `${n} reviews to write`);
 
 // Where the screens take it from until they are rebuilt (see format.js).
@@ -123,17 +126,17 @@ export function ScoreBars({ labels, scores, digits = 1 }) {
 
 // One side of a job's pair of reviews: who wrote it, the stars and the scores
 // (only when they have the shape the rules give them: staff could have changed
-// the review by hand), then the text. `theirs`: the other side's review.
-// `onMore`, on a review the viewer did not write, adds Report under it (see
-// useReportOrBlock).
-export function ReviewSide({ label, review, side, theirs = false, onMore }) {
+// the review by hand), then the text. `onMore`, on a review the viewer did not
+// write, adds Report under it (see useReportOrBlock). Each side is a part of the
+// job's white card (Group in ui.js).
+export function ReviewSide({ label, review, side, onMore }) {
   const shaped = wellFormed(review, side);
   return (
-    <View style={[styles.side, theirs && styles.theirs]}>
-      <Text style={styles.sideLabel}>{label}</Text>
+    <View style={styles.side}>
+      <Text style={type.label}>{label}</Text>
       {shaped ? <Stars value={review.rating} /> : null}
       {shaped ? <ScoreBars labels={scoreLabels(side)} scores={review.scores} digits={0} /> : null}
-      <Text style={styles.reviewText}>{plain(review?.text)}</Text>
+      <Text style={type.body}>{plain(review?.text)}</Text>
       {onMore ? <ReportButton name={plain(review?.authorDisplay)} onPress={onMore} /> : null}
     </View>
   );
@@ -143,8 +146,8 @@ export function ReviewSide({ label, review, side, theirs = false, onMore }) {
 // phone: one line, and nothing of the review.
 export function BlockedSide() {
   return (
-    <View style={[styles.side, styles.theirs]}>
-      <Text style={styles.blockedText}>{moderationCopy.hidden}</Text>
+    <View style={styles.side}>
+      <Text style={type.second}>{moderationCopy.hidden}</Text>
     </View>
   );
 }
@@ -164,7 +167,7 @@ export function ReportButton({ name, onPress }) {
       hitSlop={{ left: 8, right: 8 }}
       style={({ pressed }) => [styles.report, pressed && { opacity: 0.6 }]}
     >
-      <Text style={styles.reportText}>{moderationCopy.report}</Text>
+      <WholeWords less={2 * 16} style={styles.reportText}>{moderationCopy.report}</WholeWords>
     </Pressable>
   );
 }
@@ -182,10 +185,12 @@ export function ReportButton({ name, onPress }) {
 //   author's reviews on this phone, says so (a toast), and, signed in, tells
 //   staff who blocked whom (blockNotice) through the Contact inbox, under the
 //   person's name and email; that notice is not waited for, and a failure is
-//   only logged. Signed out, blocking only hides. A review that names no
-//   author can only be reported.
+//   only logged. Signed out, or once it is no longer the person who asked who is
+//   signed in, blocking only hides. A review that names no author can only be
+//   reported.
 export function useReportOrBlock() {
-  const { user, profile, blocked, block, toast } = useApp();
+  const { user, profile } = useStore(account.store);
+  const { blocked, block } = useReviews();
   function confirmBlock(id, review, author) {
     const name = plain(review?.authorDisplay);
     ask(moderationCopy.blockTitle(name), moderationCopy.blockText, [
@@ -196,8 +201,8 @@ export function useReportOrBlock() {
         onPress: () => {
           block(author);
           // The review, and the Report that opened this, give way to one line: the toast says it is done.
-          toast(moderationCopy.blockedToast);
-          if (!user) return;
+          messages.say(moderationCopy.blockedToast);
+          if (!user || !stillSignedIn(user.uid)) return;
           const message = blockNotice({ uid: user.uid, authorUid: author, reviewId: id });
           sendDocument("contactMessages", { name: senderName(profile?.name || user.displayName), email: user.email || "", message }).then((result) => {
             if (!result.ok) console.warn("Could not send the block notice", id);
@@ -222,17 +227,15 @@ export function useReportOrBlock() {
 // The other side's place in a published pair when they wrote nothing.
 export function NoReview({ label, text }) {
   return (
-    <View style={[styles.side, styles.theirs]}>
-      <Text style={styles.sideLabel}>{label}</Text>
+    <View style={styles.side}>
+      <Text style={type.label}>{label}</Text>
       <Text style={type.body}>{text}</Text>
     </View>
   );
 }
 
-// Both sides of a job's reviews, one above the other in a box.
-export function ReviewPair({ children }) {
-  return <View style={styles.pair}>{children}</View>;
-}
+// What the star and the figure take of their line, beside the words.
+const BIG_RATING = 110;
 
 // What contractors have said about the user as a client: `rating` is
 // summarize()'s { count, rating, scores }, or null before any can be read.
@@ -243,21 +246,23 @@ export function ClientRatingCard({ rating, note, none }) {
   const fontScale = useTextSize();
   const stacked = fontScale > LARGE_TEXT_SCALE;
   return (
-    <View style={styles.client}>
-      <View style={[styles.clientMain, stacked && styles.clientStacked]}>
-        {rating ? (
-          <View style={styles.bigRating} accessible accessibilityRole="image" accessibilityLabel={copy.reviews.outOfFive(rating.rating.toFixed(1))}>
-            <Star on size={30} strokeWidth={1.9} />
-            <Text style={styles.bigRatingText}>{rating.rating.toFixed(1)}</Text>
+    <Group>
+      <View style={styles.client}>
+        <View style={[styles.clientMain, stacked && styles.clientStacked]}>
+          {rating ? (
+            <View style={styles.bigRating} accessible accessibilityRole="image" accessibilityLabel={copy.reviews.outOfFive(rating.rating.toFixed(1))}>
+              <Star on size={30} strokeWidth={1.9} />
+              <Text style={styles.bigRatingText}>{rating.rating.toFixed(1)}</Text>
+            </View>
+          ) : null}
+          <View style={[styles.clientWords, !stacked && styles.clientWordsBeside]}>
+            <Heading beside={rating && !stacked ? BIG_RATING : 0} style={type.h3}>{copy.reviews.clientRating}</Heading>
+            <Text style={type.second}>{rating ? `${copy.reviews.clientRatingCount(rating.count)} ${note}` : none}</Text>
           </View>
-        ) : null}
-        <View style={[styles.clientWords, !stacked && styles.clientWordsBeside]}>
-          <H3>{copy.reviews.clientRating}</H3>
-          <Text style={styles.clientText}>{rating ? `${copy.reviews.clientRatingCount(rating.count)} ${note}` : none}</Text>
         </View>
+        {rating ? <ScoreBars labels={copy.reviews.clientCategories} scores={rating.scores} /> : null}
       </View>
-      {rating ? <ScoreBars labels={copy.reviews.clientCategories} scores={rating.scores} /> : null}
-    </View>
+    </Group>
   );
 }
 
@@ -275,20 +280,14 @@ const styles = StyleSheet.create({
   barTrack: { flex: 1, height: 8, borderWidth: 1.5, borderColor: colors.ink, borderRadius: 99, backgroundColor: colors.paper, overflow: "hidden" },
   barFill: { height: "100%", backgroundColor: colors.brand },
   barValue: { textAlign: "right", fontWeight: "700", fontSize: 15, color: colors.ink, fontVariant: ["tabular-nums"] },
-  pair: { alignSelf: "stretch", borderWidth: 1, borderColor: colors.line2, borderRadius: radius.md, overflow: "hidden" },
-  side: { gap: 10, padding: 16, backgroundColor: colors.paper },
-  theirs: { backgroundColor: colors.sheet, borderTopWidth: 1, borderTopColor: colors.line2, marginTop: -1 },
-  sideLabel: { fontWeight: "700", fontSize: 14, lineHeight: 19, color: colors.ink2 },
-  reviewText: { fontSize: 16, lineHeight: 25, color: colors.ink },
-  blockedText: { fontSize: 15, lineHeight: 22, color: colors.ink2 },
+  side: { gap: 10, padding: 16 },
   report: { alignSelf: "flex-start", minHeight: 44, justifyContent: "center", marginTop: -10, marginBottom: -12 },
-  reportText: { fontWeight: "600", fontSize: 15, color: colors.link },
-  client: { gap: 18, borderWidth: 1.5, borderColor: colors.ink, borderRadius: radius.lg, padding: 18, backgroundColor: colors.paper },
+  reportText: { ...type.second, fontWeight: "600", color: colors.link },
+  client: { gap: 16, padding: 16 },
   clientMain: { flexDirection: "row", alignItems: "center", gap: 16 },
   clientStacked: { flexDirection: "column", alignItems: "flex-start" },
   bigRating: { flexDirection: "row", alignItems: "center", gap: 6 },
   bigRatingText: { fontWeight: "700", fontSize: 38, lineHeight: 42, color: colors.ink },
   clientWords: { gap: 4 },
   clientWordsBeside: { flex: 1 },
-  clientText: { fontSize: 15, lineHeight: 21, color: colors.ink2 },
 });

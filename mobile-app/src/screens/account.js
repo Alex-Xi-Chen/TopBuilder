@@ -1,416 +1,187 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Image, Pressable, RefreshControl, StyleSheet, View } from "react-native";
-import { useFocusEffect } from "@react-navigation/native";
-import appConfig from "../../app.json";
+// Account: who is signed in, the way to their requests, reviews and profile (each a page of
+// its own), and the app's help and papers. Then the forms that sign somebody in, as in 1.2.0
+// until Task 15 rebuilds them.
+import React, { useEffect, useRef, useState } from "react";
+import { AccessibilityInfo, Image, Pressable, StyleSheet, View } from "react-native";
 import {
   createUserWithEmailAndPassword,
-  deleteUser,
-  getIdTokenResult,
   sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signOut,
   updateProfile,
 } from "firebase/auth";
-import { copy } from "../web/content";
-import { MATCH_ID } from "../web/data";
+import appConfig from "../../app.json";
 import { useApp } from "../app-context";
 import { texts } from "../app-copy";
 import { Field } from "../fields";
 import { auth } from "../firebase";
-import { deleteAccount, deletionCheck, moderationCopy, senderName } from "../moderation";
-import { authErrorMessage, deleteUserProfile, displayName, providerLabel, saveUserProfile, sendNow } from "../services";
-import { account, requests } from "../stores";
-import { useStore } from "../stores/use-store";
-import { colors, radius, type } from "../theme";
-import { ask, Button, Card, Check, H2, H3, Heading, Icon, LinkText, moveFocusTo, Notice, P, PageTitle, Photo, Screen, Small, Tabs, Text } from "../ui";
+import { moderationCopy } from "../moderation";
+import { open } from "../nav/open";
+import { titles } from "../nav/routes";
 import { toWrite } from "../review-parts";
-import { draftsKey } from "../review-writing";
-import { removeKey } from "../storage";
+import { useReviews } from "../reviews-store";
+import { authErrorMessage, displayName, providerLabel, saveUserProfile, stillSignedIn } from "../services";
+import { account, messages } from "../stores";
+import { useStore } from "../stores/use-store";
 import { versionLine } from "../test-build";
+import { colors, type } from "../theme";
+import { Actions, ask, Button, Check, Group, Heading, Icon, LinkText, Loading, moveFocusTo, Notice, Nothing, P, PageTitle, Pictured, Row, Screen, Small, SmallPrint, Text, usePull } from "../ui";
+import { copy } from "../web/content";
 import { LegalLinks } from "./match";
-import { ReviewsPanel } from "./reviews";
-import { formatDate, isEmail, showFieldErrors } from "./shared";
+import { isEmail, showFieldErrors } from "./shared";
 
-// The pages the web lists in its footer, in the same groups.
-const moreGroups = [
-  ["Homeowners", [["how", copy.nav.how], ["help", copy.help.title]]],
-  ["Contractors", [["pros", copy.pros.formTitle], ["review", copy.review.title]]],
-  ["Company", [["about", "About"], ["contact", copy.contact.title], ["privacy", copy.legal.privacy.title], ["terms", copy.legal.terms.title]]],
-];
-
-function MoreLinks() {
-  const { nav } = useApp();
+export function AccountScreen() {
+  const { ready, user, profile } = useStore(account.store);
+  const { reviewsWaiting, reloadReviews } = useReviews();
+  const refreshControl = usePull(() => reloadReviews({ quiet: true, asked: true }));
   return (
-    <View style={{ gap: 20 }}>
-      <H2>More</H2>
-      {moreGroups.map(([title, links]) => (
-        <View key={title}>
-          <Text style={styles.groupTitle}>{title}</Text>
-          {links.map(([route, label]) => (
-            <Pressable key={route} onPress={() => nav.push(route)} style={({ pressed }) => [styles.moreLink, pressed && { backgroundColor: colors.sheet }]} accessibilityRole="link">
-              <Text style={styles.moreText}>{label}</Text>
-              <Icon name="chevron-forward" size={18} color={colors.ink3} />
-            </Pressable>
-          ))}
-        </View>
-      ))}
-      <Small style={{ textAlign: "center" }}>{versionLine(appConfig.expo.version)}</Small>
-    </View>
-  );
-}
-
-// The picture of who is signed in.
-const AVATAR = 60;
-
-// The signed-in Account's tabs, as on the website: `params.tab` is the one
-// picked on the page. Until one is, a page of its own for each opens at that
-// one, and the first screen of the tab at the requests.
-const accountTabs = ["requests", "reviews", "profile"];
-const tabOf = { Reviews: "reviews", Profile: "profile" };
-const tabTitles = { requests: copy.account.messagesTitle, reviews: copy.account.reviewsTitle, profile: copy.account.profileTitle };
-
-export function AccountScreen({ route }) {
-  const app = useApp();
-  const { nav, user } = app;
-  const { params } = route;
-  const scrollRef = useRef(null);
-  const [refreshing, setRefreshing] = useState(false);
-
-  if (!app.authReady) {
-    return (
-      <Screen>
-        <P>{copy.account.loading}</P>
-      </Screen>
-    );
-  }
-
-  if (!user) {
-    return (
-      <Screen>
-        <Photo name="auth" style={{ aspectRatio: 1618 / 972 }} />
-        <PageTitle>{copy.nav.account}</PageTitle>
-        <Text style={type.lead}>{`${copy.auth.aside} ${copy.help.items.account[1].replace(/^No\. /, "")}`}</Text>
-        <View style={{ gap: 12 }}>
-          <Button block onPress={() => nav.push("login")}>{copy.auth.login}</Button>
-          <Button block variant="secondary" onPress={() => nav.push("register")}>{copy.auth.freeSignup}</Button>
-        </View>
-        {/* Blocking works signed out too, and the list is the phone's. */}
-        <BlockedPeople />
-        <View style={styles.rule} />
-        <MoreLinks />
-      </Screen>
-    );
-  }
-
-  const tab = accountTabs.includes(params?.tab) ? params.tab : tabOf[route.name] || "requests";
-  const name = displayName(user, app.profile);
-  const tabs = [
-    { key: "requests", label: copy.account.messages },
-    { key: "reviews", label: copy.account.reviews, badge: app.reviewsWaiting, badgeLabel: toWrite(app.reviewsWaiting) },
-    { key: "profile", label: copy.account.profile },
-  ];
-  // Pull-to-refresh, on every tab: the reviews are loaded again (their count
-  // is on the Reviews tab, which every tab shows), and so are the requests
-  // while they are shown. The lists stay on screen until the new ones come,
-  // and when they cannot be loaded, which a toast then says on the tab that
-  // shows them.
-  // Every tab has the RefreshControl so that the screen keeps one shape: a
-  // ScrollView with one is a different tree from a ScrollView without, and a
-  // switch between them would build the whole screen again, losing the
-  // scroll position and the focus on the tab just chosen.
-  function refresh() {
-    setRefreshing(true);
-    Promise.all([app.reloadReviews({ quiet: true, asked: tab === "reviews" }), tab === "requests" ? requests.pull() : null]).finally(() => setRefreshing(false));
-  }
-  return (
-    <Screen
-      scrollRef={scrollRef}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.ink3} colors={[colors.ink]} />}
-    >
-      <View style={styles.who}>
-        {user.photoURL ? (
-          <Image source={{ uri: user.photoURL }} style={styles.avatar} />
-        ) : (
-          <View style={styles.avatar}><Text style={styles.avatarText}>{name.trim().charAt(0).toUpperCase() || "T"}</Text></View>
-        )}
-        <View style={{ flex: 1 }}>
-          <Heading beside={AVATAR + 14}>{name}</Heading>
-          <Small>{user.email || ""}</Small>
-        </View>
-      </View>
-      {!user.emailVerified && providerLabel(user) !== "Google" ? <VerifyBanner /> : null}
-      <Tabs items={tabs} value={tab} onChange={(key) => nav.setParams({ tab: key, jobId: undefined })} />
-      <H2>{tabTitles[tab]}</H2>
-      {tab === "requests" ? <Requests /> : null}
-      {/* After a review is sent, `params.jobId` is its job: the panel shows its card once, then forgets it. */}
-      {tab === "reviews" ? (
-        <ReviewsPanel
-          showJob={params?.jobId}
-          scrollTo={(y) => scrollRef.current?.scrollToPlace(y)}
-          onShown={() => nav.setParams({ jobId: undefined })}
-        />
-      ) : null}
-      {tab === "profile" ? (
+    <Screen wide contentStyle={styles.page} refreshControl={refreshControl}>
+      {!ready ? <Group><Loading>{copy.account.loading}</Loading></Group> : null}
+      {ready && !user ? (
         <>
-          <ProfileForm />
-          <BlockedPeople />
-          <LogOut />
+          <Text style={type.body}>{texts.account.lead}</Text>
+          <View style={styles.buttons}>
+            <Button block onPress={() => open.logIn()}>{copy.auth.login}</Button>
+            <Button block variant="secondary" onPress={() => open.createAccount()}>{copy.auth.freeSignup}</Button>
+          </View>
         </>
       ) : null}
-      <View style={styles.rule} />
-      <MoreLinks />
+      {user ? (
+        <>
+          <Group>
+            <Person user={user} name={displayName(user, profile)} />
+          </Group>
+          {!user.emailVerified && providerLabel(user) !== "Google" ? <VerifyEmail user={user} /> : null}
+          <Group>
+            <Row title={titles.Requests} onPress={() => open.requests()} />
+            <Row title={titles.Reviews} badge={reviewsWaiting} label={reviewsWaiting ? `${titles.Reviews}, ${toWrite(reviewsWaiting)}` : undefined} onPress={() => open.reviews()} />
+            <Row title={titles.Profile} onPress={() => open.profile()} />
+          </Group>
+        </>
+      ) : null}
+      <BlockedPeople />
+      <Group title={texts.account.help}>
+        <Row title={titles.Help} onPress={() => open.help()} />
+        <Row title={titles.How} onPress={() => open.how()} />
+        <Row title={titles.Contact} opens={false} onPress={() => open.contact()} />
+      </Group>
+      <Group title={texts.account.contractors}>
+        <Row title={titles.ForContractors} onPress={() => open.forContractors()} />
+        <Row title={titles.HowWeReview} onPress={() => open.howWeReview()} />
+      </Group>
+      <Group title={texts.account.about}>
+        <Row title={titles.About} onPress={() => open.about()} />
+        <Row title={titles.Privacy} onPress={() => open.privacy()} />
+        <Row title={titles.Terms} onPress={() => open.terms()} />
+      </Group>
+      {user ? (
+        <Group>
+          <Row title={copy.account.signOut} danger opens={false} onPress={() => askToLogOut(user.uid)} />
+        </Group>
+      ) : null}
+      <SmallPrint style={styles.version}>{versionLine(appConfig.expo.version)}</SmallPrint>
     </Screen>
   );
 }
 
-// The people blocked on this phone (see moderation.js), when there are any,
-// with a way to see their reviews again: in Profile, and on Account signed
-// out, as the list is the phone's and blocking works signed out.
-function BlockedPeople() {
-  const { blocked, unblockAll, toast } = useApp();
-  if (!blocked.length) return null;
-  // The card goes once everyone is unblocked: the toast says it is done.
-  function unblock() {
-    unblockAll();
-    toast(moderationCopy.unblockedToast);
-  }
-  function confirm() {
-    ask(moderationCopy.unblockTitle, moderationCopy.unblockText, [
-      { text: texts.question.cancel, style: "cancel" },
-      { text: moderationCopy.unblockAll, onPress: unblock },
-    ]);
-  }
+// In the place of Your requests, Reviews and Profile, which are nobody's while nobody is
+// signed in: a page that was open as a sign-in ended by itself, say. Logged in from here, one
+// is back on that page.
+export function LoggedOut() {
+  return <Nothing action={[copy.auth.login, () => open.logIn()]}>{texts.account.loggedOut}</Nothing>;
+}
+
+// Their own picture, or the first letter of their name.
+const AVATAR = 60;
+function Person({ user, name }) {
+  const picture = user.photoURL ? (
+    <Image source={{ uri: user.photoURL }} style={styles.avatar} />
+  ) : (
+    <View style={styles.avatar}>
+      <Text style={styles.initial} maxFontSizeMultiplier={1.6}>{name.trim().charAt(0).toUpperCase() || "T"}</Text>
+    </View>
+  );
   return (
-    <Card style={styles.blocked}>
-      <H3>{moderationCopy.blockedPeople(blocked.length)}</H3>
-      <Small>{moderationCopy.blockedNote}</Small>
-      <Button variant="secondary" onPress={confirm}>{moderationCopy.unblockAll}</Button>
-    </Card>
+    <View style={styles.person}>
+      <Pictured picture={picture}>
+        <Heading beside={AVATAR + 12}>{name}</Heading>
+        {user.email ? <Text style={type.second}>{user.email}</Text> : null}
+      </Pictured>
+    </View>
   );
 }
 
-// At the end of Profile, as on the website: a small red action. It asks
-// first, as one tap would otherwise end the session.
-function LogOut() {
-  const app = useApp();
-  function logOut() {
-    account.leave(() => signOut(auth)).then(() => app.toast(copy.auth.logoutSuccess)).catch(() => app.toast(copy.errors.generic));
-  }
-  function confirm() {
-    ask(texts.account.logOutTitle, undefined, [
-      { text: texts.question.cancel, style: "cancel" },
-      { text: copy.account.signOut, style: "destructive", onPress: logOut },
-    ]);
-  }
-  return (
-    <Pressable onPress={confirm} accessibilityRole="button" style={({ pressed }) => [styles.logOut, pressed && { opacity: 0.6 }]}>
-      <Text style={styles.logOutText}>{copy.account.signOut}</Text>
-    </Pressable>
-  );
-}
-
-function VerifyBanner() {
-  const app = useApp();
+// For an email that is not verified yet. The link in it is opened in a browser, and nobody
+// tells the app: the person does, with the second button.
+function VerifyEmail({ user }) {
   const [busy, setBusy] = useState(false);
-  async function resend() {
+  const run = (action) => async () => {
+    const say = (text) => stillSignedIn(user.uid) && messages.say(text);
     setBusy(true);
-    try {
-      await sendEmailVerification(auth.currentUser);
-      app.toast(copy.account.verifySent);
-    } catch (error) {
-      app.toast(authErrorMessage(error));
-    }
+    await action().then(say, (error) => say(authErrorMessage(error)));
     setBusy(false);
-  }
-  async function refresh() {
-    setBusy(true);
-    try {
-      await auth.currentUser.reload();
-      app.refreshUser();
-      app.toast(auth.currentUser.emailVerified ? copy.account.verifyDone : copy.account.verifyPending);
-    } catch (error) {
-      app.toast(authErrorMessage(error));
-    }
-    setBusy(false);
-  }
+  };
+  const resend = run(async () => {
+    await sendEmailVerification(user);
+    return copy.account.verifySent;
+  });
+  const look = run(async () => {
+    await user.reload();
+    account.refresh();
+    return user.emailVerified ? copy.account.verifyDone : copy.account.verifyPending;
+  });
   return (
     <Notice icon="mail-outline">
-      <View style={{ gap: 8 }}>
-        <Text style={styles.noticeTitle}>{copy.account.verifyTitle}</Text>
-        <Text style={styles.noticeText}>{copy.account.verifyCopy}</Text>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+      <View style={styles.verify}>
+        <Text style={styles.verifyTitle}>{copy.account.verifyTitle}</Text>
+        <Text style={styles.verifyText}>{copy.account.verifyCopy}</Text>
+        <Actions>
           <Button size="sm" variant="secondary" onPress={resend} disabled={busy}>{copy.account.verifyResend}</Button>
-          <Button size="sm" variant="secondary" onPress={refresh} disabled={busy}>{copy.account.verifyRefresh}</Button>
-        </View>
+          <Button size="sm" variant="secondary" onPress={look} disabled={busy}>{copy.account.verifyRefresh}</Button>
+        </Actions>
       </View>
     </Notice>
   );
 }
 
-// The requests sent from this account, newest first (see stores/requests.js,
-// which also knows when they load again). The page stays alive while another is
-// in front of it.
-function Requests() {
-  const { nav } = useApp();
-  const list = useStore(requests.store);
-  useFocusEffect(useCallback(() => requests.seen(), []));
-
-  if (list.status === "failed") {
-    return (
-      <View style={styles.empty}>
-        <P>{copy.account.messagesFailed}</P>
-        <Button variant="secondary" onPress={requests.again}>Try again</Button>
-      </View>
-    );
-  }
-  if (list.status !== "ready") return <P>{copy.account.messagesLoading}</P>;
-  if (!list.items.length) {
-    return (
-      <View style={styles.empty}>
-        <P>{copy.account.messagesEmpty}</P>
-        <Button onPress={() => nav.openTab("match")}>{copy.account.messagesEmptyButton}</Button>
-      </View>
-    );
-  }
+// The people blocked on this phone (see moderation.js), if there are any, and the way to see
+// their reviews again. Signed in or not: blocking works signed out, and the list is the
+// phone's. It goes once everyone is unblocked, and the message says that it is done.
+function BlockedPeople() {
+  const { blocked, unblockAll } = useReviews();
+  if (!blocked.length) return null;
+  const confirm = () =>
+    ask(moderationCopy.unblockTitle, moderationCopy.unblockText, [
+      { text: texts.question.cancel, style: "cancel" },
+      {
+        text: moderationCopy.unblockAll,
+        onPress: () => {
+          unblockAll();
+          messages.say(moderationCopy.unblockedToast);
+        },
+      },
+    ]);
   return (
-    <View style={{ gap: 12 }}>
-      {list.items.map((item) => {
-        const title = item.contractorId === MATCH_ID ? copy.account.matchRequest : copy.account.requestTo(item.contractorName);
-        const status = copy.account.status[item.status] ? item.status : "new";
-        const meta = [copy.services[item.service], formatDate(item.createdAt?.toDate?.())].filter(Boolean).join("  ·  ");
-        return (
-          <Card key={item.id} style={{ gap: 8, padding: 16 }}>
-            <View style={styles.inquiryHead}>
-              <H3 style={{ flex: 1 }}>{title}</H3>
-              <Text style={[styles.status, status !== "new" && styles.statusOk]}>{copy.account.status[status]}</Text>
-            </View>
-            {meta ? <Small>{meta}</Small> : null}
-            <P numberOfLines={6} style={{ color: colors.ink2 }}>{item.message}</P>
-          </Card>
-        );
-      })}
-    </View>
+    <Group title={moderationCopy.blockedPeople(blocked.length)} note={moderationCopy.blockedNote}>
+      <Row title={moderationCopy.unblockAll} opens={false} onPress={confirm} />
+    </Group>
   );
 }
 
-function ProfileForm() {
-  const app = useApp();
-  const user = app.user;
-  const [name, setName] = useState(displayName(user, app.profile));
-  // What the form is doing, one thing at a time, each shown on its own
-  // button: "save" (the name), "check" (whether the account can be deleted,
-  // before the question) or "delete".
-  const [doing, setDoing] = useState(null);
-  const [error, setError] = useState("");
-
-  async function save() {
-    const clean = name.trim();
-    if (!clean) {
-      setError("Enter your name.");
-      return;
-    }
-    // The name is `user`'s all the way. Before it is saved that person may have
-    // logged out, and somebody else be there, who is told nothing of it.
-    const say = (text) => {
-      if (auth.currentUser?.uid === user.uid) app.toast(text);
-    };
-    setDoing("save");
-    try {
-      await updateProfile(user, { displayName: clean });
-      app.setProfile(await saveUserProfile(user, { name: clean }));
-      say(copy.account.profileSaved);
-    } catch {
-      say(copy.errors.sendFailed);
-    }
-    setDoing(null);
-  }
-
-  return (
-    <Card>
-      <Field label={copy.account.name} value={name} onChangeText={(value) => { setName(value); setError(""); }} error={error} maxLength={100} autoComplete="name" textContentType="name" />
-      <Field label={copy.account.email} value={user.email || ""} editable={false} />
-      <Field label={copy.account.provider} value={app.profile?.provider || providerLabel(user)} editable={false} />
-      <Button onPress={save} busy={doing === "save"} disabled={!!doing}>{doing === "save" ? copy.auth.working : copy.account.saveProfile}</Button>
-      <View style={styles.rule} />
-      <H3>Delete account</H3>
-      <Small>{moderationCopy.deleteNote}</Small>
-      <Button variant="secondary" icon="trash-outline" onPress={confirmDelete} busy={doing === "check" || doing === "delete"} disabled={!!doing}>
-        {doing === "delete" ? moderationCopy.deleting : "Delete account"}
-      </Button>
-    </Card>
-  );
-
-  // A token Firebase issues for the session of `current` now (a forced refresh),
-  // for its claims: the server's own times (see deletionCheck in
-  // moderation.js).
-  function tokenClaims(current) {
-    return () => getIdTokenResult(current, true).then((result) => result.claims);
-  }
-
-  // What a deletion, or the check before its question, came to.
-  function tell(result) {
-    if (result === "deleted") app.toast(moderationCopy.deleted);
-    else if (result === "sign-in-again") app.toast(moderationCopy.signInAgain);
-    else if (result === "not-sent") ask(moderationCopy.notDeleted, moderationCopy.notDeletedText);
-  }
-
-  // Deletes the account (see deleteAccount in moderation.js). Staff are asked
-  // first, with a message from this account while it is still signed in, to
-  // remove what the app cannot: the reviews, the project records, a
-  // contractor profile and the requests. Then the profile and the sign-in go,
-  // and the account's review drafts on this phone, which can no longer be
-  // sent. The request is sent at once or not at all (sendNow), and waited for
-  // however long it takes: a request that is not sent deletes nothing, and
-  // does not reach staff later. Firebase deletes a sign-in only within about
-  // five minutes of the sign-in that began the session, and refuses later
-  // (auth/requires-recent-login), after the profile would have gone: past four
-  // minutes, by a token Firebase issues then, the person is told to log in
-  // again, before anything is sent.
-  async function remove() {
-    const current = auth.currentUser;
-    if (!current) return;
-    setDoing("delete");
-    try {
-      const result = await deleteAccount({
-        user: current,
-        tokenClaims: tokenClaims(current),
-        send: (message) => sendNow("contactMessages", { name: senderName(app.profile?.name || current.displayName), email: current.email || "", message }),
-        deleteProfile: deleteUserProfile,
-        deleteSignIn: (signedIn) => account.leave(() => deleteUser(signedIn)),
-        forgetDrafts: (uid) => removeKey(draftsKey(uid)),
-      });
-      tell(result);
-    } catch (error) {
-      app.toast(authErrorMessage(error));
-    }
-    setDoing(null);
-  }
-
-  // Asks first, only once a token Firebase issues now shows the account can be
-  // deleted: when Firebase would refuse (see remove), or there is no
-  // connection, the person is told so instead of being asked. remove checks
-  // again, as the question can stay open for minutes.
-  async function confirmDelete() {
-    const current = auth.currentUser;
-    if (!current) return;
-    setDoing("check");
-    let check = null;
-    try {
-      check = await deletionCheck(tokenClaims(current));
-    } catch (error) {
-      app.toast(authErrorMessage(error));
-    }
-    setDoing(null);
-    if (check !== "ready") {
-      tell(check);
-      return;
-    }
-    ask(moderationCopy.deleteTitle, moderationCopy.deleteText, [
-      { text: texts.question.cancel, style: "cancel" },
-      { text: moderationCopy.delete, style: "destructive", onPress: remove },
-    ]);
-  }
+// One press would end the session. What goes with it see in stores/index.js.
+function askToLogOut(uid) {
+  const logOut = () => {
+    if (!stillSignedIn(uid)) return;
+    account.leave(() => signOut(auth)).then(
+      () => messages.say(copy.auth.logoutSuccess),
+      () => messages.say(copy.errors.generic),
+    );
+  };
+  ask(texts.account.logOutTitle, undefined, [
+    { text: texts.question.cancel, style: "cancel" },
+    { text: copy.account.signOut, style: "destructive", onPress: logOut },
+  ]);
 }
 
 // The fields of the two forms, in the order shown: those checked before an
@@ -609,23 +380,18 @@ export function AuthScreen({ route }) {
 }
 
 const styles = StyleSheet.create({
-  rule: { height: 1, backgroundColor: colors.line, marginVertical: 8 },
-  groupTitle: { fontWeight: "600", fontSize: 13, letterSpacing: 0.6, textTransform: "uppercase", color: colors.ink3, marginBottom: 4 },
-  moreLink: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: 50, borderBottomWidth: 1, borderBottomColor: colors.line },
-  moreText: { fontWeight: "500", fontSize: 17, color: colors.ink },
-  who: { flexDirection: "row", alignItems: "center", gap: 14, paddingTop: 8 },
-  avatar: { width: AVATAR, height: AVATAR, borderRadius: AVATAR / 2, borderWidth: 1.5, borderColor: colors.ink, backgroundColor: colors.brand, alignItems: "center", justifyContent: "center" },
-  avatarText: { fontWeight: "700", fontSize: 24, color: colors.ink },
-  noticeTitle: { fontWeight: "600", fontSize: 16, color: colors.ink },
-  noticeText: { fontSize: 15, lineHeight: 21, color: colors.ink },
-  empty: { gap: 14, alignItems: "flex-start", padding: 20, borderWidth: 1, borderColor: colors.line, borderRadius: radius.lg, backgroundColor: colors.sheet },
-  inquiryHead: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
-  status: { borderRadius: radius.sm, overflow: "hidden", paddingHorizontal: 8, paddingVertical: 2, backgroundColor: colors.sheet, fontWeight: "600", fontSize: 13, color: colors.ink2 },
-  statusOk: { backgroundColor: colors.okWash, color: colors.ok },
+  page: { gap: 24 },
+  buttons: { gap: 12 },
+  person: { flexDirection: "row", paddingHorizontal: 16, paddingVertical: 12 },
+  avatar: { width: AVATAR, height: AVATAR, borderRadius: AVATAR / 2, borderWidth: 1, borderColor: colors.ink, backgroundColor: colors.brand, alignItems: "center", justifyContent: "center" },
+  initial: { fontWeight: "700", fontSize: 24, lineHeight: 30, color: colors.ink },
+  verify: { gap: 10 },
+  verifyTitle: { ...type.row, fontWeight: "600" },
+  verifyText: { ...type.second, color: colors.ink },
+  version: { textAlign: "center" },
+
+  // For the forms of 1.2.0.
   logo: { width: 165, height: 40, resizeMode: "contain" },
   eye: { height: 44, alignItems: "center", justifyContent: "center" },
   errorText: { fontWeight: "600", fontSize: 15, color: colors.danger },
-  blocked: { gap: 10, padding: 18 },
-  logOut: { alignSelf: "flex-start", minHeight: 44, justifyContent: "center" },
-  logOutText: { fontWeight: "600", fontSize: 16, color: colors.danger },
 });

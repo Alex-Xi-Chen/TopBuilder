@@ -14,15 +14,17 @@ const { copy } = require("../../src/web/content.js");
 const { reviewDocument } = require("../../src/web/reviews.js");
 const { accountExists, all, BUSINESS, completedOf, deadlineOf, drafts, jobPlan, MINUTE, signedInAgo, stored, texts, titleOf } = require("./data.cjs");
 const {
-  accountOf, appHolds, appTab, awayAndBack, bodyOf, card, close, day, dialog, fillReview, forReviews, fromStorage, groupsShown, lines,
-  listLink, onScreen, openAccount, openReviews, pageShows, readsSettled, reportButtons, sendReview, shown, signIn, signOut, toast, toAuth,
+  accountOf, accountRow, appHolds, awayAndBack, bodyOf, card, close, day, dialog, fillReview, forReviews, fromStorage, groupsShown, isAtTheTop, lines,
+  onScreen, openAccount, openPart, openReviews, pageShows, readsSettled, reportButtons, sendReview, shown, signIn, signOut, toast, toAuth,
   toFirestore, toTop, until, withBadge, writeButton,
 } = require("./page.cjs");
 
 const live = copy.liveReviews;
 const errors = copy.reviews.errors;
-// The heading and the button on Account → Profile (src/screens/account.js).
+// The heading and the button on Profile (src/screens/profile.js).
 const DELETE_ACCOUNT = "Delete account";
+// The count of the reviews to write, on the Account tab.
+const counted = (page, n) => page.getByRole("tab", { name: withBadge(copy.nav.account, n), exact: true });
 
 // The fields of a stored review compared with those reviewDocument builds for
 // the same send, but for createdAt and visibleFrom, the server's times.
@@ -52,6 +54,10 @@ module.exports = {
   steps: [
     ["homeowner sees every stage", async ({ page, people, shot }) => {
       await signIn(page, people.homeowner);
+      // Two reviews to write: on the row that opens Reviews and on the Account tab, which
+      // says so in words and draws the number.
+      await accountRow(page, withBadge(copy.account.reviews, 2)).waitFor();
+      await counted(page, 2).getByText("2", { exact: true }).waitFor();
       await openReviews(page);
       assert.deepEqual(await groupsShown(page), [
         [copy.reviews.waitingTitle, ["job-write", "job-hidden"]],
@@ -76,11 +82,6 @@ module.exports = {
       for (const text of [texts.pairHomeowner, texts.pairContractor]) await pair.getByText(text, { exact: true }).waitFor();
       assert.equal(await reportButtons(pair).count(), 1);
       await pair.getByRole("button", { name: moderationCopy.reportLabel(BUSINESS), exact: true }).waitFor();
-      // Two reviews to write: on the Reviews tab and on the Account tab, which
-      // says so in words and draws the number.
-      await page.getByRole("tab", { name: withBadge(copy.account.reviews, 2), exact: true }).waitFor();
-      const accountTab = page.getByRole("tab", { name: withBadge(copy.nav.account, 2), exact: true });
-      await accountTab.getByText("2", { exact: true }).waitFor();
       await shot("stages-write");
       for (const title of [live.sentTitle, copy.reviews.publishedTitle, live.closedTitle]) {
         await toTop(page.getByRole("heading", { name: title, exact: true }));
@@ -136,8 +137,8 @@ module.exports = {
       assert.deepEqual(groups[live.sentTitle], ["job-write", "job-sent"]);
       assert.deepEqual(groups[copy.reviews.waitingTitle], ["job-hidden"]);
       await card(page, "job-write").getByText(live.sent(BUSINESS, await day(page, deadlineOf("job-write"))), { exact: true }).waitFor();
-      await page.getByRole("tab", { name: withBadge(copy.account.reviews, 1), exact: true }).waitFor();
-      await page.waitForTimeout(500); // Account scrolls to the job's card
+      await counted(page, 1).waitFor();
+      await isAtTheTop(page, card(page, "job-write"));
       await shot("first-review-waits");
       // Stored as the website stores it: hidden until the end of the review period.
       const review = await stored("reviews", own("job-write_homeowner"));
@@ -153,7 +154,7 @@ module.exports = {
       await signOut(page);
       await signIn(page, people.contractor);
       await openReviews(page);
-      await listLink(page, live.yourProfile).waitFor();
+      await page.getByRole("button", { name: live.yourProfile, exact: true }).waitFor();
       // The homeowner's review is in, and hidden from the contractor until theirs is sent.
       await card(page, "job-write").getByText(live.theyWroteHidden(people.homeowner.display, await day(page, deadlineOf("job-write"))), { exact: true }).waitFor();
       assert.equal(await pageShows(page, texts.homeowner), false);
@@ -171,7 +172,7 @@ module.exports = {
       for (const text of [copy.reviews.youWrote, copy.reviews.theyWrote(people.homeowner.display), texts.contractor, texts.homeowner]) {
         await pair.getByText(text, { exact: true }).waitFor();
       }
-      await page.waitForTimeout(500);
+      await isAtTheTop(page, pair);
       await shot("pair-published");
       // Both visible now: the homeowner's published with the paired marker, the contractor's from its send.
       const first = await stored("reviews", own("job-write_homeowner"));
@@ -184,7 +185,7 @@ module.exports = {
     }],
 
     ["profile lists the published review", async ({ page, people, shot }) => {
-      await listLink(page, live.yourProfile).click();
+      await page.getByRole("button", { name: live.yourProfile, exact: true }).click();
       await page.locator(shown("Contractor")).getByRole("heading", { name: BUSINESS, exact: true }).waitFor();
       await page.getByText(live.reviewCount(3), { exact: true }).waitFor({ timeout: 25000 });
       // Newest first: the review just published, the published pair's, and the one public since its period ended; not the one still hidden.
@@ -263,7 +264,7 @@ module.exports = {
       await until(async () => (await all("contactMessages")).some((item) => item.message === notice), { what: "the block notice" });
       const sent = (await all("contactMessages")).find((item) => item.message === notice);
       assert.deepEqual({ ...sent, createdAt: typeof sent.createdAt?.toMillis }, { name: people.homeowner.name, email: people.homeowner.email, message: notice, source: "app", uid: uid.homeowner, createdAt: "function" });
-      // On a job's card in Account → Reviews: blocking the contractor from their
+      // On a job's card in Reviews: blocking the contractor from their
       // review of the homeowner hides it, and its Report, on each card that has
       // one of their reviews.
       await openReviews(page);
@@ -281,9 +282,8 @@ module.exports = {
       assert.deepEqual(await fromStorage(page, BLOCKED_KEY), [uid.second, uid.contractor]);
       const cardNotice = blockNotice({ uid: uid.homeowner, authorUid: uid.contractor, reviewId: own("job-published_contractor") });
       await until(async () => (await all("contactMessages")).some((item) => item.message === cardNotice), { what: "the block notice from the card" });
-      // Profile → Blocked people → Unblock all.
+      // Account → Blocked people → Unblock all.
       await openAccount(page);
-      await appTab(page, copy.account.profile).click();
       const blocked = page.getByRole("heading", { name: moderationCopy.blockedPeople(2), exact: true });
       await toTop(blocked);
       await shot("blocked-people");
@@ -361,7 +361,7 @@ module.exports = {
         // The list stays, with nothing on screen saying it could not be loaded.
         assert.deepEqual(await groupsShown(page), listed);
         assert.equal(await pageShows(page, live.loadFailed), false);
-        await page.getByRole("tab", { name: withBadge(copy.account.reviews, 1), exact: true }).waitFor();
+        await counted(page, 1).waitFor();
         await shot("reload-failed-kept");
       } finally {
         net.fail = null;
@@ -377,9 +377,11 @@ module.exports = {
         await card(page, "job-second-old").getByText(live.didNotReview(BUSINESS), { exact: true }).waitFor();
         const homeowners = [...homeownerJobs.map(titleOf), people.homeowner.name, people.homeowner.display, texts.homeowner, texts.contractor, texts.sent, texts.pairHomeowner, texts.pairContractor];
         for (const text of homeowners) assert.equal(await appHolds(page, text), false, `not in the app any more: ${text}`);
+        await counted(page, 1).waitFor();
+        await openAccount(page);
         await page.getByRole("heading", { name: people.second.name, exact: true }).waitFor();
-        await page.getByRole("tab", { name: withBadge(copy.account.reviews, 1), exact: true }).waitFor();
-        await page.getByRole("tab", { name: withBadge(copy.nav.account, 1), exact: true }).waitFor();
+        await accountRow(page, withBadge(copy.account.reviews, 1)).waitFor();
+        await openReviews(page);
       };
       // The homeowner signs in and their Reviews starts loading, the requests
       // of the load that `held` picks waiting on their way. Once `ready()`, the
@@ -392,7 +394,7 @@ module.exports = {
         const began = Date.now();
         try {
           await signIn(page, people.homeowner);
-          await appTab(page, copy.account.reviews).click();
+          await openPart(page, "Reviews");
           await page.getByText(live.reviewsLoading, { exact: true }).waitFor();
           await until(ready, { what: "the homeowner's requests, held" });
           // Without waiting for the toast: the requests must go on in time (below).
@@ -473,8 +475,7 @@ module.exports = {
 
       // A session that began ten minutes ago, by the server's clock: nothing is sent or deleted.
       await signedInAgo(uid.leaving, 10 * MINUTE);
-      await openAccount(page);
-      await appTab(page, copy.account.profile).click();
+      await openPart(page, "Profile");
       await toTop(page.getByRole("heading", { name: DELETE_ACCOUNT, exact: true }));
       await deleteButton.click();
       await toast(page, moderationCopy.signInAgain);
@@ -490,7 +491,7 @@ module.exports = {
       await signOut(page);
       await signIn(page, people.leaving);
       assert.notEqual(await stored("users", uid.leaving), null);
-      await appTab(page, copy.account.profile).click();
+      await openPart(page, "Profile");
       await toTop(page.getByRole("heading", { name: DELETE_ACCOUNT, exact: true }));
       const question = dialog(page, moderationCopy.deleteTitle);
 
@@ -544,9 +545,12 @@ module.exports = {
         }
       };
       try {
+        await page.evaluate(() => void globalThis.__app.said().splice(0));
         await question.getByRole("button", { name: moderationCopy.delete, exact: true }).click();
         await toast(page, moderationCopy.deleted);
         await page.getByRole("button", { name: copy.auth.login, exact: true }).waitFor();
+        // And no more than that: that one is logged out is said of a sign-in that ended by itself.
+        assert.deepEqual(await page.evaluate(() => globalThis.__app.said()), [moderationCopy.deleted]);
       } finally {
         net.watch = null;
       }
