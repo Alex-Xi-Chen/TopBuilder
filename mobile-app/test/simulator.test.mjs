@@ -831,15 +831,35 @@ test("a log cannot put a file anywhere else, and a name that is none for a file 
 
 // ------------------------------------------------- what the walk is made with
 
+const read = (file) => fs.readFileSync(fileURLToPath(new URL(file, import.meta.url)), "utf8");
+const WORKFLOW = "../../.github/workflows/app-simulators.yml";
+
 test("the app that is walked through is built with the Xcode that eas.json names for the release", () => {
-  const read = (file) => fs.readFileSync(fileURLToPath(new URL(file, import.meta.url)), "utf8");
   const image = JSON.parse(read("../eas.json")).build.production.ios?.image;
   const version = image?.split("-xcode-")[1];
   assert.ok(version, "eas.json names none, so it could change by itself");
   // The lines that choose one, and not those that only speak of it.
-  const lines = read("../../.github/workflows/app-simulators.yml").split("\n").filter((line) => !/^\s*#/.test(line));
+  const lines = read(WORKFLOW).split("\n").filter((line) => !/^\s*#/.test(line));
   const chosen = lines.flatMap((line) => [...line.matchAll(/xcode-select (?:-s|--switch) (\S+)/g)].map(([, app]) => app));
   assert.deepEqual(chosen, [`/Applications/Xcode_${version}.app`], `not with ${image}`);
+});
+
+test("packages that could not be fetched are fetched a second time", () => {
+  // Stands in for npm: so many tries of each install fail before one does not.
+  const npm = fs.mkdtempSync(path.join(base, "npm-"));
+  fs.writeFileSync(path.join(npm, "npm"), `#!/bin/sh\necho "$*" >> "$LOG"\n[ "$(grep -cxF -- "$*" "$LOG")" -gt "$FAILS" ]\n`, { mode: 0o755 });
+  const { jobs } = parseAllDocuments(read(WORKFLOW))[0].toJS();
+  const installs = Object.values(jobs).flatMap(({ steps }) => steps.map(({ run }) => run)).filter((run) => /\bnpm\b/.test(run));
+  // Each step with whether it ends well, and the folders it has asked for, run as GitHub does.
+  const tried = (fails) =>
+    installs.map((run, step) => {
+      const LOG = path.join(npm, `${fails}-${step}`);
+      const { status } = spawnSync("bash", ["-e", "-c", run], { env: { PATH: `${npm}:${process.env.PATH}`, LOG, FAILS: String(fails) } });
+      return [status === 0, ...fs.readFileSync(LOG, "utf8").trim().split("\n").map((call) => /--prefix (\S+)/.exec(call)?.[1] ?? "here")];
+    });
+  assert.deepEqual(tried(0), [[true, "here"], [true, "mobile-app", "test/rules"]]);
+  assert.deepEqual(tried(1), [[true, "here", "here"], [true, "mobile-app", "mobile-app", "test/rules", "test/rules"]]);
+  assert.deepEqual(tried(2), [[false, "here", "here"], [false, "mobile-app", "mobile-app"]]);
 });
 
 // ---------------------------------------------------------------- the flows
