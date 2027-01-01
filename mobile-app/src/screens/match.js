@@ -153,7 +153,7 @@ export function MatchScreen() {
     if (!result.ok) {
       app.toast(result.message);
       // If it is still on its way, the list is to have it once it has arrived.
-      result.arrival?.then(() => stillTheirs() && app.requestsChanged(), () => {});
+      result.arrival?.then(() => app.requestsChanged(), () => {});
       return;
     }
     // `uid`: the account the request was sent from, if any; only that account

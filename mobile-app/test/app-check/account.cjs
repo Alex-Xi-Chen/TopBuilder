@@ -11,12 +11,12 @@ const assert = require("node:assert/strict");
 const app = require("../../app.json");
 const { texts } = require("../../src/app-copy.js");
 const { colors } = require("../../src/colors.js");
-const { BLOCKED_KEY, moderationCopy } = require("../../src/moderation.js");
+const { BLOCKED_KEY, deletionRequest, moderationCopy } = require("../../src/moderation.js");
 const { titles } = require("../../src/nav/routes.js");
 const { draftsKey } = require("../../src/review-writing.js");
 const { copy } = require("../../src/web/content.js");
 const {
-  accountExists, all, BUSINESS, changeAccount, changeDocument, createPerson, DAY, jobPlan, NOW, requestPlan, seed, seedRequests, stored,
+  accountExists, all, BUSINESS, changeAccount, changeDocument, createPerson, DAY, jobPlan, NOW, PASSWORD, requestPlan, seed, seedRequests, stored,
 } = require("./data.cjs");
 const {
   accountRow, appHolds, appTab, awayAndBack, back, bar, card, close, countLoads, day, dialog, forRequests, forReviews, fromStorage, grounds, iconSizes,
@@ -59,6 +59,15 @@ async function endSignIn(page, uid) {
   await page.evaluate(() => globalThis.__app.renewToken().catch(() => {}));
 }
 const allow = (uid) => changeAccount(uid, { disableUser: false });
+// Somebody signs in beneath a question, which covers the app.
+async function signInBeneath(page, person) {
+  await page.evaluate(() => globalThis.__app.open.logIn());
+  const form = on(page, "LogIn");
+  await form.getByLabel(copy.auth.email, { exact: true }).fill(person.email);
+  await form.getByLabel(copy.auth.password, { exact: true }).fill(PASSWORD);
+  await form.getByRole("button", { name: copy.auth.login, exact: true }).dispatchEvent("click");
+  await on(page, "Account").getByRole("heading", { name: person.name, exact: true }).waitFor();
+}
 
 // --------------------------------------------------- what somebody leaves behind
 
@@ -118,6 +127,20 @@ const everything = ({ name, email }) => ({
 const nothing = ({ name, email } = { name: "", email: "" }) => ({
   request: [""], type: undefined, contact: [name, email, ""], application: ["", "", "", "", "", ""], unsent: "", asked: false,
 });
+
+// What stands in the two forms to log in, which open for nobody who is signed in.
+async function typedToLogIn(page) {
+  const found = {};
+  for (const [opens, name] of [["logIn", "LogIn"], ["createAccount", "CreateAccount"]]) {
+    await page.evaluate((does) => globalThis.__app.open[does](), opens);
+    const form = on(page, name);
+    await form.locator("input").first().waitFor();
+    found[name] = await form.locator("input").evaluateAll((all) => all.map(({ value }) => value));
+    if (name === "CreateAccount") found.agreed = await form.getByRole("checkbox").isChecked();
+  }
+  await close(page).click();
+  return found;
+}
 
 // What the phone keeps for whoever holds it, and for one person: ticks, blocked people, and
 // the reviews that `uid` has half written.
@@ -381,6 +404,11 @@ module.exports = {
     }],
 
     ["logging out clears the conversation, the request and the message, and keeps ticks and blocked people", async ({ page, people, uid, own }) => {
+      // Who began to create an account, and logs in then.
+      await page.evaluate(() => globalThis.__app.open.createAccount());
+      await on(page, "CreateAccount").getByLabel(copy.auth.name, { exact: true }).fill(people.homeowner.name);
+      await on(page, "CreateAccount").getByRole("checkbox").click();
+      await close(page).click();
       await signIn(page, people.homeowner);
       await typeEverywhere(page);
       assert.deepEqual(await typed(page), everything(people.homeowner));
@@ -402,6 +430,7 @@ module.exports = {
       // Not only out of sight: no page has it any more.
       for (const text of [halfway.contact, question, people.homeowner.email]) assert.equal(await appHolds(page, text), false, text);
       assert.deepEqual(await typed(page), nothing());
+      assert.deepEqual(await typedToLogIn(page), { LogIn: ["", ""], CreateAccount: ["", "", "", ""], agreed: false });
       assert.deepEqual(await kept(page, uid.homeowner), before);
       await openAccount(page);
       await says(page, signedOut({ blocked: blockedLines(1) }));
@@ -445,10 +474,11 @@ module.exports = {
         await signIn(page, people.homeowner);
         // (The type of project is chosen with the request, as from a guide.)
         if (form === "request") await page.evaluate(() => globalThis.__app.open.request("bathroom"));
-        // What is sent and gets no answer is told of after fifteen seconds, here three.
+        // What is sent and gets no answer is told of after fifteen seconds, here when the step says so.
         await page.evaluate(() => {
           const { setTimeout: wait } = window;
-          window.setTimeout = (run, time, ...rest) => wait(run, time === 15000 ? 3000 : time, ...rest);
+          window.__late = [];
+          window.setTimeout = (run, time, ...rest) => (time === 15000 ? void window.__late.push(run) : wait(run, time, ...rest));
         });
         net.hold = toFirestore;
         try {
@@ -458,7 +488,8 @@ module.exports = {
           await signOut(page);
           await page.getByRole("alert").waitFor({ state: "detached" });
           await told(page);
-          await page.waitForTimeout(3000);
+          assert.equal(await page.evaluate(() => window.__late.splice(0).map((run) => run()).length), 1, `${form}: its time is up`);
+          await page.waitForTimeout(1000);
           assert.deepEqual([await told(page), await alerts(page)], [[], []], `${form}: that it takes long`);
         } finally {
           net.hold = null;
@@ -566,16 +597,33 @@ module.exports = {
       }
     }],
 
-    ["a question left open does nothing for the next person: both accounts are still there", async ({ page, people, uid }) => {
-      // Somebody else signs in beneath the question, which covers the app.
-      async function beneath(person) {
-        await page.evaluate(() => globalThis.__app.open.logIn());
-        const form = on(page, "LogIn");
-        await form.getByLabel(copy.auth.email, { exact: true }).fill(person.email);
-        await form.getByLabel(copy.auth.password, { exact: true }).fill("check-password-1");
-        await form.getByRole("button", { name: copy.auth.login, exact: true }).dispatchEvent("click");
-        await on(page, "Account").getByRole("heading", { name: person.name, exact: true }).waitFor();
+    ["a deletion that has only begun as its person leaves goes no further", async ({ page, net, people, uid }) => {
+      await signIn(page, people.leaving);
+      await openPart(page, "Profile");
+      await deleteButton(page).click();
+      await dialog(page, moderationCopy.deleteTitle).waitFor();
+      // Before anything else the app has the server say once more how old the sign-in is.
+      net.hold = (request, url) => toAuth(request, url) && url.pathname.endsWith("/token");
+      try {
+        await answer(page, moderationCopy.deleteTitle, moderationCopy.delete);
+        await until(() => net.held.length > 0, { what: "the check before the deletion" });
+        net.hold = null;
+        await signOut(page);
+        await signIn(page, people.second);
+        await page.getByRole("alert").waitFor({ state: "detached" });
+        await told(page);
+      } finally {
+        net.hold = null;
+        await net.letGo();
       }
+      await page.waitForTimeout(1500);
+      assert.deepEqual([await told(page), await alerts(page), await page.getByRole("alertdialog").count()], [[], [], 0]);
+      assert.deepEqual((await all("contactMessages")).filter(({ message }) => message === deletionRequest(uid.leaving)), [], "staff are told nothing");
+      for (const id of [uid.leaving, uid.second]) assert.deepEqual([await accountExists(id), (await stored("users", id)) !== null], [true, true], "the sign-in and the profile");
+      await signOut(page);
+    }],
+
+    ["a question left open does nothing for the next person: both accounts are still there", async ({ page, net, people, uid }) => {
       const asked = {
         [moderationCopy.deleteTitle]: [async () => { await openPart(page, "Profile"); await deleteButton(page).click(); }, moderationCopy.delete],
         "Log out?": [() => accountRow(page, "Log out").click(), "Log out"],
@@ -585,18 +633,41 @@ module.exports = {
         await ask();
         await dialog(page, title).waitFor();
         await endSignIn(page, uid.leaving);
-        await beneath(people.second);
+        await signInBeneath(page, people.second);
         await told(page);
+        const asks = [];
+        net.watch = (request, url) => void (toAuth(request, url) && asks.push(url.pathname));
         await answer(page, title, press);
         await page.waitForTimeout(1500);
+        net.watch = null;
         await on(page, "Account").getByRole("heading", { name: people.second.name, exact: true }).waitFor();
-        assert.deepEqual(await told(page), [], title);
+        assert.deepEqual([asks, await told(page)], [[], []], title);
         assert.deepEqual([await accountExists(uid.leaving), await accountExists(uid.second)], [true, true], title);
         assert.notEqual(await stored("users", uid.second), null, "the profile too");
         assert.deepEqual(await all("contactMessages", people.second.email), [], "staff are told nothing");
         await allow(uid.leaving);
         await signOut(page);
       }
+    }],
+
+    ["somebody blocked once another person is signed in is hidden, and staff are told nothing", async ({ page, people, uid }) => {
+      const question = moderationCopy.blockTitle(people.second.display);
+      await signIn(page, people.homeowner);
+      await page.evaluate((id) => globalThis.__app.open.contractor(id), uid.contractor);
+      await page.getByRole("button", { name: moderationCopy.reportLabel(people.second.display), exact: true }).click({ timeout: 25000 });
+      await answer(page, moderationCopy.title, moderationCopy.blockPerson);
+      await dialog(page, question).waitFor();
+      await endSignIn(page, uid.homeowner);
+      await signInBeneath(page, people.planning);
+      await answer(page, question, moderationCopy.block);
+      await toast(page, moderationCopy.blockedToast);
+      await page.waitForTimeout(1500);
+      assert.deepEqual(await fromStorage(page, BLOCKED_KEY), [uid.second]);
+      assert.deepEqual((await all("contactMessages")).filter((message) => message.uid === uid.planning), [], "in the name of the one who is there");
+      await accountRow(page, "Unblock all").click();
+      await answer(page, moderationCopy.unblockTitle, moderationCopy.unblockAll);
+      await allow(uid.homeowner);
+      await signOut(page);
     }],
 
     ["Your requests: the cards, one to a named contractor, none, and a failed load with Try again", async ({ page, net, people, uid, shot }) => {
@@ -801,6 +872,19 @@ module.exports = {
       await toast(page, copy.account.profileSaved);
       await isNamed("Typed Name");
       assert.equal((await stored("users", uid.second)).name, "Typed Name");
+      // What is typed while that is on its way stays.
+      await nameField(page).fill("Another Name");
+      net.hold = toAuth;
+      try {
+        await save(page);
+        await until(() => net.held.length > 0, { what: "the name to be sent" });
+        await nameField(page).fill("And One More");
+      } finally {
+        await letThemCome();
+      }
+      await on(page, "Profile").getByRole("button", { name: copy.account.saveProfile, exact: true }).waitFor();
+      assert.equal(await nameField(page).inputValue(), "And One More");
+      assert.equal((await stored("users", uid.second)).name, "Another Name");
       await nameField(page).fill("  ");
       await save(page);
       await on(page, "Profile").getByText("Enter your name.", { exact: true }).waitFor();
