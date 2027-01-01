@@ -1,8 +1,8 @@
 // Reading and writing the same Firestore collections as the web app.
-import { addDoc, collection, deleteDoc, doc, getDoc, serverTimestamp, setDoc } from "firebase/firestore";
+import { addDoc, collection, doc, getDoc, serverTimestamp, setDoc } from "firebase/firestore";
 import {
-  addDoc as addLiteDoc, collection as liteCollection, getDocs as getLiteDocs, query as liteQuery, serverTimestamp as liteServerTimestamp,
-  where as liteWhere,
+  addDoc as addLiteDoc, collection as liteCollection, deleteDoc as deleteLiteDoc, doc as liteDoc, getDocs as getLiteDocs, query as liteQuery,
+  serverTimestamp as liteServerTimestamp, where as liteWhere,
 } from "firebase/firestore/lite";
 import { auth, db, liteDb } from "./firebase";
 import { copy } from "./web/content";
@@ -154,10 +154,12 @@ export async function saveUserProfile(user, extra = {}) {
 }
 
 // Removes the account's profile (the rules let its owner delete it), and the
-// one the first version of the app wrote, if any.
+// one the first version of the app wrote, if any. Now or never, as in sendNow:
+// the full client would wait for a connection without a word, and delete the
+// profile later, whatever had become of the account by then.
 export async function deleteUserProfile(user) {
-  await deleteDoc(doc(db, "users", user.uid));
-  await deleteDoc(doc(db, "profiles", user.uid)).catch(() => {});
+  await deleteLiteDoc(liteDoc(liteDb, "users", user.uid));
+  await deleteLiteDoc(liteDoc(liteDb, "profiles", user.uid)).catch(() => {});
 }
 
 export function displayName(user, profile) {

@@ -19,6 +19,8 @@ export function createAccount({ watch, loadProfile }) {
   let ended = null;
   // The newest time the library told of somebody: an older profile is dropped.
   let newest = 0;
+  // Resolves once the deletion that is under way is over (see deleting), null without one.
+  let deletion = null;
 
   // What has happened, now that `uid` takes the place of `before`. The library
   // tells of a log-out, a deletion, a password reset elsewhere and a disabled
@@ -72,6 +74,21 @@ export function createAccount({ watch, loadProfile }) {
         leaving -= 1;
       }
     },
+    // From the moment staff are asked to delete the account until its deletion is over, well
+    // or not: that is when whoever began it calls the function that this returns. Who logs out
+    // meanwhile waits for it, so that what is begun is done, and is told to the one who asked.
+    // For the library's deleteUser ends with a log-out of whoever is signed in by then, and
+    // that would be the next person. (Two can be under way, one of them from a Profile that
+    // has been left: `deletion` waits for both.)
+    deleting() {
+      let over;
+      const mine = Promise.all([deletion, new Promise((resolve) => (over = resolve))]).then(() => {
+        if (deletion === mine) deletion = null;
+      });
+      deletion = mine;
+      return over;
+    },
+    deletion: () => deletion,
     // Tells of each change of account, once the store shows it, in one word:
     // "signedIn"  somebody is there who was not, or is back after "ended"
     // "left"      the person logged out or deleted the account

@@ -19,9 +19,9 @@ const {
   accountExists, all, BUSINESS, changeAccount, changeDocument, createPerson, DAY, jobPlan, NOW, PASSWORD, requestPlan, seed, seedRequests, stored,
 } = require("./data.cjs");
 const {
-  accountRow, appHolds, appTab, awayAndBack, back, bar, card, close, countLoads, day, dialog, forRequests, forReviews, fromStorage, grounds, iconSizes,
+  accountRow, appHolds, appTab, awayAndBack, back, bar, bodyOf, card, close, countLoads, day, dialog, forRequests, forReviews, fromStorage, grounds, iconSizes,
   inFront, inWindows, isAt, isAtTheTop, isPulled, leftAtThat, lines, liteRead, logIn, lose, offset, on, openAccount, openPart, openReviews, passTime,
-  pullDown, reportButtons, says, scrollTo, signIn, signOut, tellPlaces, toast, toAuth, toFirestore, typeChosen, until, view, withBadge, withTextSize,
+  pullDown, reportButtons, rgb, says, scrollTo, signIn, signOut, tellPlaces, toast, toAuth, toFirestore, typeChosen, until, view, withBadge, withTextSize,
 } = require("./page.cjs");
 
 const words = texts.account;
@@ -39,13 +39,14 @@ const verifyLines = [copy.account.verifyTitle, copy.account.verifyCopy, copy.acc
 
 const signedOut = ({ blocked = [] } = {}) => [words.lead, "Log in", "Create an account", ...blocked, ...more, version];
 const signedIn = ({ name, email }, { waiting = 0, verify = [], blocked = [] } = {}) => [
-  name[0], name, email, ...verify, "Your requests", "Reviews", ...(waiting ? [String(waiting)] : []), "Profile", ...blocked, ...more, "Log out", version,
+  [...name][0], name, email, ...verify, "Your requests", "Reviews", ...(waiting ? [String(waiting)] : []), "Profile", ...blocked, ...more, "Log out", version,
 ];
 // What Your requests, Reviews and Profile say to nobody.
 const loggedOut = ["You are logged out.", "Log in"];
 
 const nameField = (page) => on(page, "Profile").getByLabel(copy.account.name, { exact: true });
-const save = (page) => on(page, "Profile").getByRole("button", { name: copy.account.saveProfile, exact: true }).click();
+const saveButton = (page) => on(page, "Profile").getByRole("button", { name: copy.account.saveProfile, exact: true });
+const save = (page) => saveButton(page).click();
 const deleteButton = (page) => on(page, "Profile").getByRole("button", { name: DELETE_ACCOUNT, exact: true });
 const answer = (page, title, name) => dialog(page, title).getByRole("button", { name, exact: true }).click();
 const alerts = (page) => page.getByRole("alert").allInnerTexts();
@@ -59,6 +60,8 @@ async function endSignIn(page, uid) {
   await page.evaluate(() => globalThis.__app.renewToken().catch(() => {}));
 }
 const allow = (uid) => changeAccount(uid, { disableUser: false });
+// What there is of an account: its sign-in, and its record with the name and the email.
+const thereIs = async (id) => ({ signIn: await accountExists(id), record: (await stored("users", id)) !== null });
 // Somebody signs in beneath a question, which covers the app.
 async function signInBeneath(page, person) {
   await page.evaluate(() => globalThis.__app.open.logIn());
@@ -152,6 +155,16 @@ async function typedToLogIn(page) {
   await close(page).click();
   return found;
 }
+
+// What is sent and gets no answer is told of after fifteen seconds: from now on when the step
+// says so, with `timeIsUp`, until the app is loaded again. That gives how many have waited.
+const stopTime = (page) =>
+  page.evaluate(() => {
+    const { setTimeout: wait } = window;
+    window.__late = [];
+    window.setTimeout = (run, time, ...rest) => (time === 15000 ? void window.__late.push(run) : wait(run, time, ...rest));
+  });
+const timeIsUp = (page) => page.evaluate(() => window.__late.splice(0).map((run) => run()).length);
 
 // What the phone keeps for whoever holds it, and for one person: ticks, blocked people, and
 // the reviews that `uid` has half written.
@@ -526,12 +539,7 @@ module.exports = {
         await signIn(page, people.homeowner);
         // (The type of project is chosen with the request, as from a guide.)
         if (form === "request") await page.evaluate(() => globalThis.__app.open.request("bathroom"));
-        // What is sent and gets no answer is told of after fifteen seconds, here when the step says so.
-        await page.evaluate(() => {
-          const { setTimeout: wait } = window;
-          window.__late = [];
-          window.setTimeout = (run, time, ...rest) => (time === 15000 ? void window.__late.push(run) : wait(run, time, ...rest));
-        });
+        await stopTime(page);
         net.hold = toFirestore;
         try {
           await send();
@@ -540,7 +548,7 @@ module.exports = {
           await signOut(page);
           await page.getByRole("alert").waitFor({ state: "detached" });
           await told(page);
-          assert.equal(await page.evaluate(() => window.__late.splice(0).map((run) => run()).length), 1, `${form}: its time is up`);
+          assert.equal(await timeIsUp(page), 1, form);
           await page.waitForTimeout(1000);
           assert.deepEqual([await told(page), await alerts(page)], [[], []], `${form}: that it takes long`);
         } finally {
@@ -552,6 +560,42 @@ module.exports = {
         assert.deepEqual(await typed(page), nothing(), form);
         await page.reload();
         await appTab(page, "Account").waitFor();
+      }
+    }],
+
+    ["a request still on its way as its person leaves is in the list of who comes back, once it has arrived", async ({ page, net, own }) => {
+      const form = on(page, "RequestProject");
+      const press = (name) => form.getByRole("button", { name, exact: true }).click();
+      // It arrives within the fifteen seconds, or after them.
+      for (const late of [false, true]) {
+        const person = { email: own(`comes-back-${late ? "late" : "soon"}@example.test`), name: "Comes Back" };
+        const description = `Test request: ${late ? "long" : "a moment"} on its way while its person is gone.`;
+        await createPerson(person);
+        await signIn(page, person);
+        await page.evaluate(() => globalThis.__app.open.request("bathroom"));
+        await press(copy.match.next);
+        await form.getByRole("textbox").fill(description);
+        await press(copy.match.next);
+        await stopTime(page);
+        // By this way it is sent, and by another the list is read.
+        net.hold = (request, url) => url.pathname.includes("/Write/channel");
+        try {
+          await press(copy.match.submit);
+          await until(() => net.held.length > 0, { what: "the request to be sent" });
+          await close(page).click();
+          await signOut(page);
+          if (late) assert.equal(await timeIsUp(page), 1);
+          await signIn(page, person);
+          await openPart(page, "Requests");
+          await says(page, "Requests you send appear here.", "Get matched");
+        } finally {
+          net.hold = null;
+          await net.letGo();
+        }
+        await until(async () => (await lines(page)).includes(description), { what: description });
+        await page.reload();
+        await appTab(page, "Account").waitFor();
+        await signOut(page);
       }
     }],
 
@@ -623,6 +667,32 @@ module.exports = {
       await signOut(page);
     }],
 
+    ["another account afterwards finds neither the open form nor the half review of the first", async ({ page, people, uid, own }) => {
+      const review = on(page, "WriteReview").getByRole("textbox");
+      const write = () => page.evaluate((id) => globalThis.__app.open.writeReview(id), own("job-write"));
+      await signIn(page, people.homeowner);
+      await openReviews(page);
+      await write();
+      await review.fill("Half a review of the first.");
+      await endSignIn(page, uid.homeowner);
+      await toast(page, "You are logged out.");
+      // The other side of the same job logs in, over the form that still stands open.
+      await page.evaluate(() => globalThis.__app.open.logIn());
+      const form = on(page, "LogIn");
+      await form.getByLabel(copy.auth.email, { exact: true }).fill(people.contractor.email);
+      await form.getByLabel(copy.auth.password, { exact: true }).fill(PASSWORD);
+      await form.getByRole("button", { name: copy.auth.login, exact: true }).click();
+      await on(page, "Account").getByRole("heading", { name: people.contractor.name, exact: true }).waitFor();
+      await isAt(page, "AccountTab", ["Account"]);
+      await openReviews(page);
+      await write();
+      await review.waitFor();
+      assert.equal(await review.inputValue(), "");
+      await close(page).click();
+      await allow(uid.homeowner);
+      await signOut(page);
+    }],
+
     ["a question about deleting reaches nobody but the one who asked", async ({ page, net, people }) => {
       // Before it asks, the app has the server say how old the sign-in is.
       for (const how of ["letGo", "fail"]) {
@@ -649,9 +719,57 @@ module.exports = {
       }
     }],
 
+    ["who has left Profile while the app checks whether the account can be deleted is asked and told nothing any more", async ({ page, net, people }) => {
+      await signIn(page, people.leaving);
+      const leave = {
+        // "Delete" would stand where "Log out" has stood.
+        toLogOut: async () => {
+          await back(page).click();
+          await accountRow(page, "Log out").click();
+          await dialog(page, "Log out?").waitFor();
+        },
+        toHome: async () => {
+          await appTab(page, "Home").click();
+          await isAt(page, "HomeTab", ["Home"]);
+        },
+      };
+      for (const [where, arrives] of [["toLogOut", true], ["toLogOut", false], ["toHome", true], ["toHome", false]]) {
+        await openPart(page, "Profile");
+        await told(page);
+        net.hold = (request, url) => toAuth(request, url) && url.pathname.endsWith("/token");
+        try {
+          await deleteButton(page).click();
+          await until(() => net.held.length > 0, { what: "the check before the question" });
+          await leave[where]();
+        } finally {
+          net.hold = null;
+          if (arrives) await net.letGo();
+          else await lose(net);
+        }
+        await page.waitForTimeout(1000);
+        const asked = where === "toLogOut" ? 1 : 0;
+        assert.deepEqual([await page.getByRole("alertdialog").count(), await dialog(page, "Log out?").count(), await told(page)], [asked, asked, []], `${where}, ${arrives}`);
+        if (asked) await answer(page, "Log out?", "Cancel");
+      }
+      await signOut(page);
+    }],
+
+    ["a sign-in that ends with that check is told of once, and nobody is asked", async ({ page, people, uid }) => {
+      await signIn(page, people.leaving);
+      await openPart(page, "Profile");
+      await told(page);
+      await changeAccount(uid.leaving, { disableUser: true });
+      await deleteButton(page).click();
+      await toast(page, "You are logged out.");
+      await page.waitForTimeout(1000);
+      assert.deepEqual([await told(page), await page.getByRole("alertdialog").count()], [["You are logged out."], 0]);
+      await allow(uid.leaving);
+    }],
+
     ["a deletion that has only begun as its person leaves goes no further", async ({ page, net, people, uid }) => {
       await signIn(page, people.leaving);
       await openPart(page, "Profile");
+      await until(async () => (await thereIs(uid.leaving)).record, { what: "the account's record" });
       await deleteButton(page).click();
       await dialog(page, moderationCopy.deleteTitle).waitFor();
       // Before anything else the app has the server say once more how old the sign-in is.
@@ -671,8 +789,86 @@ module.exports = {
       await page.waitForTimeout(1500);
       assert.deepEqual([await told(page), await alerts(page), await page.getByRole("alertdialog").count()], [[], [], 0]);
       assert.deepEqual((await all("contactMessages")).filter(({ message }) => message === deletionRequest(uid.leaving)), [], "staff are told nothing");
-      for (const id of [uid.leaving, uid.second]) assert.deepEqual([await accountExists(id), (await stored("users", id)) !== null], [true, true], "the sign-in and the profile");
+      for (const id of [uid.leaving, uid.second]) assert.deepEqual(await thereIs(id), { signIn: true, record: true });
       await signOut(page);
+    }],
+
+    ["once staff are asked to delete the account a log-out waits for the end of that, and it is told to who asked", async ({ page, net, people, own }) => {
+      // (Its first sign, which stands in the round picture, is two halves for JavaScript.)
+      const person = { email: own("not-for-long@example.test"), name: "\u{1F333} Not For Long" };
+      const id = await createPerson(person);
+      // All that a deletion sends once it is certain, one after the other: a message to staff and
+      // the end of the account's records, each a request of its own, and then of the sign-in.
+      const ofDeletion = (request, url) => (toFirestore(request, url) && url.pathname.endsWith("documents:commit")) || url.pathname.endsWith("accounts:delete");
+      const partOf = (request) => (bodyOf(request).match(/\/documents\/(\w+)\//) || [])[1] || "the sign-in";
+      const parts = ["contactMessages", "users", "profiles", "the sign-in"];
+      for (const comes of [false, true]) {
+        await signIn(page, person);
+        await openPart(page, "Profile");
+        await until(async () => (await thereIs(id)).record, { what: "the account's record" });
+        net.hold = ofDeletion;
+        try {
+          await deleteButton(page).click();
+          await answer(page, moderationCopy.deleteTitle, moderationCopy.delete);
+          await until(() => net.held.length > 0, { what: "staff to be asked" });
+          await openAccount(page);
+          await told(page);
+          await accountRow(page, "Log out").click();
+          await answer(page, "Log out?", "Log out");
+          // Whichever of them takes long, nobody has left by then.
+          for (const part of parts) {
+            await until(() => net.held.length > 0, { what: `${part} to be sent` });
+            await page.waitForTimeout(500);
+            assert.deepEqual(net.held.map((held) => partOf(held.request())), [part]);
+            await says(page, signedIn(person));
+            if (part !== parts.at(-1)) await net.letGo();
+          }
+          assert.deepEqual(await told(page), [moderationCopy.deleting]);
+        } finally {
+          net.hold = null;
+          if (comes) await net.letGo();
+          else await lose(net);
+        }
+        await says(page, signedOut());
+        await toast(page, comes ? moderationCopy.deleted : moderationCopy.notDeleted);
+        assert.deepEqual(await told(page), comes ? [moderationCopy.deleted] : [copy.authErrors["auth/network-request-failed"], moderationCopy.notDeleted]);
+        assert.deepEqual(await thereIs(id), { signIn: !comes, record: false });
+      }
+      // And the next one stays.
+      await signIn(page, people.second);
+      await told(page);
+      await page.waitForTimeout(1500);
+      await says(page, signedIn(people.second, { waiting: 1 }));
+      assert.deepEqual(await told(page), []);
+      await signOut(page);
+    }],
+
+    ["a deletion that loses its connection once staff are asked says so, and the next try does it all", async ({ page, net, own }) => {
+      const person = { email: own("tries-twice@example.test"), name: "Tries Twice" };
+      const id = await createPerson(person);
+      await signIn(page, person);
+      await openPart(page, "Profile");
+      await until(async () => (await thereIs(id)).record, { what: "the account's record" });
+      const press = async () => {
+        await deleteButton(page).click();
+        await answer(page, moderationCopy.deleteTitle, moderationCopy.delete);
+      };
+      let asked = false;
+      net.fail = (request) => {
+        if (asked) return true;
+        asked = bodyOf(request).includes("/documents/contactMessages/");
+        return false;
+      };
+      try {
+        await press();
+        await toast(page, copy.errors.generic);
+      } finally {
+        net.fail = null;
+      }
+      assert.deepEqual([asked, await thereIs(id)], [true, { signIn: true, record: true }]);
+      await press();
+      await toast(page, moderationCopy.deleted);
+      assert.deepEqual(await thereIs(id), { signIn: false, record: false });
     }],
 
     ["a question left open does nothing for the next person: both accounts are still there", async ({ page, net, people, uid }) => {
@@ -908,7 +1104,12 @@ module.exports = {
         await letThemCome();
         await isNamed(fromWebsite);
         await says(page, "Name", "Save profile", "Email", people.second.email, "Sign-in method", "Email and password", DELETE_ACCOUNT, moderationCopy.deleteNote, DELETE_ACCOUNT);
+        // There is nothing to save yet; what cannot be taken back is in red, as Log out is.
+        assert.equal(await saveButton(page).isDisabled(), true, "nothing has been typed");
+        assert.deepEqual(await deleteButton(page).locator('[dir="auto"]').evaluateAll((all) => all.map((part) => getComputedStyle(part).color)), [rgb(colors.danger), rgb(colors.danger)], "its icon and its words");
         await shot("profile");
+        await nameField(page).fill(`${fromWebsite} `);
+        assert.equal(await saveButton(page).isDisabled(), true, "the same name");
         await signOut(page);
         await signInAhead();
         await nameField(page).fill("Typed Name");
@@ -924,6 +1125,7 @@ module.exports = {
       await toast(page, copy.account.profileSaved);
       await isNamed("Typed Name");
       assert.equal((await stored("users", uid.second)).name, "Typed Name");
+      await until(() => saveButton(page).isDisabled(), { what: "nothing more to save" });
       // What is typed while that is on its way stays.
       await nameField(page).fill("Another Name");
       net.hold = toAuth;
@@ -934,8 +1136,8 @@ module.exports = {
       } finally {
         await letThemCome();
       }
-      await on(page, "Profile").getByRole("button", { name: copy.account.saveProfile, exact: true }).waitFor();
-      assert.equal(await nameField(page).inputValue(), "And One More");
+      await saveButton(page).waitFor();
+      assert.deepEqual([await nameField(page).inputValue(), await saveButton(page).isDisabled()], ["And One More", false]);
       assert.equal((await stored("users", uid.second)).name, "Another Name");
       await nameField(page).fill("  ");
       await save(page);

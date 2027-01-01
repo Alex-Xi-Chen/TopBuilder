@@ -2,6 +2,7 @@
 // which cannot, and its deletion.
 import React, { useState } from "react";
 import { StyleSheet, View } from "react-native";
+import { useNavigation } from "@react-navigation/native";
 import { deleteUser, getIdTokenResult, updateProfile } from "firebase/auth";
 import { texts } from "../app-copy";
 import { Field } from "../fields";
@@ -32,7 +33,11 @@ export function ProfileScreen() {
 
 function Profile({ user, profile, typed, setTyped }) {
   const { uid } = user;
+  const navigation = useNavigation();
   const name = typed ?? displayName(user, profile);
+  // Whether there is something to save: what has been typed is not what the account's record
+  // has, or that could not be read.
+  const isNew = typed !== null && typed.trim() !== profile?.name;
   const [error, setError] = useState("");
   // What is being done, one thing at a time, each shown on its own button: "save" (the name),
   // "check" (whether the account can be deleted, before the question) or "delete".
@@ -73,21 +78,24 @@ function Profile({ user, profile, typed, setTyped }) {
   // Asks first, only once a token Firebase issues now shows the account can be
   // deleted: when Firebase would refuse (see remove), or there is no
   // connection, the person is told so instead of being asked. remove checks
-  // again, as the question can stay open for minutes.
+  // again, as the question can stay open for minutes. Who has left the page by
+  // the time of an answer is neither asked nor told: the question could come in
+  // the place of another one, with Delete where Log out was about to be pressed.
   async function confirmDelete() {
+    const isHere = () => stillSignedIn(uid) && navigation.isFocused();
     setDoing("check");
     let check = null;
     try {
       check = await deletionCheck(tokenClaims(user));
     } catch (failure) {
-      say(authErrorMessage(failure));
+      if (isHere()) messages.say(authErrorMessage(failure));
     }
     setDoing(null);
+    if (!isHere()) return;
     if (check !== "ready") {
       tell(check);
       return;
     }
-    if (!stillSignedIn(uid)) return;
     ask(moderationCopy.deleteTitle, moderationCopy.deleteText, [
       { text: texts.question.cancel, style: "cancel" },
       { text: moderationCopy.delete, style: "destructive", onPress: remove },
@@ -109,16 +117,22 @@ function Profile({ user, profile, typed, setTyped }) {
   //
   // It is the account that was asked about, or none: the question may have been open while
   // that sign-in ended and somebody else logged in. And the request goes out with the
-  // sign-in of that moment, which has to be this account's too.
+  // sign-in of that moment, which has to be this account's too. Who has logged out by then
+  // has deleted nothing; who does so later waits until it is over (`deleting`).
   async function remove() {
     if (!stillSignedIn(uid)) return;
     const current = auth.currentUser;
+    let over = () => {};
     setDoing("delete");
     try {
       const result = await deleteAccount({
         user: current,
         tokenClaims: tokenClaims(current),
-        send: async (message) => stillSignedIn(uid) && sendNow("contactMessages", { name: senderName(profile?.name || current.displayName), email: current.email || "", message }),
+        send: async (message) => {
+          if (!stillSignedIn(uid)) return false;
+          over = account.deleting();
+          return sendNow("contactMessages", { name: senderName(profile?.name || current.displayName), email: current.email || "", message });
+        },
         deleteProfile: deleteUserProfile,
         deleteSignIn: (signedIn) => account.leave(() => deleteUser(signedIn)),
         forgetDrafts: (id) => removeKey(draftsKey(id)),
@@ -127,8 +141,10 @@ function Profile({ user, profile, typed, setTyped }) {
       else if (!auth.currentUser) messages.say(moderationCopy.deleted);
     } catch (failure) {
       say(authErrorMessage(failure));
+    } finally {
+      setDoing(null);
+      over();
     }
-    setDoing(null);
   }
 
   return (
@@ -145,7 +161,7 @@ function Profile({ user, profile, typed, setTyped }) {
         autoComplete="name"
         textContentType="name"
       />
-      <Button block onPress={save} busy={doing === "save"} disabled={!!doing}>{doing === "save" ? copy.auth.working : copy.account.saveProfile}</Button>
+      <Button block onPress={save} busy={doing === "save"} disabled={!isNew || !!doing}>{doing === "save" ? copy.auth.working : copy.account.saveProfile}</Button>
       <Group>
         <Row title={copy.account.email} detail={user.email || ""} />
         <Row title={copy.account.provider} detail={profile?.provider || providerLabel(user)} />
@@ -154,7 +170,7 @@ function Profile({ user, profile, typed, setTyped }) {
         <Heading>{texts.account.delete}</Heading>
         <Text style={type.second}>{moderationCopy.deleteNote}</Text>
       </View>
-      <Button block variant="secondary" icon="trash-outline" onPress={confirmDelete} busy={doing === "check" || doing === "delete"} disabled={!!doing}>
+      <Button block variant="secondary" danger icon="trash-outline" onPress={confirmDelete} busy={doing === "check" || doing === "delete"} disabled={!!doing}>
         {doing === "delete" ? moderationCopy.deleting : texts.account.delete}
       </Button>
     </>

@@ -213,10 +213,10 @@ Signed out                              Signed in
 - The round picture is the account's own, or the first letter of the name.
 - **Verify your email** keeps its text and its two buttons (Resend email, I have verified).
 - **Blocked people** ("Blocked people (2)", "Their reviews are hidden on this phone.", Unblock all with its question) is here for everyone, signed in or not. It is no longer repeated in Profile.
-- **Log out** is a row of its own near the end; it asks first. What the person has begun and the app keeps nowhere is named there, if there is any: a request, a message or an application that was not sent, and the conversation with the assistant ("Your unsent request and your conversation with the assistant will be lost. This cannot be undone.").
+- **Log out** is a row of its own near the end; it asks first. What the person has begun and the app keeps nowhere is named there, if there is any: a request, a message or an application that was not sent, and the conversation with the assistant ("Your unsent request and your conversation with the assistant will be lost. This cannot be undone."). Once TopBuilder has been asked to delete the account, a log-out waits until that is over, well or not, and the person is told which.
 - **Your requests**: one card per request with the project type, "Sent {date}" and the text (up to six lines), and beside the type "Replied" or "Quote received" once there is an answer. (A request without a date has no line for it, and says "Sent" beside the type.) An older request sent to a named contractor also says "Request to {name}". Empty: "Requests you send appear here." with "Get matched". Failed: today's text with "Try again". Pull to refresh.
 - **Reviews**: today's five groups, cards, sentences, dates, client rating and "Your public profile", in the new look. Pull to refresh. After a review has been sent from here, the list scrolls to that job's card, every time.
-- **Profile**: name with "Save profile"; email and sign-in method, which cannot be changed; "Delete account" with its note and today's steps. The name follows the account until the person has typed in the field.
+- **Profile**: name with "Save profile", which waits until the name is another one; email and sign-in method, which cannot be changed; "Delete account", in red, with its note and today's steps. The name follows the account until the person has typed in the field. Before it asks whether to delete, the app checks that it can; who has left the page by then is not asked.
 
 ## Contractor profile, reading pages and the 3D tour
 
@@ -296,7 +296,7 @@ Opened from Account they are a sheet of their own, which closes when the sign-in
 | Choices | Circles, cards | Rows with a check mark on the chosen one |
 | Nothing to show | A line or two at the left | One sentence in the middle of its line, 40 points below the bar, in the grey of second lines, and beneath it, also in the middle, a second button for what can be done about it, if anything |
 | Main button | Orange with a hard offset shadow | Flat orange, 50 points tall, corners of 12, dark text, slightly deeper orange when pressed |
-| Second button | Outlined | Soft grey-blue fill `sheet2`, dark text |
+| Second button | Outlined | Soft grey-blue fill `sheet2`, dark text, or red where it cannot be undone |
 | Links in text | Underlined | Semibold in a dark brown-orange `#8a5200`, no line. Orange itself is too pale for text on white (contrast 1.9) |
 | Bars, icons, chosen tab | Orange mark above the tab | Dark `ink` for the chosen tab and the bar's buttons, grey for the others |
 | Orange is used for | Many things | The main button, ticks, stars and progress, which keep a thin dark edge, because orange alone is too pale to be seen well |
@@ -332,6 +332,7 @@ The corners, sizes and spacing above are the target; the builder adjusts them on
 - **Screens stay alive** now when another covers them, which today's screens do not expect. Each one that relied on being rebuilt gets an explicit rule: reviews and requests refresh when they come into view (above); a contractor's profile refreshes quietly when it comes into view, and on return to the foreground only if it is the visible one; a form that is not on the screen never moves the person.
 - **Typing in one form does not redraw the screens under it**: the single app context is split by subject (account, forms, checklists, requests, reviews, messages). Four things appear today only because everything is redrawn at once, and become state of their own: the account's version number (after "I have verified" or a saved name the sign-in library changes the same object); which review is being sent, and that it ended; the clock that moves jobs between groups; review drafts, which are kept apart from the list of reviews.
 - **Drafts** of the request, Contact, each report, the application and the log-in fields stay in memory at app level while the app is open; review drafts stay on the phone.
+- **Deleting an account** sends with Firestore lite, the message to staff and the end of the account's record alike: each arrives now or fails now, and can be tried again. The full client would wait for a connection without a word and send it later, whatever had become of the account by then.
 - **Passwords** exist only while their page is open, also under the Terms. They are never kept at app level, never passed between Log in and Create account, and gone after a sign-in, a sign-out or closing the sheet.
 - **A test build** (the emulator switch) also sends the assistant's questions to a local address instead of the real service.
 

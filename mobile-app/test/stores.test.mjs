@@ -400,6 +400,28 @@ test("refresh tells of a change in the same user object", () => {
   assert.equal(now().user, user);
 });
 
+test("who waits for a deletion goes on once it is over, and every other one with it", async () => {
+  const { account } = signIns();
+  const gone = [];
+  const wait = (name) => account.deletion().then(() => gone.push(name));
+  assert.equal(account.deletion(), null, "there is none");
+  // Two are under way, and either can be over before the other.
+  for (const order of [[0, 1], [1, 0]]) {
+    const over = [account.deleting()];
+    wait("came first");
+    over.push(account.deleting());
+    wait("came second");
+    over[order[0]]();
+    await settled();
+    wait("came last");
+    await settled();
+    assert.deepEqual(gone.splice(0), order[0] ? [] : ["came first"], `${order}: one is still under way`);
+    over[order[1]]();
+    await settled();
+    assert.deepEqual([gone.splice(0).sort(), account.deletion()], [[...(order[0] ? ["came first"] : []), "came last", "came second"], null]);
+  }
+});
+
 // -------------------------------------------------------------- the messages
 
 test("a second message replaces the first and stays its own time", (t) => {

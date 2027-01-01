@@ -56,6 +56,10 @@ export function lostByLogOut(names) {
   return texts.account.lost(listed.charAt(0).toUpperCase() + listed.slice(1));
 }
 
+// What stands for somebody without a picture: the first letter of their name, or the app's
+// own. It can be two characters to JavaScript, as an emoji is and many a Chinese sign.
+export const initialOf = (name) => ([...name.trim()][0] || "T").toUpperCase();
+
 // The month and year, as the website dates a review on a profile: "December 2026".
 export const formatMonth = (value) => formatDate(value, monthFormat);
 

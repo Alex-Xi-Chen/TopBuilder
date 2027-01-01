@@ -240,12 +240,13 @@ export function SmallPrint({ children, style }) {
 
 // The main button is flat orange, the second (`secondary`) a soft grey-blue, and a
 // `quiet` one is words alone. It is as wide as its words, or its line with `block`,
-// and as tall as they need at every text size. One that is `disabled` or `busy`
-// cannot be pressed and is grey, its words still to be read.
-export function Button({ children, onPress, variant = "primary", size = "md", icon, disabled, busy, block, accessibilityLabel }) {
+// and as tall as they need at every text size. As in a row, `danger` has its words in
+// red. One that is `disabled` or `busy` cannot be pressed and is grey, its words still
+// to be read.
+export function Button({ children, onPress, variant = "primary", size = "md", icon, danger, disabled, busy, block, accessibilityLabel }) {
   const small = size === "sm";
   const inactive = !!(disabled || busy);
-  const color = inactive ? colors.ink3 : variant === "quiet" ? colors.link : colors.ink;
+  const color = inactive ? colors.ink3 : danger ? colors.danger : variant === "quiet" ? colors.link : colors.ink;
   return (
     <Pressable
       onPress={onPress}

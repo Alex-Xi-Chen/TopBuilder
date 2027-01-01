@@ -38,9 +38,10 @@ export const db = getFirestore(app);
 // Reviews are read and written with Firestore lite (see reviews-data.js): it
 // has no cache and no listen stream, so each read is the server's answer at the
 // time it is made. So are the requests a person has sent (loadInquiries in
-// services.js): lite never waits before it asks again. And an account deletion
-// request is written with it (sendNow there): lite keeps no queue of writes to
-// send later. A separate instance on the same app, with the same sign-in.
+// services.js): lite never waits before it asks again. And what deletes an
+// account is written with it, the request to staff (sendNow there) and the
+// deletion of its profile: lite keeps no queue of writes to send later. A
+// separate instance on the same app, with the same sign-in.
 // Never pass it, or anything read with it, to the full SDK, or the other way
 // round: the two SDKs refuse each other's references and timestamps.
 export const liteDb = getLiteFirestore(app);

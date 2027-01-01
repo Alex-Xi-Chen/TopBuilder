@@ -2,7 +2,7 @@
 // (src/format.js). Runs with the other app tests: npm run test:app.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkId, formatDate, formatMonth, howFar, isEmail, labelIn, lostByLogOut, needAttention, plain, requestWords, serviceLabel } from "../src/format.js";
+import { checkId, formatDate, formatMonth, howFar, initialOf, isEmail, labelIn, lostByLogOut, needAttention, plain, requestWords, serviceLabel } from "../src/format.js";
 import { copy } from "../src/web/content.js";
 import { serviceKeys } from "../src/web/data.js";
 
@@ -48,6 +48,11 @@ test("a request says once that it was sent, and how it stands", () => {
     assert.deepEqual(["new", "opened", "replied", "quoted"].map((status) => words({ status, createdAt: none }).slice(1)), [["", "Sent"], ["", "Sent"], ["", "Replied"], ["", "Quote received"]]);
   }
   for (const service of ["roof", "constructor", "", undefined, null, 7]) assert.equal(words({ service })[0], "Match request", String(service));
+});
+
+test("a name's first letter is a whole one", () => {
+  const names = ["Anna Tester", " élodie", "\u{1F333} Tree", "\u{20BB7}\u91CE", "", "  "];
+  assert.deepEqual(names.map(initialOf), ["A", "É", "\u{1F333}", "\u{20BB7}", "T", "T"]);
 });
 
 test("what a log-out would take for good is named, if there is anything", () => {

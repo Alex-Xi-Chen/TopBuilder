@@ -148,18 +148,19 @@ export function MatchScreen() {
       message: `${final.description}\n\n${details.join("\n")}`,
       status: "new",
     });
+    // The list is to have it once it has arrived, now or later, also if its person has
+    // logged out meanwhile: they may be back by then.
+    if (result.ok) app.requestsChanged();
+    else result.arrival?.then(() => app.requestsChanged(), () => {});
     if (!stillTheirs()) return;
     setSending(false);
     if (!result.ok) {
       app.toast(result.message);
-      // If it is still on its way, the list is to have it once it has arrived.
-      result.arrival?.then(() => app.requestsChanged(), () => {});
       return;
     }
     // `uid`: the account the request was sent from, if any; only that account
     // has it in its requests.
     setMatch({ ...newMatch(), done: { service: final.service, email: final.email, uid: user?.uid || null } });
-    app.requestsChanged();
     toTop();
   }
 

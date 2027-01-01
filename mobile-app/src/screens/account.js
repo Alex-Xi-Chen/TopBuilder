@@ -16,7 +16,7 @@ import { useApp } from "../app-context";
 import { texts } from "../app-copy";
 import { Field } from "../fields";
 import { auth } from "../firebase";
-import { lostByLogOut } from "../format";
+import { initialOf, lostByLogOut } from "../format";
 import { moderationCopy } from "../moderation";
 import { open } from "../nav/open";
 import { titles } from "../nav/routes";
@@ -100,7 +100,7 @@ function Person({ user, name }) {
     <Image source={{ uri: user.photoURL }} style={styles.avatar} />
   ) : (
     <View style={styles.avatar}>
-      <Text style={styles.initial} maxFontSizeMultiplier={1.6}>{name.trim().charAt(0).toUpperCase() || "T"}</Text>
+      <Text style={styles.initial} maxFontSizeMultiplier={1.6}>{initialOf(name)}</Text>
     </View>
   );
   return (
@@ -171,12 +171,20 @@ function BlockedPeople() {
 }
 
 // One press would end the session. What goes with it see in stores/index.js; what of that is
-// kept nowhere the question names.
+// kept nowhere the question names. Once staff have been asked to delete the account, that is
+// done first (`deleting` in stores/account.js). If it comes to nothing its person is logged
+// out all the same, and has to know that the account is still there.
 function askToLogOut(uid) {
-  const logOut = () => {
+  const logOut = async () => {
     if (!stillSignedIn(uid)) return;
+    const deletion = account.deletion();
+    if (deletion) {
+      messages.say(moderationCopy.deleting);
+      await deletion;
+      if (!stillSignedIn(uid)) return;
+    }
     account.leave(() => signOut(auth)).then(
-      () => messages.say(copy.auth.logoutSuccess),
+      () => messages.say(deletion ? moderationCopy.notDeleted : copy.auth.logoutSuccess),
       () => messages.say(copy.errors.generic),
     );
   };

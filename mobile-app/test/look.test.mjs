@@ -40,7 +40,7 @@ test("every text can be read on what it stands on", () => {
       ["sheet", texts], // the pale ground, and a row while it is pressed
       ["brand", ["ink"]], // the main button,
       ["brandDeep", ["ink"]], // and while it is pressed
-      ["sheet2", ["ink", "ink3"]], // the second button, and any button that cannot be pressed now
+      ["sheet2", ["ink", "danger", "ink3"]], // the second button, and any button that cannot be pressed now
       ["brandWash", ["ink"]], // notices
       ["okWash", ["ink"]],
       ["ink", ["paper"]], // the short message
