@@ -195,7 +195,9 @@ const Sheet = createNativeStackNavigator();
 const screensOfSheet = pagesOf(Sheet, sheetPages, sheetScreens);
 function SheetScreen() {
   // As wide as the window, the sheet ends where the screen ends: on an iPhone,
-  // and on an iPad held upright. A narrower one stands in the middle.
+  // and on an iPad held upright. A narrower one stands in the middle, or nearly:
+  // iOS 26 puts it 5 points higher on an iPad on its side, so that a field at its
+  // foot stands that much farther above the keyboard.
   const screen = useWindowDimensions();
   const [own, setOwn] = useState(screen);
   const free = screen.height - own.height;

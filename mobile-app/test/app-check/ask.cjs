@@ -119,7 +119,8 @@ async function wheel(page, y) {
   // It takes a moment to get there.
   for (let at; at !== (at = await offset(ask(page))); ) await rest(page);
 }
-// Has the keyboard stand at the foot of the screen, so and so high, or closes it with 0.
+// Has the keyboard stand at the foot of the screen, so and so high, or closes it with 0. Gives
+// whether iOS would be told to move along with it what changes next.
 const keyboard = (page, height) => page.evaluate((to) => globalThis.__app.keyboard(to), height);
 // Has the sheet stand in the middle of the window, with so much free above and below it and at
 // its sides, and the page beneath in sight around it, as on an iPad that is held on its side.
@@ -582,6 +583,22 @@ module.exports = {
           await keyboard(page, 0);
         }
       }, { 1180: 820 });
+      await close(page).click();
+      // What changes next is moved as the keyboard is only where that is the field: in Ask, and
+      // where Ask was left with the keyboard open. Anywhere else it would be something that has
+      // nothing to do with it, such as the page of Guides, which gets longer as a search ends.
+      const moves = async (height = 260) => [await keyboard(page, height), await keyboard(page, 0)];
+      assert.deepEqual(await moves(), [true, true], "in Ask");
+      // (All that an iPad shows with a keyboard of its own is a bar, lower than the tabs.)
+      assert.deepEqual(await moves(40), [false, false], "in Ask, by a bar that does not reach the field");
+      await keyboard(page, 260);
+      await appTab(page, "Guides").click();
+      await isAt(page, "GuidesTab", ["Guides"]);
+      assert.equal(await keyboard(page, 0), true, "as Ask is left");
+      assert.deepEqual(await moves(), [false, false], "on Guides");
+      await page.evaluate(() => globalThis.__app.open.request());
+      await form(page).waitFor();
+      assert.deepEqual(await moves(), [false, false], "in the form");
       await close(page).click();
     }],
   ],
