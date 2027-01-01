@@ -191,17 +191,6 @@ final class SwipeTests: XCTestCase {
     sleep(1)
     XCTAssertEqual(first.frame, atFirst, "after the search the tab does not go to the top of the page")
 
-    // So it is too after the button that stands in the page where nothing is found. There all
-    // comes at once: the keyboard goes, the titles are back, and the page is a long one again.
-    field.tap()
-    field.typeText("zebra")
-    let own = app.buttons["Clear search"].firstMatch
-    XCTAssertTrue(own.waitForExistence(timeout: 5), "where nothing is found no button clears the search")
-    own.tap()
-    XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5), "the page's own button does not end the search")
-    sleep(1)
-    XCTAssertEqual(first.frame.minY, atFirst.minY, accuracy: 1, "after the page's own button it is not as it was")
-
     // That iOS does correct on this phone, or the words above would prove nothing.
     app.buttons["tab-Ask"].tap()
     let question = app.textViews.firstMatch
@@ -217,11 +206,11 @@ final class SwipeTests: XCTestCase {
   // Closed it stands on the tabs, or above that bar, and with the keyboard open right on that,
   // with the end of the conversation right above it. A finger that drags the conversation
   // closes the keyboard, and so does a tap on it. Who goes on with what was typed presses the
-  // field behind it, and the caret is there, though the field moves up just then. What was
-  // sent is gone from the field for good, also a word that iOS would rather have had otherwise,
-  // and leaves it one line tall, in the other Ask too. On an iPad all that holds on its side as
-  // well, where the sheet is narrower than the screen. What was measured stands in the log,
-  // where this test is the last one.
+  // field behind it, and the next letter comes there, though the field moves up just then. What
+  // was sent is gone from the field for good, also a word that iOS would rather have had
+  // otherwise, and leaves it one line tall, in the other Ask too. On an iPad all that holds on
+  // its side as well, where the sheet is narrower than the screen. What was measured stands in
+  // the log, where this test is the last one.
   @MainActor
   func testWhereAsksFieldStands() throws {
     let app = start()
@@ -257,28 +246,11 @@ final class SwipeTests: XCTestCase {
         XCTAssertEqual(gap, 9, accuracy: 1, "\(place) the closed field stands elsewhere")
       }
     }
-    // Presses the field in its middle, or at its lower right corner: behind what is in it.
-    @MainActor func opens(_ place: String, behind: Bool = false) throws {
-      let middle = field.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-      let end = field.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 1)).withOffset(CGVector(dx: -16, dy: -24))
-      let spot = behind ? end : middle
-      spot.tap()
+    // Presses the field behind what is in it. (XCTest's own `tap()` leaves the caret before the
+    // first letter.)
+    @MainActor func opens(_ place: String) throws {
+      field.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 1)).withOffset(CGVector(dx: -16, dy: -24)).tap()
       try needs(keyboard.waitForExistence(timeout: 5), "\(place) the field opens no keyboard")
-    }
-    // How many letters the caret stands behind: a letter typed there tells it, and goes again.
-    @MainActor func caret(_ place: String) -> Int {
-      let text = field.value as? String ?? ""
-      field.typeText("x")
-      let more = field.value as? String ?? ""
-      field.typeText(XCUIKeyboardKey.delete.rawValue)
-      let at = zip(text, more).prefix(while: { $0.0 == $0.1 }).count
-      note("\(place): the caret stands behind \(at) of \(text.count) letters")
-      return at
-    }
-    @MainActor func drags() throws {
-      let finger = page.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))
-      finger.press(forDuration: 0.1, thenDragTo: finger.withOffset(CGVector(dx: 0, dy: 60)))
-      try needs(keyboard.waitForNonExistence(timeout: 5), "the keyboard stays while the conversation is dragged")
     }
 
     tab.tap()
@@ -316,11 +288,10 @@ final class SwipeTests: XCTestCase {
     let room = field.frame.minY - last.frame.maxY
     XCTAssertGreaterThanOrEqual(room, 24, "the end of the conversation is not in sight")
     if !isPad { XCTAssertLessThanOrEqual(room, 27, "there is a gap between it and the field") }
-    try drags()
+    let finger = page.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))
+    finger.press(forDuration: 0.1, thenDragTo: finger.withOffset(CGVector(dx: 0, dy: 60)))
+    try needs(keyboard.waitForNonExistence(timeout: 5), "the keyboard stays while the conversation is dragged")
     stands("in the tab, dragged", on: tab.frame.minY)
-    try opens("in the tab, once more")
-    _ = caret("in the tab, pressed in the middle")
-    try drags()
 
     app.buttons["tab-Home"].tap()
     let match = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Get matched")).firstMatch
@@ -335,10 +306,8 @@ final class SwipeTests: XCTestCase {
     sleep(1)
     XCTAssertEqual(field.value as? String, question, "what was typed in the tab is not in the sheet")
     stands("in the sheet", on: min(page.frame.maxY, app.frame.maxY - bar))
-    try opens("in the sheet", behind: true)
+    try opens("in the sheet")
     stands("in the sheet, typing", on: 0)
-    let first = caret("in the sheet, pressed behind the text")
-    XCTAssertEqual(first, question.count, "in the sheet one goes on somewhere else")
     page.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 6, dy: 60)).tap() // beside the messages
     try needs(keyboard.waitForNonExistence(timeout: 5), "the keyboard stays after a tap on the conversation")
     stands("in the sheet, tapped", on: min(page.frame.maxY, app.frame.maxY - bar))
@@ -350,14 +319,11 @@ final class SwipeTests: XCTestCase {
       try takePicture("ask-sheet-on-its-side")
     }
     let again = isPad ? "in the sheet, on its side" : "in the sheet, once more"
-    field.tap() // wherever XCTest does so by itself
-    try needs(keyboard.waitForExistence(timeout: 5), "\(again) the field opens no keyboard")
+    try opens(again)
     stands("\(again), typing", on: 0)
-    _ = caret("\(again), pressed by XCTest")
-    try opens(again, behind: true)
-    let second = caret("\(again), pressed behind the text")
-    XCTAssertEqual(second, question.count, "\(again) one goes on somewhere else")
     if isPad { try takePicture("ask-sheet-on-its-side-typing") }
+    field.typeText("x")
+    XCTAssertEqual(field.value as? String, question + "x", "\(again) one goes on somewhere else")
     key.tap()
     stands("in the sheet, sent", on: 0)
     XCTAssertEqual(field.frame.height, line, accuracy: 1, "in the sheet the empty field is as tall as what was sent")

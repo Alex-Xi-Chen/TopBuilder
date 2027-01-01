@@ -3,7 +3,7 @@
 // same time and show the same, also with the text that has not been sent, and leaving either
 // ends nothing. Of the two only the one in front has to do with the keyboard, and has an
 // answer read out.
-import React, { memo, useContext, useEffect, useLayoutEffect, useRef } from "react";
+import React, { memo, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Platform, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
 import { useIsFocused, useScrollToTop } from "@react-navigation/native";
 import { AppContext } from "../app-context";
@@ -258,6 +258,11 @@ function Writing() {
   const room = useFootRoom();
   const send = () => conversation.say(conversation.store.get().input);
   const nothing = busy || !input.trim();
+  // A text that the app itself has changed, as by sending it, leaves the field as tall as the
+  // one before: React Native measures it before it knows of the change, and not again. Any
+  // other change of the field has it measured anew. So one follows each text, unseen.
+  const [measured, setMeasured] = useState(input);
+  useLayoutEffect(() => setMeasured(input), [input]);
   return (
     <View style={styles.foot}>
       <View style={[styles.writing, { paddingHorizontal }]}>
@@ -279,7 +284,7 @@ function Writing() {
           maxLength={600}
           textAlignVertical="center"
           maxFontSizeMultiplier={2}
-          style={[styles.field, { maxHeight: height / 5 }]}
+          style={[styles.field, { maxHeight: height / 5 }, measured !== input && styles.changed]}
         />
         <Pressable
           onPress={send}
@@ -336,6 +341,7 @@ const styles = StyleSheet.create({
     fontSize: type.row.fontSize,
     color: colors.ink,
   },
+  changed: { top: 0 }, // (where it is anyway, see Writing)
   send: { width: 44, height: 44, marginBottom: 3, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: colors.brand },
   sendPressed: { backgroundColor: colors.brandDeep },
   sendNothing: { backgroundColor: colors.sheet2 },
