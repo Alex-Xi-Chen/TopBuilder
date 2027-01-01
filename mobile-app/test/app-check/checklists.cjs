@@ -567,6 +567,12 @@ module.exports = {
         assert.deepEqual(await isOff(clear), ["true", true]);
         await shot("list-not-yet-told");
         assert.deepEqual(await kept(page), before, "it is not written over the others");
+        // Nor by a bar in its row, though there is one tick by now.
+        await back(page).click();
+        await says(page, serviceKeys.map(shortOf), "Your ticks are saved on this device.");
+        assert.equal(await rowBars(lists(page)).count(), 0);
+        await lists(page).getByRole("button", { name: "Bathroom", exact: true }).click();
+        await says(page, whole("bathroom", null));
         await page.evaluate(() => globalThis.__tell());
         await says(page, whole("bathroom", idsOf("bathroom", 1)));
         assert.deepEqual([await spoken(listBar(page)), await isOff(clear)], [ofBar("bathroom", 1), [null, false]]);
