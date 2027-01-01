@@ -4,7 +4,7 @@
 // ends nothing. Of the two only the one in front has to do with the keyboard, and has an
 // answer read out.
 import React, { memo, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Platform, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
+import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
 import { useIsFocused, useScrollToTop } from "@react-navigation/native";
 import { AppContext } from "../app-context";
 import { texts } from "../app-copy";
@@ -43,6 +43,7 @@ function Conversation() {
   const all = useStore(conversation.store, (now) => now.messages);
   const busy = useStore(conversation.store, (now) => now.busy);
   const inFront = useIsFocused();
+  const large = useTextSize() > LARGE_TEXT_SCALE;
   const paddingHorizontal = usePageMargin();
   const view = useRef(null);
   const [following] = useState(() => createFollowing({ atEnd: all.length > 1, toEnd: (animated) => view.current?.scrollToEnd({ animated }) }));
@@ -60,9 +61,13 @@ function Conversation() {
   useLayoutEffect(() => {
     if (inFront) following.stay();
   }, [inFront]);
-  // What one says goes to the end, from anywhere.
+  // What one says goes to the end, from anywhere. At the accessibility text sizes it closes
+  // the keyboard as well: on an iPhone no line of the answer would be in sight above it. (An
+  // iPad has the room.)
   useLayoutEffect(() => {
-    if (inFront && all.at(-1).from === "you") following.go();
+    if (!inFront || all.at(-1).from !== "you") return;
+    following.go();
+    if (large && !Platform.isPad) Keyboard.dismiss();
   }, [all]);
   // Pressing the tab one is in leads to the newest message, not to the top.
   useScrollToTop(useRef({ scrollToTop: following.go }));

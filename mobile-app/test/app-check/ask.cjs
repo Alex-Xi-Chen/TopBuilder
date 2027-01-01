@@ -366,6 +366,44 @@ module.exports = {
       assert.equal(await offset(ask(page)), place);
     }],
 
+    ["with the accessibility text sizes what one says closes the keyboard, and with no other", async ({ page, shot }) => {
+      // On an iPhone no line of the answer would be in sight above it. That it is open is told
+      // here by the focus. (A suggestion is pressed without the mouse, which would take the
+      // focus from the field by itself.)
+      const isOpen = () => field(page).evaluate((element) => element === document.activeElement);
+      const choose = (name) => button(page, name).evaluate((element) => element.click());
+      // iOS's largest size but for those, and the first of those.
+      for (const [size, stays] of [[1.353, true], [1.786, false]]) {
+        for (const where of ["tab", "sheet"]) {
+          await anew(page);
+          if (where === "sheet") await openInSheet(page);
+          const is = async (wanted, when) => assert.equal(await isOpen(), wanted, `${when}, in the ${where}, with text ${size} times as large`);
+          await withTextSize(page, size, async () => {
+            await say(page, "How long does a kitchen take?");
+            await said(page, "How long does a kitchen take?").waitFor();
+            await is(stays, "a question");
+            await answered(page);
+            await is(stays, "its answer");
+            if (!stays) await shot(`large-answer-in-the-${where}`);
+            await field(page).click();
+            await choose(text.starters[0]);
+            await said(page, text.starters[0]).waitFor();
+            await is(stays, "a suggestion");
+            // Who opens it again meanwhile keeps it: a reply takes it from nobody.
+            await field(page).click();
+            await said(page, text.askType).waitFor();
+            await is(true, "opened while a reply was on its way");
+            await choose("Kitchen");
+            await said(page, text.askPostal).waitFor();
+            await field(page).click();
+            await say(page, "M4K");
+            await said(page, "M4K").waitFor();
+            await is(stays, "what a question of the request is answered with");
+          });
+        }
+      }
+    }],
+
     ["the links under an answer open where they belong, from the tab and from the sheet", async ({ page, assistant, shot }) => {
       await anew(page);
       // The phone answers the first two by itself: it has the checklists, and the way to the team.

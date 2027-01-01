@@ -1,6 +1,7 @@
 # Ask at the text size accessibility-large: the line about its answers is whole, a new
 # conversation begins with its greeting, and with the keyboard open there is still room for
-# some of it between that line and the field, which takes more than one line here.
+# some of it between that line and the field, which takes more than one line here. What one
+# says closes the keyboard on an iPhone, where nothing of the answer would be in sight above it.
 appId: com.topbuilderhome.app
 ---
 - runFlow: parts/start.yaml
@@ -24,9 +25,22 @@ appId: com.topbuilderhome.app
     visible: "Read: How long a kitchen remodel really takes"
     timeout: 30000
 - waitForAnimationToEnd
-- takeScreenshot: ask-large-keyboard
-- swipe:
-    start: "50%, 35%"
-    end: "50%, 25%"
-- waitForAnimationToEnd
 - takeScreenshot: ask-large-answer
+
+# Closed, and a tab can be pressed: while the keyboard is open it lies over that. An iPad has
+# the room for both, and there one can go on typing.
+- runFlow:
+    when:
+      true: ${!DEVICE.startsWith("iPad")}
+    commands:
+      - tapOn:
+          id: tab-Home
+      - extendedWaitUntil:
+          visible: "TopBuilder helps you plan a renovation.*"
+          timeout: 15000
+- runFlow:
+    when:
+      true: ${DEVICE.startsWith("iPad")}
+    commands:
+      - inputText: And a bathroom
+      - assertVisible: "And a bathroom"
