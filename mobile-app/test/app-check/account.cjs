@@ -999,13 +999,17 @@ module.exports = {
       await openPart(page, "Profile");
       await until(async () => (await thereIs(id)).record, { what: "the account's record" });
       await hasNetwork(page);
-      net.hold = endOfSignIn;
+      const toStaff = (request, url) => toFirestore(request, url) && bodyOf(request).includes("/documents/contactMessages/");
+      net.hold = (request, url) => toStaff(request, url) || endOfSignIn(request, url);
       try {
-        await deleteAccount(page);
+        // It begins, from a Profile opened anew, while the first one is still asking staff.
+        for (const asking of [1, 2]) {
+          await openPart(page, "Profile");
+          await deleteAccount(page);
+          await until(() => net.held.length === asking, { what: `message ${asking} to staff` });
+        }
+        await net.letGo();
         await until(() => net.held.length > 0, { what: "the end of the sign-in" });
-        await openPart(page, "Profile");
-        await deleteAccount(page);
-        await until(async () => (await all("contactMessages", person.email)).length > 1, { what: "staff to be asked again" });
         await page.waitForTimeout(1000);
         assert.deepEqual([net.held.length, await thereIs(id)], [1, { signIn: true, record: false }]);
         await told(page);
