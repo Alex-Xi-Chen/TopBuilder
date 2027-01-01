@@ -112,6 +112,7 @@ test("what is pressed is tall enough with small text too", () => {
   assert.deepEqual(Object.fromEntries(["button", "buttonSmall", "linkAlone", "row"].map((name) => [name, least("src/ui.js", name)])), { button: 50, buttonSmall: 44, linkAlone: 44, row: 52 });
   assert.deepEqual(Object.fromEntries(["input", "tick", "tickRow"].map((name) => [name, least("src/fields.js", name)])), { input: 50, tick: 44, tickRow: 52 });
   assert.deepEqual([least("src/screens/home.js", "match"), least("src/screens/tour.js", "card")], [64, 52], "the orange block, and the way into the tour");
+  assert.deepEqual(["field", "suggestion"].map((name) => least("src/screens/ask.js", name)), [50, 44]);
 });
 
 // How far a page's words stand from its sides goes by the width of the phone (usePageMargin in
@@ -130,7 +131,7 @@ test("no page has a margin of its own", () => {
     const styles = [...source.matchAll(/^  (\w+): \{([^}]*)\}/gm)].filter(([, name, style]) => names.includes(name) || /maxWidth: (760|PAGE_WIDTH)/.test(style));
     return [...given.map((style) => ["a page's own", style]), ...styles.map(([, name, style]) => [name, style])].filter(([, style]) => inset.test(style)).map(([name]) => `${name} in ${file}`);
   });
-  assert.deepEqual(fixed, ["log in src/screens/assistant.js"], "only Ask, which still is as in 1.2.0");
+  assert.deepEqual(fixed, []);
 });
 
 // The web build has no text size of its own. The browser check gives it one, and sees only

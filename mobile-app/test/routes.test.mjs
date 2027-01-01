@@ -25,7 +25,7 @@ test("every page name in the website's shared texts opens something", () => {
   for (const target of [...inSteps, ...inFooter]) opens(target);
 
   // What the assistant links to: every guide, every type, every section, and
-  // the links of its engine as src/screens/assistant.js names them.
+  // the links of its engine as src/ask.js names them.
   assert.equal(guides.length, 36);
   for (const { id } of guides) assert.deepEqual(opens(`guide/${id}`), ["guide", id]);
   assert.equal(serviceKeys.length, 6);

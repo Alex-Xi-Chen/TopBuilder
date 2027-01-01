@@ -42,7 +42,7 @@ export const iconFont = Ionicons.font;
 
 // How wide a page's content is at most: on a tablet it stays readable, centred. And what
 // it leaves free at its sides, for a part that reaches to them or stands beside the page.
-const PAGE_WIDTH = 760;
+export const PAGE_WIDTH = 760;
 export const usePageMargin = () => pageMargin(useWindowDimensions().width);
 
 // A page: one ScrollView, the first view of its screen, or a large title would
@@ -67,12 +67,9 @@ export const usePageMargin = () => pageMargin(useWindowDimensions().width);
 // then comes to rest at its top without it. So useSearch calls `searchLeft()`, and a page
 // that stands at its top goes there with its title, as if the tab had been pressed.
 //
-// A phone moves a page only by a finger that is put down on something in it. So
-// something lies behind all of it that reaches beyond its edges: a short page can be
-// dragged below its end too, and one with free sides beside its words.
+// Behind all of it lies `Behind`, as a page has to be moved also beside its words.
 const LARGE_TITLE = 52; // iOS's heights of the two titles in a bar, of the small one at least
 const SMALL_TITLE = 44;
-const BEYOND = 4000;
 export function Screen({ children, wide, scrollRef, searchBar = Infinity, contentStyle, onLayout, onContentSizeChange, ...rest }) {
   const { key, name } = useRoute();
   const paddingHorizontal = usePageMargin();
@@ -154,11 +151,17 @@ export function Screen({ children, wide, scrollRef, searchBar = Infinity, conten
       }}
       {...rest}
     >
-      <View style={StyleSheet.absoluteFill} hitSlop={BEYOND} collapsable={false} />
+      <Behind />
       {children}
     </ScrollView>
   );
 }
+
+// A phone moves a page only by a finger that is put down on something in it. So this lies
+// behind all else in a ScrollView and reaches beyond the edges of what it holds: a short page
+// can be dragged below its end too, and one with free sides beside its words.
+const BEYOND = 4000;
+export const Behind = () => <View style={StyleSheet.absoluteFill} hitSlop={BEYOND} collapsable={false} />;
 
 // Tells `scrolled` from now on how far the page of a route, by its key, has been scrolled
 // down from its top. Gives the function that ends it.

@@ -1,6 +1,6 @@
 // The Help answers as the app gives them, on the Help screen and in the
 // assistant's replies put together on the phone (see screens/pages.js and
-// screens/assistant.js): the website's, but for two. The website's answer
+// ask.js): the website's, but for two. The website's answer
 // about the assistant describes where its button is on the website, and its
 // answer about deleting an account starts with the Contact page, where in
 // the app Delete account comes first and says what it does.

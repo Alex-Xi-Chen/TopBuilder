@@ -12,7 +12,7 @@ import { AppContext, BegunRequest } from "./src/app-context";
 import { onReturnToForeground } from "./src/foreground";
 import { plain } from "./src/format";
 import { canOpen, LONGEST } from "./src/opening";
-import { account, checklists, messages, requests } from "./src/stores";
+import { account, checklists, conversation, messages, requests } from "./src/stores";
 import { useStore } from "./src/stores/use-store";
 import { colors, fontFiles } from "./src/theme";
 import { Button, iconFont, P, QuestionHost } from "./src/ui";
@@ -63,10 +63,11 @@ function TopBuilderApp() {
   // out (or is deleted), or another signs in after it: what one person typed
   // is not shown to the next. That takes in the request form, with the name
   // and email the account filled in and a request sent (its done screen shows
-  // the email). The tabs start again at their first screens, so that nothing a
-  // page holds itself (a password, a search, a text not sent) stays either, in
-  // front or under another. Signing in from signed out keeps it all, as the
-  // same person usually does both.
+  // the email), and the conversation with the assistant, with a text not sent and
+  // an answer still on its way. The tabs start again at their first screens, so
+  // that nothing a page holds itself (a password, a search) stays either, in front
+  // or under another. Signing in from signed out keeps it all, as the same person
+  // usually does both.
   const draftsOf = useRef(null);
   useEffect(() => {
     if (draftsOf.current && draftsOf.current !== uid) {
@@ -74,6 +75,7 @@ function TopBuilderApp() {
       setProsDraft({});
       setAuthDraft({});
       setMatch(newMatch());
+      conversation.clear();
       open.startAgain();
     }
     draftsOf.current = uid;

@@ -235,6 +235,15 @@ test("a call says why it failed, and hands over what had arrived", async () => {
   assert.equal(answered, false);
   letGo();
   assert.equal((await held).written, whole.written);
+
+  // Stopped in the middle: the first half is there, and the rest once it is let go.
+  const goOn = service.next("/chat", { half: true, text: "One two three four five six seven eight nine ten." });
+  let written = "";
+  const halved = callService("/chat", question, { patience: 5000, onText: (soFar) => (written = soFar) });
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  assert.match(written, /^One two .+ (four|five|six)$/);
+  goOn();
+  assert.equal((await halved).written, "One two three four five six seven eight nine ten.");
 });
 
 test("a call is given up when no answer begins in time, and when one stops arriving for 15 seconds", async (t) => {

@@ -1,6 +1,6 @@
 # What only a phone shows of the sheet and the keyboard: the short message stands
-# over the sheet, and what one types, the bar it stands in or the end of the page
-# is above the keyboard, in the sheet as in a tab.
+# over the sheet, and what one types or the end of the page is above the keyboard,
+# in the sheet as in a tab. (Ask, with a field that stands on it, has ask.yaml.)
 appId: com.topbuilderhome.app
 ---
 - runFlow: parts/start.yaml
@@ -83,39 +83,3 @@ appId: com.topbuilderhome.app
     visible: "Making a shop or office usable by everyone.*"
     timeout: 15000
 - waitForAnimationToEnd
-
-# The assistant in its tab.
-- tapOn:
-    id: tab-Ask
-- tapOn: "Ask about your renovation"
-- waitForAnimationToEnd
-- takeScreenshot: ask-typing
-
-# And in the sheet, over the request. The app starts again, as the way there
-# from Home is the shortest and the keyboard is gone.
-- launchApp
-- extendedWaitUntil:
-    visible: "Guides"
-    timeout: 60000
-- tapOn: "Get matched.*"
-- extendedWaitUntil:
-    visible: "Close"
-    timeout: 15000
-- tapOn:
-    text: "Kitchen remodel.*"
-    below: "What are you working on\\?"
-- scrollUntilVisible:
-    element: "Continue"
-    speed: 80
-- tapOn: "Continue"
-- scrollUntilVisible:
-    element: ".*Ask the assistant"
-- tapOn:
-    text: ".*Ask the assistant"
-    index: -1
-- extendedWaitUntil:
-    visible: "TopBuilder assistant"
-    timeout: 15000
-- tapOn: "Ask about your renovation"
-- waitForAnimationToEnd
-- takeScreenshot: ask-in-sheet-typing

@@ -64,6 +64,9 @@ export const texts = {
   },
   ask: {
     note: "AI answers can be wrong. Leave out personal details.",
+    // What becomes of the words typed there. The website's answer to this speaks of the
+    // browser and its page.
+    kept: "What you type here is sent to the assistant service so that an AI model can write a reply. We do not store conversations, and they are gone when you close the app. Your answers to the questions I ask while filling in a request stay on your phone until you send the request yourself.",
     filled: "Filled in from your conversation. Check it, then add how to reach you.",
     replaceTitle: "Replace the request you started?",
     replace: "Replace",

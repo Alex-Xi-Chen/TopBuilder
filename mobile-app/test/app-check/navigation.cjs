@@ -14,7 +14,7 @@ const { copy } = require("../../src/web/content.js");
 const { guides } = require("../../src/web/guides.js");
 const { all, BUSINESS, drafts, jobPlan, PASSWORD } = require("./data.cjs");
 const {
-  back, card, close, fillReview, groupsShown, left, listLink, measure, offset, on, onScreen, openAccount, openReviews, scrollTo, searchField, sendReview, signIn,
+  back, bar, card, close, fillReview, groupsShown, left, listLink, measure, offset, on, onScreen, openAccount, openReviews, scrollTo, searchField, sendReview, signIn,
   signOut, toast, toAuth, toFirestore, until, view, withTextSize, writeButton,
 } = require("./page.cjs");
 
@@ -22,7 +22,7 @@ const live = copy.liveReviews;
 const titleOf = (id) => guides.find((guide) => guide.id === id).title;
 // The tabs in their order, each named like its first screen, and a text that is there.
 // Not read from routes.js: that is where the app has them from.
-const greetings = { Home: texts.home.checklist, Guides: copy.guides.featured, Checklists: texts.checklists.note, Ask: copy.assistant.title, Account: copy.nav.account };
+const greetings = { Home: texts.home.checklist, Guides: copy.guides.featured, Checklists: texts.checklists.note, Ask: texts.ask.note, Account: copy.nav.account };
 
 const tab = (page, first) => page.getByTestId(`tab-${first}`);
 const search = (page) => searchField(page, copy.guides.search);
@@ -542,7 +542,7 @@ module.exports = {
       await arrives(page, "Ask", [], ["RequestProject"]);
       await toAssistant.click();
 
-      // Asked there, and closed before the answer: the phone's own stands in.
+      // Asked there, and closed before the answer: that goes on without the sheet.
       const answer = assistant.next("/chat", "hold");
       const asked = assistant.received.length;
       await question(page).fill("How long does a building permit take?");
@@ -550,10 +550,10 @@ module.exports = {
       await until(() => assistant.received.length > asked, { what: "the question to be asked" });
       await close(page).click();
       await arrives(page, "Ask", []);
-      await on(page, "Ask").getByText(copy.assistant.fromGuide(titleOf("permit-timeline")), { exact: true }).waitFor({ timeout: 5000 });
+      answer();
+      await on(page, "Ask").getByText(/^This is a test answer: .+ This is its last sentence\.$/).waitFor();
       await isAtEnd(on(page, "Ask"));
       await shot("answer-after-close");
-      answer();
     }],
 
     ["each page opens under its name, with a heading of its own", async ({ page, people, shot }) => {
@@ -603,7 +603,8 @@ module.exports = {
       await isTitled(page, "RequestProject", titles.RequestProject, copy.match.title);
       await on(page, "RequestProject").getByRole("link", { name: copy.assistant.launcher, exact: true }).click();
       await arrives(page, "Home", [], ["RequestProject", "Ask"]);
-      await isTitled(page, "Ask", titles.Ask, copy.assistant.title);
+      await bar(page, titles.Ask); // and in place of a heading it has the line about its answers
+      await on(page, "Ask").getByText(greetings.Ask, { exact: true }).waitFor();
       await close(page).click();
 
       // Signed in. The first three are tabs of Account today: no button leads to

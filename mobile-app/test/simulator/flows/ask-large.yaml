@@ -1,0 +1,32 @@
+# Ask at the text size accessibility-large: the line about its answers is whole, a new
+# conversation begins with its greeting, and with the keyboard open there is still room for
+# some of it between that line and the field, which takes more than one line here.
+appId: com.topbuilderhome.app
+---
+- runFlow: parts/start.yaml
+- tapOn:
+    id: tab-Ask
+- extendedWaitUntil:
+    visible: "Hello\\. I can answer questions.*"
+    timeout: 15000
+- assertVisible: "AI answers can be wrong\\. Leave out personal details\\."
+- waitForAnimationToEnd
+- takeScreenshot: ask-large-begins
+- runFlow:
+    file: parts/type.yaml
+    env:
+      FIELD: Ask about your renovation
+      TEXT: How long does a kitchen take?
+- waitForAnimationToEnd
+- takeScreenshot: ask-large-typing
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: "Read: How long a kitchen remodel really takes"
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: ask-large-keyboard
+- swipe:
+    start: "50%, 35%"
+    end: "50%, 25%"
+- waitForAnimationToEnd
+- takeScreenshot: ask-large-answer

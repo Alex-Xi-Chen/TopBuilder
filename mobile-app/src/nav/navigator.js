@@ -7,9 +7,9 @@ import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { useHeaderHeight } from "@react-navigation/elements";
 import { NavigationContainer } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
-import { SafeAreaView } from "react-native-safe-area-context";
 import { AppContext } from "../app-context";
 import { texts } from "../app-copy";
+import { SheetFoot } from "../keyboard";
 import { MessageBar } from "../message-bar";
 import { toWrite } from "../review-parts";
 import { colors } from "../theme";
@@ -17,7 +17,7 @@ import { Icon } from "../ui";
 import { copy } from "../web/content";
 import { serviceKeys } from "../web/data";
 import { AccountScreen, AuthScreen } from "../screens/account";
-import { AssistantScreen } from "../screens/assistant";
+import { AskScreen } from "../screens/ask";
 import { ChecklistScreen, ChecklistsScreen, shareList } from "../screens/checklists";
 import { ContractorScreen } from "../screens/contractor";
 import { GuideScreen, GuidesScreen, GuideTypeScreen } from "../screens/guides";
@@ -64,7 +64,6 @@ const titled = (Screen) =>
     );
   };
 
-const Ask = today(AssistantScreen);
 const Account = today(AccountScreen);
 const Auth = today(AuthScreen);
 const Legal = today(LegalScreen);
@@ -72,7 +71,7 @@ const screens = {
   Home: HomeScreen,
   Guides: titled(GuidesScreen),
   Checklists: ChecklistsScreen,
-  Ask,
+  Ask: AskScreen,
   Account: titled(AccountScreen),
   GuideType: GuideTypeScreen,
   Guide: GuideScreen,
@@ -97,15 +96,7 @@ const sheetScreens = {
   CreateAccount: Auth,
   WriteReview: today(WriteReviewScreen),
   Contact: today(ContactScreen),
-  // The bar with the text field ends above the phone's home bar; in a tab the
-  // tab bar lies between them.
-  Ask: function AskInSheet(props) {
-    return (
-      <SafeAreaView edges={["bottom"]} style={styles.fill}>
-        <Ask {...props} />
-      </SafeAreaView>
-    );
-  },
+  Ask: AskScreen,
   Privacy: Legal,
   Terms: Legal,
 };
@@ -127,6 +118,7 @@ const options = {
   Home: largeTitle(colors.sheet),
   Guides: largeTitle(colors.sheet),
   Checklists: largeTitle(colors.sheet),
+  Ask: ground(colors.sheet),
   Account: largeTitle(),
   GuideType: (props) => ({ ...ground(colors.sheet), ...ofType(texts.guides.title, titles.Guides)(props) }),
   Guide: { headerTitle: "" },
@@ -207,12 +199,15 @@ function SheetScreen() {
   const screen = useWindowDimensions();
   const [own, setOwn] = useState(screen);
   const free = screen.height - own.height;
+  const below = own.width < screen.width ? free / 2 : 0;
   return (
-    <SheetTop.Provider value={own.width < screen.width ? free / 2 : free}>
-      <View style={styles.fill} onLayout={(event) => setOwn(event.nativeEvent.layout)}>
-        <Sheet.Navigator screenOptions={(props) => ({ ...bar(props), ...close })}>{screensOfSheet}</Sheet.Navigator>
-        <MessageBar place="sheet" />
-      </View>
+    <SheetTop.Provider value={free - below}>
+      <SheetFoot.Provider value={below}>
+        <View style={styles.fill} onLayout={(event) => setOwn(event.nativeEvent.layout)}>
+          <Sheet.Navigator screenOptions={(props) => ({ ...bar(props), ...close })}>{screensOfSheet}</Sheet.Navigator>
+          <MessageBar place="sheet" />
+        </View>
+      </SheetFoot.Provider>
     </SheetTop.Provider>
   );
 }

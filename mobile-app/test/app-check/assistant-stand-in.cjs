@@ -19,6 +19,7 @@
 //   { status, error }   a refusal, such as 429 "quota" or 503 "unavailable"
 //   "cut"               the connection breaks after a third of the answer
 //   "hold"              no answer until the function that `next` returns is called
+//   { half: true, … }   the same, once the first half of the answer has gone out
 "use strict";
 
 const http = require("node:http");
@@ -73,12 +74,11 @@ function startStandIn({ port = 0 } = {}) {
   const waiting = { "/chat": [], "/draft": [] }; // the answers set with `next`, by path
 
   function next(path, answer) {
-    if (answer !== "hold") {
-      waiting[path].push(answer === "cut" ? { cut: true } : answer);
-      return undefined;
-    }
     let letGo;
-    waiting[path].push(new Promise((resolve) => (letGo = () => resolve({}))));
+    const go = (value) => new Promise((resolve) => (letGo = () => resolve(value)));
+    if (answer === "hold") waiting[path].push(go({}));
+    else if (answer === "cut") waiting[path].push({ cut: true });
+    else waiting[path].push(answer.half ? { ...answer, half: go() } : answer);
     return letGo;
   }
 
@@ -96,7 +96,7 @@ function startStandIn({ port = 0 } = {}) {
       received.push({ path, body: read(body) });
       set = (await waiting[path]?.shift()) || {};
     }
-    const { status, error, cut = false, sources, ...said } = set;
+    const { status, error, cut = false, half, sources, ...said } = set;
     // As the app on a phone calls the service: by its name, and without an Origin.
     const call = new Request(`http://stand-in.test${path}`, { method, headers: { "x-topbuilder-app": headers["x-topbuilder-app"] || "" }, body });
     const answer = status ? Response.json({ error }, { status }) : await service.fetch(call, { AI: model(said), MODELS: "stand-in" });
@@ -104,6 +104,7 @@ function startStandIn({ port = 0 } = {}) {
     const whole = Buffer.from(await answer.arrayBuffer());
     const end = cut ? Math.floor(whole.length / 3) : whole.length;
     for (let from = 0; from < end && !response.destroyed; from += PIECE) {
+      if (from >= end / 2) await half;
       response.write(whole.subarray(from, Math.min(from + PIECE, end)));
       await pause(PAUSE);
     }

@@ -240,6 +240,8 @@ const OLD = { breaks: [chip, question, report], low: [chip, oldTick] };
 //   low     what is pressed and is less than 44 points tall, counting the room around it
 //           that takes a press as well (hitSlop). Not a link within a sentence
 async function fitsAPhone(page) {
+  // (A browser fetches a font with the first text that has it, and the page may have none.)
+  await page.evaluate(() => document.fonts.load("17px Archivo-Bold"));
   const look = () => page.evaluate((OLD) => {
     const pages = [...document.querySelectorAll('[data-testid^="screen-"], [role="alert"], [role="alertdialog"]')].filter((part) => !part.closest('[aria-hidden="true"]'));
     const drawn = (selector, places = pages) =>
