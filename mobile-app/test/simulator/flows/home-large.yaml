@@ -34,6 +34,7 @@ appId: com.topbuilderhome.app
 - scrollUntilVisible:
     element: "Your ticks are saved on this device\\."
     timeout: 60000
+- scroll # to the page's end: that line may still lie half beneath the tabs
 - waitForAnimationToEnd
 - takeScreenshot: checklists-large-end
 - tapOn: # to the top of the page

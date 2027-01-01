@@ -127,6 +127,56 @@ appId: com.topbuilderhome.app
 - waitForAnimationToEnd
 - assertVisible: "Get matched"
 - takeScreenshot: checklist-end
+
+# From iOS 26 on the press that closes the phone's page goes on to a button too: to one that
+# opens the app's own sheet, while iOS is still closing the other page, or to the arrow in
+# the bar. Each does what it is there for, and the app goes on answering. (The places are
+# those of the two in the pictures: an iPad has the page in the middle, above "Get matched",
+# and an iPhone at its foot, over it.)
+- runFlow:
+    when:
+      true: ${DEVICE.startsWith("iPad")}
+    commands:
+      - tapOn: "Share"
+      - extendedWaitUntil:
+          visible: "dismiss popup"
+          timeout: 30000
+      - waitForAnimationToEnd
+      - takeScreenshot: checklist-share-end
+      - tapOn: # "Get matched"
+          point: "50%, 88%"
+      - extendedWaitUntil:
+          visible: "Close"
+          timeout: 15000
+      - waitForAnimationToEnd
+      - takeScreenshot: checklist-request
+      - tapOn: "Close"
+      - extendedWaitUntil:
+          notVisible: "Close"
+          timeout: 15000
+- runFlow:
+    when:
+      true: ${!DEVICE.startsWith("iPad") && OS >= 26}
+    commands:
+      - tapOn: "Share"
+      - extendedWaitUntil:
+          visible: "Copy"
+          timeout: 30000
+      - waitForAnimationToEnd
+      - tapOn: # the arrow
+          point: "9%, 9%"
+      - extendedWaitUntil:
+          notVisible: "Copy"
+          timeout: 15000
+      - extendedWaitUntil:
+          visible: "Whole home, 2 of 20 done"
+          timeout: 15000
+      - waitForAnimationToEnd
+      - takeScreenshot: checklists-from-share
+      - tapOn: "Kitchen, Not started"
+      - extendedWaitUntil:
+          visible: "Kitchens have the longest ordering times.*"
+          timeout: 15000
 - tapOn: # back to the first page
     id: tab-Checklists
 - extendedWaitUntil:

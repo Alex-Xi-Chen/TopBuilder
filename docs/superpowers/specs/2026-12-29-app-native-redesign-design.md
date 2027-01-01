@@ -728,7 +728,7 @@ So the text behind small titles that was reported for apps from Xcode 26.6 shows
 
 ### iOS 16.4, the oldest one
 
-The app runs from iOS 16.4 on, and no Mac of GitHub's has a system older than 18.5. So one run loaded 16.4 from Apple and walked through the app with it on an iPhone 14 (December 31, run 52976903355, `iphone-16`; the app was the one from Xcode 26.6 that the others got). All nine flows passed, and each of the 57 pictures shows the page as it is on 18.6: the large title, the small one with its thin line and nothing behind it, the search field with "Cancel" beside it, the sheet over a page that iOS draws back on black, with a white clock, the fields above the keyboard, the message over the sheet, and large text. Nothing had to be changed for it.
+The app runs from iOS 16.4 on, and no Mac of GitHub's has a system older than 18.5. So one run loaded 16.4 from Apple and walked through the app with it on an iPhone 14 (December 31, run 52976903355, `iphone-16`; the app was the one from Xcode 26.6 that the others got, that of `f63d6c5`, before the checklists had pages of their own: the last walk before the release shows those). All nine flows passed, and each of the 57 pictures shows the page as it is on 18.6: the large title, the small one with its thin line and nothing behind it, the search field with "Cancel" beside it, the sheet over a page that iOS draws back on black, with a white clock, the fields above the keyboard, the message over the sheet, and large text. Nothing had to be changed for it.
 
 ### The swipe from the left edge
 

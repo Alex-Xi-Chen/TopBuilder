@@ -385,7 +385,7 @@ module.exports = {
       await openList(page, "kitchen", 7);
       const rows = itemsOf("kitchen").map((text) => itemRow(page, text));
       const has = (many) => says(page, whole("kitchen", idsOf("kitchen", many)));
-      const close = () => page.evaluate(() => globalThis.__close());
+      const closes = () => page.evaluate(() => globalThis.__close()); // the phone tells it
       const changesNothing = async (press, many, when) => {
         const before = await kept(page);
         await press();
@@ -401,37 +401,37 @@ module.exports = {
       // The phone tells of it a moment after the press, and until then another one ticks nothing either.
       await share(page).click();
       await changesNothing(() => rows[7].dblclick(), 7, "beside the open page");
-      await close();
+      await closes();
       await ticks(rows[7], 8);
       // A slow press leaves the page open. The next one closes it, and ticks nothing either.
       await share(page).click();
       await changesNothing(() => rows[8].click({ delay: 900 }), 8, "of a finger that stays on the row");
       await page.waitForTimeout(1200);
       await changesNothing(() => rows[8].click(), 8, "after a slow one");
-      await close();
+      await closes();
       // It tells so while the finger still lies there. The press would have taken a tick away.
       await share(page).click();
       await changesNothing(async () => {
         await rows[2].hover();
         await page.mouse.down();
         await page.waitForTimeout(200);
-        await close();
+        await closes();
         await page.waitForTimeout(700);
         await page.mouse.up();
       }, 8, "during which the page closes");
       await ticks(rows[8], 9);
       // Closed in another way, right before the press.
       await share(page).click();
-      await close();
+      await closes();
       await ticks(rows[9], 10);
       // Opened again before the phone has told of the page before.
       await share(page).click();
       await changesNothing(() => rows[10].click(), 10, "beside the first page");
       await share(page).click();
-      await close();
+      await closes();
       await page.waitForTimeout(1200);
       await changesNothing(() => rows[10].click(), 10, "beside the second page");
-      await close();
+      await closes();
       await ticks(rows[10], 11);
       // It never tells: a second after a press beside it the page counts as closed, and once the
       // list has been left.
@@ -443,6 +443,12 @@ module.exports = {
       await appTab(page, "Home").click();
       await appTab(page, copy.nav.checklists).click();
       await ticks(rows[12], 13);
+      // "Get matched" beside it opens the request, as always, and the rows answer after that.
+      await share(page).click();
+      await button(page, "Get matched").click();
+      await isAt(page, "ChecklistsTab", ["Checklists", "Checklist"], ["RequestProject"]);
+      await close(page).click();
+      await ticks(rows[13], 14);
       assert.equal(await page.getByRole("alert").count(), 0, "nothing is said of a page that is closed");
     }],
 

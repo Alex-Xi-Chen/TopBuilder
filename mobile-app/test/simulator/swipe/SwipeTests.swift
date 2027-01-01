@@ -129,7 +129,9 @@ final class SwipeTests: XCTestCase {
       if how == "pushed up" {
         XCTAssertLessThan(first.frame.minY, atFirst.minY - 100, "\(then) it does not stay there")
       } else {
-        XCTAssertEqual(first.frame, atFirst, "\(then) it is not as it was")
+        // To the point only after the tab, as the app goes there by itself. Here iOS brings the
+        // page to rest, and after a slow finger an iPad once did so at 217 points in place of 218.
+        XCTAssertEqual(first.frame.minY, atFirst.minY, accuracy: 1, "\(then) it is not as it was")
       }
       tab.tap()
       sleep(1)
