@@ -1,7 +1,7 @@
 // Home: the person's own renovation. What it shows, and the words, are worked out in
 // home-view.js; here they are drawn, and pressed.
 import React, { useCallback, useContext, useRef, useState } from "react";
-import { Pressable, RefreshControl, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import { BegunRequest } from "../app-context";
 import { texts } from "../app-copy";
@@ -12,7 +12,7 @@ import { account, checklists, messages, requests } from "../stores";
 import { useStore } from "../stores/use-store";
 import { useTextSize } from "../text-size";
 import { colors, LARGE_TEXT_SCALE, radius, type } from "../theme";
-import { Bar, Button, Group, HouseDrawing, Icon, Loading, Row, Screen, Text, WholeWords } from "../ui";
+import { Bar, Button, Group, HouseDrawing, Icon, Loading, Row, Screen, Text, usePull, WholeWords } from "../ui";
 import { copy } from "../web/content";
 import { guides } from "../web/guides";
 import { TourCard } from "./tour";
@@ -62,22 +62,24 @@ export function HomeScreen() {
 
   // The person asks for them: by pulling the page down, or with Try again for what is
   // missing. What is there stays until it has come, and if it does not, one message says so.
-  const [pulled, setPulled] = useState(false);
-  const [pressed, setPressed] = useState(false);
-  async function reload(setWaiting, missing = "both") {
-    setWaiting(true);
+  async function reload(missing = "both") {
     const came = await Promise.all([
       missing === "reviews" || requests.pull({ tell: false }),
       missing === "requests" || tryReviews(),
     ]);
     if (came.includes(false)) messages.say(home.notRefreshed);
-    setWaiting(false);
   }
+  const refreshControl = usePull(() => reload());
+  const [pressed, setPressed] = useState(false);
+  const tryAgain = () => {
+    setPressed(true);
+    reload(view.problem).finally(() => setPressed(false));
+  };
   const problem = view.problem ? (
     <View style={styles.problem}>
       <Text style={[type.row, styles.problemText]}>{home.notLoaded[view.problem]}</Text>
       <View style={styles.shrinks}>
-        <Button size="sm" variant="secondary" busy={pressed} onPress={() => reload(setPressed, view.problem)}>{copy.liveReviews.retry}</Button>
+        <Button size="sm" variant="secondary" busy={pressed} onPress={tryAgain}>{copy.liveReviews.retry}</Button>
       </View>
     </View>
   ) : null;
@@ -85,11 +87,7 @@ export function HomeScreen() {
   const ofRequests = view.problem === "requests" && problem;
 
   return (
-    <Screen
-      wide
-      contentStyle={styles.page}
-      refreshControl={<RefreshControl refreshing={pulled} onRefresh={() => reload(setPulled)} tintColor={colors.ink3} colors={[colors.ink]} />}
-    >
+    <Screen wide contentStyle={styles.page} refreshControl={refreshControl}>
       {view.account === "loading" ? <Text style={type.second}>{copy.account.loading}</Text> : null}
       {view.drawing ? <HouseDrawing style={styles.house} /> : null}
       {view.lead ? <Text style={type.body}>{home.lead}</Text> : null}

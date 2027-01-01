@@ -42,7 +42,7 @@ import { useStore } from "./stores/use-store";
 import { copy } from "./web/content";
 import { reviewDeadline, toMillis } from "./web/reviews";
 
-// Shown again after this, the Reviews tab loads again (quietly), so a tab left
+// Shown again after this, the page Reviews loads again (quietly), so that one left
 // open does not go on showing what was true then.
 export { STALE_AFTER } from "./stores/requests";
 

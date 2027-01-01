@@ -142,7 +142,7 @@ export const reviewStored = (reviews, jobId) =>
   reviews.stored.includes(jobId) || reviews.items.some((item) => item.job.id === jobId && !!item.own);
 
 // The items whose review the user can write now, for Home, and how many they are, for
-// the count on the Account and Reviews tabs.
+// the count on the Account tab and on its row Reviews.
 export const jobsToReview = (reviews, now) => reviews.items.filter((item) => !reviews.stored.includes(item.job.id) && liveStage(item, now) === "write");
 export const reviewsToWrite = (reviews, now) => jobsToReview(reviews, now).length;
 

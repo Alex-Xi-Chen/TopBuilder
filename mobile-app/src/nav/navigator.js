@@ -37,7 +37,8 @@ const SheetTop = createContext(0);
 
 // One of today's screens as a page. Until it is rebuilt it stands above the
 // keyboard as it did: in a KeyboardAvoidingView, which has to be told how far
-// down the screen it begins.
+// down the screen it begins. (Profile is rebuilt, and has a field in it: what
+// stands below that could not be reached otherwise while the keyboard is open.)
 const behavior = Platform.OS === "ios" ? "padding" : undefined;
 const today = (Screen) =>
   function Page({ route }) {

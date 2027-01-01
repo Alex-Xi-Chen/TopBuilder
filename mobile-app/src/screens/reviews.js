@@ -10,9 +10,10 @@ import { copy } from "../web/content";
 import { onPublicProfile, otherSide, reviewDeadline, reviewId, toMillis } from "../web/reviews";
 import { useApp } from "../app-context";
 import { Field, FieldError } from "../fields";
+import { formatDate, plain, serviceLabel } from "../format";
 import { open } from "../nav/open";
 import { clientRatingOf, liveStage } from "../reviews-data";
-import { BlockedSide, ClientRatingCard, NoReview, plain, ReviewSide, scoreLabels, StarInput, useReportOrBlock } from "../review-parts";
+import { BlockedSide, ClientRatingCard, NoReview, ReviewSide, scoreLabels, StarInput, useReportOrBlock } from "../review-parts";
 import { agreeActions, draftErrors, reviewStored, TEXT_MAX, writeCopy } from "../review-writing";
 import { STALE_AFTER, useReviews } from "../reviews-store";
 import { account } from "../stores";
@@ -20,7 +21,6 @@ import { useStore } from "../stores/use-store";
 import { colors, radius, type } from "../theme";
 import { Button, Check, Group, Heading, LinkText, Notice, Nothing, P, PageTitle, Row, Screen, Text, usePull } from "../ui";
 import { LoggedOut } from "./account";
-import { formatDate, serviceLabel } from "./shared";
 
 const order = ["write", "sent", "published", "closed", "upcoming"];
 
