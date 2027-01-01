@@ -1,0 +1,17 @@
+# Pulls the page in front down, so that it loads again, and lets it go: it goes back to its
+# top by itself. If it could not load, a short message says so for about four seconds. FAILED
+# is what that message begins with on this page: Maestro looks for it for seven seconds, and
+# the flow fails if it comes. (`assertNotVisible` would let it pass: that waits until the text
+# is gone.)
+appId: com.topbuilderhome.app
+---
+- swipe:
+    start: "50%, 35%"
+    end: "50%, 85%"
+    duration: 800
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible: ${FAILED}
+    commands:
+      - assertTrue: ${false}

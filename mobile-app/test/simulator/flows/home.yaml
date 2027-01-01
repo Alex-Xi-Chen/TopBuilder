@@ -16,13 +16,11 @@ appId: com.topbuilderhome.app
     timeout: 15000
 - waitForAnimationToEnd
 - takeScreenshot: home-new
-- swipe:
-    start: "50%, 35%"
-    end: "50%, 85%"
-    duration: 800
-- waitForAnimationToEnd
+- runFlow:
+    file: parts/pull.yaml
+    env:
+      FAILED: "Not refreshed.*"
 - assertVisible: "Get matched.*"
-- assertNotVisible: "Not refreshed.*"
 - takeScreenshot: home-new-pulled
 
 # One item is ticked, and Home has that list in the place of the drawing.
@@ -80,11 +78,9 @@ appId: com.topbuilderhome.app
     timeout: 30000
 - waitForAnimationToEnd
 - takeScreenshot: home-signed-in
-- swipe:
-    start: "50%, 35%"
-    end: "50%, 85%"
-    duration: 800
-- waitForAnimationToEnd
+- runFlow:
+    file: parts/pull.yaml
+    env:
+      FAILED: "Not refreshed.*"
 - assertVisible: ".*, Replied, Sent .*"
-- assertNotVisible: "Not refreshed.*"
 - takeScreenshot: home-signed-in-pulled

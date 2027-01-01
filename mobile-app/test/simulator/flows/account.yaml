@@ -18,13 +18,11 @@ appId: com.topbuilderhome.app
       WHO: planning
 - waitForAnimationToEnd
 - takeScreenshot: account-signed-in
-- swipe:
-    start: "50%, 35%"
-    end: "50%, 85%"
-    duration: 800
-- waitForAnimationToEnd
+- runFlow:
+    file: parts/pull.yaml
+    env:
+      FAILED: "Your reviews could not be loaded.*"
 - assertVisible: "Your requests"
-- assertNotVisible: "Not refreshed.*"
 - takeScreenshot: account-pulled
 
 # Their two requests. The second has had an answer.
@@ -34,13 +32,11 @@ appId: com.topbuilderhome.app
     timeout: 30000
 - waitForAnimationToEnd
 - takeScreenshot: requests
-- swipe:
-    start: "50%, 35%"
-    end: "50%, 85%"
-    duration: 800
-- waitForAnimationToEnd
+- runFlow:
+    file: parts/pull.yaml
+    env:
+      FAILED: "Your requests could not be loaded.*"
 - assertVisible: "Replied"
-- assertNotVisible: "Not refreshed.*"
 - takeScreenshot: requests-pulled
 - tapOn:
     text: "Back|Account" # iOS names it, after the page before or not
@@ -86,6 +82,7 @@ appId: com.topbuilderhome.app
 - scrollUntilVisible:
     element: "TopBuilder .* \\(test\\)"
     timeout: 60000
+- scroll # to the page's end: on an iPad that line is beneath the tabs without any scrolling
 - waitForAnimationToEnd
 - takeScreenshot: account-signed-in-end
 - tapOn: "Log out"

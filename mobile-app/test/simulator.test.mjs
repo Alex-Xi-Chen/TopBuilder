@@ -15,6 +15,8 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseAllDocuments } from "yaml"; // comes with Metro
+import { texts as appTexts } from "../src/app-copy.js";
+import { copy } from "../src/web/content.js";
 
 const require = createRequire(import.meta.url);
 const { FLOWS, flowsIn, SWIPE, walk } = require("./simulator/run.cjs");
@@ -942,6 +944,17 @@ test("the flows keep contractors and reviews out of the pictures, and each pictu
   assert.ok(names.includes("open"));
   assert.deepEqual(faultsIn(FLOWS), []);
   assert.ok(Object.values(jobPlan).every(({ homeowner }) => homeowner !== "planning"), "with a job, this homeowner would see a contractor");
+});
+
+test("a page that a flow pulls down would be heard if it could not load: the flow listens for that page's own words", () => {
+  const { account, liveReviews } = copy;
+  const { notRefreshed } = appTexts.home;
+  const says = { account: [liveReviews.loadFailed, account.messagesFailed], home: [notRefreshed, notRefreshed], "private-reviews": [liveReviews.loadFailed] };
+  for (const flow of flowsIn(FLOWS)) {
+    const listens = under("FAILED", readFlow(path.join(FLOWS, `${flow}.yaml`)).read);
+    assert.equal(listens.length, says[flow]?.length ?? 0, flow);
+    for (const [index, words] of listens.entries()) assert.match(says[flow][index], new RegExp(`^(?:${words})$`), flow);
+  }
 });
 
 test("a flow that would show what nobody may see is found, also when a part of it does", () => {

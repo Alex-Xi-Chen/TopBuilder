@@ -41,6 +41,14 @@
 //         FIELD: Search guides
 //         TEXT: permit
 //
+// To pull a page down so that it loads again. The flow fails if a short message then
+// says that it could not. FAILED is what that message begins with on this page.
+//
+//   - runFlow:
+//       file: parts/pull.yaml
+//       env:
+//         FAILED: "Not refreshed.*"
+//
 // To take a picture, under a name that no other flow uses. It is a file's name
 // too, and stands in the log: letters, digits, _ and -.
 //

@@ -16,13 +16,11 @@ appId: com.topbuilderhome.app
     visible: "Waiting for your review"
     timeout: 30000
 - waitForAnimationToEnd
-- swipe:
-    start: "50%, 35%"
-    end: "50%, 85%"
-    duration: 800
-- waitForAnimationToEnd
+- runFlow:
+    file: parts/pull.yaml
+    env:
+      FAILED: "Your reviews could not be loaded.*"
 - assertVisible: "Waiting for your review"
-- assertNotVisible: "Not refreshed.*"
 
 # The contractor of the first job. (Scrolled until what stands below the name is in sight, so
 # that the name does not lie beneath the tabs.)
