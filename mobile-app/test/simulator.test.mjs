@@ -49,8 +49,8 @@ const spare = path.join(base, "spare"); // the folder for what the run makes for
 //   holds    the calls that end and leave a program behind, which holds their output open
 //   twice    the calls that tell each result twice
 //   swipes   for each call of xcodebuild in turn, the tests of the swipe that fail and why,
-//            or that do not run (null), or "no build", or "no end": it hangs, or "bad end":
-//            all its tests pass, and it fails
+//            or that do not run (null), and how many steps it tells of before them, or
+//            "no build", or "no end": it hangs, or "bad end": all its tests pass, and it fails
 //
 // What a private flow must not tell is a contractor's name: it stands in the
 // reasons that a test gives, in that flow's steps and in the phone's log.
@@ -181,6 +181,8 @@ const programs = {
       return forever();
     }
     console.log("Test Suite 'SwipeTests' started at 2026-12-24 12:40:01.000.");
+    // (At once: of hundreds of single lines some would not be out yet when it ends.)
+    if (plan.steps) console.log(Array.from({ length: plan.steps }, (_, step) => "    t = " + (step + 1) + ".00s Tap").join("\\n"));
     if (plan.picture) save(path.join(process.env.TEST_RUNNER_PICTURES, plan.picture + ".png"), plan.picture + " by Xcode");
     let failed = plan === "bad end" ? 1 : 0;
     for (const [, test] of fs.readFileSync(file, "utf8").matchAll(/func (test\\w+)/g)) {
@@ -591,13 +593,15 @@ test("a swipe that does not go back is tried once more after a restart, and fail
   assert.equal(always.printed.at(-1), "3/4 flows passed");
 });
 
+// What is folded away in the log of one try of the swipe.
+const told = ({ printed }, attempt) => {
+  const from = printed.indexOf(`::group::swipe-from-edge, ${attempt} try`);
+  assert.notEqual(from, -1, attempt);
+  return printed.slice(from + 1, printed.indexOf("::endgroup::", from)).join("\n");
+};
+
 test("a swipe that fails tells what Xcode said, and what the app wrote into the phone's log meanwhile", async () => {
   const why = { [TOUR]: "XCTAssertFalse failed - a finger drawn across the model went back to Home" };
-  const told = ({ printed }, attempt) => {
-    const from = printed.indexOf(`::group::swipe-from-edge, ${attempt} try`);
-    assert.notEqual(from, -1, attempt);
-    return printed.slice(from + 1, printed.indexOf("::endgroup::", from)).join("\n");
-  };
   const always = await run({ swipes: [why, why] });
   for (const attempt of ["first", "second"]) {
     assert.match(told(always, attempt), new RegExp(`${TOUR}\\]' failed \\(31\\.700 seconds\\)`));
@@ -608,11 +612,21 @@ test("a swipe that fails tells what Xcode said, and what the app wrote into the 
   assert.doesNotMatch(told(once, "second"), /the app's own error/, "nothing to look for once it passes");
 });
 
+test("a swipe that fails tells all its steps, and one that passes only the last", async () => {
+  const both = await run({ swipes: [{ [GUIDE]: "XCTAssertTrue failed - a swipe from the edge did not go back to Home", steps: 500 }, { steps: 500 }] });
+  assert.equal(both.good, true);
+  assert.match(told(both, "first"), /t = 1\.00s Tap\n/, "what went wrong may have begun early");
+  assert.doesNotMatch(told(both, "second"), /t = 1\.00s Tap\n/);
+  assert.match(told(both, "second"), /t = 500\.00s Tap\n/);
+});
+
 test("an Xcode that hangs is stopped with all it has started, and the swipe is tried once more", async () => {
   const once = await run({ swipes: ["no end"] }, { limits: { xcode: 1500 } });
   assert.equal(once.good, true);
   assert.match(once.swipe, /^PASS {2}pretend > swipe-from-edge \(\d+s, second try\)$/);
   assert.equal(runs(Number(fs.readFileSync(path.join(tools, "driver"), "utf8"))), false);
+  // It tells what it has done until then, or nobody finds out where it hung.
+  assert.match(told(once, "first"), /^Testing started\n[^]*the app's own error in the swipe$/m);
   const always = await run({ swipes: ["no end", "no end"] }, { limits: { xcode: 1500 } });
   assert.equal(always.good, false);
   assert.match(always.swipe, /^FAIL {2}pretend > swipe-from-edge \(second try\): it took longer than 1\.5 s: .*Testing started$/);

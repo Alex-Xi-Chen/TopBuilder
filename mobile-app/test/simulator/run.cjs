@@ -174,7 +174,8 @@ class NotStarted extends Error {}
 // and `all` with its errors among them. It is stopped if it takes longer than
 // `limit` ms, or with `heard`, which gets each line of the output as it comes,
 // if it prints none for that long, and in any case at the time `end`. What it
-// said last is then told, but not to somebody who has heard it.
+// said last is then told, but not to somebody who has heard it. All that it said
+// is then in `all` of the error.
 function run(program, args, { limit, end = Infinity, heard, env = process.env }) {
   return new Promise((resolve, reject) => {
     // At the head of a group, so that what it has started can be stopped with it.
@@ -187,8 +188,8 @@ function run(program, args, { limit, end = Infinity, heard, env = process.env })
       } catch {
         // It has ended, and all that is in its group. One that is not holds its output open.
       }
-      if (Date.now() >= end) reject(new Error(NO_TIME));
-      else reject(new Error(heard ? `it said nothing more for ${limit / 1000} s` : `it took longer than ${limit / 1000} s: ${lastOf(all)}`));
+      const why = Date.now() >= end ? NO_TIME : heard ? `it said nothing more for ${limit / 1000} s` : `it took longer than ${limit / 1000} s: ${lastOf(all)}`;
+      reject(Object.assign(new Error(why), { all }));
     };
     const setAlarm = () => setTimeout(stop, Math.min(limit, end - Date.now()));
     let alarm = setAlarm();
@@ -487,20 +488,28 @@ async function callMaestro(flows, { folder, phone, system, device, pictures, lim
 async function swipe([name], { swipeFolder, phone, pictures, limits, end, tell }) {
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "walk-"));
   const began = Date.now();
+  // Tells what Xcode said: the last of it if all passed, or else everything. What went wrong
+  // may have begun early, and of one that hung nothing else says where.
+  const tellSteps = async (all, good) => {
+    const from = Math.max(0, all.findIndex((line) => line.startsWith("Test Suite"))); // all of it, if it was not built
+    tell(name, good ? all.slice(from).slice(-200) : [...all.slice(from), ...(await phone.log(began, Date.now()).catch(() => []))]);
+  };
   try {
     await phone.reinstall(); // nothing is stored, and nobody still logged in
     const args = ["test", "-project", path.join(swipeFolder, "Swipe.xcodeproj"), "-scheme", "Swipe", "-destination", `id=${phone.udid}`, "-derivedDataPath", work];
     // Xcode hands on to the tests what begins so, without its beginning.
     const env = { ...process.env, TEST_RUNNER_PICTURES: pictures };
-    const { code, all } = await run("xcodebuild", args, { limit: limits.xcode, end, env });
+    const { code, all } = await run("xcodebuild", args, { limit: limits.xcode, end, env }).catch(async (error) => {
+      if (error.all) await tellSteps(error.all, false);
+      throw error;
+    });
     const time = `${Math.round((Date.now() - began) / 1000)}s`;
     const tests = [...fs.readFileSync(path.join(swipeFolder, "SwipeTests.swift"), "utf8").matchAll(/func (test\w+)/g)].map(([, test]) => test);
     const left = tests.find((test) => !all.some((line) => line.includes(`${test}]' passed`)));
     const good = code === 0 && tests.length > 0 && !left;
     const [, reason] = all.join("\n").match(/ error: (?:-\[.*?\] : )?(.*)/) || [];
     const missing = left ? `Xcode did not tell how ${left} ended` : tests.length ? `Xcode ended with ${code}` : "there is no test in swipe/";
-    const from = Math.max(0, all.findIndex((line) => line.startsWith("Test Suite"))); // all of it, if it was not built
-    tell(name, [...all.slice(from).slice(-200), ...(good ? [] : await phone.log(began, Date.now()).catch(() => []))]);
+    await tellSteps(all, good);
     return { [name]: { good, time, why: good ? undefined : reason || `${missing}: ${lastOf(all)}` } };
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
