@@ -2,7 +2,7 @@
 // its own), and the app's help and papers. Then the forms that sign somebody in, as in 1.2.0
 // until Task 15 rebuilds them.
 import React, { useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Image, Pressable, StyleSheet, View } from "react-native";
+import { AccessibilityInfo, Image, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import {
   createUserWithEmailAndPassword,
   sendEmailVerification,
@@ -27,8 +27,8 @@ import { account, messages, unsent } from "../stores";
 import { useStore } from "../stores/use-store";
 import { versionLine } from "../test-build";
 import { useTextSize } from "../text-size";
-import { colors, LARGE_TEXT_SCALE, type } from "../theme";
-import { Actions, ask, Button, Check, Group, Heading, Icon, LinkText, Loading, moveFocusTo, Notice, Nothing, P, PageTitle, Pictured, Row, Screen, Small, SmallPrint, Text, usePull } from "../ui";
+import { colors, type } from "../theme";
+import { Actions, ask, Button, Check, Group, Heading, Icon, LinkText, Loading, moveFocusTo, Notice, Nothing, P, PageTitle, Pictured, Row, Screen, Small, SmallPrint, Text, usePull, WholeWords } from "../ui";
 import { copy } from "../web/content";
 import { LegalLinks } from "./match";
 import { isEmail, showFieldErrors } from "./shared";
@@ -94,11 +94,14 @@ export function LoggedOut() {
   return <Nothing action={[copy.auth.login, () => open.logIn()]}>{texts.account.loggedOut}</Nothing>;
 }
 
-// Their own picture, or the first letter of their name. Large text stands beneath it, however
-// wide the phone is: an email address is one long word, which would break beside it.
+// Their own picture, or the first letter of their name. An email address is one long word, and
+// grows with the phone's text size only as far as it fits on a line. Beside the picture one of
+// some 25 letters needs a window 300 points wide, times that size. So on every phone large text
+// stands beneath the picture, where it has the whole line, and on an iPad beside it.
 const AVATAR = 60;
 function Person({ user, name }) {
-  const beneath = useTextSize() > LARGE_TEXT_SCALE;
+  const beneath = useWindowDimensions().width < 300 * useTextSize();
+  const beside = beneath ? 0 : AVATAR + 12;
   const picture = user.photoURL ? (
     <Image source={{ uri: user.photoURL }} style={styles.avatar} />
   ) : (
@@ -109,8 +112,8 @@ function Person({ user, name }) {
   return (
     <View style={styles.person}>
       <Pictured picture={picture} beneath={beneath}>
-        <Heading beside={beneath ? 0 : AVATAR + 12}>{name}</Heading>
-        {user.email ? <Text style={type.second}>{user.email}</Text> : null}
+        <Heading beside={beside}>{name}</Heading>
+        {user.email ? <WholeWords less={2 * 16 + beside} style={type.second}>{user.email}</WholeWords> : null}
       </Pictured>
     </View>
   );
