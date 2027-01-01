@@ -98,7 +98,7 @@ function Checklist({ service }) {
           </Group>
         );
       })}
-      <Button variant="secondary" disabled={!ready || !done} onPress={clear}>{copy.checklists.reset}</Button>
+      <Button variant="secondary" danger disabled={!ready || !done} onPress={clear}>{copy.checklists.reset}</Button>
       <Group title={copy.checklists.related}>
         {guidesOf(service).slice(0, GUIDES).map(({ id, title }) => (
           <Row key={id} title={title} onPress={() => open.guide(id)} />

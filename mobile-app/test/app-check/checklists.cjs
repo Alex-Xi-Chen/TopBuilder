@@ -304,9 +304,11 @@ module.exports = {
       const asks = async (what) => assert.deepEqual((await question.innerText()).split("\n").filter(Boolean), ["Clear ticks?", `${what}. This cannot be undone.`, "Clear ticks", "Cancel"]);
       const answer = (name) => question.getByRole("button", { name, exact: true }).click();
       const clear = button(page, "Clear ticks");
+      const ink = () => clear.locator('[dir="auto"]').evaluate((words) => getComputedStyle(words).color);
       // The list on the page, though another one is in use, which stays so.
       await openWith(page, { kitchen: 5, bathroom: 18 }, "kitchen");
       await openList(page, "bathroom", 18);
+      assert.equal(await ink(), rgb(colors.danger), "red, as what cannot be taken back is");
       await clear.click();
       await asks("Bathroom checklist: All 18 done");
       await answer("Clear ticks");
@@ -330,6 +332,7 @@ module.exports = {
       assert.deepEqual(await fromStorage(page, "topbuilder:checks"), idsOf("bathroom", 3), "the other list's stay");
       // Now there is nothing to clear. The button says so, and a press on it does nothing.
       assert.deepEqual(await isOff(clear), ["true", true]);
+      assert.equal(await ink(), rgb(colors.ink3), "grey, as there is nothing to clear");
       await clear.click({ force: true });
       await page.waitForTimeout(300);
       assert.equal(await question.count(), 0);
