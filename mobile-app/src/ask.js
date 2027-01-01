@@ -227,6 +227,8 @@ export function createAsk({ call, now, later }) {
       else if (!isOpen(flow)) say(text.starters[0]);
     },
     setInput: (input) => store.set((held) => ({ ...held, input })),
+    // Whether the person has said anything yet, or typed it: whether `clear` takes something.
+    begun: () => store.get().messages.length > 1 || Boolean(store.get().input.trim()),
     // The request that was put together here is in its form by now. That is said once, also
     // where the button was pressed twice.
     filledIn() {

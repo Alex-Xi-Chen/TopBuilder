@@ -437,6 +437,21 @@ test("one thing at a time, and what was typed stays until it is sent", async () 
   assert.deepEqual([phone.calls.length, phone.now().busy], [2, false]);
 });
 
+test("a conversation has begun once something is said or typed, and not before", async () => {
+  const phone = onPhone();
+  assert.equal(phone.begun(), false);
+  for (const [typed, begun] of [["  ", false], ["Do I", true], ["", false]]) {
+    phone.setInput(typed);
+    assert.equal(phone.begun(), begun, JSON.stringify(typed));
+  }
+  phone.say(permits);
+  assert.equal(phone.begun(), true);
+  await phone.calls[0].answers("Often.");
+  assert.equal(phone.begun(), true);
+  phone.clear();
+  assert.equal(phone.begun(), false);
+});
+
 test("a filled-in form ends the request, and the conversation says so", async () => {
   const phone = onPhone();
   phone.requestUpTo("description");

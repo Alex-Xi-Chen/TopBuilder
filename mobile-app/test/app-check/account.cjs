@@ -86,23 +86,34 @@ const closeForm = (page, form) => (form === "application" ? back(page) : close(p
 const halfway = { request: "M4C", contact: "Half a message.", application: "Half a company" };
 const question = "What does a dumpster cost?";
 const unsent = "And where may it stand";
+const typeIn = {
+  async request(page) {
+    const form = await openForm(page, "request");
+    await form.getByRole("radio", { name: new RegExp(`^${copy.services.bathroom}`) }).click();
+    await form.getByRole("textbox").fill(halfway.request);
+    await closeForm(page, "request");
+  },
+  async message(page) {
+    const form = await openForm(page, "contact");
+    await form.getByRole("textbox").last().fill(halfway.contact);
+    await closeForm(page, "contact");
+  },
+  async application(page) {
+    const form = await openForm(page, "application");
+    await form.getByRole("textbox").first().fill(halfway.application);
+    await closeForm(page, "application");
+  },
+  async talk(page) {
+    await appTab(page, "Ask").click();
+    const field = on(page, "Ask").getByRole("textbox");
+    await field.fill(question);
+    await field.press("Enter");
+    await until(async () => (await lines(page)).some((line) => line.endsWith("This is its last sentence.")), { what: "the answer" });
+    await field.fill(unsent);
+  },
+};
 async function typeEverywhere(page) {
-  const request = await openForm(page, "request");
-  await request.getByRole("radio", { name: new RegExp(`^${copy.services.bathroom}`) }).click();
-  await request.getByRole("textbox").fill(halfway.request);
-  await closeForm(page, "request");
-  const contact = await openForm(page, "contact");
-  await contact.getByRole("textbox").last().fill(halfway.contact);
-  await closeForm(page, "contact");
-  const application = await openForm(page, "application");
-  await application.getByRole("textbox").first().fill(halfway.application);
-  await closeForm(page, "application");
-  await appTab(page, "Ask").click();
-  const field = on(page, "Ask").getByRole("textbox");
-  await field.fill(question);
-  await field.press("Enter");
-  await until(async () => (await lines(page)).some((line) => line.endsWith("This is its last sentence.")), { what: "the answer" });
-  await field.fill(unsent);
+  for (const type of Object.values(typeIn)) await type(page);
 }
 // What stands in all of them now.
 async function typed(page) {
@@ -401,6 +412,47 @@ module.exports = {
       // (That one is logged out is for a sign-in that ended by itself.)
       assert.deepEqual(await told(page), ["Logged out."]);
       await allTabsAreAtTheirFirst(page);
+    }],
+
+    ["the question before a log-out names what would be lost for good, and nothing else", async ({ page, people, own, shot }) => {
+      // What stands between its title and its two buttons.
+      const beneath = async (picture) => {
+        await openAccount(page);
+        await accountRow(page, "Log out").click();
+        const said = (await dialog(page, "Log out?").innerText()).split("\n").filter(Boolean);
+        if (picture) await shot(picture);
+        assert.deepEqual([said[0], ...said.slice(-2)], ["Log out?", "Log out", "Cancel"]);
+        await answer(page, "Log out?", "Cancel");
+        return said.slice(1, -2);
+      };
+      await signIn(page, people.homeowner);
+      assert.deepEqual(await beneath(), []);
+      // The phone keeps a review that is half written, for whoever wrote it.
+      await page.evaluate((id) => globalThis.__app.open.writeReview(id), own("job-write"));
+      await on(page, "WriteReview").getByRole("textbox").fill("Half a review.");
+      await close(page).click();
+      assert.deepEqual(await beneath(), []);
+
+      const names = [];
+      for (const [what, name] of Object.entries({ request: "request", message: "message", application: "application" })) {
+        await typeIn[what](page);
+        names.push(`your unsent ${name}`);
+        const all = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0];
+        assert.deepEqual(await beneath(), [`Y${all.slice(1)} will be lost. This cannot be undone.`]);
+      }
+      await typeIn.talk(page);
+      assert.deepEqual(await beneath("log-out-lost"), [
+        "Your unsent request, your unsent message, your unsent application and your conversation with the assistant will be lost. This cannot be undone.",
+      ]);
+
+      // With its person it has gone, and the next question names nothing any more.
+      await signOut(page);
+      await signIn(page, people.homeowner);
+      assert.deepEqual(await beneath(), []);
+      await page.evaluate((id) => globalThis.__app.open.writeReview(id), own("job-write"));
+      await on(page, "WriteReview").getByRole("textbox").fill("");
+      await close(page).click();
+      await signOut(page);
     }],
 
     ["logging out clears the conversation, the request and the message, and keeps ticks and blocked people", async ({ page, people, uid, own }) => {

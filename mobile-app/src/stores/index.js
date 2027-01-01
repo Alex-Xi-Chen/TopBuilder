@@ -22,15 +22,16 @@ export const requests = createRequests({ load: loadInquiries, now: () => Date.no
 export const conversation = createAsk({ call: callService, now: () => Date.now(), later: (run, ms) => setTimeout(run, ms) });
 
 // What is typed in the forms, until each has a store of its own (Tasks 14 and 15): App.js
-// holds it, and hands in here what empties it.
-let emptyForms = () => {};
+// holds it, and hands in here what empties it (`empty`), and what gives the names of the
+// forms in which something has been begun and not sent (`begun`).
+let oldForms = { empty: () => {}, begun: () => [] };
 let cleared = 0;
-export const onClearForms = (empty) => {
-  emptyForms = empty;
+export const holdForms = (held) => {
+  oldForms = held;
 };
 export function clearForms() {
   cleared += 1;
-  emptyForms();
+  oldForms.empty();
 }
 // Asked by a form as it is sent, for the moment when the answer comes: gives a function that
 // says whether the forms are still those of whoever sent it. To anybody else the answer
@@ -55,6 +56,10 @@ account.onChange((what) => {
   clearForms();
   open.startAgain();
 });
+
+// What of that somebody who logs out now would lose for good, by its names in
+// texts.account.unsent: the question before it says so.
+export const unsent = () => [...oldForms.begun(), ...(conversation.begun() ? ["talk"] : [])];
 
 // For the checks (the rest of it is in nav/open.js): what these stores hold, whether or not
 // a screen shows it, and what asks Firebase for a new sign-in token, which ends the sign-in

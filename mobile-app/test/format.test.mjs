@@ -2,7 +2,7 @@
 // (src/format.js). Runs with the other app tests: npm run test:app.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkId, formatDate, formatMonth, howFar, isEmail, labelIn, needAttention, plain, requestWords, serviceLabel } from "../src/format.js";
+import { checkId, formatDate, formatMonth, howFar, isEmail, labelIn, lostByLogOut, needAttention, plain, requestWords, serviceLabel } from "../src/format.js";
 import { copy } from "../src/web/content.js";
 import { serviceKeys } from "../src/web/data.js";
 
@@ -48,6 +48,16 @@ test("a request says once that it was sent, and how it stands", () => {
     assert.deepEqual(["new", "opened", "replied", "quoted"].map((status) => words({ status, createdAt: none }).slice(1)), [["", "Sent"], ["", "Sent"], ["", "Replied"], ["", "Quote received"]]);
   }
   for (const service of ["roof", "constructor", "", undefined, null, 7]) assert.equal(words({ service })[0], "Match request", String(service));
+});
+
+test("what a log-out would take for good is named, if there is anything", () => {
+  assert.equal(lostByLogOut([]), undefined);
+  assert.equal(lostByLogOut(["request"]), "Your unsent request will be lost. This cannot be undone.");
+  assert.equal(lostByLogOut(["message", "talk"]), "Your unsent message and your conversation with the assistant will be lost. This cannot be undone.");
+  assert.equal(
+    lostByLogOut(["request", "message", "application", "talk"]),
+    "Your unsent request, your unsent message, your unsent application and your conversation with the assistant will be lost. This cannot be undone.",
+  );
 });
 
 test("what looks like an email address", () => {

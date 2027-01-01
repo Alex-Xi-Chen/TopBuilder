@@ -46,6 +46,16 @@ export function requestWords({ service, status, createdAt }) {
   };
 }
 
+// What the question before a log-out says beneath its title: what nobody could bring back,
+// by the names that texts.account.unsent has for it. Nothing (undefined) if there is none.
+export function lostByLogOut(names) {
+  if (!names.length) return undefined;
+  const all = names.map((name) => texts.account.unsent[name]);
+  const last = all.pop();
+  const listed = all.length ? `${all.join(", ")} and ${last}` : last;
+  return texts.account.lost(listed.charAt(0).toUpperCase() + listed.slice(1));
+}
+
 // The month and year, as the website dates a review on a profile: "December 2026".
 export const formatMonth = (value) => formatDate(value, monthFormat);
 

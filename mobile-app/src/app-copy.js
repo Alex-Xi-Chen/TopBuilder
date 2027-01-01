@@ -82,6 +82,10 @@ export const texts = {
     about: "About",
     loggedOut: "You are logged out.",
     logOutTitle: "Log out?",
+    // Beneath it, what goes for good with the one who logs out, of that which there is (see
+    // lostByLogOut in format.js).
+    unsent: { request: "your unsent request", message: "your unsent message", application: "your unsent application", talk: "your conversation with the assistant" },
+    lost: (what) => `${what} will be lost. This cannot be undone.`,
     nameMissing: "Enter your name.",
     delete: "Delete account",
   },

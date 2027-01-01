@@ -16,13 +16,14 @@ import { useApp } from "../app-context";
 import { texts } from "../app-copy";
 import { Field } from "../fields";
 import { auth } from "../firebase";
+import { lostByLogOut } from "../format";
 import { moderationCopy } from "../moderation";
 import { open } from "../nav/open";
 import { titles } from "../nav/routes";
 import { toWrite } from "../review-parts";
 import { useReviews } from "../reviews-store";
 import { authErrorMessage, displayName, providerLabel, saveUserProfile, stillSignedIn } from "../services";
-import { account, messages } from "../stores";
+import { account, messages, unsent } from "../stores";
 import { useStore } from "../stores/use-store";
 import { versionLine } from "../test-build";
 import { colors, type } from "../theme";
@@ -169,7 +170,8 @@ function BlockedPeople() {
   );
 }
 
-// One press would end the session. What goes with it see in stores/index.js.
+// One press would end the session. What goes with it see in stores/index.js; what of that is
+// kept nowhere the question names.
 function askToLogOut(uid) {
   const logOut = () => {
     if (!stillSignedIn(uid)) return;
@@ -178,7 +180,7 @@ function askToLogOut(uid) {
       () => messages.say(copy.errors.generic),
     );
   };
-  ask(texts.account.logOutTitle, undefined, [
+  ask(texts.account.logOutTitle, lostByLogOut(unsent()), [
     { text: texts.question.cancel, style: "cancel" },
     { text: copy.account.signOut, style: "destructive", onPress: logOut },
   ]);

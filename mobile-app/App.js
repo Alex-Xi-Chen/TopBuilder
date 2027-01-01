@@ -12,7 +12,7 @@ import { AppContext, BegunRequest } from "./src/app-context";
 import { onReturnToForeground } from "./src/foreground";
 import { plain } from "./src/format";
 import { canOpen, LONGEST } from "./src/opening";
-import { account, checklists, messages, onClearForms, requests } from "./src/stores";
+import { account, checklists, holdForms, messages, requests } from "./src/stores";
 import { useStore } from "./src/stores/use-store";
 import { colors, fontFiles } from "./src/theme";
 import { Button, iconFont, P, QuestionHost } from "./src/ui";
@@ -59,19 +59,6 @@ function TopBuilderApp() {
   const [prosDraft, setProsDraft] = useState({});
   const [authDraft, setAuthDraft] = useState({});
 
-  // They all start again empty once their person has logged out, or another is there (see
-  // stores/index.js). That takes in a request that was sent: its last page shows the email.
-  useEffect(
-    () =>
-      onClearForms(() => {
-        setContactDraft({});
-        setProsDraft({});
-        setAuthDraft({});
-        setMatch(newMatch());
-      }),
-    [],
-  );
-
   // What opening the request form does to its draft (see `open` in
   // nav/open.js): a finished request starts over, a draft in progress keeps
   // what was typed, and on the first page the project type asked for is chosen.
@@ -92,6 +79,25 @@ function TopBuilderApp() {
   const typed = ["postal", "description", "name", "email", "phone"].some((field) => plain(match[field]));
   const started = !done && (step > 1 || typed);
   const begun = useMemo(() => ({ started, service, step }), [started, service, step]);
+
+  // The forms all start again empty once their person has logged out, or another is there
+  // (see stores/index.js). That takes in a request that was sent: its last page shows the
+  // email. What would be lost with them the question before a log-out says.
+  const unsent = useRef({});
+  unsent.current = { request: started, message: plain(contactDraft.message), application: Object.values(prosDraft).some(plain) };
+  useEffect(
+    () =>
+      holdForms({
+        empty() {
+          setContactDraft({});
+          setProsDraft({});
+          setAuthDraft({});
+          setMatch(newMatch());
+        },
+        begun: () => Object.keys(unsent.current).filter((form) => unsent.current[form]),
+      }),
+    [],
+  );
 
   const value = useMemo(
     () => ({

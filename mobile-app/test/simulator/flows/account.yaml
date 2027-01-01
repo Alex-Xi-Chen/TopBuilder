@@ -1,6 +1,7 @@
 # Account and its pages: signed out, as the homeowner without jobs, and logged out again.
 # What only a phone shows of them: that the pages can be pulled down, the large title that is
-# there again after it, and the tabs that all start anew with a log-out.
+# there again after it, iOS's own question before a log-out, and the tabs that all start anew
+# with it.
 appId: com.topbuilderhome.app
 ---
 - runFlow: parts/start.yaml
@@ -66,8 +67,9 @@ appId: com.topbuilderhome.app
 - tapOn:
     id: tab-Account
 
-# A page is left open in another tab, and Account at its end. Logged out, Account is at its
-# top, and the other tab at its first page.
+# A page is left open in another tab, a question has been asked in a third, and Account is at
+# its end. Before the log-out the app says what goes for good. After it Account is at its top,
+# the other tab at its first page, and the conversation begins anew.
 - tapOn:
     id: tab-Guides
 - extendedWaitUntil:
@@ -78,6 +80,12 @@ appId: com.topbuilderhome.app
     visible: "A budget that survives.*"
     timeout: 15000
 - tapOn:
+    id: tab-Ask
+- tapOn: "Do I need a permit to finish my basement\\?"
+- extendedWaitUntil:
+    visible: "This is a test answer.*"
+    timeout: 30000
+- tapOn:
     id: tab-Account
 - scrollUntilVisible:
     element: "TopBuilder .* \\(test\\)"
@@ -87,8 +95,9 @@ appId: com.topbuilderhome.app
 - takeScreenshot: account-signed-in-end
 - tapOn: "Log out"
 - extendedWaitUntil:
-    visible: "Log out\\?"
+    visible: "Your conversation with the assistant will be lost\\. This cannot be undone\\."
     timeout: 15000
+- assertVisible: "Log out\\?"
 - waitForAnimationToEnd
 - takeScreenshot: log-out-question
 - tapOn:
@@ -108,3 +117,9 @@ appId: com.topbuilderhome.app
 - assertNotVisible: "A budget that survives.*"
 - waitForAnimationToEnd
 - takeScreenshot: guides-after-log-out
+- tapOn:
+    id: tab-Ask
+- extendedWaitUntil:
+    visible: "Hello\\. I can answer questions.*"
+    timeout: 15000
+- assertNotVisible: "This is a test answer.*"
