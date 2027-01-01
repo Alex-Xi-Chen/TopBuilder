@@ -19,7 +19,8 @@ export function createAccount({ watch, loadProfile }) {
   let ended = null;
   // The newest time the library told of somebody: an older profile is dropped.
   let newest = 0;
-  // Resolves once the deletion that is under way is over (see deleting), null without one.
+  // Resolves once the deletion that is under way is over (see deleting), to whether the account
+  // is known to be still there; null without one.
   let deletion = null;
 
   // What has happened, now that `uid` takes the place of `before`. The library
@@ -75,15 +76,17 @@ export function createAccount({ watch, loadProfile }) {
       }
     },
     // From the moment staff are asked to delete the account until its deletion is over, well
-    // or not: that is when whoever began it calls the function that this returns. Who logs out
-    // meanwhile waits for it, so that what is begun is done, and is told to the one who asked.
-    // For the library's deleteUser ends with a log-out of whoever is signed in by then, and
-    // that would be the next person. (Two can be under way, one of them from a Profile that
-    // has been left: `deletion` waits for both.)
+    // or not: that is when whoever began it calls the function that this returns, with whether
+    // the account is known to be still there. Who logs out meanwhile waits for it, so that what
+    // is begun is done, and is told to the one who asked. For the library's deleteUser ends
+    // with a log-out of whoever is signed in by then, and that would be the next person. (Two
+    // can be under way, one of them from a Profile that has been left: `deletion` waits for
+    // both, and what one of them does not know nobody does.)
     deleting() {
       let over;
-      const mine = Promise.all([deletion, new Promise((resolve) => (over = resolve))]).then(() => {
+      const mine = Promise.all([deletion, new Promise((resolve) => (over = resolve))]).then(([before, stays]) => {
         if (deletion === mine) deletion = null;
+        return before !== false && stays;
       });
       deletion = mine;
       return over;

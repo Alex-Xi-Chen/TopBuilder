@@ -1,8 +1,8 @@
 // Reading and writing the same Firestore collections as the web app.
-import { addDoc, collection, doc, getDoc, serverTimestamp, setDoc } from "firebase/firestore";
+import { addDoc, collection, serverTimestamp } from "firebase/firestore";
 import {
-  addDoc as addLiteDoc, collection as liteCollection, deleteDoc as deleteLiteDoc, doc as liteDoc, getDocs as getLiteDocs, query as liteQuery,
-  serverTimestamp as liteServerTimestamp, where as liteWhere,
+  addDoc as addLiteDoc, collection as liteCollection, deleteDoc as deleteLiteDoc, doc as liteDoc, getDoc as getLiteDoc, getDocs as getLiteDocs,
+  query as liteQuery, serverTimestamp as liteServerTimestamp, setDoc as setLiteDoc, where as liteWhere,
 } from "firebase/firestore/lite";
 import { auth, db, liteDb } from "./firebase";
 import { copy } from "./web/content";
@@ -12,9 +12,9 @@ import { copy } from "./web/content";
 // reported as slow (it is still sent when the connection returns).
 const SEND_TIMEOUT = 15000;
 
-// How long the requests are waited for. Lite gives a request no time limit of
-// its own: see LOAD_TIMEOUT in reviews-data.js, where a load is several
-// requests, one after another.
+// How long the requests, and an account's record, are waited for. Lite gives a
+// request no time limit of its own: see LOAD_TIMEOUT in reviews-data.js, where a
+// load is several requests, one after another.
 const LOAD_TIMEOUT = 10000;
 
 // `late`: what was given up on, which may still come.
@@ -123,43 +123,61 @@ export function providerLabel(user) {
   return id === "google.com" ? "Google" : "Email and password";
 }
 
-// The account profile is shared with the web app: users/{uid}, the fields the
-// security rules allow there.
-// Returns the stored profile, creates one for a first sign-in, or returns null
-// when it could not be read.
+// The account's record, users/{uid}, is shared with the web app: the fields the security rules
+// allow there. It is read, written and deleted with Firestore lite, each time by a request of
+// its own, and of two that are on their way either can arrive first: a deletion before a write,
+// say, and the record would outlive the account. So what is asked for about one account's
+// record is done one after another, in that order. A write is waited for as long as it takes,
+// as in sendNow.
+const lastAsked = new Map(); // what the next has to wait for, by the account's id
+function inTurn(uid, work) {
+  const turn = (lastAsked.get(uid) ?? Promise.resolve()).then(work);
+  lastAsked.set(uid, turn.catch(() => {}));
+  return turn;
+}
+
+// Undefined where there is none.
+const readRecord = async (uid) => (await withTimeout(getLiteDoc(liteDoc(liteDb, "users", uid)), LOAD_TIMEOUT)).data();
+
+// The same fields the web app writes. `before` is the record that there was, if any.
+async function writeRecord(user, { name } = {}, before) {
+  const payload = {
+    uid: user.uid,
+    name: name || user.displayName || user.email?.split("@")[0] || "",
+    email: user.email || "",
+    photoURL: user.photoURL || "",
+    provider: providerLabel(user),
+    updatedAt: liteServerTimestamp(),
+  };
+  if (!before) payload.createdAt = liteServerTimestamp();
+  await setLiteDoc(liteDoc(liteDb, "users", user.uid), payload, { merge: true });
+  return { ...before, ...payload };
+}
+
+// Returns the stored record, makes one for a first sign-in, or returns null when it could
+// not be read: the next sign-in or start of the app tries again.
 export async function loadUserProfile(user) {
   try {
-    const snapshot = await getDoc(doc(db, "users", user.uid));
-    return snapshot.exists() ? snapshot.data() : await saveUserProfile(user);
+    return await inTurn(user.uid, async () => (await readRecord(user.uid)) || writeRecord(user));
   } catch {
     return null;
   }
 }
 
-// The same fields the web app writes. Throws when the write fails.
-export async function saveUserProfile(user, extra = {}) {
-  const ref = doc(db, "users", user.uid);
-  const payload = {
-    uid: user.uid,
-    name: extra.name || user.displayName || user.email?.split("@")[0] || "",
-    email: user.email || "",
-    photoURL: user.photoURL || "",
-    provider: providerLabel(user),
-    updatedAt: serverTimestamp(),
-  };
-  const existing = await getDoc(ref);
-  if (!existing.exists()) payload.createdAt = serverTimestamp();
-  await setDoc(ref, payload, { merge: true });
-  return { ...(existing.exists() ? existing.data() : {}), ...payload };
-}
+// Throws when the write fails.
+export const saveUserProfile = (user, extra) => inTurn(user.uid, async () => writeRecord(user, extra, await readRecord(user.uid)));
 
-// Removes the account's profile (the rules let its owner delete it), and the
-// one the first version of the app wrote, if any. Now or never, as in sendNow:
-// the full client would wait for a connection without a word, and delete the
-// profile later, whatever had become of the account by then.
-export async function deleteUserProfile(user) {
-  await deleteLiteDoc(liteDoc(liteDb, "users", user.uid));
-  await deleteLiteDoc(liteDoc(liteDb, "profiles", user.uid)).catch(() => {});
+// Removes the account's record (the rules let its owner delete it), and the one the first
+// version of the app wrote, if any. Now or never, as in sendNow. It is part of the account's
+// `deletion`, a promise, and until that is over nothing else is done with the record: a name
+// saved in that time would be written after its end.
+export function deleteUserProfile(user, deletion) {
+  const deleted = inTurn(user.uid, async () => {
+    await deleteLiteDoc(liteDoc(liteDb, "users", user.uid));
+    await deleteLiteDoc(liteDoc(liteDb, "profiles", user.uid)).catch(() => {});
+  });
+  inTurn(user.uid, () => deletion);
+  return deleted;
 }
 
 export function displayName(user, profile) {

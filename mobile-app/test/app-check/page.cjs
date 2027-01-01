@@ -30,11 +30,13 @@ const toFirestore = (request, url) => url.host === FIRESTORE;
 const toAuth = (request, url) => url.host === AUTH;
 const toAssistant = (request, url) => url.host === ASSISTANT;
 // Firestore lite's reads, each a request of its own: those for the requests a
-// person has sent (loadInquiries in src/services.js), and those for the reviews,
-// with the jobs and contractors they need (src/reviews-data.js).
+// person has sent and those for their account's record (loadInquiries and
+// loadUserProfile in src/services.js), and those for the reviews, with the jobs
+// and contractors they need (src/reviews-data.js).
 const liteRead = (request, url) => toFirestore(request, url) && /:(batchGet|runQuery)$/.test(url.pathname);
 const forRequests = (request, url) => liteRead(request, url) && bodyOf(request).includes('"inquiries"');
-const forReviews = (request, url) => liteRead(request, url) && !forRequests(request, url);
+const forProfile = (request, url) => liteRead(request, url) && bodyOf(request).includes("/documents/users/");
+const forReviews = (request, url) => liteRead(request, url) && !forRequests(request, url) && !forProfile(request, url);
 
 // Every request of the page goes through here. Only 127.0.0.1 is reached: a
 // request for anywhere else is stopped, and is one of the `problems` that fail
@@ -682,6 +684,18 @@ async function signIn(page, person) {
   await on(page, "Account").getByRole("heading", { name: person.name, exact: true }).waitFor();
 }
 
+// Fills in Create your account, which is open, and gives its button.
+async function newAccount(page, name, email) {
+  const form = on(page, "CreateAccount");
+  const typed = { [copy.auth.name]: name, [copy.auth.email]: email, [copy.auth.password]: PASSWORD, [copy.auth.confirmPassword]: PASSWORD };
+  for (const [label, text] of Object.entries(typed)) await form.getByLabel(label, { exact: true }).fill(text);
+  // The box itself: the middle of its label is the link to the Terms. A tick
+  // from before stays, as what was typed does.
+  const agree = form.getByRole("checkbox");
+  if ((await agree.getAttribute("aria-checked")) !== "true") await agree.click({ position: { x: 12, y: 12 } });
+  return form.getByRole("button", { name: copy.auth.register, exact: true });
+}
+
 // Log out asks first.
 async function signOut(page) {
   await openAccount(page);
@@ -784,9 +798,9 @@ const hurry = (page, ms) =>
   }, ms);
 
 module.exports = {
-  accountOf, accountRow, appHolds, appTab, awayAndBack, back, bar, bodyOf, camera, card, close, colorAt, connect, countLoads, day, dialog, filled, fillReview, forRequests,
-  forReviews, fromStorage, goToLists, grounds, groupsShown, hurry, iconSizes, inFront, inWindows, isAt, isAtTheTop, isPulled, left, leftAtThat, lines, liteRead,
-  loadsInVain, logIn, lose, measure, notLoaded, offset, on, onScreen, openAccount, openPart, openReviews, pageShows, passTime, pullDown, quietly, readsSettled, reportButtons, rest,
-  rgb, says, scrollTo, scrollView, searchField, sendReview, shown, showProps, signIn, signOut, tellPlaces, toast, toAssistant, toAuth, toFirestore, toTop, typeChosen, until,
-  view, withBadge, withTextSize, writeButton,
+  accountOf, accountRow, appHolds, appTab, awayAndBack, back, bar, bodyOf, camera, card, close, colorAt, connect, countLoads, day, dialog, filled, fillReview, forProfile,
+  forRequests, forReviews, fromStorage, goToLists, grounds, groupsShown, hurry, iconSizes, inFront, inWindows, isAt, isAtTheTop, isPulled, left, leftAtThat, lines, liteRead,
+  loadsInVain, logIn, lose, measure, newAccount, notLoaded, offset, on, onScreen, openAccount, openPart, openReviews, pageShows, passTime, pullDown, quietly, readsSettled,
+  reportButtons, rest, rgb, says, scrollTo, scrollView, searchField, sendReview, shown, showProps, signIn, signOut, tellPlaces, toast, toAssistant, toAuth, toFirestore, toTop,
+  typeChosen, until, view, withBadge, withTextSize, writeButton,
 };

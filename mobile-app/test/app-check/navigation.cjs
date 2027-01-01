@@ -14,8 +14,8 @@ const { copy } = require("../../src/web/content.js");
 const { guides } = require("../../src/web/guides.js");
 const { all, BUSINESS, drafts, jobPlan, PASSWORD } = require("./data.cjs");
 const {
-  accountRow, back, bar, card, close, fillReview, groupsShown, left, measure, offset, on, onScreen, openAccount, openReviews, scrollTo, searchField, sendReview,
-  signIn, signOut, toast, toAuth, toFirestore, until, view, withTextSize, writeButton,
+  accountRow, back, bar, card, close, fillReview, groupsShown, left, measure, newAccount, offset, on, onScreen, openAccount, openReviews, scrollTo, searchField,
+  sendReview, signIn, signOut, toast, toAuth, toFirestore, until, view, withTextSize, writeButton,
 } = require("./page.cjs");
 
 const live = copy.liveReviews;
@@ -117,18 +117,6 @@ async function requestUpToContact(page) {
 // The link on that page for somebody who is signed out (trackPrompt in
 // src/screens/match.js).
 const track = (form) => form.getByRole("link", { name: "Log in or create an account to track this request", exact: true });
-
-// Fills in Create your account, and gives its button.
-async function newAccount(page, name, email) {
-  const form = on(page, "CreateAccount");
-  const typed = { [copy.auth.name]: name, [copy.auth.email]: email, [copy.auth.password]: PASSWORD, [copy.auth.confirmPassword]: PASSWORD };
-  for (const [label, text] of Object.entries(typed)) await form.getByLabel(label, { exact: true }).fill(text);
-  // The box itself: the middle of its label is the link to the Terms. A tick
-  // from before stays, as what was typed does.
-  const agree = form.getByRole("checkbox");
-  if ((await agree.getAttribute("aria-checked")) !== "true") await agree.click({ position: { x: 12, y: 12 } });
-  return form.getByRole("button", { name: copy.auth.register, exact: true });
-}
 
 // What a page asks for just before the person leaves it: presses `button`, and
 // keeps the request of that kind on its way until letGo(), which can keep back
@@ -711,15 +699,17 @@ module.exports = {
     ["an account whose name could not be set counts all the same", async ({ page, net, own }) => {
       await openAccount(page);
       await on(page, "Account").getByRole("button", { name: copy.auth.freeSignup, exact: true }).click();
+      const email = own("nameless@example.test");
       net.fail = settingName;
       try {
-        await (await newAccount(page, "Nameless Tester", own("nameless@example.test"))).click();
+        await (await newAccount(page, "Nameless Tester", email)).click();
         await toast(page, copy.auth.registerSuccess);
         await arrives(page, "Account", []);
       } finally {
         net.fail = null;
       }
       // The name typed is in the account's record all the same.
+      await until(async () => (await all("users", email))[0]?.name === "Nameless Tester", { what: "the name in the record" });
       await on(page, "Account").getByRole("heading", { name: "Nameless Tester", exact: true }).waitFor();
       await signOut(page);
     }],

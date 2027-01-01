@@ -19,8 +19,8 @@ const {
   accountExists, all, BUSINESS, changeAccount, changeDocument, createPerson, DAY, jobPlan, NOW, PASSWORD, requestPlan, seed, seedRequests, stored,
 } = require("./data.cjs");
 const {
-  accountRow, appHolds, appTab, awayAndBack, back, bar, bodyOf, card, close, countLoads, day, dialog, forRequests, forReviews, fromStorage, grounds, iconSizes,
-  inFront, inWindows, isAt, isAtTheTop, isPulled, leftAtThat, lines, liteRead, logIn, lose, offset, on, openAccount, openPart, openReviews, passTime,
+  accountRow, appHolds, appTab, awayAndBack, back, bar, bodyOf, card, close, countLoads, day, dialog, forProfile, forRequests, forReviews, fromStorage, grounds, hurry, iconSizes,
+  inFront, inWindows, isAt, isAtTheTop, isPulled, leftAtThat, lines, logIn, lose, newAccount, offset, on, openAccount, openPart, openReviews, passTime,
   pullDown, reportButtons, rgb, says, scrollTo, signIn, signOut, tellPlaces, toast, toAuth, toFirestore, typeChosen, until, view, withBadge, withTextSize,
 } = require("./page.cjs");
 
@@ -49,6 +49,10 @@ const saveButton = (page) => on(page, "Profile").getByRole("button", { name: cop
 const save = (page) => saveButton(page).click();
 const deleteButton = (page) => on(page, "Profile").getByRole("button", { name: DELETE_ACCOUNT, exact: true });
 const answer = (page, title, name) => dialog(page, title).getByRole("button", { name, exact: true }).click();
+async function deleteAccount(page) {
+  await deleteButton(page).click();
+  await answer(page, moderationCopy.deleteTitle, moderationCopy.delete);
+}
 const alerts = (page) => page.getByRole("alert").allInnerTexts();
 // What VoiceOver was told from now on, which is all that a short message said.
 const told = (page) => page.evaluate(() => globalThis.__app.said().splice(0));
@@ -62,6 +66,50 @@ async function endSignIn(page, uid) {
 const allow = (uid) => changeAccount(uid, { disableUser: false });
 // What there is of an account: its sign-in, and its record with the name and the email.
 const thereIs = async (id) => ({ signIn: await accountExists(id), record: (await stored("users", id)) !== null });
+const nothingLeft = { signIn: false, record: false };
+// What writes or deletes that record, and what gives a sign-in its name or ends it.
+const forRecord = (request, url) => toFirestore(request, url) && url.pathname.endsWith(":commit") && bodyOf(request).includes("/documents/users/");
+const naming = (request, url) => toAuth(request, url) && url.pathname.endsWith("accounts:update");
+const endOfSignIn = (request, url) => toAuth(request, url) && url.pathname.endsWith("accounts:delete");
+// The library that signs in sees no network in here, and gives up a request after five seconds.
+// From now on, until the app is loaded again, it waits for thirty.
+const hasNetwork = (page) => page.evaluate(() => Object.defineProperty(navigator, "onLine", { configurable: true, get: () => true }));
+// What was held arrives, and its answer is lost.
+async function loseAnswers(net) {
+  net.hold = null;
+  for (const handled of net.held.splice(0)) {
+    await handled.fetch();
+    await handled.abort("connectionrefused");
+  }
+}
+// Somebody makes their account, from Account.
+async function signUp(page, person) {
+  await openAccount(page);
+  await accountRow(page, copy.auth.freeSignup).click();
+  await (await newAccount(page, person.name, person.email)).click();
+}
+// Who has just signed in (`begin`) deletes the account as fast as a person presses, and every
+// request takes half a second. Then whatever is still on its way arrives.
+async function deletedAtOnce({ page, net }, person, begin) {
+  const press = async (button) => {
+    await page.waitForTimeout(700);
+    await button.click();
+  };
+  net.watch = () => new Promise((resolve) => setTimeout(resolve, 500));
+  try {
+    await begin(page, person);
+    await on(page, "Account").getByRole("heading", { name: person.name, exact: true }).waitFor();
+    await press(accountRow(page, titles.Profile));
+    await press(deleteButton(page));
+    const question = dialog(page, moderationCopy.deleteTitle);
+    await question.waitFor();
+    await press(question.getByRole("button", { name: moderationCopy.delete, exact: true }));
+    await toast(page, moderationCopy.deleted);
+    await page.waitForTimeout(5000);
+  } finally {
+    net.watch = null;
+  }
+}
 // Somebody signs in beneath a question, which covers the app.
 async function signInBeneath(page, person) {
   await page.evaluate(() => globalThis.__app.open.logIn());
@@ -794,45 +842,52 @@ module.exports = {
     }],
 
     ["once staff are asked to delete the account a log-out waits for the end of that, and it is told to who asked", async ({ page, net, people, own }) => {
-      // (Its first sign, which stands in the round picture, is two halves for JavaScript.)
-      const person = { email: own("not-for-long@example.test"), name: "\u{1F333} Not For Long" };
-      const id = await createPerson(person);
       // All that a deletion sends once it is certain, one after the other: a message to staff and
       // the end of the account's records, each a request of its own, and then of the sign-in.
-      const ofDeletion = (request, url) => (toFirestore(request, url) && url.pathname.endsWith("documents:commit")) || url.pathname.endsWith("accounts:delete");
+      const ofDeletion = (request, url) => (toFirestore(request, url) && url.pathname.endsWith("documents:commit")) || endOfSignIn(request, url);
       const partOf = (request) => (bodyOf(request).match(/\/documents\/(\w+)\//) || [])[1] || "the sign-in";
       const parts = ["contactMessages", "users", "profiles", "the sign-in"];
-      for (const comes of [false, true]) {
+      // The last of them that is sent, and what becomes of it: then what is said, and what is left.
+      const ends = [
+        ["contactMessages", () => lose(net), [moderationCopy.notDeleted], { signIn: true, record: true }],
+        ["users", () => lose(net), [copy.errors.generic, moderationCopy.notDeleted], { signIn: true, record: true }],
+        // Here the app cannot know whether the account is still there.
+        ["the sign-in", () => loseAnswers(net), [copy.authErrors["auth/network-request-failed"]], nothingLeft],
+        ["the sign-in", () => net.letGo(), [moderationCopy.deleted], nothingLeft],
+      ];
+      for (const [number, [last, ending, said, left]] of ends.entries()) {
+        // (Its first sign, which stands in the round picture, is two halves for JavaScript.)
+        const person = { email: own(`not-for-long-${number}@example.test`), name: "\u{1F333} Not For Long" };
+        const id = await createPerson(person);
         await signIn(page, person);
         await openPart(page, "Profile");
         await until(async () => (await thereIs(id)).record, { what: "the account's record" });
         net.hold = ofDeletion;
         try {
-          await deleteButton(page).click();
-          await answer(page, moderationCopy.deleteTitle, moderationCopy.delete);
+          await deleteAccount(page);
           await until(() => net.held.length > 0, { what: "staff to be asked" });
           await openAccount(page);
           await told(page);
           await accountRow(page, "Log out").click();
           await answer(page, "Log out?", "Log out");
-          // Whichever of them takes long, nobody has left by then.
-          for (const part of parts) {
+          // Whichever of them takes long, nobody has left by then, and the message says why.
+          for (const part of parts.slice(0, parts.indexOf(last) + 1)) {
             await until(() => net.held.length > 0, { what: `${part} to be sent` });
-            await page.waitForTimeout(500);
+            await page.waitForTimeout(800);
             assert.deepEqual(net.held.map((held) => partOf(held.request())), [part]);
             await says(page, signedIn(person));
-            if (part !== parts.at(-1)) await net.letGo();
+            assert.deepEqual(await alerts(page), [moderationCopy.deleting]);
+            if (part !== last) await net.letGo();
           }
           assert.deepEqual(await told(page), [moderationCopy.deleting]);
         } finally {
           net.hold = null;
-          if (comes) await net.letGo();
-          else await lose(net);
+          await ending();
         }
         await says(page, signedOut());
-        await toast(page, comes ? moderationCopy.deleted : moderationCopy.notDeleted);
-        assert.deepEqual(await told(page), comes ? [moderationCopy.deleted] : [copy.authErrors["auth/network-request-failed"], moderationCopy.notDeleted]);
-        assert.deepEqual(await thereIs(id), { signIn: !comes, record: false });
+        await toast(page, said.at(-1));
+        assert.deepEqual([await told(page), await thereIs(id)], [said, left], last);
+        if (last === "contactMessages") await answer(page, moderationCopy.notDeleted, "OK");
       }
       // And the next one stays.
       await signIn(page, people.second);
@@ -849,10 +904,6 @@ module.exports = {
       await signIn(page, person);
       await openPart(page, "Profile");
       await until(async () => (await thereIs(id)).record, { what: "the account's record" });
-      const press = async () => {
-        await deleteButton(page).click();
-        await answer(page, moderationCopy.deleteTitle, moderationCopy.delete);
-      };
       let asked = false;
       net.fail = (request) => {
         if (asked) return true;
@@ -860,15 +911,154 @@ module.exports = {
         return false;
       };
       try {
-        await press();
+        await deleteAccount(page);
         await toast(page, copy.errors.generic);
       } finally {
         net.fail = null;
       }
       assert.deepEqual([asked, await thereIs(id)], [true, { signIn: true, record: true }]);
-      await press();
+      await deleteAccount(page);
       await toast(page, moderationCopy.deleted);
-      assert.deepEqual(await thereIs(id), { signIn: false, record: false });
+      assert.deepEqual(await thereIs(id), nothingLeft);
+    }],
+
+    ["a new account deleted at once, on a slow connection, leaves neither its sign-in nor its record", async ({ page, net, own }) => {
+      const person = { email: own("at-once@example.test"), name: "Gone At Once" };
+      await deletedAtOnce({ page, net }, person, signUp);
+      const [{ uid: id }] = await all("contactMessages", person.email);
+      assert.deepEqual(await thereIs(id), nothingLeft);
+    }],
+
+    ["nor does one whose deletion has lost its end, as it is deleted again after the next log-in", async ({ page, net, own }) => {
+      const person = { email: own("once-more@example.test"), name: "Once More" };
+      const id = await createPerson(person);
+      await signIn(page, person);
+      await openPart(page, "Profile");
+      await until(async () => (await thereIs(id)).record, { what: "the account's record" });
+      net.fail = endOfSignIn;
+      try {
+        await deleteAccount(page);
+        await toast(page, copy.authErrors["auth/network-request-failed"]);
+      } finally {
+        net.fail = null;
+      }
+      assert.deepEqual(await thereIs(id), { signIn: true, record: false });
+      await signOut(page);
+      // Logged in again the app writes the record anew.
+      await deletedAtOnce({ page, net }, person, signIn);
+      assert.deepEqual(await thereIs(id), nothingLeft);
+    }],
+
+    ["what becomes of an account's record goes one after the other, its end last, and nobody else waits for it", async ({ page, net, people, uid, own }) => {
+      const person = { email: own("in-order@example.test"), name: "In Order" };
+      const id = await createPerson(person);
+      const fromWebsite = "Name From The Website";
+      await changeDocument("users", uid.second, { name: fromWebsite });
+      net.hold = forRecord;
+      try {
+        // Their first log-in writes the record, which takes long. Who logs in next has theirs.
+        await signIn(page, person);
+        await until(() => net.held.length > 0, { what: "the record to be written" });
+        await signOut(page);
+        await logIn(page, people.second);
+        await on(page, "Account").getByRole("heading", { name: fromWebsite, exact: true }).waitFor();
+        await signOut(page);
+        await changeDocument("users", uid.second, { name: people.second.name });
+        // The deletion waits for it, once staff have been asked.
+        await signIn(page, person);
+        await openPart(page, "Profile");
+        await deleteAccount(page);
+        await until(async () => (await all("contactMessages", person.email)).length > 0, { what: "staff to be asked" });
+        await page.waitForTimeout(1000);
+        assert.equal(net.held.length, 1, "nothing but the first is on its way");
+        await hasNetwork(page);
+        net.hold = endOfSignIn;
+        await net.letGo();
+        await until(() => net.held.length > 0, { what: "the end of the sign-in" });
+        assert.deepEqual(await thereIs(id), { signIn: true, record: false });
+        // And nothing is written after it, such as a name that is saved only now.
+        await openPart(page, "Profile");
+        await nameField(page).fill("Too Late");
+        await Promise.all([page.waitForResponse((response) => response.url().includes("accounts:update")), save(page)]);
+        await page.waitForTimeout(1500);
+        assert.deepEqual(await thereIs(id), { signIn: true, record: false });
+        await told(page);
+      } finally {
+        net.hold = null;
+        await net.letGo();
+      }
+      await toast(page, moderationCopy.deleted);
+      await page.waitForTimeout(1000);
+      assert.deepEqual([await thereIs(id), await told(page)], [nothingLeft, [moderationCopy.deleted]]);
+    }],
+
+    ["a second deletion waits for the first, and does what that one has not", async ({ page, net, own }) => {
+      const person = { email: own("asks-twice@example.test"), name: "Asks Twice" };
+      const id = await createPerson(person);
+      await signIn(page, person);
+      await openPart(page, "Profile");
+      await until(async () => (await thereIs(id)).record, { what: "the account's record" });
+      await hasNetwork(page);
+      net.hold = endOfSignIn;
+      try {
+        await deleteAccount(page);
+        await until(() => net.held.length > 0, { what: "the end of the sign-in" });
+        await openPart(page, "Profile");
+        await deleteAccount(page);
+        await until(async () => (await all("contactMessages", person.email)).length > 1, { what: "staff to be asked again" });
+        await page.waitForTimeout(1000);
+        assert.deepEqual([net.held.length, await thereIs(id)], [1, { signIn: true, record: false }]);
+        await told(page);
+      } finally {
+        await lose(net);
+      }
+      await toast(page, moderationCopy.deleted);
+      assert.deepEqual([await told(page), await thereIs(id)], [[copy.authErrors["auth/network-request-failed"], moderationCopy.deleted], nothingLeft]);
+    }],
+
+    ["a record that does not come is given up, and its account can be deleted", async ({ page, net, own }) => {
+      const person = { email: own("no-answer@example.test"), name: "No Answer" };
+      const id = await createPerson(person);
+      await hurry(page, 10000);
+      net.hold = forProfile;
+      try {
+        await signIn(page, person);
+        await until(() => net.held.length > 0, { what: "the record to be asked for" });
+        await openPart(page, "Profile");
+        await deleteAccount(page);
+        await toast(page, moderationCopy.deleted);
+        assert.deepEqual([net.held.length, await thereIs(id)], [1, nothingLeft]);
+      } finally {
+        net.hold = null;
+        await net.letGo();
+      }
+      await page.reload();
+      await appTab(page, "Account").waitFor();
+    }],
+
+    ["a new account's record has the name that was typed, however late the first one arrives", async ({ page, net, own }) => {
+      const person = { email: own("typed-name@example.test"), name: "As It Was Typed" };
+      const record = async () => (await all("users", person.email))[0];
+      net.hold = (request, url) => naming(request, url) || forRecord(request, url);
+      try {
+        await signUp(page, person);
+        // The record is first written for a sign-in that has no name yet.
+        await until(() => net.held.length === 2, { what: "the name and the record to be sent" });
+        await net.letGo(1);
+        await on(page, "Account").getByRole("heading", { name: person.name, exact: true }).waitFor();
+        await page.waitForTimeout(1000);
+        assert.equal(net.held.length, 1, "the second waits for the first");
+      } finally {
+        net.hold = null;
+        await net.letGo();
+      }
+      await until(async () => (await record())?.name === person.name, { what: "the name in the record" });
+      await page.waitForTimeout(1000);
+      const { uid, createdAt, updatedAt, ...rest } = await record();
+      assert.deepEqual(rest, { name: person.name, email: person.email, photoURL: "", provider: "Email and password" });
+      assert.ok(createdAt.toMillis() < updatedAt.toMillis(), "it is made once");
+      assert.equal(await accountExists(uid), true);
+      await signOut(page);
     }],
 
     ["a question left open does nothing for the next person: both accounts are still there", async ({ page, net, people, uid }) => {
@@ -1087,9 +1277,8 @@ module.exports = {
       const fromWebsite = "Name From The Website";
       const isNamed = (name) => until(async () => (await nameField(page).inputValue()) === name, { what: `the name "${name}"` });
       // The sign-in has a name, and the account's record another, which comes a moment later.
-      const records = (request, url) => toFirestore(request, url) && !liteRead(request, url);
       const signInAhead = async () => {
-        net.hold = records;
+        net.hold = forProfile;
         await signIn(page, people.second);
         await openPart(page, "Profile");
         await isNamed(people.second.name);

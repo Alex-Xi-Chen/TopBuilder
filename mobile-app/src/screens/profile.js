@@ -123,9 +123,10 @@ function Profile({ user, profile, typed, setTyped }) {
     if (!stillSignedIn(uid)) return;
     const current = auth.currentUser;
     let over = () => {};
+    let stays = false; // whether the account is known to be still there
     setDoing("delete");
     try {
-      const result = await deleteAccount({
+      const deletion = deleteAccount({
         user: current,
         tokenClaims: tokenClaims(current),
         send: async (message) => {
@@ -133,17 +134,22 @@ function Profile({ user, profile, typed, setTyped }) {
           over = account.deleting();
           return sendNow("contactMessages", { name: senderName(profile?.name || current.displayName), email: current.email || "", message });
         },
-        deleteProfile: deleteUserProfile,
+        deleteProfile: (signedIn) => deleteUserProfile(signedIn, deletion),
         deleteSignIn: (signedIn) => account.leave(() => deleteUser(signedIn)),
         forgetDrafts: (id) => removeKey(draftsKey(id)),
       });
-      if (result !== "deleted") tell(result);
+      const result = await deletion;
+      stays = result !== "deleted";
+      if (stays) tell(result);
       else if (!auth.currentUser) messages.say(moderationCopy.deleted);
     } catch (failure) {
+      // Once staff are asked only the end of the sign-in fails with this: it may have arrived
+      // all the same, and only its answer been lost.
+      stays = failure?.code !== "auth/network-request-failed";
       say(authErrorMessage(failure));
     } finally {
       setDoing(null);
-      over();
+      over(stays);
     }
   }
 

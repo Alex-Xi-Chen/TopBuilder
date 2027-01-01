@@ -422,6 +422,16 @@ test("who waits for a deletion goes on once it is over, and every other one with
   }
 });
 
+test("who has waited for a deletion knows whether the account is still there, if that is known", async () => {
+  const { account } = signIns();
+  for (const ends of [[true], [false], [true, true], [true, false], [false, true]]) {
+    const over = ends.map(() => account.deleting());
+    const stays = account.deletion();
+    over.forEach((tell, n) => tell(ends[n]));
+    assert.equal(await stays, ends.every(Boolean), String(ends));
+  }
+});
+
 // -------------------------------------------------------------- the messages
 
 test("a second message replaces the first and stays its own time", (t) => {
@@ -460,6 +470,26 @@ test("a second message replaces the first and stays its own time", (t) => {
   assert.equal(over(), 7000);
   assert.deepEqual([store.get().text, times.size], ["", 0]);
   assert.deepEqual(announced, [first, second, second, long], "each is said once");
+});
+
+test("what is still being done is said until it is over, unless something else is said", async (t) => {
+  const timed = t.mock.method(globalThis, "setTimeout", () => {});
+  const { store, say } = createMessages({ announce: () => {} });
+  for (const ends of ["resolve", "reject"]) {
+    const work = answer();
+    say("Deleting…", work.promise);
+    await settled();
+    assert.deepEqual([store.get().text, timed.mock.callCount()], ["Deleting…", 0], "no time is set for it");
+    work[ends]();
+    await settled();
+    assert.equal(store.get().text, "", ends);
+  }
+  const work = answer();
+  say("Deleting…", work.promise);
+  say("No connection.");
+  work.resolve();
+  await settled();
+  assert.deepEqual([store.get().text, timed.mock.callCount()], ["No connection.", 1]);
 });
 
 // ----------------------------------------------------- the library's own order

@@ -173,18 +173,20 @@ function BlockedPeople() {
 // One press would end the session. What goes with it see in stores/index.js; what of that is
 // kept nowhere the question names. Once staff have been asked to delete the account, that is
 // done first (`deleting` in stores/account.js). If it comes to nothing its person is logged
-// out all the same, and has to know that the account is still there.
+// out all the same, and has to know that the account is still there. Where nobody knows that,
+// the message stays that says what went wrong: "Logged out." would take its place at once.
 function askToLogOut(uid) {
   const logOut = async () => {
     if (!stillSignedIn(uid)) return;
     const deletion = account.deletion();
+    let words = copy.auth.logoutSuccess;
     if (deletion) {
-      messages.say(moderationCopy.deleting);
-      await deletion;
+      messages.say(moderationCopy.deleting, deletion);
+      words = (await deletion) ? moderationCopy.notDeleted : "";
       if (!stillSignedIn(uid)) return;
     }
     account.leave(() => signOut(auth)).then(
-      () => messages.say(deletion ? moderationCopy.notDeleted : copy.auth.logoutSuccess),
+      () => words && messages.say(words),
       () => messages.say(copy.errors.generic),
     );
   };
