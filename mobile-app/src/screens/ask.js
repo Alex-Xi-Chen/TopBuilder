@@ -186,6 +186,7 @@ function Bubble({ mine, children }) {
 // The request that was put together here, to be looked over and taken into the form.
 function Draft({ draft: { service, postal, timeline, budget, description } }) {
   const { setMatch } = useContext(AppContext);
+  const busy = useStore(conversation.store, (now) => now.busy);
   const use = () => {
     setMatch((held) => {
       const base = held.done ? { ...held, done: null } : held;
@@ -206,7 +207,8 @@ function Draft({ draft: { service, postal, timeline, budget, description } }) {
       </Group>
       <Actions>
         <Button onPress={use}>{words.useDraft}</Button>
-        <Button variant="secondary" onPress={() => conversation.say(words.restart, "restart")}>{words.restart}</Button>
+        {/* (Nothing can be said while an answer is on its way.) */}
+        <Button variant="secondary" disabled={busy} onPress={() => conversation.say(words.restart, "restart")}>{words.restart}</Button>
       </Actions>
     </View>
   );

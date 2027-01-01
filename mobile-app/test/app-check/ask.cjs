@@ -518,7 +518,7 @@ module.exports = {
       }
     }],
 
-    ["a request that is used leaves in the form what it does not know, and Start over asks again", async ({ page, shot }) => {
+    ["a request that is used leaves in the form what it does not know, and Start over asks again", async ({ page, assistant, shot }) => {
       await anew(page);
       const typed = (label) => form(page).getByLabel(label, { exact: true });
       const chosen = (name) => form(page).getByRole("radio", { name, exact: true }).evaluate((one) => __given(one).accessibilityState.checked);
@@ -556,6 +556,16 @@ module.exports = {
       await close(page).click();
       await isAt(page, "AskTab", ["Ask"]);
 
+      // While an answer is on its way it takes no press, as little as the button to send does,
+      // and looks like it. The request can be used all the same.
+      const go = assistant.next("/chat", "hold");
+      await say(page, "Do I need a permit for this?");
+      await writing(page).waitFor();
+      assert.deepEqual([await button(page, text.restart).isDisabled(), await button(page, text.useDraft).isDisabled()], [true, false]);
+      await shot("start-over-waits");
+      go();
+      await answered(page);
+      assert.equal(await button(page, text.restart).isDisabled(), false);
       await presses(page, text.restart);
       const again = [text.restart, text.askType, ...Object.values(copy.serviceShort)];
       assert.deepEqual((await lines(page)).slice(-again.length), again);
