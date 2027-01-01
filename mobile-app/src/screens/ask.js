@@ -9,6 +9,7 @@ import { useIsFocused, useScrollToTop } from "@react-navigation/native";
 import { AppContext } from "../app-context";
 import { texts } from "../app-copy";
 import { spokenStart } from "../ask";
+import { createFollowing } from "../following";
 import { labelIn } from "../format";
 import { useFootRoom } from "../keyboard";
 import { open } from "../nav/open";
@@ -35,63 +36,36 @@ export function AskScreen() {
   );
 }
 
-// How near to the end of the conversation somebody counts as being there, in points: a finger
-// that only touches it may move it a little.
-const NEAR = 40;
-
-// The messages. Who is at their end stays there: as an answer grows, a message is added, or
-// the keyboard takes a part of the page. Who reads further up is left alone. A conversation
-// in which nobody has said anything begins with its greeting, also where large text leaves no
-// room for all of that.
+// The messages. Who is at their end goes along as they grow, and who reads further up is left
+// alone: see src/following.js. A conversation in which nobody has said anything begins with its
+// greeting, also where large text leaves no room for all of that.
 function Conversation() {
   const all = useStore(conversation.store, (now) => now.messages);
   const busy = useStore(conversation.store, (now) => now.busy);
   const inFront = useIsFocused();
   const paddingHorizontal = usePageMargin();
   const view = useRef(null);
-  const is = useRef({ atEnd: all.length > 1, y: 0 }).current;
-  const toEnd = (animated) => view.current?.scrollToEnd({ animated });
+  const [following] = useState(() => createFollowing({ atEnd: all.length > 1, toEnd: (animated) => view.current?.scrollToEnd({ animated }) }));
 
-  // Whether the person is at the end, by where the page is, or where it will be once a finger
-  // has let it go. What moves it up without a finger, as VoiceOver does, leaves the end at once:
-  // an answer that grows meanwhile would take it back. (In the web build a page that is hidden
-  // is nothing high, and so is what it holds.)
-  const look = ({ contentOffset: now, targetContentOffset: target = now, contentSize, layoutMeasurement: { height } }) => {
-    if (!height) return;
-    const up = target.y < is.y;
-    if (contentSize.height - height - target.y <= (up && !is.held ? 1 : NEAR)) is.atEnd = true;
-    else if (up) is.atEnd = false;
-    is.y = Math.min(now.y, target.y);
-  };
-  // Where all of it is in sight, or nearly, one is at its end.
-  const fits = () => {
-    if (is.content && is.content <= is.height + NEAR) is.atEnd = true;
-  };
   // While the page gets lower or higher, for the keyboard or a line more in the field, its
   // end moves for as long as that takes.
+  const next = useRef(0);
   const stay = (since = Date.now()) => {
-    if (!is.atEnd || is.held) return;
-    toEnd(false);
-    if (Date.now() - since < 500) is.next = requestAnimationFrame(() => stay(since));
+    if (following.stay() && Date.now() - since < 500) next.current = requestAnimationFrame(() => stay(since));
   };
-  useEffect(() => () => cancelAnimationFrame(is.next), [is]);
+  useEffect(() => () => cancelAnimationFrame(next.current), []);
 
   // Who comes back to the end finds it, also if leaving has cut off the way there. (The web
   // build goes there by itself.)
   useLayoutEffect(() => {
-    if (inFront && is.atEnd) toEnd(false);
+    if (inFront) following.stay();
   }, [inFront]);
   // What one says goes to the end, from anywhere.
   useLayoutEffect(() => {
-    if (!inFront || all.at(-1).from !== "you") return;
-    is.atEnd = true;
-    toEnd(true);
+    if (inFront && all.at(-1).from === "you") following.go();
   }, [all]);
   // Pressing the tab one is in leads to the newest message, not to the top.
-  useScrollToTop(useRef({ scrollToTop: () => {
-    is.atEnd = true;
-    toEnd(true);
-  } }));
+  useScrollToTop(useRef({ scrollToTop: following.go }));
 
   // VoiceOver says how an answer begins. (A live region would have TalkBack read it as it is
   // being written, and once more.)
@@ -110,27 +84,14 @@ function Conversation() {
       // (In the web build a field loses the focus whenever such a page moves, also by itself.)
       keyboardDismissMode={phone ? "on-drag" : "none"}
       scrollEventThrottle={16}
-      onScroll={({ nativeEvent }) => look(nativeEvent)}
-      onScrollBeginDrag={() => (is.held = true)}
-      onScrollEndDrag={({ nativeEvent }) => {
-        look(nativeEvent);
-        if (is.missed && is.atEnd) toEnd(true);
-        is.held = is.missed = false;
+      onScroll={({ nativeEvent }) => following.moved(nativeEvent)}
+      onScrollBeginDrag={({ nativeEvent }) => following.held(nativeEvent)}
+      onScrollEndDrag={({ nativeEvent }) => following.letGo(nativeEvent)}
+      onMomentumScrollEnd={({ nativeEvent }) => following.rested(nativeEvent)}
+      onLayout={({ nativeEvent }) => {
+        if (following.laidOut(nativeEvent.layout.height)) stay();
       }}
-      onLayout={({ nativeEvent: { layout } }) => {
-        if (is.height && is.height !== layout.height) stay();
-        is.height = layout.height;
-        fits();
-      }}
-      onContentSizeChange={(width, height) => {
-        // Never away from under a finger. And at once where the page is drawn for the first
-        // time, or its width has changed.
-        if (is.held) is.missed = true;
-        else if (is.atEnd) toEnd(inFront && is.width === width);
-        is.width = width;
-        is.content = height;
-        fits();
-      }}
+      onContentSizeChange={(width, height) => following.grew(width, height, inFront)}
     >
       <Behind />
       <SmallPrint>{words.note}</SmallPrint>

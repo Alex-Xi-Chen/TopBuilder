@@ -119,6 +119,15 @@ async function wheel(page, y) {
   // It takes a moment to get there.
   for (let at; at !== (at = await offset(ask(page))); ) await rest(page);
 }
+// What a phone says as a finger takes hold of the conversation, as it lets it go, so that it
+// will run on by so many points, and once it rests. The web build says none of it, so this is
+// whether the page listens. What it makes of that is held by test/following.test.mjs.
+const finger = (page, name, by = 0) =>
+  ask(page).evaluate((element, [name, by]) => {
+    const box = [...element.querySelectorAll("*")].find((one) => __given(one)[name]);
+    const { scrollTop: y, scrollHeight, clientHeight } = box;
+    __given(box)[name]({ nativeEvent: { contentOffset: { x: 0, y }, targetContentOffset: { x: 0, y: y + by }, contentSize: { height: scrollHeight }, layoutMeasurement: { height: clientHeight } } });
+  }, [name, by]);
 // Has the keyboard stand at the foot of the screen, so and so high, or closes it with 0. Gives
 // whether iOS would be told to move along with it what changes next.
 const keyboard = (page, height) => page.evaluate((to) => globalThis.__app.keyboard(to), height);
@@ -316,6 +325,43 @@ module.exports = {
       assert.equal(await offset(ask(page)), place);
       await keyboard(page, 0);
       await rest(page);
+      assert.equal(await offset(ask(page)), place);
+    }],
+
+    ["the conversation stands still under a finger, and who flicks it up is let go", async ({ page, assistant }) => {
+      await anew(page);
+      await asks(page, assistant, "A first question?", long("The first answer"));
+      // What has come under the finger is made up for as the finger leaves the end.
+      let goOn = await halfAnswered(page, assistant, "A second question?", long("The second answer"));
+      await isAtEnd(page);
+      let place = await offset(ask(page));
+      await finger(page, "onScrollBeginDrag");
+      goOn();
+      await answered(page);
+      assert.equal(await offset(ask(page)), place);
+      await finger(page, "onScrollEndDrag");
+      await isAtEnd(page);
+      // A flick is one from the moment the finger leaves, before the page has gone anywhere.
+      goOn = await halfAnswered(page, assistant, "A third question?", long("The third answer"));
+      await isAtEnd(page);
+      place = await offset(ask(page));
+      await finger(page, "onScrollBeginDrag");
+      await finger(page, "onScrollEndDrag", -300);
+      goOn();
+      await answered(page);
+      assert.equal(await offset(ask(page)), place);
+      // After a small move one is still at the end. What moves the page up once that has come to
+      // rest, be it by a few points, is no finger: VoiceOver may be reading there.
+      goOn = await halfAnswered(page, assistant, "A fourth question?", long("The fourth answer"));
+      await isAtEnd(page);
+      await finger(page, "onScrollBeginDrag");
+      await finger(page, "onScrollEndDrag", -20);
+      await wheel(page, -20);
+      await finger(page, "onMomentumScrollEnd");
+      await wheel(page, -10);
+      place = await offset(ask(page));
+      goOn();
+      await answered(page);
       assert.equal(await offset(ask(page)), place);
     }],
 

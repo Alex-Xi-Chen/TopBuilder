@@ -51,6 +51,7 @@ src/firebase.js            The website's Firebase project; sign-in kept on the p
 src/test-build.js          The emulator switch: whether this is a test build (see Tests)
 src/assistant-service.js   Calls to the assistant service
 src/ask.js                 The conversation with the assistant, and what of it is sent
+src/following.js           Who is taken along as the conversation grows, and who reads further up
 src/keyboard.js            How much of a page the phone's keyboard covers
 src/services.js            Firestore reads and writes
 src/storage.js             Values kept on the phone
