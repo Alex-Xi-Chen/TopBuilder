@@ -243,7 +243,7 @@ const firstLine = (message) => message.split("\n")[0];
 const sentOn = async (page, { daysAgo }) => (daysAgo === undefined ? [] : [`Sent ${await day(page, NOW - daysAgo * DAY)}`]);
 const [replied, latest] = requestPlan.planning;
 const ofThem = {
-  long: { service: "basement", message: Array.from({ length: 12 }, (_, n) => `Line ${n + 1} of a test request.`).join("\n"), status: "quoted", daysAgo: 30 },
+  long: { service: "basement", message: `${Array.from({ length: 12 }, (_, n) => `Line ${n + 1} of a test request.`).join("\n")}\n\nTimeline: In 1 to 3 months\nBudget: $25,000 to $75,000`, status: "quoted", daysAgo: 30 },
   named: { contractorId: "a-contractor", contractorName: BUSINESS, service: "kitchen", message: "Test request: to one contractor.", status: "new", daysAgo: 200 },
   nameless: { contractorId: "a-contractor", contractorName: 7, service: "home", message: "Test request: to a contractor without a name.", status: "new", daysAgo: 250 },
   strange: { service: "constructor", message: "Test request: a type that there is not.", status: "toString", daysAgo: 300 },
@@ -1132,10 +1132,16 @@ module.exports = {
       ].flat();
       await says(page, cards);
       await shot("requests");
-      // Six lines of a text at the most.
-      const text = on(page, "Requests").getByText("Line 1 of a test request.");
-      const lineHeight = await text.evaluate((element) => parseFloat(getComputedStyle(element).lineHeight));
-      assert.ok(Math.abs((await text.boundingBox()).height - 6 * lineHeight) < 1, "six lines");
+      // What was sent can be read to its end, however long it is: what a text has no room for
+      // lies beyond its box.
+      const beyondIts = (words) => on(page, "Requests").getByText(firstLine(long.message)).evaluate((text, wanted) => {
+        const place = document.createRange();
+        const at = text.firstChild.data.indexOf(wanted);
+        place.setStart(text.firstChild, at);
+        place.setEnd(text.firstChild, at + wanted.length);
+        return Math.round(Math.max(0, place.getBoundingClientRect().bottom - text.getBoundingClientRect().bottom));
+      }, words);
+      assert.deepEqual([await beyondIts("Line 12 of a test request."), await beyondIts("Budget: $25,000 to $75,000")], [0, 0], "its last line and the budget");
       await scrollTo(on(page, "Requests"), 9999);
       await shot("requests-older");
       await signOut(page);

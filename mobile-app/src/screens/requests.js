@@ -56,7 +56,7 @@ function Request({ request }) {
         </View>
         {contractor ? <Text style={type.second}>{copy.account.requestTo(contractor)}</Text> : null}
         {sent ? <Text style={type.second}>{sent}</Text> : null}
-        <Text style={styles.message} numberOfLines={6}>{plain(request.message)}</Text>
+        <Text style={styles.message}>{plain(request.message)}</Text>
       </View>
     </Group>
   );
