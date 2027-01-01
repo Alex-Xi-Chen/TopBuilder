@@ -94,7 +94,7 @@ function Conversation() {
       onContentSizeChange={(width, height) => following.grew(width, height, inFront)}
     >
       <Behind />
-      <SmallPrint>{words.note}</SmallPrint>
+      <SmallPrint>{texts.ask.model}</SmallPrint>
       {all.map((message, index) => (
         <Message key={index} message={message} last={index === all.length - 1 && !busy} />
       ))}

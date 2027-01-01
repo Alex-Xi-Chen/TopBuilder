@@ -171,7 +171,7 @@ Ticks made before the saved ones have been read wait for them, so they can never
 
 ## Ask
 
-- Small title "Ask": this is a conversation, not a list. Right below the bar, always visible, one line: "AI answers can be wrong. Leave out personal details." The website's whole note ("An AI model writes these answers from our guides. It can be wrong, so check what matters and leave out personal details.") is the first thing in the conversation. So the messages keep their room at every text size. A new conversation begins with that note and the greeting in sight, also where large text leaves no room for the suggestions beneath them.
+- Small title "Ask": this is a conversation, not a list. Right below the bar, always visible, one line: "AI answers can be wrong. Leave out personal details." The rest of the website's note is the first thing in the conversation: "An AI model writes these answers from our guides." So the messages keep their room at every text size, and nothing is said twice. A new conversation begins with that note and the greeting in sight, also where large text leaves no room for the suggestions beneath them.
 - The conversation, the suggestions, the answers with their links, the guided request with its draft card, the time limits, the phone's own answers with their note when the service cannot be reached, and the rests after a failure stay as they are. The input stays at the bottom, above the tab bar, or above the keyboard while it is open. It grows line by line, up to a fifth of the screen. Dragging the conversation down, a tap on it or opening another page closes the keyboard.
 - There is one conversation, shown in the Ask tab and in the request's sheet. It lasts while the app is open and is never stored.
 - Leaving Ask no longer ends an answer: it goes on being written. VoiceOver announces an answer only while Ask is on the screen. Text that has not been sent stays in the field.
@@ -322,7 +322,7 @@ The corners, sizes and spacing above are the target; the builder adjusts them on
 - Everything that works with VoiceOver today keeps working: spoken counts on the Account tab, stars as groups of choices, ticks as boxes, bars with values, dates and names in full, the actions on Terms boxes, Report's own label, the start of an answer in Ask.
 - The words in the bars keep their size when the phone's text size changes, because the library draws them that way. So nothing is said only in a bar: every page and form can be understood without reading its title.
 - Large and small titles are headings. A screen hidden under another or in another tab is not reachable.
-- Touch targets are at least 44 points. Above 1.4 times the normal text size, fixed buttons move into the page, tiles go to one column and rows wrap. Ask's fixed line grows up to 1.4 times; the whole note in the conversation grows with the rest. What is typed there grows up to twice: the field stands fixed too, and its hint would not fit in it beyond that.
+- Touch targets are at least 44 points. Above 1.4 times the normal text size, fixed buttons move into the page, tiles go to one column and rows wrap. Ask's fixed line grows up to 1.4 times; the note that begins the conversation grows with the rest. What is typed there grows up to twice: the field stands fixed too, and its hint would not fit in it beyond that.
 - Colours: text at least 4.5 to 1, meaningful marks at least 3 to 1 against their background.
 
 ## State and data

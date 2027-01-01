@@ -63,7 +63,10 @@ export const texts = {
     from: (service) => `From the TopBuilder checklists: https://topbuilderhome.com/#checklists/${service}`,
   },
   ask: {
+    // The website's note in two parts: the line that always stands below the bar, and what the
+    // conversation begins with.
     note: "AI answers can be wrong. Leave out personal details.",
+    model: "An AI model writes these answers from our guides.",
     // What becomes of the words typed there. The website's answer to this speaks of the
     // browser and its page.
     kept: "What you type here is sent to the assistant service so that an AI model can write a reply. We do not store conversations, and they are gone when you close the app. Your answers to the questions I ask while filling in a request stay on your phone until you send the request yourself.",

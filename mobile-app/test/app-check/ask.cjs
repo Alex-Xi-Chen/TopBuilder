@@ -17,11 +17,12 @@ const {
 
 const text = copy.assistant;
 const NOTE = "AI answers can be wrong. Leave out personal details.";
+const MODEL = "An AI model writes these answers from our guides.";
 const permits = "Do I need a permit to finish my basement?";
 const titleOf = (id) => guides.find((guide) => guide.id === id).title;
 const fromGuide = text.fromGuide(titleOf("permit-timeline"));
 // What the page says as the conversation begins, line by line.
-const begins = [NOTE, text.note, text.intro, ...text.starters];
+const begins = [NOTE, MODEL, text.intro, ...text.starters];
 // An answer that arrives in many pieces and is longer than a screen.
 const long = (name) => ({ text: `${name}: ${Array.from({ length: 150 }, (_, n) => `word ${n}`).join(", ")}.`, sources: [] });
 
@@ -188,7 +189,7 @@ module.exports = {
       await isAtEnd(page);
       await field(page).fill("");
       const links = ["permit-timeline", "kitchen-layout"].map((id) => text.readGuide(titleOf(id)));
-      await says(page, NOTE, text.note, text.intro, "How long does a kitchen take?", whole.text, links, text.starters[0]);
+      await says(page, NOTE, MODEL, text.intro, "How long does a kitchen take?", whole.text, links, text.starters[0]);
       await shot("answer");
 
       const at = await offset(ask(page));
@@ -610,10 +611,10 @@ module.exports = {
         }
         await scrollTo(ask(page), 300);
         await shot(open === openTab ? "line-in-the-tab" : "line-in-the-sheet");
-        // It grows with the phone's text size, up to 1.4 times; the whole note grows with the rest.
+        // It grows with the phone's text size, up to 1.4 times; the note beneath it grows with the rest.
         await withTextSize(page, 2, async () => {
           const size = (words) => said(page, words).evaluate((element) => parseFloat(getComputedStyle(element).fontSize));
-          assert.deepEqual([await size(NOTE), await size(text.note)].map((points) => Math.round(points * 10) / 10), [18.2, 26]);
+          assert.deepEqual([await size(NOTE), await size(MODEL)].map((points) => Math.round(points * 10) / 10), [18.2, 26]);
           await inWindows(page, [390, 320], async (width) => {
             await stands();
             await scrollTo(ask(page), 0);
