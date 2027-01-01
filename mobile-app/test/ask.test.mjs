@@ -122,13 +122,16 @@ test("a question is sent with the conversation and nothing else", async () => {
   assert.deepEqual(Object.keys(phone.calls[2].body), ["messages"]);
   assert.deepEqual(phone.calls[2].body.messages.slice(-2), [assistant("Mostly yes."), user("Tell me more about counters made of stone")]);
   assert.doesNotMatch(phone.sent(), /Elm Street|cabinets/);
+  // And there is one now: under an answer no other is offered.
+  await phone.calls[2].answers("They last, and they are heavy.");
+  assert.deepEqual(phone.last().choices, []);
 });
 
 test("what is said to an open question stays on the phone", async () => {
   const said = {
     service: ["It is the flat above our shop in Leaside", "Our old house on Pape Avenue needs all of it"],
-    // (A mark in the middle makes no question of it.)
-    postal: ["It is on Main Street in Markham near the station", "My house is on Birchmount Road in Scarborough", "Do you need the street as well? It is Elm Street, behind the school"],
+    // (A mark in the middle makes no question of it, nor does one that something else ends.)
+    postal: ["It is on Main Street in Markham near the station", "My house is on Birchmount Road in Scarborough", "Do you need the street as well? It is Elm Street, behind the school", 'The neighbours call it "the house with the well?"', "It is the one on Elm Street (the green one?)"],
     timeline: ["When our tenants have moved out of the basement"],
     budget: ["Whatever the bank lets us borrow against the house", "We have some savings from selling the old condo"],
     description: ["Do you know Elm Street? Nineteen is ours"],
@@ -243,6 +246,56 @@ test("what was said before fills in the request's first answers", async () => {
   assert.deepEqual([other.calls.length, other.last().text], [0, text.askType]);
 });
 
+test("what the service reads out of a conversation never takes the place of what was said", async () => {
+  // Somebody asks about the kitchen they have just had done, then says what they want now.
+  const phone = onPhone();
+  phone.say("We have just had our kitchen done and it took five months, is that usual?");
+  await phone.calls[0].answers("It is on the long side.");
+  const wish = "I want to renovate my bathroom: a new shower in place of the tub, and better light.";
+  phone.say(wish);
+  assert.equal(phone.calls[1].path, "/draft");
+  await phone.calls[1].finds({ service: "kitchen", postal: "m4k1a5", timeline: "3-6", budget: "25-75", description: "A kitchen that takes less than five months, with new cabinets." });
+  assert.deepEqual([phone.last().text, phone.last().draft], [text.draftFromTalk, { service: "bathroom", postal: "M4K 1A5", timeline: "3-6", budget: "25-75", description: wish }]);
+});
+
+test("of what the service reads out only what the request can take is taken", async () => {
+  const begun = async (found) => {
+    const phone = onPhone();
+    phone.say("The roof leaks above the room where the children sleep, what comes first?");
+    await phone.calls[0].answers("Find out where the water comes in.");
+    phone.choose(text.starters[0], "start");
+    await phone.calls[1].finds(found);
+    return phone;
+  };
+  // No type, no postal code, no start and no budget that the form has, and too little to go on:
+  // all of it is asked. And nothing is wrong with the service, so it is not left alone.
+  const phone = await begun({ service: "roof", postal: "Toronto", timeline: "sometime", budget: "a lot", description: "The roof leaks." });
+  assert.equal(phone.last().text, text.askType);
+  phone.say(permits);
+  assert.equal(phone.calls.length, 3);
+  // As much of a description as the service gives at most.
+  const long = await begun({ service: "addition", postal: "M4K", timeline: "asap", budget: "25-75", description: "x".repeat(701) });
+  assert.equal(long.last().draft.description, "x".repeat(700));
+});
+
+test("a request that is begun while the service rests is not looked up", async () => {
+  const phone = onPhone();
+  phone.say("Our kitchen is from 1970 and its cabinets fall apart, what would you do first?");
+  await phone.calls[0].fails("quota");
+  const begins = [
+    [() => phone.presses(text.starters[0], "start"), text.askType],
+    [() => phone.says("We want to redo our kitchen: new cabinets, a longer counter, better light."), text.askPostal],
+  ];
+  for (const [begin, asked] of begins) {
+    begin();
+    assert.deepEqual([phone.calls.length, phone.now().busy, phone.last().text], [1, false, asked]);
+    phone.says("Cancel");
+  }
+  phone.pass(30 * 60000);
+  phone.choose(text.starters[0], "start");
+  assert.equal(phone.calls.length, 2);
+});
+
 test("a request for which nothing could be looked up asks all its questions", async () => {
   for (const ends of [(call) => call.fails("unavailable"), (call) => call.finds({}), (call) => call.finds(null)]) {
     const phone = onPhone();
@@ -272,6 +325,17 @@ test("an answer that mentions Get matched has the link under it", async () => {
   assert.deepEqual(await answered("Can you recommend a contractor?", "Not yet: press Get matched."), [link]);
   const ofType = await answered("Can you recommend a kitchen contractor?", "Not yet: press Get matched.");
   assert.deepEqual(ofType.map(([, target]) => target), ["match/kitchen"]);
+});
+
+test("an answer that rests on a guide newer than the app is shown, with the guides the app has", async () => {
+  // The service reads the website's guides, and the app has those of its own release.
+  const phone = onPhone();
+  for (const [sources, links] of [[["a-guide-of-next-year", "permit-timeline"], [readPermits]], [["a-guide-of-next-year"], []]]) {
+    phone.say("What does a heat pump do?");
+    await phone.calls.at(-1).answers("It moves heat in place of making it.", sources);
+    assert.deepEqual([phone.last().text, phone.last().links, phone.last().note], ["It moves heat in place of making it.", links, undefined]);
+  }
+  assert.equal(phone.calls.length, 2, "the service is not left alone for that");
 });
 
 test("a question about TopBuilder itself has the page about it below the answer", async () => {
@@ -341,6 +405,18 @@ test("an answer goes on without the screen, and a cleared conversation drops it"
   assert.deepEqual(phone.calls.at(-1).body.messages, [user("Do I need a permit for a deck?")]);
   await phone.calls.at(-1).answers("Above a certain height.");
   assert.deepEqual(phone.now().messages.slice(1).map((message) => message.text), ["Do I need a permit for a deck?", "Above a certain height."]);
+});
+
+test("a call that ends because a conversation is cleared says nothing about the service", async () => {
+  const phone = onPhone();
+  for (const said of ["How long does a bathroom take?", "We want to redo our kitchen: new cabinets, a longer counter, better light."]) {
+    phone.say(said);
+    phone.clear();
+    await phone.calls.at(-1).fails("cancelled"); // as callService ends it
+  }
+  assert.deepEqual(phone.calls.map(({ path, stopped }) => [path, stopped]), [["/chat", true], ["/draft", true]]);
+  phone.say(permits);
+  assert.equal(phone.calls.length, 3, "the next person is answered by it");
 });
 
 test("one thing at a time, and what was typed stays until it is sent", async () => {
@@ -442,11 +518,14 @@ test("a call cut off half way keeps whole sentences", async () => {
   phone.say("How long does a permit take?");
   await phone.calls[0].fails("stalled", `${whole} If it comes back wi`);
   assert.deepEqual([phone.last().text, phone.last().topic, phone.last().note, phone.last().links], [whole, "model", undefined, []]);
-  // That was an answer: nothing rests.
-  phone.say("And for a deck?");
-  assert.equal(phone.calls.length, 2);
-  await phone.calls[1].fails("network", "It takes two weeks. After th");
-  assert.deepEqual([phone.last().topic === "model", Boolean(phone.last().note)], [false, true], "too little to be an answer");
+  // That was an answer: nothing rests. So is one of 80 characters, and a shorter one is none.
+  for (const [length, kept] of [[80, true], [79, false]]) {
+    const sentence = `${"It takes two weeks".padEnd(length - 1, "x")}.`;
+    phone.say("And for a deck?");
+    await phone.calls.at(-1).fails("network", `${sentence} After th`);
+    assert.deepEqual([phone.last().text === sentence, phone.last().topic === "model", Boolean(phone.last().note)], [kept, kept, !kept], `${length} characters`);
+  }
+  assert.equal(phone.calls.length, 3);
 });
 
 // --------------------------------------------------------- read aloud

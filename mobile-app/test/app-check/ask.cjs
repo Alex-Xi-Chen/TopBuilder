@@ -142,6 +142,10 @@ module.exports = {
       assert.deepEqual(await grounds(page), [colors.sheet, colors.sheet]);
       assert.equal(await sendButton(page).isDisabled(), true, "there is nothing to send");
       await shot("begins");
+      // The field takes 600 characters, as on the website.
+      await field(page).fill("x".repeat(600));
+      await field(page).press("x");
+      assert.equal((await field(page).inputValue()).length, 600);
       // Where large text leaves no room for all of that, it is the greeting one sees first.
       await page.reload();
       await appTab(page, "Ask").waitFor();
@@ -322,6 +326,9 @@ module.exports = {
       await asks(page, assistant, "How can I reach you?");
       await asks(page, assistant, permits, { text: "For most of it, yes. Three things come first:\n\n- The drawings\n- The permit\n- A contractor: press Get matched at the top.", sources: ["permit-timeline"] });
       await isAtEnd(page);
+      // A list's lines stand beside their dots.
+      const list = await lines(page);
+      assert.deepEqual(list.slice(list.indexOf("•"), list.lastIndexOf("•") + 2), ["•", "The drawings", "•", "The permit", "•", "A contractor: press Get matched at the top."]);
       await shot("links");
       const links = [
         [text.readGuide(titleOf("permit-timeline")), "Guide"],
@@ -424,6 +431,49 @@ module.exports = {
         assert.deepEqual(Object.keys(body), ["messages"]);
         assert.doesNotMatch(JSON.stringify(body), /Birchmount|tenants|Elm Street|M4K|25,000|cabinets|As soon|Kitchen/);
       }
+    }],
+
+    ["a request that is used leaves in the form what it does not know, and Start over asks again", async ({ page, shot }) => {
+      await anew(page);
+      const typed = (label) => form(page).getByLabel(label, { exact: true });
+      const chosen = (name) => form(page).getByRole("radio", { name, exact: true }).evaluate((one) => __given(one).accessibilityState.checked);
+      const turns = async (name) => {
+        await form(page).getByRole("button", { name, exact: true }).click();
+        await rest(page);
+      };
+      // Somebody has filled in the form already, to its last page.
+      const contact = [[copy.match.name, "Jo Test"], [copy.match.email, "jo@example.test"], [copy.match.phone, "416 555 0100"]];
+      await page.evaluate(() => globalThis.__app.open.request("bathroom"));
+      await typed(copy.match.postal).fill("M5V");
+      await turns(copy.match.next);
+      await typed(copy.match.description).fill("A new tub, and a window that opens.");
+      await turns(copy.match.next);
+      for (const [label, words] of contact) await typed(label).fill(words);
+      await close(page).click();
+      await isAt(page, "AskTab", ["Ask"]);
+
+      // Then asks for help after all: with another type, without the postal code, with another
+      // start than a new form has, and with a budget.
+      const [, [, start]] = copy.match.timelines;
+      const budget = "$25,000 to $75,000";
+      for (const name of [text.starters[0], "Kitchen", text.skip, start, budget]) await presses(page, name);
+      await field(page).fill("New cabinets and a longer counter");
+      await sendButton(page).click();
+      await button(page, text.useDraft).click();
+      await isAt(page, "AskTab", ["Ask"], ["RequestProject"]);
+      assert.deepEqual([await typed(copy.match.description).inputValue(), await chosen(budget)], ["New cabinets and a longer counter.", true]);
+      await turns(copy.match.next);
+      for (const [label, words] of contact) assert.equal(await typed(label).inputValue(), words, label);
+      await shot("contact-stays");
+      await turns(copy.match.back);
+      await turns(copy.match.back);
+      assert.deepEqual([await typeChosen(page), await typed(copy.match.postal).inputValue(), await chosen(start)], [copy.services.kitchen, "M5V", true]);
+      await close(page).click();
+      await isAt(page, "AskTab", ["Ask"]);
+
+      await presses(page, text.restart);
+      const again = [text.restart, text.askType, ...Object.values(copy.serviceShort)];
+      assert.deepEqual((await lines(page)).slice(-again.length), again);
     }],
 
     ["another account begins a new conversation, without what was typed or is on its way", async ({ page, people, assistant, shot }) => {

@@ -115,6 +115,13 @@ test("what is pressed is tall enough with small text too", () => {
   assert.deepEqual(["field", "suggestion"].map((name) => least("src/screens/ask.js", name)), [50, 44]);
 });
 
+// Ask's field grows by the line and so has styles of its own.
+test("the field of Ask has the border of a form's fields", () => {
+  const border = (file, name) => read(file).match(new RegExp(`^  ${name}: \\{[^}]*`, "m"))[0].match(/\bborder\w+: [\w.]+/g);
+  assert.deepEqual(border("src/fields.js", "input"), ["borderWidth: 1", "borderColor: colors.field", "borderRadius: radius.md"]);
+  assert.deepEqual(border("src/screens/ask.js", "field"), border("src/fields.js", "input"));
+});
+
 // How far a page's words stand from its sides goes by the width of the phone (usePageMargin in
 // src/ui.js). With a number of its own, a page or a part that reaches from side to side is
 // right on one width and wrong on the others.
