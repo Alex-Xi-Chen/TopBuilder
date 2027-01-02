@@ -207,17 +207,28 @@ module.exports = {
     }],
 
     // Only iOS does this, so the page is told of it: that it begins at -138, beneath the bar with
-    // its large title, and then where it has come to rest (see Screen in src/ui.js).
-    ["a page that iOS leaves half a point below its top is put there, any other stays", async ({ page }) => {
+    // its large title, and then where it has come to rest (see Screen in src/ui.js). What the app
+    // itself has moved rests in the same way: if it followed that too it would never end.
+    ["a page that an iPad leaves half a point below its top is put there, any other stays", async ({ page }) => {
       const tell = async (event, y) => (await scrollView(onHome(page))).evaluate(({ props }, [name, to]) => props[name]?.({ nativeEvent: { contentOffset: { x: 0, y: to } } }), [event, y]);
       await page.reload();
       await says(page, home.lead, match, noList, general, tour);
       await tell("onScroll", -138);
-      for (const [rests, place] of [[-137.5, 0], [-137, 40], [-198, 40], [0, 40]]) {
+      const comesToRest = async (y, place, what, byAFinger = true) => {
         await scrollTo(onHome(page), 40);
-        await tell("onMomentumScrollEnd", rests);
+        if (byAFinger) for (const event of ["onScrollBeginDrag", "onScrollEndDrag"]) await tell(event, y);
+        await tell("onMomentumScrollEnd", y);
         await rest(page);
-        assert.equal(await offset(onHome(page)), place, `told that it rests at ${rests}`);
+        assert.equal(await offset(onHome(page)), place, `${what} at ${y}`);
+      };
+      await comesToRest(-137.5, 40, "an iPhone's page");
+      await page.evaluate(() => Object.defineProperty(Object.prototype, "isPad", { configurable: true, value: true }));
+      try {
+        await comesToRest(-137.5, 0, "an iPad's page");
+        await comesToRest(-137.5, 40, "one that the app has moved", false);
+        for (const y of [-137, -198, 0]) await comesToRest(y, 40, "an iPad's page");
+      } finally {
+        await page.evaluate(() => delete Object.prototype.isPad);
       }
     }],
 

@@ -282,7 +282,8 @@ final class SwipeTests: XCTestCase {
   }
 
   // Help has its search in the bar as well, but only ever a small title. What it finds begins
-  // as far beneath the field as it does from the page's top, also where that was scrolled.
+  // as far beneath the field as it does from the page's top, also where that was scrolled. After
+  // the search the page stands at its top.
   @MainActor
   func testHelpsSearchBeginsAtTheTop() throws {
     let app = start()
@@ -293,10 +294,11 @@ final class SwipeTests: XCTestCase {
     let first = app.buttons["What is TopBuilder?"].firstMatch
     let found = app.buttons["What do you review?"].firstMatch
     let cancel = app.navigationBars.buttons.matching(NSPredicate(format: "label IN {'Cancel', 'Close', 'close'}")).firstMatch
+    XCTAssertTrue(first.waitForExistence(timeout: 15), "Help does not show its questions")
+    sleep(1) // here and below: until nothing moves any more
+    let atFirst = first.frame
     var gaps: [CGFloat] = []
     for scrolled in [false, true] {
-      XCTAssertTrue(first.waitForExistence(timeout: 15), "Help does not show its questions")
-      sleep(1) // here and below: until nothing moves any more
       if scrolled {
         page.swipeUp()
         sleep(1)
@@ -310,6 +312,9 @@ final class SwipeTests: XCTestCase {
       if scrolled { try takePicture("help-found-from-below") }
       app.buttons["Clear text"].firstMatch.tap()
       if cancel.exists { cancel.tap() }
+      XCTAssertTrue(first.waitForExistence(timeout: 5), "Help does not show its questions again")
+      sleep(1)
+      XCTAssertEqual(first.frame.minY, atFirst.minY, accuracy: 1, "after a search from \(scrolled ? "further down" : "its top") Help does not stand at its top")
     }
     XCTAssertEqual(gaps[1], gaps[0], accuracy: 1, "what was found does not begin where it does from the top")
     XCTAssertLessThan(gaps[0], 100, "what was found does not begin beneath the field")
