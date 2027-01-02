@@ -11,8 +11,8 @@ const { colors } = require("../../src/colors.js");
 const { copy } = require("../../src/web/content.js");
 const { guides } = require("../../src/web/guides.js");
 const {
-  appHolds, appTab, back, bar, close, grounds, inWindows, isAt, left, lines, measure, offset, on, rest, says, scrollTo, signIn, signOut, toast, toAssistant, typeChosen,
-  until, withTextSize,
+  appHolds, appTab, back, bar, brokenWords, close, grounds, icons, inWindows, isAt, left, lines, measure, offset, on, rest, rgb, says, scrollTo, signIn, signOut, toast, toAssistant,
+  typeChosen, until, withTextSize,
 } = require("./page.cjs");
 
 const text = copy.assistant;
@@ -22,7 +22,7 @@ const permits = "Do I need a permit to finish my basement?";
 const titleOf = (id) => guides.find((guide) => guide.id === id).title;
 const fromGuide = text.fromGuide(titleOf("permit-timeline"));
 // What the page says as the conversation begins, line by line.
-const begins = [NOTE, MODEL, text.intro, ...text.starters];
+const begins = [MODEL, text.intro, ...text.starters, NOTE];
 // An answer that arrives in many pieces and is longer than a screen.
 const long = (name) => ({ text: `${name}: ${Array.from({ length: 150 }, (_, n) => `word ${n}`).join(", ")}.`, sources: [] });
 
@@ -30,9 +30,22 @@ const ask = (page) => on(page, "Ask");
 const form = (page) => on(page, "RequestProject");
 const field = (page) => ask(page).getByRole("textbox", { name: text.placeholder, exact: true });
 const sendButton = (page) => ask(page).getByRole("button", { name: text.send, exact: true });
+// A suggestion, a row under an answer, by what VoiceOver says of it, or any other button.
 const button = (page, name) => ask(page).getByRole("button", { name, exact: true }).last();
-const link = (page, name) => ask(page).getByRole("link", { name, exact: true }).last();
 const said = (page, words) => ask(page).getByText(words, { exact: true }).last();
+// At the page's foot: the capsule with the field and the button to send, in which that is a
+// circle, and the line beneath it.
+const capsule = (page) => field(page).locator("..");
+const circle = (page) => sendButton(page).locator(":scope > div");
+const line = (page) => said(page, NOTE);
+const ends = ({ y, height }) => y + height;
+// The points between the capsule and that line, and between the line and what it stands on: the
+// keyboard, if it is told where that begins, or else the end of the page, at the tab bar or with
+// the sheet.
+async function gaps(page, foot) {
+  const [around, note, whole] = await Promise.all([capsule(page), line(page), ask(page)].map((part) => part.boundingBox()));
+  return [note.y - ends(around), (foot ?? ends(whole)) - ends(note)].map(Math.round);
+}
 const writing = (page) => ask(page).getByLabel(text.typing, { exact: true });
 // What VoiceOver was told from now on.
 const told = (page) => page.evaluate(() => globalThis.__app.said().splice(0));
@@ -106,6 +119,12 @@ async function watching(page) {
       return seen;
     });
 }
+// How a part is drawn: what it is filled with, how round its corners are, how wide its edge is.
+const look = (part) =>
+  part.evaluate((element) => {
+    const { backgroundColor, borderRadius, borderWidth } = getComputedStyle(element);
+    return [backgroundColor, borderRadius, borderWidth];
+  });
 // Until the end of the conversation is in sight, and stays there.
 async function isAtEnd(page) {
   await until(async () => (await left(ask(page))) < 2, { timeout: 5000, what: "the end of the conversation" });
@@ -188,18 +207,65 @@ module.exports = {
       assert.deepEqual(assistant.received.slice(before), [{ path: "/chat", body: { messages: [{ role: "user", content: "How long does a kitchen take?" }] } }]);
       await isAtEnd(page);
       await field(page).fill("");
-      const links = ["permit-timeline", "kitchen-layout"].map((id) => text.readGuide(titleOf(id)));
-      await says(page, NOTE, MODEL, text.intro, "How long does a kitchen take?", whole.text, links, text.starters[0]);
+      const named = ["permit-timeline", "kitchen-layout"].map(titleOf);
+      await says(page, MODEL, text.intro, "How long does a kitchen take?", whole.text, named, text.starters[0], NOTE);
       await shot("answer");
 
       const at = await offset(ask(page));
-      await link(page, links[1]).click();
+      await button(page, text.readGuide(named[1])).click();
       await isAt(page, "AskTab", ["Ask", "Guide"]);
-      await on(page, "Guide").getByRole("heading", { name: titleOf("kitchen-layout"), exact: true }).waitFor();
+      await on(page, "Guide").getByRole("heading", { name: named[1], exact: true }).waitFor();
       await back(page).click();
       await isAt(page, "AskTab", ["Ask"]);
       await said(page, whole.text).waitFor();
       assert.equal(await offset(ask(page)), at, "the conversation is where it was left");
+    }],
+
+    ["what is said, what could be said and the button to send have the app's look, also while they are pressed", async ({ page, assistant, shot }) => {
+      await anew(page);
+      const pressed = async (part, color) => {
+        const { x, y, width, height } = await part.boundingBox();
+        await page.mouse.move(x + width / 2, y + height / 2);
+        await page.mouse.down();
+        try {
+          await until(async () => (await look(part))[0] === rgb(color), { timeout: 3000, what: "the colour of what is pressed" });
+        } finally {
+          await page.mouse.up();
+        }
+      };
+      // A suggestion looks like the app's second buttons.
+      const suggestion = button(page, text.starters[3]);
+      assert.deepEqual(await look(suggestion), [rgb(colors.sheet2), "22px", "0px"]);
+      await pressed(suggestion, colors.line2);
+      await button(page, text.starters[0]).waitFor();
+      await answered(page);
+
+      // A message has round corners and no edge, its words stand 16 points from its sides, and it
+      // takes nine tenths of the line at most.
+      const question = "How long does a kitchen take if the walls stay where they are, and only the cabinets and the counters are new?";
+      await asks(page, assistant, question, { text: "A short answer.", sources: [] });
+      const lineWide = (await said(page, MODEL).boundingBox()).width;
+      for (const [words, color, isLong] of [[text.intro, colors.paper, true], [question, colors.ink, true], ["A short answer.", colors.paper, false]]) {
+        const bubble = said(page, words).locator("..");
+        assert.deepEqual(await look(bubble), [rgb(color), "18px", "0px"], words);
+        const [around, inside] = [await bubble.boundingBox(), await said(page, words).boundingBox()];
+        assert.deepEqual([inside.x - around.x, around.width - inside.width].map(Math.round), [16, 32], words);
+        assert.ok(isLong ? Math.abs(around.width - 0.9 * lineWide) < 1 : around.width < lineWide / 2, `"${words}" is ${around.width} points wide`);
+      }
+
+      // The circle turns orange as soon as there is something to send, and grows with the text.
+      const sends = async () => [await look(circle(page)), (await circle(page).boundingBox()).width, await icons(sendButton(page))];
+      const arrow = (size, color) => [{ name: "arrow-up", size, color: rgb(color) }];
+      assert.deepEqual(await sends(), [[rgb(colors.sheet2), "16px", "0px"], 32, arrow(20, colors.ink3)]);
+      await field(page).fill("Is that a long time?");
+      assert.deepEqual(await sends(), [[rgb(colors.brand), "16px", "0px"], 32, arrow(20, colors.ink)]);
+      await shot("something-to-send");
+      await withTextSize(page, 2, async () => {
+        assert.deepEqual(await sends(), [[rgb(colors.brand), "20px", "0px"], 40, arrow(25, colors.ink)]);
+      });
+      assistant.next("/chat", { text: "Another short answer.", sources: [] });
+      await pressed(circle(page), colors.brandDeep);
+      await said(page, "Another short answer.").waitFor();
     }],
 
     ["left and opened again, the answer is there and the unsent text too", async ({ page, assistant, shot }) => {
@@ -267,7 +333,7 @@ module.exports = {
       // Under a guide, nobody sees it.
       const go = assistant.next("/chat", "hold");
       await say(page, "A fourth question?");
-      await link(page, text.readGuide(titleOf("permit-timeline"))).click();
+      await button(page, text.readGuide(titleOf("permit-timeline"))).click();
       await isAt(page, "AskTab", ["Ask", "Guide"]);
       go();
       await until(() => appHolds(page, "This is its last sentence."), { what: "the answer beneath the guide" });
@@ -409,24 +475,50 @@ module.exports = {
       // The phone answers the first two by itself: it has the checklists, and the way to the team.
       await asks(page, assistant, "kitchen remodel");
       await asks(page, assistant, "How can I reach you?");
-      await asks(page, assistant, permits, { text: "For most of it, yes. Three things come first:\n\n- The drawings\n- The permit\n- A contractor: press Get matched at the top.", sources: ["permit-timeline"] });
+      await asks(page, assistant, permits, { text: "For most of it, yes. Three things come first:\n\n- The drawings\n- The permit\n- A contractor: press Get matched at the top.", sources: ["permit-timeline", "basement-moisture"] });
       await isAtEnd(page);
       // A list's lines stand beside their dots.
       const list = await lines(page);
       assert.deepEqual(list.slice(list.indexOf("•"), list.lastIndexOf("•") + 2), ["•", "The drawings", "•", "The permit", "•", "A contractor: press Get matched at the top."]);
       await shot("links");
+      // What VoiceOver says of each and what opens, by how it is called in the app.
       const links = [
         [text.readGuide(titleOf("permit-timeline")), "Guide"],
         [text.openChecklist("kitchen"), "Checklist"],
         [text.contact, "Contact"],
         [copy.nav.match, "RequestProject"],
       ];
+      // They are rows, and a guide's shows its title, as everywhere in the app. The sign that a page
+      // slides in stands in those that lead to one, and not in those that lead to a form. Three are
+      // the most there can be under one answer: they are one group, as wide as the page's other parts.
+      async function areRows() {
+        for (const [name, opens] of links) {
+          const row = button(page, name);
+          assert.equal((await row.innerText()).split("\n")[0], name === links[0][0] ? titleOf("permit-timeline") : name);
+          assert.deepEqual((await icons(row)).map((icon) => icon.name), ["Guide", "Checklist"].includes(opens) ? ["chevron-forward"] : [], name);
+        }
+        const three = [links[0][0], text.readGuide(titleOf("basement-moisture")), links[3][0]];
+        const [beside, ...rows] = await Promise.all([said(page, MODEL), ...three.map((name) => button(page, name))].map((part) => part.boundingBox()));
+        for (const [index, { x, y, width }] of rows.entries()) {
+          assert.ok(Math.abs(x - beside.x) <= 1 && Math.abs(width - beside.width) <= 2, `${three[index]}: from ${x}, ${width} wide`);
+          const above = rows[index - 1];
+          if (above) assert.ok(Math.abs(y - above.y - above.height) <= 1, `${three[index]} stands right below the one before it`);
+        }
+      }
+      await areRows();
+      await withTextSize(page, 2, () =>
+        inWindows(page, [390, 320], async (width) => {
+          // (In a window of 320 points one part of the team's address is longer than a message is wide.)
+          assert.deepEqual(await brokenWords(ask(page)), width === 320 ? ["topbuilderhome."] : []);
+          await button(page, copy.nav.match).scrollIntoViewIfNeeded();
+          await shot(`links-large-${width}`);
+        }, { 320: 568 }));
       // In the tab: on top of the conversation, or in the sheet over it. And back to where it was.
       for (const [name, opens] of links) {
-        await link(page, name).scrollIntoViewIfNeeded();
+        await button(page, name).scrollIntoViewIfNeeded();
         await rest(page);
         const at = await offset(ask(page));
-        await link(page, name).click();
+        await button(page, name).click();
         if (["Guide", "Checklist"].includes(opens)) {
           await isAt(page, "AskTab", ["Ask", opens]);
           await back(page).click();
@@ -443,7 +535,8 @@ module.exports = {
         await appTab(page, "Home").click();
         await openInSheet(page);
         await isAt(page, "HomeTab", ["Home"], ["RequestProject", "Ask"]);
-        await link(page, name).click();
+        if (name === links[0][0]) await areRows();
+        await button(page, name).click();
         if (["Guide", "Checklist"].includes(opens)) {
           await isAt(page, "HomeTab", ["Home", opens]);
           await back(page).click();
@@ -454,7 +547,7 @@ module.exports = {
         if (opens === "Contact") {
           await back(page).click();
           await isAt(page, "HomeTab", ["Home"], ["RequestProject", "Ask"]);
-          await link(page, name).waitFor();
+          await button(page, name).waitFor();
         }
         await close(page).click();
         await isAt(page, "HomeTab", ["Home"]);
@@ -490,10 +583,12 @@ module.exports = {
       await say(page, "New cabinets and a longer counter at 12 Elm Street");
       await button(page, text.useDraft).waitFor();
       assert.equal(assistant.received.length, before + 1);
-      const ready = ["Here is the request as I would send it. Check it over; you can change any of it in the form.", "Project", "Kitchen remodel", "Postal code", "M4K", "Start", "As soon as possible", "Budget", "$25,000 to $75,000", "New cabinets and a longer counter at 12 Elm Street.", "Use this request", "Start over"];
+      const ready = ["Here is the request as I would send it. Check it over; you can change any of it in the form.", "Project", "Kitchen remodel", "Postal code", "M4K", "Start", "As soon as possible", "Budget", "$25,000 to $75,000", "New cabinets and a longer counter at 12 Elm Street.", "Use this request", "Start over", NOTE];
       assert.deepEqual((await lines(page)).slice(-ready.length), ready);
       await isAtEnd(page);
       await shot("request-ready");
+      await withTextSize(page, 2, () => inWindows(page, [390, 320], async () => assert.deepEqual(await brokenWords(ask(page)), [])));
+      await isAtEnd(page);
 
       // In the form, which knows how to reach the person by itself, and the conversation says so.
       await button(page, text.useDraft).click();
@@ -544,6 +639,13 @@ module.exports = {
       for (const name of [text.starters[0], "Kitchen", text.skip, start, budget]) await presses(page, name);
       await field(page).fill("New cabinets and a longer counter");
       await sendButton(page).click();
+      // The last row of what it has put together, one line of words, is as high as the others.
+      const rows = await said(page, "New cabinets and a longer counter.").evaluate((words, first) => {
+        let row = words;
+        while (!row.parentElement.textContent.startsWith(first)) row = row.parentElement;
+        return [...row.parentElement.children].map((part) => part.getBoundingClientRect().height).filter((height) => height > 1);
+      }, text.draftLabels.service);
+      assert.deepEqual(rows.map(Math.round), Array(5).fill(52));
       await button(page, text.useDraft).click();
       await isAt(page, "AskTab", ["Ask"], ["RequestProject"]);
       assert.deepEqual([await typed(copy.match.description).inputValue(), await chosen(budget)], ["New cabinets and a longer counter.", true]);
@@ -567,7 +669,7 @@ module.exports = {
       await answered(page);
       assert.equal(await button(page, text.restart).isDisabled(), false);
       await presses(page, text.restart);
-      const again = [text.restart, text.askType, ...Object.values(copy.serviceShort)];
+      const again = [text.restart, text.askType, ...Object.values(copy.serviceShort), NOTE];
       assert.deepEqual((await lines(page)).slice(-again.length), again);
     }],
 
@@ -631,25 +733,26 @@ module.exports = {
       assert.equal(await ask(page).getByText(text.offline, { exact: true }).count(), 0);
     }],
 
-    ["the line about AI answers stays below the bar while the conversation moves, in the tab and in the sheet", async ({ page, assistant, shot }) => {
+    ["the line about AI answers stands under the field while the conversation moves, in the tab and in the sheet, with the keyboard and without it", async ({ page, assistant, shot }) => {
       await anew(page);
       await asks(page, assistant, "A first question?", long("The first answer"));
       await asks(page, assistant, "A second question?", long("The second answer"));
-      const line = () => said(page, NOTE);
-      // Right below the bar, whole, and nothing lies over it.
-      async function stands() {
-        const [{ bar: top }, box, { width }] = [await measure(page), await line().boundingBox(), page.viewportSize()];
-        assert.ok(box.y >= top && box.y <= top + 16, `it stands at ${box.y}, the bar ends at ${top}`);
-        assert.ok(box.x >= 0 && box.x + box.width <= width, "from side to side it is whole");
-        const seen = await line().evaluate((element) => {
-          const { x, y, width: wide, height } = element.getBoundingClientRect();
-          return [0.1, 0.5, 0.9].every((part) => element.contains(document.elementFromPoint(x + wide / 2, y + height * part)));
+      // Right below the capsule, in the middle of the page, whole, and nothing lies over it. Right
+      // below it is the tab bar, the end of the sheet, or the keyboard.
+      async function stands(foot) {
+        assert.deepEqual(await gaps(page, foot), [6, 8]);
+        const { x, width, seen, align } = await line(page).evaluate((element) => {
+          const { x, y, width, height } = element.getBoundingClientRect();
+          const seen = [0.1, 0.5, 0.9].every((part) => element.contains(document.elementFromPoint(x + width / 2, y + height * part)));
+          return { x, width, seen, align: getComputedStyle(element).textAlign };
         });
-        assert.ok(seen, "in front of the conversation");
-        return box;
+        assert.ok(x >= 16 && Math.abs(2 * x + width - page.viewportSize().width) < 1 && align === "center", `from ${x}, ${width} wide, ${align}`);
+        assert.ok(seen, "nothing lies over it");
+        return line(page).boundingBox();
       }
       for (const open of [openTab, openInSheet]) {
         await open(page);
+        const where = open === openTab ? "tab" : "sheet";
         const place = await stands();
         const far = (await offset(ask(page))) + (await left(ask(page)));
         assert.ok(far > 600, "the conversation is long");
@@ -658,17 +761,37 @@ module.exports = {
           assert.deepEqual(await stands(), place, `after ${y} points`);
         }
         await scrollTo(ask(page), 300);
-        await shot(open === openTab ? "line-in-the-tab" : "line-in-the-sheet");
-        // It grows with the phone's text size, up to 1.4 times; the note beneath it grows with the rest.
+        await shot(`line-in-the-${where}`);
+        // While somebody types it stands there as well, which is when personal details are typed. And
+        // who cannot see it hears it with the field.
+        assert.equal(await field(page).evaluate((input) => __given(input).accessibilityHint), NOTE);
+        await field(page).fill("My name is");
+        await keyboard(page, 260);
+        try {
+          await stands(page.viewportSize().height - 260);
+          await shot(`line-in-the-${where}-typing`);
+        } finally {
+          await keyboard(page, 0);
+        }
+        // It grows with the phone's text size, up to 1.4 times; the note that begins the
+        // conversation grows with the rest.
         await withTextSize(page, 2, async () => {
           const size = (words) => said(page, words).evaluate((element) => parseFloat(getComputedStyle(element).fontSize));
           assert.deepEqual([await size(NOTE), await size(MODEL)].map((points) => Math.round(points * 10) / 10), [18.2, 26]);
           await inWindows(page, [390, 320], async (width) => {
             await stands();
             await scrollTo(ask(page), 0);
-            await shot(`${open === openTab ? "tab" : "sheet"}-large-${width}`);
+            await shot(`${where}-large-${width}`);
+            await keyboard(page, 216);
+            try {
+              await stands(page.viewportSize().height - 216);
+              await shot(`${where}-large-${width}-typing`);
+            } finally {
+              await keyboard(page, 0);
+            }
           }, { 320: 568 });
         });
+        await field(page).fill("");
       }
       await close(page).click();
     }],
@@ -676,19 +799,23 @@ module.exports = {
     ["the last message can be read above the input", async ({ page, assistant, shot }) => {
       await anew(page);
       await asks(page, assistant, "A first question?", long("The first answer"));
-      // The field and the button to send stand on what is at the foot: the tab bar, the end of the
-      // sheet, or the keyboard, and above them, whole, the last thing in the conversation.
+      // The capsule with the field and the line beneath it stand on what is at the foot: the tab
+      // bar, the end of the sheet, or the keyboard, and above them, whole, the last thing in the
+      // conversation. In the capsule, which is as wide as the messages have room, the field takes all
+      // that the button to send leaves it, and that stands at the lower right end.
       async function stand(foot) {
         await isAtEnd(page);
-        const [input, send, last] = await Promise.all([field(page), sendButton(page), button(page, text.starters[0])].map((part) => part.boundingBox()));
-        const end = foot ?? (await measure(page)).tabs;
-        const gap = end - (input.y + input.height);
-        assert.ok(gap >= 6 && gap <= 16, `between the field and what it stands on there are ${gap} points`);
-        assert.ok(Math.min(input.height, send.height, send.width) >= 44, "both are large enough to be touched");
-        const { width } = page.viewportSize();
-        assert.ok(send.y >= input.y && send.y + send.height <= input.y + input.height && send.x >= input.x + input.width && send.x + send.width <= width - 16, "the button stands beside the field");
+        assert.deepEqual(await gaps(page, foot), [6, 8]);
+        const parts = [capsule(page), field(page), sendButton(page), said(page, MODEL), button(page, text.starters[0])];
+        const [around, input, send, room, last] = await Promise.all(parts.map((part) => part.boundingBox()));
+        assert.deepEqual([around.x, around.width], [room.x, room.width], "as wide as the messages have room");
+        assert.equal(around.height, 46, "with one line");
+        const inside = (part) => [part.x - around.x, part.y - around.y, around.x + around.width - part.x - part.width, ends(around) - ends(part)];
+        assert.deepEqual(inside(input), [1, 1, 45, 1], "the field's edges in the capsule");
+        assert.deepEqual(inside(send), [around.width - 45, 1, 1, 1], "the edges of the button to send");
+        assert.ok(Math.min(send.height, send.width) >= 44, "it is large enough to be touched");
         const { bar: top } = await measure(page);
-        assert.ok(last.y > top && last.y + last.height <= input.y, `the last thing ends at ${last.y + last.height}, the field begins at ${input.y}`);
+        assert.ok(last.y > top && ends(last) <= around.y - 8, `the last thing ends at ${ends(last)}, the capsule begins at ${around.y}`);
       }
       const sizes = { 320: 568, 820: 1180 };
       for (const open of [openTab, openInSheet]) {

@@ -66,7 +66,7 @@ export const texts = {
     from: (service) => `From the TopBuilder checklists: https://topbuilderhome.com/#checklists/${service}`,
   },
   ask: {
-    // The website's note in two parts: the line that always stands below the bar, and what the
+    // The website's note in two parts: the line that always stands under the field, and what the
     // conversation begins with.
     note: "AI answers can be wrong. Leave out personal details.",
     model: "An AI model writes these answers from our guides.",

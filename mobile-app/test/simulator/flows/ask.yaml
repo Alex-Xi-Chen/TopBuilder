@@ -1,7 +1,8 @@
 # Ask, in its tab and in the request's sheet: a question, its answer with what stands under
-# it, and the field, which stands right on the keyboard while that is open, and else on the
-# tabs or at the foot of the sheet. A finger that drags the conversation closes the keyboard.
-# (To the point all this is measured in ../swipe/, and there an iPad lies on its side too.)
+# it, and the field with the line about the answers beneath it. They stand right on the keyboard
+# while that is open, and else on the tabs or at the foot of the sheet. A finger that drags the
+# conversation closes the keyboard. (To the point all this is measured in ../swipe/, and there
+# an iPad lies on its side too.)
 appId: com.topbuilderhome.app
 ---
 - runFlow: parts/start.yaml
@@ -19,7 +20,7 @@ appId: com.topbuilderhome.app
       FIELD: Ask about your renovation
       TEXT: How long does a kitchen take?
 - pressKey: Enter
-- extendedWaitUntil: # the link to the guide that the stand-in names for this question
+- extendedWaitUntil: # the row of the guide that the stand-in names for this question, as it is spoken
     visible: "Read: How long a kitchen remodel really takes"
     timeout: 30000
 - assertVisible: "This is a test answer.*"

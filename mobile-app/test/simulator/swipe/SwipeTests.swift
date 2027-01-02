@@ -332,6 +332,10 @@ final class SwipeTests: XCTestCase {
     XCTAssertLessThan(gaps[0], 100, "what was found does not begin beneath the field")
   }
 
+  // So much stands between Ask's field and the foot of its page: the edge of the capsule around
+  // it, 6 points, the line about AI answers, which is 18 points high, and 8 more.
+  let beneathAsksField: CGFloat = 1 + 6 + 18 + 8
+
   // An answer comes while the keyboard is still open, and so does the request that is put
   // together by questions, as the last of them is answered in writing. What stands under
   // either, a guide to read or the button that fills in the form, is pressed right then. The
@@ -368,7 +372,7 @@ final class SwipeTests: XCTestCase {
       try needs(page.waitForExistence(timeout: 15), "\(after) Ask is not there again")
       sleep(2)
       XCTAssertFalse(keyboard.exists, "\(after) the keyboard is open again")
-      XCTAssertEqual(tab.frame.minY - field.frame.maxY, 9, accuracy: 1, "\(after) the field does not stand on the tabs")
+      XCTAssertEqual(tab.frame.minY - field.frame.maxY, beneathAsksField, accuracy: 1, "\(after) the field does not stand on the tabs")
     }
 
     tab.tap()
@@ -426,15 +430,16 @@ final class SwipeTests: XCTestCase {
     // (The page is no more than a frame here: what it holds lies beside it for XCTest.)
     let page = app.descendants(matching: .any)["screen-Ask"].firstMatch
     let field = app.textViews.firstMatch
+    let line = app.staticTexts["AI answers can be wrong. Leave out personal details."].firstMatch
     let keyboard = app.keyboards.firstMatch
     let key = keyboard.buttons.matching(NSPredicate(format: "label ==[c] 'send'")).firstMatch
 
     @MainActor func note(_ what: String) { measured.append("after \(Int(Date().timeIntervalSince(began))) s, \(what)") }
 
-    // Between the field and what it stands on there are 9 points, its border one of them. The
-    // keyboard's frame begins at its keys. What it proposes stands in a bar above them, 44
-    // points high, or 55 on an iPad, and the field stands on that bar: nearer to the keys it
-    // would go on beneath it. (A sheet in the middle, one that is narrower than the screen,
+    // Between the field and what it stands on there is the line about AI answers, whole, 8 points
+    // above that. The keyboard's frame begins at its keys. What it proposes stands in a bar above
+    // them, 44 points high, or 55 on an iPad, and the line stands on that bar: nearer to the keys
+    // it would go on beneath it. (A sheet in the middle, one that is narrower than the screen,
     // leaves 5 more, see SheetScreen.)
     let proposals: CGFloat = isPad ? 55 : 44
     @MainActor func stands(_ place: String, on foot: CGFloat) {
@@ -445,7 +450,9 @@ final class SwipeTests: XCTestCase {
       note("\(place): \(gap) from the field at \(field.frame) to \(typing ? "the keys" : "its foot") at \(end), page \(page.frame), screen \(app.frame)")
       let more: CGFloat = page.frame.width < app.frame.width ? 5 : 0
       let between = typing ? proposals + more : 0
-      XCTAssertEqual(gap, between + 9, accuracy: 1, "\(place) the field does not stand on \(typing ? "what the keyboard proposes" : "its foot")")
+      let what = typing ? "what the keyboard proposes" : "its foot"
+      XCTAssertEqual(gap, between + beneathAsksField, accuracy: 1, "\(place) the field does not stand on \(what)")
+      XCTAssertEqual(end - between - line.frame.maxY, 8, accuracy: 1, "\(place) the line about AI answers at \(line.frame) does not stand on \(what)")
     }
     // Presses the field behind what is in it. (XCTest's own `tap()` leaves the caret before the
     // first letter.)
@@ -481,11 +488,18 @@ final class SwipeTests: XCTestCase {
     key.tap()
     let last = app.buttons["Help me describe my project"].firstMatch
     try needs(last.waitForExistence(timeout: 30), "the answer does not come")
-    let line = field.frame.height
+    let oneLine = field.frame.height
     let question = "And how long if the walls stay where they are, and only the cabinets, the counters and the sink are new?"
     field.typeText(question)
     stands("in the tab, with a long text", on: 0)
-    XCTAssertGreaterThan(field.frame.height, line + 15, "it does not grow")
+    XCTAssertGreaterThan(field.frame.height, oneLine + 15, "it does not grow")
+    // The button to send stays beside its last line, at the lower end of the capsule.
+    // (The keyboard's own key may be called so as well.)
+    let keys = keyboard.frame.minY
+    let button = app.buttons.matching(NSPredicate(format: "label == 'Send'")).allElementsBoundByIndex.map { $0.frame }.first { $0.maxY <= keys } ?? .zero
+    XCTAssertEqual(button.maxY, field.frame.maxY, accuracy: 1, "the button to send, at \(button), does not stand at the lower end of the field, at \(field.frame)")
+    XCTAssertEqual(button.minX, field.frame.maxX, accuracy: 1, "the button to send, at \(button), does not stand beside the field, at \(field.frame)")
+    XCTAssertGreaterThanOrEqual(min(button.width, button.height), 43.9, "the button to send is too small to be touched")
     let room = field.frame.minY - last.frame.maxY
     XCTAssertGreaterThanOrEqual(room, 24, "the end of the conversation is not in sight")
     if !isPad { XCTAssertLessThanOrEqual(room, 27, "there is a gap between it and the field") }
@@ -527,12 +541,12 @@ final class SwipeTests: XCTestCase {
     XCTAssertEqual(field.value as? String, question + "x", "\(again) one goes on somewhere else")
     key.tap()
     stands("in the sheet, sent", on: 0)
-    XCTAssertEqual(field.frame.height, line, accuracy: 1, "in the sheet the empty field is as tall as what was sent")
+    XCTAssertEqual(field.frame.height, oneLine, accuracy: 1, "in the sheet the empty field is as tall as what was sent")
     app.buttons["Close"].firstMatch.tap()
     tab.tap()
     try needs(page.waitForExistence(timeout: 15), "Ask does not open from Home")
     stands("in the tab, after the sheet", on: tab.frame.minY)
-    XCTAssertEqual(field.frame.height, line, accuracy: 1, "in the tab the empty field is as tall as what was sent in the sheet")
+    XCTAssertEqual(field.frame.height, oneLine, accuracy: 1, "in the tab the empty field is as tall as what was sent in the sheet")
     if isPad {
       try opens("in the tab, on its side")
       stands("in the tab, on its side, typing", on: 0)

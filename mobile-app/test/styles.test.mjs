@@ -112,14 +112,16 @@ test("what is pressed is tall enough with small text too", () => {
   assert.deepEqual(Object.fromEntries(["button", "buttonSmall", "linkAlone", "row"].map((name) => [name, least("src/ui.js", name)])), { button: 50, buttonSmall: 44, linkAlone: 44, row: 52 });
   assert.deepEqual(Object.fromEntries(["input", "tick", "tickRow"].map((name) => [name, least("src/fields.js", name)])), { input: 50, tick: 44, tickRow: 52 });
   assert.deepEqual([least("src/screens/home.js", "match"), least("src/screens/tour.js", "card")], [64, 52], "the orange block, and the way into the tour");
-  assert.deepEqual(["field", "suggestion"].map((name) => least("src/screens/ask.js", name)), [50, 44]);
+  assert.deepEqual(["field", "suggestion"].map((name) => least("src/screens/ask.js", name)), [44, 44]);
 });
 
-// Ask's field grows by the line and so has styles of its own.
-test("the field of Ask has the border of a form's fields", () => {
-  const border = (file, name) => read(file).match(new RegExp(`^  ${name}: \\{[^}]*`, "m"))[0].match(/\bborder\w+: [\w.]+/g);
-  assert.deepEqual(border("src/fields.js", "input"), ["borderWidth: 1", "borderColor: colors.field", "borderRadius: radius.md"]);
-  assert.deepEqual(border("src/screens/ask.js", "field"), border("src/fields.js", "input"));
+// Ask's field and the button to send stand in one capsule. Its edge is that of a field, in its
+// width and its colour, and the field in it has none of its own.
+test("the capsule around Ask's field has the edge of a form's fields", () => {
+  const edge = (file, name) => read(file).match(new RegExp(`^  ${name}: \\{[^}]*`, "m"))[0].match(/\bborder\w*(?:Width|Color): [\w.]+/g);
+  assert.deepEqual(edge("src/fields.js", "input"), ["borderWidth: 1", "borderColor: colors.field"]);
+  assert.deepEqual(edge("src/screens/ask.js", "capsule"), edge("src/fields.js", "input"));
+  assert.equal(edge("src/screens/ask.js", "field"), null);
 });
 
 // How far a page's words stand from its sides goes by the width of the phone (usePageMargin in

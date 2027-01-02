@@ -328,7 +328,7 @@ module.exports = {
       await arrives(page, "Guides", ["whole-home-budget"], ["RequestProject", "Ask"]);
       await askAssistant(page, assistant, "And a test question about permits?", { text: "A test answer with a guide.", sources: ["permit-timeline"] });
       await shot("assistant-in-the-sheet");
-      await on(page, "Ask").getByRole("link", { name: copy.assistant.readGuide(titleOf("permit-timeline")), exact: true }).last().click();
+      await on(page, "Ask").getByRole("button", { name: copy.assistant.readGuide(titleOf("permit-timeline")), exact: true }).last().click();
 
       await arrives(page, "Guides", ["whole-home-budget", "permit-timeline"]);
       assert.equal(await close(page).count(), 0, "the sheet is gone");

@@ -13,23 +13,20 @@ import { createFollowing } from "../following";
 import { labelIn } from "../format";
 import { useFootRoom } from "../keyboard";
 import { open } from "../nav/open";
+import { fromWebsite } from "../nav/routes";
 import { conversation, messages } from "../stores";
 import { useStore } from "../stores/use-store";
 import { useTextSize } from "../text-size";
-import { colors, LARGE_TEXT_SCALE, markSize, radius, type } from "../theme";
-import { Actions, announce, Behind, Button, Group, Icon, LinkText, PAGE_WIDTH, Row, SmallPrint, Text, usePageMargin, WholeWords } from "../ui";
+import { colors, LARGE_TEXT_SCALE, markSize, type, wholeAddress } from "../theme";
+import { Actions, announce, Behind, Button, Group, Icon, PAGE_WIDTH, Row, SmallPrint, Text, useLine, usePageMargin, WholeWords } from "../ui";
 import { copy } from "../web/content";
 
 const words = copy.assistant;
 const phone = Platform.OS !== "web";
 
 export function AskScreen() {
-  const paddingHorizontal = usePageMargin();
   return (
     <View style={styles.page} testID="screen-Ask">
-      <View style={[styles.fixed, { paddingHorizontal }]}>
-        <Text style={styles.fixedWords} maxFontSizeMultiplier={LARGE_TEXT_SCALE}>{texts.ask.note}</Text>
-      </View>
       <Conversation />
       <Writing />
     </View>
@@ -108,6 +105,13 @@ function Conversation() {
   );
 }
 
+// What a reply links to is a row, and a guide's row is its title everywhere in the app: so it goes
+// without the "Read: " in front, which VoiceOver says. One that leads to a form has no chevron, as
+// no screen slides in from it (see Row).
+const READ = words.readGuide("");
+const titleOf = (name) => (name.startsWith(READ) ? name.slice(READ.length) : name);
+const toForm = (target) => ["request", "contact"].includes(fromWebsite(target)?.[0]);
+
 // A message, with what belongs to a reply: why the phone has answered, the request it has put
 // together, where to read more and, under the last one, what could be said next.
 const Message = memo(function Message({ message: { from, text, note, draft, links = [], choices = [] }, last }) {
@@ -117,9 +121,9 @@ const Message = memo(function Message({ message: { from, text, note, draft, link
       {note ? <SmallPrint style={styles.note}>{note}</SmallPrint> : null}
       {draft ? <Draft draft={draft} /> : null}
       {links.length ? (
-        <View style={styles.note}>
-          {links.map(([name, target]) => <LinkText key={name} onPress={() => open.website(target)} style={styles.link}>{name}</LinkText>)}
-        </View>
+        <Group>
+          {links.map(([name, target]) => <Row key={name} title={titleOf(name)} label={name} opens={!toForm(target)} onPress={() => open.website(target)} />)}
+        </Group>
       ) : null}
       {last && choices.length ? (
         <View style={styles.suggestions}>
@@ -163,17 +167,22 @@ function Bubble({ mine, children }) {
     }
   }
   const look = [styles.words, mine && styles.mineWords];
+  // With large text an address in it can be longer than a line of the widest bubble, or than what
+  // a list's dot leaves of that.
+  const fontSize = type.row.fontSize * useTextSize();
+  const room = 0.9 * useLine() - 2 * 16;
+  const beside = room - 8 - fontSize;
   return (
     <View style={[styles.bubble, mine ? styles.mine : styles.theirs]}>
       {blocks.map(({ kind, lines }, index) =>
         kind === "words" ? (
-          <Text key={index} style={look}>{lines.join("\n")}</Text>
+          <Text key={index} accessibilityLabel={lines.join("\n")} style={look}>{wholeAddress(lines.join("\n"), fontSize, room)}</Text>
         ) : (
           <View key={index} style={styles.list}>
             {lines.map((line, at) => (
               <View key={at} style={styles.item}>
                 <Text style={look}>•</Text>
-                <Text style={[look, styles.itemWords]}>{line}</Text>
+                <Text accessibilityLabel={line} style={[look, styles.itemWords]}>{wholeAddress(line, fontSize, beside)}</Text>
               </View>
             ))}
           </View>
@@ -203,7 +212,9 @@ function Draft({ draft: { service, postal, timeline, budget, description } }) {
         <Row title={words.draftLabels.postal} value={postal || words.notGiven} />
         <Row title={words.draftLabels.timeline} value={labelIn(copy.match.timelines, timeline)} />
         <Row title={words.draftLabels.budget} value={labelIn(copy.match.budgets, budget)} />
-        <Text style={styles.description}>{description}</Text>
+        <View style={styles.description}>
+          <Text style={type.row}>{description}</Text>
+        </View>
       </Group>
       <Actions>
         <Button onPress={use}>{words.useDraft}</Button>
@@ -214,8 +225,9 @@ function Draft({ draft: { service, postal, timeline, budget, description } }) {
   );
 }
 
-// The field, and the button to send. They stand on the tab bar, at the foot of the sheet, or
-// on the keyboard.
+// The field and the button to send, in one capsule, and beneath it the line about the answers:
+// always in sight, above all while somebody types, as that is when personal details are typed.
+// They stand on the tab bar, at the foot of the sheet, or on the keyboard.
 function Writing() {
   const input = useStore(conversation.store, (now) => now.input);
   const busy = useStore(conversation.store, (now) => now.busy);
@@ -225,44 +237,55 @@ function Writing() {
   const room = useFootRoom();
   const send = () => conversation.say(conversation.store.get().input);
   const nothing = busy || !input.trim();
+  const circle = Math.min(markSize(32, fontScale), 40); // in a place of 44 points
   // A text that the app itself has changed, as by sending it, leaves the field as tall as the
   // one before: React Native measures it before it knows of the change, and not again. Any
   // other change of the field has it measured anew. So one follows each text, unseen.
   const [measured, setMeasured] = useState(input);
   useLayoutEffect(() => setMeasured(input), [input]);
   return (
-    <View style={styles.foot}>
+    <View>
       <View style={[styles.writing, { paddingHorizontal }]}>
-        {/* On a phone it grows by the line, up to a fifth of the screen, and its Return key
-            sends. (The web build's would be two lines tall, and Return would begin a third.)
-            Its text grows with the phone's up to twice its size: beyond that the words that
-            stand in an empty one would have no room there. Those are its name for iOS then. */}
-        <TextInput
-          value={input}
-          onChangeText={conversation.setInput}
-          placeholder={words.placeholder}
-          placeholderTextColor={colors.ink3}
-          accessibilityLabel={phone && !input ? undefined : words.placeholder}
-          multiline={phone}
-          submitBehavior="submit"
-          blurOnSubmit={false}
-          returnKeyType="send"
-          onSubmitEditing={send}
-          maxLength={600}
-          textAlignVertical="center"
-          maxFontSizeMultiplier={2}
-          style={[styles.field, { maxHeight: height / 5 }, measured !== input && styles.changed]}
-        />
-        <Pressable
-          onPress={send}
-          disabled={nothing}
-          accessibilityRole="button"
-          accessibilityLabel={words.send}
-          accessibilityState={{ disabled: nothing }}
-          style={({ pressed }) => [styles.send, nothing ? styles.sendNothing : pressed && styles.sendPressed]}
-        >
-          <Icon name="arrow-up" size={Math.min(markSize(24, fontScale), 32)} color={nothing ? colors.ink3 : colors.ink} />
-        </Pressable>
+        <View style={styles.capsule}>
+          {/* On a phone it grows by the line, up to a fifth of the screen, and its Return key
+              sends. (The web build's would be two lines tall, and Return would begin a third.)
+              Its text grows with the phone's up to twice its size: beyond that the words that
+              stand in an empty one would have no room there. Those are its name for iOS then.
+              The line beneath it VoiceOver says with the field, or who cannot see that line
+              would hear it only after typing. */}
+          <TextInput
+            value={input}
+            onChangeText={conversation.setInput}
+            placeholder={words.placeholder}
+            placeholderTextColor={colors.ink3}
+            accessibilityLabel={phone && !input ? undefined : words.placeholder}
+            accessibilityHint={texts.ask.note}
+            multiline={phone}
+            submitBehavior="submit"
+            blurOnSubmit={false}
+            returnKeyType="send"
+            onSubmitEditing={send}
+            maxLength={600}
+            textAlignVertical="center"
+            maxFontSizeMultiplier={2}
+            style={[styles.field, { maxHeight: height / 5 }, measured !== input && styles.changed]}
+          />
+          <Pressable
+            onPress={send}
+            disabled={nothing}
+            accessibilityRole="button"
+            accessibilityLabel={words.send}
+            accessibilityState={{ disabled: nothing }}
+            style={styles.send}
+          >
+            {({ pressed }) => (
+              <View style={[styles.circle, { width: circle, height: circle, borderRadius: circle / 2 }, nothing ? styles.sendNothing : pressed && styles.sendPressed]}>
+                <Icon name="arrow-up" size={(circle * 20) / 32} color={nothing ? colors.ink3 : colors.ink} />
+              </View>
+            )}
+          </Pressable>
+        </View>
+        <Text style={styles.always} maxFontSizeMultiplier={LARGE_TEXT_SCALE}>{texts.ask.note}</Text>
       </View>
       <View style={{ height: room }} />
     </View>
@@ -271,45 +294,34 @@ function Writing() {
 
 const styles = StyleSheet.create({
   page: { flex: 1 },
-  fixed: { paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.line2 },
-  fixedWords: { ...type.small, textAlign: "center" },
   messages: { width: "100%", maxWidth: PAGE_WIDTH, alignSelf: "center", paddingVertical: 16, gap: 16 },
   message: { gap: 8 },
-  bubble: { maxWidth: "90%", gap: 8, borderRadius: radius.lg, paddingHorizontal: 14, paddingVertical: 10 },
-  theirs: { alignSelf: "flex-start", borderTopLeftRadius: radius.sm, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, backgroundColor: colors.paper },
-  mine: { alignSelf: "flex-end", borderTopRightRadius: radius.sm, backgroundColor: colors.ink },
+  bubble: { maxWidth: "90%", gap: 8, borderRadius: 18, paddingHorizontal: 16, paddingVertical: 10 },
+  theirs: { alignSelf: "flex-start", backgroundColor: colors.paper },
+  mine: { alignSelf: "flex-end", backgroundColor: colors.ink },
   words: type.row,
   mineWords: { color: colors.paper },
   list: { gap: 4 },
   item: { flexDirection: "row", gap: 8 },
   itemWords: { flex: 1 },
   note: { paddingHorizontal: 4 },
-  link: { paddingVertical: 6 }, // or two of them, each on two lines, would look like one
   suggestions: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  // (Their corners are round also where the words take more than one line.)
-  suggestion: { minHeight: 44, maxWidth: "100%", justifyContent: "center", borderWidth: 1, borderColor: colors.line2, borderRadius: 22, paddingHorizontal: 16, paddingVertical: 10, backgroundColor: colors.paper },
-  suggestionPressed: { backgroundColor: colors.sheet2 },
+  // As the app's second buttons. (Their corners are round also where the words take more than one line.)
+  suggestion: { minHeight: 44, maxWidth: "100%", justifyContent: "center", borderRadius: 22, paddingHorizontal: 16, paddingVertical: 10, backgroundColor: colors.sheet2 },
+  suggestionPressed: { backgroundColor: colors.line2 },
   suggestionWords: { ...type.second, fontWeight: "600", color: colors.ink },
   draft: { gap: 12 },
-  description: { ...type.row, paddingHorizontal: 16, paddingVertical: 12 },
-  foot: { borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.line2 },
-  writing: { width: "100%", maxWidth: PAGE_WIDTH, alignSelf: "center", flexDirection: "row", alignItems: "flex-end", gap: 8, paddingVertical: 8 },
-  // As the fields of the forms (fields.js), without a line height for the same reason.
-  field: {
-    flex: 1,
-    minWidth: 0,
-    minHeight: 50,
-    borderWidth: 1,
-    borderColor: colors.field,
-    borderRadius: radius.md,
-    paddingHorizontal: 14,
-    paddingVertical: 14,
-    backgroundColor: colors.paper,
-    fontSize: type.row.fontSize,
-    color: colors.ink,
-  },
+  description: { minHeight: 52, justifyContent: "center", paddingHorizontal: 16, paddingVertical: 12 }, // as a Row
+  writing: { width: "100%", maxWidth: PAGE_WIDTH, alignSelf: "center", gap: 6, paddingVertical: 8 },
+  // Its edge is that of the forms' fields (fields.js). As the text grows by lines the button to
+  // send stays beside the last one.
+  capsule: { flexDirection: "row", alignItems: "flex-end", borderWidth: 1, borderColor: colors.field, borderRadius: 23, backgroundColor: colors.paper },
+  // (Without a line height, for the same reason as those.)
+  field: { flex: 1, minWidth: 0, minHeight: 44, paddingLeft: 16, paddingVertical: 11, fontSize: type.row.fontSize, color: colors.ink },
   changed: { top: 0 }, // (where it is anyway, see Writing)
-  send: { width: 44, height: 44, marginBottom: 3, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: colors.brand },
+  send: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
+  circle: { alignItems: "center", justifyContent: "center", backgroundColor: colors.brand },
   sendPressed: { backgroundColor: colors.brandDeep },
   sendNothing: { backgroundColor: colors.sheet2 },
+  always: { ...type.small, textAlign: "center" },
 });
