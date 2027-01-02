@@ -77,7 +77,9 @@ export const useLine = () => Math.min(useWindowDimensions().width, PAGE_WIDTH) -
 // page that is opened from it it has its small title, and all of it stands 52 points further
 // up. So the app sends it to its top as soon as it rests, once for each time that a finger has
 // pushed it. (A page that the app itself has moved tells in the same way that it rests, and one
-// that went there again would never end. An iPhone puts all this right by itself.)
+// that went there again would never end.) An iPhone puts all this right by itself, and so does
+// an iPad in a search. There `searchBar` is told later than the page rests: it would be sent to
+// where the bar ended while it was pushed.
 //
 // Behind all of it lies `Behind`, as a page has to be moved also beside its words.
 const TOP = 20; // the room above the first part of a page
@@ -161,7 +163,8 @@ export function Screen({ children, bottom, wide, scrollRef, searchBar, contentSt
       onMomentumScrollEnd={({ nativeEvent: { contentOffset: { y } } }) => {
         const { pushed } = seen;
         seen.pushed = false;
-        if (Platform.isPad && pushed && y > seen.rest && y < seen.rest + 1) view.current?.scrollToTop({ animated: false });
+        if (!Platform.isPad || !pushed || searchBar !== undefined) return;
+        if (y > seen.rest && y < seen.rest + 1) view.current?.scrollToTop({ animated: false });
       }}
       onLayout={(event) => {
         seen.height = event.nativeEvent.layout.height;

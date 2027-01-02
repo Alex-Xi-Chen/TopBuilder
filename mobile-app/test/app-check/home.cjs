@@ -16,7 +16,7 @@ const { REVIEW_DAYS } = require("../../src/web/reviews.js");
 const { BUSINESS, DAY, deadlineOf, drafts, jobPlan, NOW, requestPlan, seed, seedRequests, titleOf } = require("./data.cjs");
 const {
   appTab, back, bodyOf, close, countLoads, day, filled, fillReview, forRequests, forReviews, hurry, iconSizes, isAt, isPulled, leftAtThat, lines, liteRead,
-  loadsInVain, lose, offset, passTime, pullDown, quietly, readsSettled, rest, says, scrollTo, scrollView, sendReview, shown, signIn, signOut, standsAt, toast,
+  loadsInVain, lose, offset, passTime, pullDown, quietly, readsSettled, rest, says, scrollTo, scrollView, sendReview, shown, signIn, signOut, standsAt, tellScroll, toast,
   toAuth, toFirestore, until, withTextSize,
 } = require("./page.cjs");
 
@@ -210,14 +210,13 @@ module.exports = {
     // its large title, and then where it has come to rest (see Screen in src/ui.js). What the app
     // itself has moved rests in the same way: if it followed that too it would never end.
     ["a page that an iPad leaves half a point below its top is put there, any other stays", async ({ page }) => {
-      const tell = async (event, y) => (await scrollView(onHome(page))).evaluate(({ props }, [name, to]) => props[name]?.({ nativeEvent: { contentOffset: { x: 0, y: to } } }), [event, y]);
       await page.reload();
       await says(page, home.lead, match, noList, general, tour);
-      await tell("onScroll", -138);
+      await tellScroll(onHome(page), "onScroll", -138);
       const comesToRest = async (y, place, what, byAFinger = true) => {
         await scrollTo(onHome(page), 40);
-        if (byAFinger) for (const event of ["onScrollBeginDrag", "onScrollEndDrag"]) await tell(event, y);
-        await tell("onMomentumScrollEnd", y);
+        if (byAFinger) for (const event of ["onScrollBeginDrag", "onScrollEndDrag"]) await tellScroll(onHome(page), event, y);
+        await tellScroll(onHome(page), "onMomentumScrollEnd", y);
         await rest(page);
         assert.equal(await offset(onHome(page)), place, `${what} at ${y}`);
       };

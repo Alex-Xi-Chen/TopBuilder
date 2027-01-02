@@ -246,11 +246,21 @@ final class SwipeTests: XCTestCase {
       field.tap()
       XCTAssertTrue(search.waitForExistence(timeout: 5), "no Search key, only \(keyboard.buttons.allElementsBoundByIndex.map(\.label))")
       pressKeys(pressed, of: keyboard)
-      if dragged { drag(-150, .fast) } else { search.tap() }
+      let outcome = app.staticTexts[found == 0 ? "No guides match that search." : "\(found) of 36 guides"].firstMatch
+      XCTAssertTrue(outcome.waitForExistence(timeout: 5), "the page does not show what \"\(pressed)\" finds")
+      if dragged {
+        // All of it fits on the screen, so the page springs back, to where it was.
+        sleep(1)
+        let place = outcome.frame.minY
+        drag(-150, .fast)
+        sleep(2)
+        XCTAssertEqual(outcome.frame.minY, place, accuracy: 1, "the one guide that was found is not where it was before a finger pushed it up")
+      } else {
+        search.tap()
+      }
       XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5), "the keyboard stays after \"\(pressed)\"")
       XCTAssertEqual(field.value as? String, kept, "\"\(pressed)\" has become something else")
-      let outcome = found == 0 ? "No guides match that search." : "\(found) of 36 guides"
-      XCTAssertTrue(app.staticTexts[outcome].firstMatch.waitForExistence(timeout: 5), "the page does not show what \"\(kept)\" finds")
+      XCTAssertTrue(outcome.exists, "the page does not show any more what \"\(kept)\" finds")
       clear.tap()
     }
     if cancel.exists { cancel.tap() }

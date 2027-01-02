@@ -681,21 +681,28 @@ const awayAndBack = (page) =>
     delete document.visibilityState;
   });
 
-// The scroll view that a screen is, or has in it, one that can be pulled down, found from
-// the element that React drew for it. In the browser: its `props` are the latest it got.
+// The scroll view that a screen is, or has in it, found from the element that React drew for
+// it. In the browser: its `props` are the latest it got.
 const scrollView = async (screen) =>
   (await scroller(screen)).evaluateHandle((element) => {
     let part = element[Object.keys(element).find((key) => key.startsWith("__reactFiber$"))];
-    while (part && !part.stateNode?.props?.refreshControl) part = part.return;
-    if (!part) throw new Error("There is nothing to pull down on this page.");
+    while (part && !(part.stateNode?.props && part.stateNode.getScrollResponder)) part = part.return;
+    if (!part) throw new Error("Nothing can be scrolled on this page.");
     return part.stateNode;
   });
+
+// Tells the page that it has been moved to `y`, or has come to rest there, as a phone would: by
+// one of the events of a scroll view, most of which the web build does not know. It stays where
+// it is.
+const tellScroll = async (screen, event, y) =>
+  (await scrollView(screen)).evaluate(({ props }, [name, to]) => props[name]({ nativeEvent: { contentOffset: { x: 0, y: to } } }), [event, y]);
 
 // Pulls the page in front down. The web build knows no such gesture, so this
 // calls what a phone would, and waits until the page has been drawn after it, not
 // for what comes of it. And whether the page still shows that it is loading.
 const pullDown = async (page) =>
   (await scrollView(await inFront(page))).evaluate(({ props }) => {
+    if (!props.refreshControl) throw new Error("There is nothing to pull down on this page.");
     props.refreshControl.props.onRefresh();
     return new Promise((drawn) => requestAnimationFrame(() => setTimeout(drawn)));
   });
@@ -845,6 +852,6 @@ module.exports = {
   accountOf, accountRow, appHolds, appTab, awayAndBack, back, bar, bodyOf, camera, card, close, colorAt, connect, countLoads, day, dialog, filled, fillReview, forProfile,
   forRequests, forReviews, fromStorage, goToLists, grounds, groupsShown, hurry, iconSizes, inFront, inWindows, isAt, isAtTheTop, isPulled, left, leftAtThat, lines, liteRead,
   loadsInVain, logIn, lose, measure, newAccount, notLoaded, offset, on, onScreen, openAccount, openPart, openReviews, pageShows, passTime, pullDown, quietly, readsSettled,
-  reportButtons, rest, rgb, says, scrollTo, scrollView, searchField, sendReview, shown, showProps, sides, signIn, signOut, standsAlone, standsAt, tellPlaces, toast, toAssistant,
+  reportButtons, rest, rgb, says, scrollTo, scrollView, searchField, sendReview, shown, showProps, sides, signIn, signOut, standsAlone, standsAt, tellPlaces, tellScroll, toast, toAssistant,
   toAuth, toFirestore, toTop, typeChosen, until, view, withBadge, withTextSize, writeButton,
 };

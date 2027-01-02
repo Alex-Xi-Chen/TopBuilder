@@ -13,7 +13,7 @@ const { serviceImage, serviceKeys } = require("../../src/web/data.js");
 const { guides } = require("../../src/web/guides.js");
 const {
   appTab, back, bar, close, colorAt, grounds, iconSizes, inWindows, isAt, measure, offset, on, onScreen, rest, says, scrollTo, searchField, standsAlone,
-  typeChosen, until, withTextSize,
+  tellScroll, typeChosen, until, withTextSize,
 } = require("./page.cjs");
 
 const byId = (id) => guides.find((guide) => guide.id === id);
@@ -318,6 +318,32 @@ module.exports = {
         } finally {
           await page.evaluate(() => delete Object.prototype.isPad);
         }
+      }
+    }],
+
+    // For a page that somebody has pushed up see "a page that an iPad leaves half a point below its
+    // top …" in home.cjs. In a search the app takes the height of the bar for the page's top, and of
+    // the large title's return it hears only after the page has come to rest: it would put the page
+    // 50 to 100 points too high. So there it leaves it to iOS.
+    ["an iPad's page that was pushed up is put at its top, but not while something is typed", async ({ page }) => {
+      const screen = on(page, "Guides");
+      await page.reload();
+      await appTab(page, copy.nav.guides).click();
+      await says(page, overview);
+      await tellScroll(screen, "onScroll", -198);
+      await page.evaluate(() => Object.defineProperty(Object.prototype, "isPad", { configurable: true, value: true }));
+      try {
+        for (const [word, place] of [["", 0], ["wall", 40], ["", 0]]) {
+          await (await search(page)).fill(word);
+          await says(page, word ? found(searchGuides(word)) : overview);
+          await page.waitForTimeout(400); // the emptied one slides to its top first
+          await scrollTo(screen, 40);
+          for (const event of ["onScrollBeginDrag", "onScrollEndDrag", "onMomentumScrollEnd"]) await tellScroll(screen, event, -197.5);
+          await rest(page);
+          assert.equal(await offset(screen), place, `after "${word}"`);
+        }
+      } finally {
+        await page.evaluate(() => delete Object.prototype.isPad);
       }
     }],
 
