@@ -7,7 +7,7 @@
 
 const assert = require("node:assert/strict");
 const { colors } = require("../../src/colors.js");
-const { countText, guidesOf, searchGuides } = require("../../src/guide-search.js");
+const { countText, firstSentence, guidesOf, searchGuides } = require("../../src/guide-search.js");
 const { copy } = require("../../src/web/content.js");
 const { serviceImage, serviceKeys } = require("../../src/web/data.js");
 const { guides } = require("../../src/web/guides.js");
@@ -46,14 +46,18 @@ const note = "General information, not advice about your particular building.";
 const types = ["Whole home", "Kitchen", "Bathroom", "Basement", "Addition", "Commercial"];
 const startHere = ["contractor-estimates", "whole-home-budget", "permit-timeline"].map(titleOf);
 const overview = ["Start here", ...startHere, "By project", ...types.flatMap((type) => [type, "6 guides"]), note];
-const found = (list) => [countText(list.length), ...list.flatMap(({ title, summary, category }) => [title, summary, shortOf(category)])];
+const found = (list) => [countText(list.length), ...list.flatMap(({ title, category }) => [title, shortOf(category)])];
 const nothing = ["No guides match that search.", "Clear search"];
-const ofType = (service) => [...guidesOf(service).flatMap(({ title, summary }) => [title, summary]), `Open the ${shortOf(service).toLowerCase()} checklist`];
+const ofType = (service) => [...guidesOf(service).flatMap(({ title, summary }) => [title, firstSentence(summary)]), `Open the ${shortOf(service).toLowerCase()} checklist`];
 const whole = ({ id, title, summary, category, sections, takeaways }) => [
   title, summary, ...sections.flat(), "Key points", ...takeaways, `${note} Updated November 2026.`,
   "Get matched", `Open the ${shortOf(category).toLowerCase()} checklist`, `More ${shortOf(category).toLowerCase()} guides`,
   ...guidesOf(category).filter((other) => other.id !== id).map((other) => other.title),
 ];
+
+// How heavy the letters of each line of a part are: the titles of guides are semibold where a
+// second line stands beneath them, and only there.
+const weights = (part) => part.locator('[dir="auto"]').evaluateAll((all) => all.filter(({ textContent }) => /\w/.test(textContent)).map((text) => Number(getComputedStyle(text).fontWeight)));
 
 // Letters typed one right after the other, faster than any machine lets a person do it.
 const typeFast = (field, text) =>
@@ -101,6 +105,7 @@ module.exports = {
       }, { 320: 568, 820: 1180, 1180: 820 });
       // Each of the three opens, in this tab.
       for (const title of startHere) {
+        assert.deepEqual(await weights(button(page, "Guides", title)), [400], title);
         await button(page, "Guides", title).click();
         await isAt(page, "GuidesTab", ["Guides", "Guide"]);
         await on(page, "Guide").getByRole("heading", { name: title, exact: true }).waitFor();
@@ -110,6 +115,8 @@ module.exports = {
     }],
 
     ["a type's guides and the way to its checklist", async ({ page, shot }) => {
+      // Beneath a title the first sentence of the summary, which begins the guide itself.
+      assert.deepEqual(ofType("kitchen").slice(0, 2), ["Choosing a kitchen layout that fits the room", "Layout decides how a kitchen works every day for the next twenty years."]);
       for (const service of serviceKeys) {
         await button(page, "Guides", `${shortOf(service)}, 6 guides`).click();
         assert.equal((await isAt(page, "GuidesTab", ["Guides", "GuideType"])).params.service, service);
@@ -125,7 +132,9 @@ module.exports = {
         await isAt(page, "GuidesTab", ["Guides", "GuideType"]);
         assert.equal(await offset(on(page, "GuideType")), end, "the page is where it was left");
         const [first] = guidesOf(service);
-        await button(page, "GuideType", `${first.title}, ${first.summary}`).click();
+        const row = button(page, "GuideType", `${first.title}, ${firstSentence(first.summary)}`);
+        assert.deepEqual(await weights(row), [600, 400], service);
+        await row.click();
         assert.equal((await isAt(page, "GuidesTab", ["Guides", "GuideType", "Guide"])).params.id, first.id);
         await back(page).click();
         await back(page).click();
@@ -144,8 +153,10 @@ module.exports = {
       await shot("found-one");
       await field.fill(" BASEMENT  permit ");
       await says(page, found([only]));
-      // One button for each, with all that it says.
-      await button(page, "Guides", `${only.title}, ${only.summary}, Basement`).click();
+      // One button for each, with all that it says: the guide's title and its type.
+      const row = button(page, "Guides", `${only.title}, Basement`);
+      assert.deepEqual(await weights(row), [600, 400]);
+      await row.click();
       assert.equal((await isAt(page, "GuidesTab", ["Guides", "Guide"])).params.id, only.id);
       await back(page).click();
 
@@ -333,7 +344,7 @@ module.exports = {
       await tellScroll(screen, "onScroll", -198);
       await page.evaluate(() => Object.defineProperty(Object.prototype, "isPad", { configurable: true, value: true }));
       try {
-        for (const [word, place] of [["", 0], ["wall", 40], ["", 0]]) {
+        for (const [word, place] of [["", 0], ["what", 40], ["", 0]]) {
           await (await search(page)).fill(word);
           await says(page, word ? found(searchGuides(word)) : overview);
           await page.waitForTimeout(400); // the emptied one slides to its top first
@@ -500,24 +511,31 @@ module.exports = {
             await saysNothing(page);
             await shot(`nothing-large-${width}`);
           });
+          const isWhole = (screen) => inBoth(async (width) => assert.deepEqual(await brokenWords(on(page, screen)), [], `${screen} in a window of ${width}`));
+          // All 36, as every one of them has an "a".
+          await (await search(page)).fill("a");
+          await says(page, found(guides));
+          await isWhole("Guides");
+          await inBoth((width) => shot(`found-large-${width}`));
+          await (await search(page)).fill("zzz");
           await button(page, "Guides", "Clear search").click();
 
           // The type and the guide with the longest words.
           await page.evaluate(() => globalThis.__app.open.guideType("bathroom"));
           await isAt(page, "GuidesTab", ["Guides", "GuideType"]);
           await inBoth((width) => shot(`type-large-${width}`));
+          await isWhole("GuideType");
           const guide = byId("bathroom-waterproofing");
           await page.evaluate((id) => globalThis.__app.open.guide(id), guide.id);
           await isAt(page, "GuidesTab", ["Guides", "GuideType", "Guide"]);
           await inBoth((width) => shot(`guide-large-${width}`));
           // The ticks of the key points, then the chevrons: the checklist's and the five others'.
           assert.deepEqual(await iconSizes(on(page, "Guide")), [...guide.takeaways.map(() => 32), ...Array(6).fill(28.8)]);
-          const isWhole = () => inBoth(async (width) => assert.deepEqual(await brokenWords(on(page, "Guide")), [], `in a window of ${width}`));
-          await isWhole();
+          await isWhole("Guide");
           // The longest word of all the key points is in another guide.
           await page.evaluate(() => globalThis.__app.open.guide("basement-suite"));
           await isAt(page, "GuidesTab", ["Guides", "GuideType", "Guide", "Guide"]);
-          await isWhole();
+          await isWhole("Guide");
           await back(page).click();
           await isAt(page, "GuidesTab", ["Guides", "GuideType", "Guide"]);
         });

@@ -3,7 +3,7 @@
 import React from "react";
 import { StyleSheet, View } from "react-native";
 import { texts } from "../app-copy";
-import { countText, guidesOf, searchGuides, startHere } from "../guide-search";
+import { countText, firstSentence, guidesOf, searchGuides, startHere } from "../guide-search";
 import { useOutcome, useSearch, useTitleOnceGone } from "../nav/header";
 import { open } from "../nav/open";
 import { colors, radius, type } from "../theme";
@@ -54,14 +54,9 @@ function Found({ typed, onClear }) {
     <View style={styles.found}>
       <Text style={type.second}>{outcome}</Text>
       <Group>
-        {found.map(({ id, title, summary, category }) => {
-          const short = copy.serviceShort[category];
-          return (
-            <Row key={id} title={title} detail={summary} label={[title, summary, short].join(", ")} onPress={() => open.guide(id)}>
-              <Text style={type.small}>{short}</Text>
-            </Row>
-          );
-        })}
+        {found.map(({ id, title, category }) => (
+          <Row key={id} strong title={title} detail={copy.serviceShort[category]} onPress={() => open.guide(id)} />
+        ))}
       </Group>
     </View>
   );
@@ -74,8 +69,9 @@ export function GuideTypeScreen({ route }) {
   return (
     <Screen>
       <Group>
+        {/* (The whole summary is the first thing in the guide itself.) */}
         {list.map(({ id, title, summary }) => (
-          <Row key={id} title={title} detail={summary} onPress={() => open.guide(id)} />
+          <Row key={id} strong title={title} detail={firstSentence(summary)} onPress={() => open.guide(id)} />
         ))}
       </Group>
       <Group>{checklistRow(service)}</Group>

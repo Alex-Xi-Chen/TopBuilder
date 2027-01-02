@@ -57,16 +57,17 @@ appId: com.topbuilderhome.app
     notVisible: "Close"
     timeout: 15000
 
-# The guides found while one types. The keyboard, which lies over the end of the page, goes as
-# they are dragged, and the last of them can be scrolled up to above the tab bar. Under either,
-# the press would type a letter or open another tab, and no guide.
+# The guides found while one types, by a word that many have: they fill an iPad too. The
+# keyboard, which lies over the end of the page, goes as they are dragged, and the last of them
+# can be scrolled up to above the tab bar. Under either, the press would type a letter or open
+# another tab, and no guide.
 - tapOn:
     id: tab-Guides
 - runFlow:
     file: parts/type.yaml
     env:
       FIELD: Search guides
-      TEXT: wall
+      TEXT: what
 - waitForAnimationToEnd
 - takeScreenshot: guides-typing
 - repeat:
@@ -77,8 +78,8 @@ appId: com.topbuilderhome.app
           end: "50%, 18%"
 - waitForAnimationToEnd
 - takeScreenshot: guides-typed-end
-- tapOn: "Accessibility in small commercial spaces.*"
+- tapOn: "Renovating while the business stays open.*"
 - extendedWaitUntil:
-    visible: "Making a shop or office usable by everyone.*"
+    visible: "Closing for a renovation costs revenue.*"
     timeout: 15000
 - waitForAnimationToEnd

@@ -55,6 +55,11 @@ test("the search takes what is typed as a phone's keyboard writes it", () => {
   for (const typed of ["FEE", " fee ", "fee?", "Fee. ", "fee!", "fée"]) assert.deepEqual(found(typed), ["proFee"], typed);
   // A whole question, as somebody would type it, finds itself.
   for (const [own, [asked]] of Object.entries(helpItems)) assert.ok(found(asked).includes(own), asked);
+  // And so does one in other words: its little ones do not count. Nor does the spelling.
+  assert.deepEqual(found("Where’s the 3D tour?"), ["tour3d"]);
+  assert.deepEqual(found("how can I reset my password"), ["password"]);
+  assert.deepEqual(found("license"), found("licence"));
+  assert.ok(found("licence").length);
 });
 
 test("what is found stands in its groups, in their order, and a group without any is left out", () => {

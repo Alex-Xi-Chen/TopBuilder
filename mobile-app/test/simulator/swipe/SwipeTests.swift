@@ -137,7 +137,7 @@ final class SwipeTests: XCTestCase {
     // somebody searches, as long as the field is empty.
     let cancel = app.navigationBars.buttons.matching(NSPredicate(format: "label IN {'Cancel', 'Close', 'close'}")).firstMatch
     let first = app.staticTexts["Start here"].firstMatch
-    let count = app.staticTexts["9 of 36 guides"].firstMatch
+    let count = app.staticTexts["18 of 36 guides"].firstMatch
     XCTAssertTrue(first.waitForExistence(timeout: 15), "Guides did not open")
     sleep(1) // here and below: until nothing moves any more
     var atFirst = first.frame
@@ -153,10 +153,11 @@ final class SwipeTests: XCTestCase {
       sleep(2)
       atFirst = first.frame
     }
+    // By a word that half of the guides have: fewer would not fill the largest screens.
     @MainActor func find() {
       field.tap()
-      field.typeText("wall")
-      XCTAssertTrue(count.waitForExistence(timeout: 15), "nine guides have a wall")
+      field.typeText("what")
+      XCTAssertTrue(count.waitForExistence(timeout: 15), "the search does not find the eighteen guides with \"what\"")
       sleep(1)
       top = count.frame.minY
     }
@@ -226,7 +227,7 @@ final class SwipeTests: XCTestCase {
     XCTAssertEqual(top - field.frame.maxY, 30, accuracy: 15, "what was found does not begin beneath the field")
     drag(-150, .fast)
     XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5), "the keyboard stays while the page is dragged")
-    XCTAssertEqual(field.value as? String, "wall", "dragging the page changes what was typed")
+    XCTAssertEqual(field.value as? String, "what", "dragging the page changes what was typed")
     tab.tap()
     sleep(1)
     XCTAssertEqual(count.frame.minY, top, accuracy: 1, "the tab does not go to the top of what was found")
@@ -276,7 +277,7 @@ final class SwipeTests: XCTestCase {
     // sight before it presses it, as VoiceOver does, without a finger that would close the
     // keyboard. Beneath that the press would reach a key, or nothing.
     find()
-    let last = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Accessibility in small commercial spaces")).firstMatch
+    let last = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Renovating while the business stays open")).firstMatch
     last.tap()
     let guide = app.descendants(matching: .any)["screen-Guide"].firstMatch
     XCTAssertTrue(guide.waitForExistence(timeout: 15), "the last of what was found does not come above the keyboard, \(last.frame) and \(keyboard.frame)")
