@@ -1,0 +1,229 @@
+# The pages to read and the 3D tour, for somebody who is not signed in. What only a phone
+# shows of them: Help's search in the bar, and an answer that is still open after it; How it
+# works at the step it was opened for, right beneath the bar; the model of the tour, which a
+# finger turns while the page stays where it is, and the page that moves as soon as the finger
+# is beside it; and the ends of the legal pages, where an iPhone once left out the last lines
+# of texts (withRoom in src/theme.js) and the words can be compared with the website's. (A
+# swipe from the edge, done or given up on the tour, is in ../swipe/: Maestro's finger cannot
+# come from there.)
+appId: com.topbuilderhome.app
+---
+- runFlow: parts/start.yaml
+
+# Help. An answer that is open stays so, also while a search shows another question, which
+# is found by a word of its answer. That one is pressed with the keyboard open.
+- tapOn:
+    id: tab-Account
+- scrollUntilVisible: # the second row below the one that is pressed
+    element: "For contractors"
+- tapOn: "Help centre"
+- extendedWaitUntil:
+    visible: "What is TopBuilder\\?"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: help
+- tapOn: "What is TopBuilder\\?"
+- extendedWaitUntil:
+    visible: "A marketplace that connects people.*"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: help-answer
+- runFlow:
+    file: parts/type.yaml
+    env:
+      FIELD: Search answers
+      TEXT: insurance
+- extendedWaitUntil:
+    notVisible: "What is TopBuilder\\?"
+    timeout: 15000
+- tapOn: "What do you review\\?"
+- extendedWaitUntil:
+    visible: "Your company details.*"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: help-found
+- tapOn: "Clear text"
+- runFlow:
+    file: parts/type.yaml
+    env:
+      FIELD: Search answers
+      TEXT: zebra
+- extendedWaitUntil:
+    visible: "No answers match that search\\."
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: help-nothing
+- tapOn: "Clear search"
+- extendedWaitUntil:
+    visible: "A marketplace that connects people.*"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: help-cleared
+- scroll
+- waitForAnimationToEnd
+- assertVisible: "Search answers" # the bar keeps it, however far the page is scrolled
+- takeScreenshot: help-scrolled
+
+# How it works at the step that an answer in Ask speaks of: the steps before it are above the
+# bar. (An iPad has the last two and the page's end on one screen.)
+- tapOn:
+    id: tab-Ask
+- tapOn: "How do reviews work\\?"
+- extendedWaitUntil:
+    visible: "More about reviews"
+    timeout: 30000
+- tapOn: "More about reviews"
+- extendedWaitUntil:
+    visible: "5\\. Review each other"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: how-at-reviews
+- runFlow:
+    when:
+      true: ${!DEVICE.startsWith("iPad")}
+    commands:
+      - assertNotVisible: "4\\. Hire directly"
+
+# From its top, as Account opens it, down to the way into the tour. (Help is still open in that
+# tab: pressed once more it leads back to Account. Then scrolled until the step below the way
+# is in sight, so that it does not lie beneath the tabs.)
+- tapOn:
+    id: tab-Account
+- tapOn:
+    id: tab-Account
+- scrollUntilVisible:
+    element: "For contractors"
+- tapOn: "How it works"
+- extendedWaitUntil:
+    visible: "1\\. Plan the job"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: how-top
+- scrollUntilVisible:
+    element: "4\\. Hire directly"
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: how-tour-card
+- tapOn: "Try a 3D tour, Six example rooms"
+
+# The kitchen, and turned: the finger goes up too, and the page would go along with it.
+- extendedWaitUntil:
+    visible: "An example kitchen.*"
+    timeout: 15000
+- extendedWaitUntil:
+    notVisible: "Loading the 3D tour.*"
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: tour-kitchen
+- swipe:
+    start: "75%, 65%"
+    end: "25%, 45%"
+    duration: 1500
+- waitForAnimationToEnd
+- takeScreenshot: tour-turned
+
+# Another room, and its notes, with the finger beside the model. Away from the page and back,
+# the model is built once more, and the page is where it was.
+- tapOn: "Bathroom"
+- extendedWaitUntil:
+    visible: "An example bathroom.*"
+    timeout: 15000
+- extendedWaitUntil:
+    notVisible: "Loading the 3D tour.*"
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: tour-bathroom
+- swipe:
+    start: "98%, 80%"
+    end: "98%, 30%"
+    duration: 3000
+- waitForAnimationToEnd
+- assertVisible: "1, Tub out, shower in, .*"
+- takeScreenshot: tour-notes
+- tapOn:
+    id: tab-Home
+- extendedWaitUntil:
+    visible: "TopBuilder helps you plan a renovation.*"
+    timeout: 15000
+- tapOn:
+    id: tab-Account
+- extendedWaitUntil:
+    visible: "1, Tub out, shower in, .*"
+    timeout: 15000
+- extendedWaitUntil:
+    notVisible: "Loading the 3D tour.*"
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: tour-again
+
+# The other pages, each at its top, and the legal ones at their ends too. A page is left by its
+# tab, and Account is where it was then: at its own end, where all their rows are in sight.
+- tapOn:
+    id: tab-Account
+- scrollUntilVisible:
+    element: "TopBuilder .* \\(test\\)"
+    speed: 80
+- tapOn: "For contractors"
+- extendedWaitUntil:
+    visible: "Join TopBuilder as a founding contractor"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: for-contractors
+- tapOn:
+    id: tab-Account
+- extendedWaitUntil:
+    visible: "TopBuilder .* \\(test\\)"
+    timeout: 15000
+- tapOn: "How we review contractors"
+- extendedWaitUntil:
+    visible: "A company is reviewed before it is listed.*"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: how-we-review
+- tapOn:
+    id: tab-Account
+- extendedWaitUntil:
+    visible: "TopBuilder .* \\(test\\)"
+    timeout: 15000
+- tapOn: "About TopBuilder"
+- extendedWaitUntil:
+    visible: "Most renovation trouble starts.*"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: about
+- tapOn:
+    id: tab-Account
+- extendedWaitUntil:
+    visible: "TopBuilder .* \\(test\\)"
+    timeout: 15000
+- tapOn: "Privacy Policy"
+- extendedWaitUntil:
+    visible: "What personal information TopBuilder collects.*"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: privacy
+- scrollUntilVisible:
+    element: "The latest version is always at topbuilderhome\\.com\\."
+    speed: 80
+    timeout: 60000
+- scroll
+- waitForAnimationToEnd
+- takeScreenshot: privacy-end
+- tapOn:
+    id: tab-Account
+- extendedWaitUntil:
+    visible: "TopBuilder .* \\(test\\)"
+    timeout: 15000
+- tapOn: "Terms of Service"
+- extendedWaitUntil:
+    visible: "These terms apply when you use.*"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: terms
+- scrollUntilVisible:
+    element: "The latest version is always at topbuilderhome\\.com\\."
+    speed: 80
+    timeout: 60000
+- scroll
+- waitForAnimationToEnd
+- takeScreenshot: terms-end

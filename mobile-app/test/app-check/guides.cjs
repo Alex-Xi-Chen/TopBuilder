@@ -12,8 +12,8 @@ const { copy } = require("../../src/web/content.js");
 const { serviceImage, serviceKeys } = require("../../src/web/data.js");
 const { guides } = require("../../src/web/guides.js");
 const {
-  appTab, back, bar, close, colorAt, grounds, iconSizes, isAt, measure, offset, on, onScreen, rest, rgb, says, scrollTo, searchField, typeChosen, until,
-  withTextSize,
+  appTab, back, bar, close, colorAt, grounds, iconSizes, inWindows, isAt, offset, on, onScreen, rest, says, scrollTo, searchField, standsAlone, typeChosen,
+  until, withTextSize,
 } = require("./page.cjs");
 
 const byId = (id) => guides.find((guide) => guide.id === id);
@@ -63,31 +63,10 @@ const typeFast = (field, text) =>
   }, text);
 const isFocused = (field) => field.evaluate((input) => document.activeElement === input);
 
-// How far each line of a text, or of the words on a button, stands from the middle of the
-// screen, by its first and its last word: a space at the end of a line counts for the browser.
-const offMiddle = (part) =>
-  part.evaluate((element) => {
-    const [nodes, word, lines] = [document.createTreeWalker(element, NodeFilter.SHOW_TEXT), document.createRange(), {}];
-    while (nodes.nextNode()) {
-      for (const { 0: { length }, index } of nodes.currentNode.data.matchAll(/\S+/g)) {
-        word.setStart(nodes.currentNode, index);
-        word.setEnd(nodes.currentNode, index + length);
-        const { top, left, right } = word.getBoundingClientRect();
-        lines[top] = [Math.min(left, lines[top]?.[0] ?? left), right];
-      }
-    }
-    return Object.values(lines).map(([left, right]) => Math.abs((left + right) / 2 - innerWidth / 2));
-  });
-// What stands where there is nothing to show: a sentence in the middle, 40 points below the
-// bar, in the colour of a row's second line, and beneath it what can be done about it.
+// The page while its search has found nothing.
 async function saysNothing(page) {
   await says(page, nothing);
-  const [sentence, way] = [on(page, "Guides").getByText(nothing[0], { exact: true }), button(page, "Guides", nothing[1])];
-  for (const part of [sentence, way]) assert.ok((await offMiddle(part)).every((off) => off < 1), `in the middle: ${await part.innerText()}`);
-  const [words, below] = [await sentence.boundingBox(), await way.boundingBox()];
-  assert.equal(words.y - (await measure(page)).bar, 40, "below the bar");
-  assert.ok(below.y >= words.y + words.height + 12, "one beneath the other");
-  assert.equal(await sentence.evaluate((element) => getComputedStyle(element).color), rgb(colors.ink3));
+  await standsAlone(page, ...nothing);
 }
 
 module.exports = {
@@ -99,27 +78,27 @@ module.exports = {
       await says(page, overview);
       await shot("overview");
       assert.deepEqual(await grounds(page), pale);
-      // Two columns of tiles, each one button with a drawing of its own, in every window.
+      // Two tiles on a line, or three on an iPad, each one button with a drawing of its own.
       const tile = (type) => button(page, "Guides", `${type}, 6 guides`);
       const { x: left, y: top } = await tile(types[0]).boundingBox();
       assert.equal(await colorAt(page, left + 8, top + 8), colors.paper, "a tile is white all over, also where its drawing is");
       const drawn = await Promise.all(types.map((type) => tile(type).locator("svg").innerHTML()));
       assert.equal(new Set(drawn).size, 6, "six drawings");
-      try {
-        for (const [width, height, margin] of [[390, 844, 16], [320, 568, 16], [820, 1180, 20]]) {
-          await page.setViewportSize({ width, height });
-          await until(async () => (await tile(types[0]).boundingBox()).x === margin, { timeout: 3000, what: "the page in a window of another width" });
-          const boxes = await Promise.all(types.map((type) => tile(type).boundingBox()));
-          const column = (width - 2 * margin - 12) / 2;
-          assert.deepEqual(boxes.map((box) => [box.x, box.width]), types.map((_, index) => [margin + (index % 2) * (column + 12), column]), `the tiles in a window of ${width}`);
-          assert.deepEqual(boxes.map((box) => box.y), boxes.map((_, index) => boxes[index - (index % 2)].y), "two and two beside each other");
-          await toEnd(on(page, "Guides"));
-          assert.ok(await onScreen(on(page, "Guides").getByText(note, { exact: true })), "the last line stands above the tabs");
-          await shot(`overview-end-${width}`);
-        }
-      } finally {
-        await page.setViewportSize({ width: 390, height: 844 });
-      }
+      await inWindows(page, [390, 320, 699, 700, 820, 1180], async (width) => {
+        const margin = width < 414 ? 16 : 20;
+        const across = width < 700 ? 2 : 3;
+        const column = (width - 2 * margin - (across - 1) * 12) / across;
+        const wanted = types.map((_, index) => [margin + (index % across) * (column + 12), column].map(Math.round));
+        const boxes = () => Promise.all(types.map((type) => tile(type).boundingBox()));
+        const places = async () => (await boxes()).map((box) => [box.x, box.width].map(Math.round));
+        await until(async () => String(await places()) === String(wanted), { timeout: 3000 }).catch(async () => assert.deepEqual(await places(), wanted, `the tiles in a window of ${width}`));
+        const tops = (await boxes()).map((box) => box.y);
+        assert.deepEqual(tops, tops.map((_, index) => tops[index - (index % across)]), "those of a line beside each other");
+        assert.equal(new Set(tops).size, 6 / across, "and the lines below each other");
+        await toEnd(on(page, "Guides"));
+        assert.ok(await onScreen(on(page, "Guides").getByText(note, { exact: true })), "the last line stands above the tabs");
+        await shot(`overview-end-${width}`);
+      }, { 320: 568, 820: 1180, 1180: 820 });
       // Each of the three opens, in this tab.
       for (const title of startHere) {
         await button(page, "Guides", title).click();
@@ -373,9 +352,13 @@ module.exports = {
           await isAt(page, "GuidesTab", ["Guides"]);
         }
         await page.setViewportSize({ width: 1032, height: 1376 });
-        const { height } = await button(page, "Guides", "Kitchen, 6 guides").locator("svg").boundingBox();
-        assert.equal(height, 300, "a drawing");
         await shot("guides-1032");
+        // With large text one tile has the whole line.
+        await withTextSize(page, 2, async () => {
+          const drawn = async () => (await button(page, "Guides", "Kitchen, 6 guides").locator("svg").boundingBox()).height;
+          await until(async () => (await drawn()) === 300, { timeout: 3000 }).catch(async () => assert.equal(await drawn(), 300, "a drawing"));
+          await shot("guides-large-1032");
+        });
         await (await search(page)).fill("zzz");
         await saysNothing(page);
         await shot("nothing-1032");

@@ -1,0 +1,57 @@
+# Two long pages at the text size accessibility-large (see run.cjs). For contractors, down to
+# the types of work in its form, whose words once broke in the middle on a narrow phone. And
+# the Terms, which begin with what somebody agrees to: at their top, and over three screens
+# far down the page, where the words can be compared with the website's: an iPhone has left
+# out the last lines of texts there (withRoom in src/theme.js).
+appId: com.topbuilderhome.app
+---
+- runFlow: parts/start.yaml
+- tapOn:
+    id: tab-Account
+- scrollUntilVisible: # the row below the one that is pressed
+    element: "How we review contractors"
+    timeout: 60000
+- tapOn: "For contractors"
+- extendedWaitUntil:
+    visible: "Join TopBuilder as a founding contractor"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: for-contractors-large-top
+- scrollUntilVisible:
+    element: "Commercial project"
+    timeout: 120000
+- waitForAnimationToEnd
+- takeScreenshot: for-contractors-large-types
+- tapOn:
+    id: tab-Account
+- scrollUntilVisible:
+    element: "TopBuilder .* \\(test\\)"
+    timeout: 60000
+- tapOn: "Terms of Service"
+- extendedWaitUntil:
+    visible: "These terms apply when you use.*"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: terms-large-top
+# More than 2048 points down on every phone. (Not centered: that could scroll past its first lines.)
+- scrollUntilVisible:
+    element: "Content and use"
+    timeout: 90000
+- swipe:
+    start: "50%, 70%"
+    end: "50%, 45%"
+    duration: 3000
+- waitForAnimationToEnd
+- takeScreenshot: terms-large-words-1
+- swipe:
+    start: "50%, 75%"
+    end: "50%, 25%"
+    duration: 3000
+- waitForAnimationToEnd
+- takeScreenshot: terms-large-words-2
+- swipe:
+    start: "50%, 75%"
+    end: "50%, 25%"
+    duration: 3000
+- waitForAnimationToEnd
+- takeScreenshot: terms-large-words-3

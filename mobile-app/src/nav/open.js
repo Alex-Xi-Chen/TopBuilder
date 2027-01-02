@@ -14,13 +14,14 @@ export const navigationRef = createNavigationContainerRef();
 
 // How long a sheet takes to slide away. The library sends no event for a sheet
 // that is closed from here, so whatever has to wait for it waits this long. In
-// the web build it is gone at once.
-const SLIDE = Platform.OS === "web" ? 0 : 700;
+// the web build it is gone at once. (A page that slides in takes less.)
+export const SLIDE = Platform.OS === "web" ? 0 : 700;
 
 const root = () => navigationRef.getRootState();
 const sheetRoute = () => root()?.routes.find((route) => route.name === "Sheet");
 const tabsRoute = () => root()?.routes.find((route) => route.name === "Tabs");
 const openTab = () => tabsRoute().state.routes[tabsRoute().state.index];
+const inFront = () => (sheetRoute() || openTab()).state?.routes.at(-1);
 
 // Every action names the stack it is meant for (`target`): without one the
 // library takes the page in front, whichever that is. A sheet opened in this
@@ -71,6 +72,15 @@ const actions = {
   },
 };
 
+// A page that is asked for while it is there already, in front or beneath the sheet, is not
+// opened once more. One that shows a certain part of itself, as How it works does a step,
+// hands in here what goes there again, by its route's key. Gives the function that ends it.
+const asked = new Map();
+export function onAskedAgain(key, goThere) {
+  asked.set(key, goThere);
+  return () => void asked.delete(key);
+}
+
 // A name that is in no table is a mistake in the app: while the app is built or
 // tested it stops there, and a released app writes it down and does nothing.
 export function unknown(name) {
@@ -95,6 +105,7 @@ function go(target) {
   Keyboard.dismiss();
   const action = decide(viewOf(root()), target);
   actions[action.do](action);
+  if (action.do === "nothing" || action.do === "closeSheet") asked.get(inFront()?.key)?.();
 }
 const openPage = (name, params) => go({ page: { name, params } });
 const openForm = (name, params) => go({ sheet: [{ name, params }] });
@@ -139,7 +150,8 @@ export const open = {
   reviews: () => openPage("Reviews"),
   profile: () => openPage("Profile"),
   help: () => openPage("Help"),
-  how: (section) => openPage("How", { section }),
+  // At one of its steps, by the step's id, or at its top.
+  how: (section) => openPage("How", { section: section || undefined }),
   forContractors: () => openPage("ForContractors"),
   howWeReview: () => openPage("HowWeReview"),
   about: () => openPage("About"),

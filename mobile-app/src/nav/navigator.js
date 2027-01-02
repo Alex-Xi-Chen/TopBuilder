@@ -51,12 +51,12 @@ const today = (Screen) =>
     );
   };
 
-// The same with a large title. iOS shrinks it only while the page's ScrollView
-// is the very first view of the screen: any view around it, and the title stays
-// large and lies over the text. So what keeps this page above the keyboard
-// stands under it, empty: as the keyboard opens it grows by as much as that
-// covers, and the page gets as much shorter. Such a page begins at the very top
-// of the screen, under the bar.
+// The same with a search in the bar, and with a large title. iOS shrinks that only
+// while the page's ScrollView is the very first view of the screen: any view around
+// it, and the title stays large and lies over the text. So what keeps this page
+// above the keyboard stands under it, empty: as the keyboard opens it grows by as
+// much as that covers, and the page gets as much shorter. Such a page begins at the
+// very top of the screen, under the bar.
 const titled = (Screen) =>
   function Page({ route }) {
     return (
@@ -68,7 +68,6 @@ const titled = (Screen) =>
   };
 
 const Auth = today(AuthScreen);
-const Legal = today(LegalScreen);
 const screens = {
   Home: HomeScreen,
   Guides: titled(GuidesScreen),
@@ -78,18 +77,18 @@ const screens = {
   GuideType: GuideTypeScreen,
   Guide: GuideScreen,
   Checklist: ChecklistScreen,
-  Contractor: today(ContractorScreen),
-  Tour: today(TourScreen),
+  Contractor: ContractorScreen,
+  Tour: TourScreen,
   Requests: RequestsScreen,
   Reviews: ReviewsScreen,
   Profile: today(ProfileScreen),
-  Help: today(HelpScreen),
-  How: today(HowScreen),
-  ForContractors: today(ProsScreen),
-  HowWeReview: today(ReviewScreen),
-  About: today(AboutScreen),
-  Privacy: Legal,
-  Terms: Legal,
+  Help: titled(HelpScreen),
+  How: HowScreen,
+  ForContractors: today(ProsScreen), // for the form at its end, until Task 15
+  HowWeReview: ReviewScreen,
+  About: AboutScreen,
+  Privacy: LegalScreen,
+  Terms: LegalScreen,
 };
 
 const sheetScreens = {
@@ -99,8 +98,8 @@ const sheetScreens = {
   WriteReview: today(WriteReviewScreen),
   Contact: today(ContactScreen),
   Ask: AskScreen,
-  Privacy: Legal,
-  Terms: Legal,
+  Privacy: LegalScreen,
+  Terms: LegalScreen,
 };
 
 // What a page has beside its title: the pages that carry names of their own,
@@ -124,11 +123,16 @@ const options = {
   GuideType: (props) => ({ ...ground(colors.sheet), ...ofType(texts.guides.title, titles.Guides)(props) }),
   Guide: { headerTitle: "" },
   Checklist: (props) => ({ ...ground(colors.sheet), ...ofType(texts.checklists.title, titles.Checklists)(props), ...shareButtons[props.route.params?.service] }),
-  Contractor: { title: "" }, // its name, once it is loaded
+  Contractor: { ...ground(colors.sheet), headerTitle: "" },
   Requests: ground(colors.sheet),
   Reviews: ground(colors.sheet),
   Profile: ground(colors.sheet),
-  Tour: { fullScreenGestureEnabled: false },
+  Help: ground(colors.sheet),
+  How: ground(colors.sheet),
+  ForContractors: ground(colors.sheet),
+  HowWeReview: ground(colors.sheet),
+  About: ground(colors.sheet),
+  Tour: { ...ground(colors.sheet), fullScreenGestureEnabled: false },
 };
 
 // The pages of the sheet that Tasks 14 and 15 build: today's forms hold all

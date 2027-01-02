@@ -23,14 +23,31 @@ final class SwipeTests: XCTestCase {
     leave(app)
   }
 
-  // From iOS 26 on a swipe from anywhere on a page goes back, but not on the 3D
-  // tour, where a finger turns the model.
+  // From iOS 26 on a swipe from anywhere on a page goes back, but not on the 3D tour, where a
+  // finger turns the model. On the words above the model nothing but the page's own option
+  // holds iOS back from it (`fullScreenGestureEnabled` in src/nav/navigator.js). The page stays
+  // where it is while a finger turns the model, and moves again however that one has ended.
   @MainActor
   func testTheTourIsLeftFromTheEdgeOnly() {
     let app = start()
     visit("Try a 3D tour", in: app)
+    let words = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "An example kitchen")).firstMatch
+    XCTAssertTrue(words.waitForExistence(timeout: 15), "the tour does not say what it shows")
+    // The notes come with the model. Without them an iPad's page is too short to be scrolled.
+    let note = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "1, Wall removed")).firstMatch
+    XCTAssertTrue(note.waitForExistence(timeout: 60), "the model does not come")
+    let place = words.frame
     draw(from: 0.3, to: 0.9, in: app)
     stays(app, after: "a finger drawn across the model")
+    XCTAssertEqual(words.frame, place, "the page moved with the finger that turned the model")
+    draw(from: 0.3, to: 0.9, at: place.midY / app.frame.height, in: app)
+    stays(app, after: "a finger drawn across the words above the model")
+    giveUp(app)
+    // At the side of the page: on the model the finger would turn that.
+    let first = app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.7))
+    let last = app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.55))
+    first.press(forDuration: 0.1, thenDragTo: last, withVelocity: .slow, thenHoldForDuration: 0.5)
+    XCTAssertLessThan(words.frame.minY, place.minY - 50, "the page does not move any more")
     leave(app)
   }
 
@@ -464,12 +481,12 @@ final class SwipeTests: XCTestCase {
   }
 
   // Puts a finger down and draws it across, from and to a part of the screen's
-  // width, and holds it still before it is lifted: so only how far it came
-  // counts, and not how fast.
+  // width, at a part of its height, and holds it still before it is lifted: so
+  // only how far it came counts, and not how fast.
   @MainActor
-  private func draw(from: CGFloat, to: CGFloat, in app: XCUIApplication) {
-    let first = app.coordinate(withNormalizedOffset: CGVector(dx: from, dy: 0.6))
-    let last = app.coordinate(withNormalizedOffset: CGVector(dx: to, dy: 0.6))
+  private func draw(from: CGFloat, to: CGFloat, at height: CGFloat = 0.6, in app: XCUIApplication) {
+    let first = app.coordinate(withNormalizedOffset: CGVector(dx: from, dy: height))
+    let last = app.coordinate(withNormalizedOffset: CGVector(dx: to, dy: height))
     first.press(forDuration: 0.1, thenDragTo: last, withVelocity: .slow, thenHoldForDuration: 0.5)
   }
 
@@ -479,14 +496,20 @@ final class SwipeTests: XCTestCase {
     XCTAssertFalse(app.navigationBars[home].waitForExistence(timeout: 3), "\(what) went back to Home")
   }
 
-  // Given up a little way in, the swipe leaves the page open; drawn across the
-  // screen, it goes back to Home. A little way is 100 points, and no part of the
-  // width: from 205 points, a quarter of it, an iPad goes back now and then, and
-  // from 300 always.
+  // A swipe from the edge that is given up a little way in leaves the page open. A
+  // little way is 100 points, and no part of the width: from 205 points, a quarter of
+  // it, an iPad goes back now and then, and from 300 always.
   @MainActor
-  private func leave(_ app: XCUIApplication) {
+  private func giveUp(_ app: XCUIApplication) {
     draw(from: 0, to: 100 / app.frame.width, in: app)
     stays(app, after: "a swipe from the edge that was given up")
+  }
+
+  // Given up, the swipe leaves the page open; drawn across the screen, it goes back to
+  // Home.
+  @MainActor
+  private func leave(_ app: XCUIApplication) {
+    giveUp(app)
     draw(from: 0, to: 0.9, in: app)
     XCTAssertTrue(app.navigationBars[home].waitForExistence(timeout: 10), "a swipe from the edge did not go back to Home")
   }

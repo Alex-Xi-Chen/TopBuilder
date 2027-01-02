@@ -275,7 +275,7 @@ module.exports = {
       await scrollDown(on(page, "Ask"), 40);
       await tab(page, "Account").click();
       await arrives(page, "Account", ["How"]);
-      await on(page, "How").getByRole("link", { name: copy.assistant.launcher, exact: true }).click();
+      await on(page, "How").getByRole("button", { name: copy.assistant.launcher, exact: true }).click();
       await arrives(page, "Ask", []);
       await isAtEnd(on(page, "Ask"));
       await shot("ask-from-a-link");
@@ -292,7 +292,7 @@ module.exports = {
       for (const [label, text] of Object.entries(typed)) await field(label).fill(text);
       await form.getByRole("link", { name: copy.auth.terms, exact: true }).click();
       await arrives(page, "Account", [], ["CreateAccount", "Terms"]);
-      await on(page, "Terms").getByRole("heading", { name: copy.legal.terms.title, exact: true }).waitFor();
+      await on(page, "Terms").getByText(copy.legal.terms.lead, { exact: true }).waitFor();
       await close(page).waitFor();
       await shot("terms-in-the-sheet");
       await back(page).click();
@@ -572,13 +572,13 @@ module.exports = {
       // From Account, signed out: pages in the tab, by rows with their names, and forms in
       // the sheet.
       const rows = {
-        How: copy.how.title,
-        Help: copy.help.title,
+        How: `1. ${copy.how.steps[0].title}`,
+        Help: copy.help.groups[0][0],
         ForContractors: copy.pros.title,
-        HowWeReview: copy.review.title,
-        About: copy.about.title,
-        Privacy: copy.legal.privacy.title,
-        Terms: copy.legal.terms.title,
+        HowWeReview: `1. ${copy.review.steps[0][0]}`,
+        About: copy.about.sections[0][0],
+        Privacy: copy.legal.privacy.sections[0][0],
+        Terms: copy.legal.terms.sections[0][0],
       };
       await openAccount(page);
       for (const [name, heading] of Object.entries(rows)) {
@@ -608,7 +608,8 @@ module.exports = {
       await tab(page, "Home").click();
       await on(page, "Home").getByRole("button", { name: `${copy.home.featuresLink.tour[0]}, ${texts.home.tourNote}`, exact: true }).click();
       await arrives(page, "Home", ["Tour"]);
-      await isTitled(page, "Tour", titles.Tour, copy.how.tourTitle);
+      await bar(page, titles.Tour); // and in place of a heading it has its rooms
+      await on(page, "Tour").getByRole("button", { name: texts.tour.rooms.kitchen, exact: true }).waitFor();
       await back(page).click();
       await requestOnHome(page).click();
       await arrives(page, "Home", [], ["RequestProject"]);
@@ -638,7 +639,8 @@ module.exports = {
       await openReviews(page);
       await card(page, "job-write").getByRole("link", { name: BUSINESS, exact: true }).click();
       await arrives(page, "Account", ["Reviews", "Contractor"]);
-      await isTitled(page, "Contractor", BUSINESS, BUSINESS);
+      await on(page, "Contractor").getByRole("heading", { name: BUSINESS, exact: true }).waitFor();
+      await bar(page, ""); // as long as its name is on the screen, like a guide
       await back(page).click();
       await writeButton(page, "job-write").click();
       await arrives(page, "Account", ["Reviews"], ["WriteReview"]);

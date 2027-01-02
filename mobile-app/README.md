@@ -24,7 +24,7 @@ The guides, checklists, all on-screen text, the postal code check, and the line 
 npm run sync-web
 ```
 
-Run it after changing `../src/guides.js`, `checklists.js`, `content.js`, `data.js`, `drawing.js`, `retrieval.js`, `assistant.js`, `assistant-config.js`, `reviews.js`, `tour.js`, the tour styles in `styles.css`, or three.js in `vendor/`, and commit the copies. If the example kitchen changes (`exampleTour` in `../src/main.js`), change `exampleTour` in `src/screens/tour.js` and copy `tour-poster-1280.webp` to `assets/tour-poster.webp`. Do not edit `src/web/` by hand. The drawings are SVG strings styled by CSS classes on the web; `src/svg.js` turns the classes into attributes for `react-native-svg`.
+Run it after changing `../src/guides.js`, `checklists.js`, `content.js`, `data.js`, `drawing.js`, `retrieval.js`, `assistant.js`, `assistant-config.js`, `reviews.js`, `tour.js`, the tour styles in `styles.css`, or three.js in `vendor/`, and commit the copies. If the example kitchen changes (`exampleTour` in `../src/main.js`), change `kitchen` in `src/screens/tour.js` and copy `tour-poster-1280.webp` to `assets/tour-poster.webp`. Do not edit `src/web/` by hand. The drawings are SVG strings styled by CSS classes on the web; `src/svg.js` turns the classes into attributes for `react-native-svg`.
 
 ## Design
 
@@ -41,7 +41,9 @@ src/text-size.js           How large the phone's text is
 src/opening.js             How long the logo stays as the app opens
 src/home-view.js           What Home shows, and its words
 src/guide-search.js        Which guides the search finds, those of a type, and the three to start with
-src/ui.js                  Pages, text, headings, rows, tiles, buttons, links, notices, drawings
+src/help-answers.js        Where the app's Help answers differ from the website's, and the search in them
+src/search.js              How both searches take what is typed
+src/ui.js                  Pages and the button fixed at their foot, text, headings, rows, tiles, buttons, links, notices, drawings
 src/fields.js              Text fields, rows to choose from, ticks
 src/message-bar.js         The short message at the top of the screen
 src/haptics.js             The two vibrations

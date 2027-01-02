@@ -53,7 +53,12 @@ export const usePageMargin = () => pageMargin(useWindowDimensions().width);
 // content. And openAt(y), for a page that was opened for something in it, such as one
 // card of a list: what stands at that place is as far below the bar as a page's first
 // part is, without a movement. It is called whenever that place has been laid out, also
-// when the list comes later or changes, and the page follows, until somebody has moved it.
+// when the list comes later or changes, and the page follows, until somebody has moved it;
+// with { again: true }, where it is asked for once more, also after that.
+//
+// `bottom` is a BottomBar. Where it is fixed it stands below the ScrollView, which is not the
+// first view of such a page: so that has no large title. A page gives null for as long as it
+// has none to show, and stays the same one as it comes, goes or changes its place.
 //
 // They start from where the page rests at its top. That is 0 under a solid bar,
 // but above it where the page begins beneath the bar, as it does under a large
@@ -74,9 +79,11 @@ export const usePageMargin = () => pageMargin(useWindowDimensions().width);
 const LARGE_TITLE = 52; // iOS's heights of the two titles in a bar, of the small one at least
 const SMALL_TITLE = 44;
 const TOP = 20; // the room above the first part of a page
-export function Screen({ children, wide, scrollRef, searchBar = Infinity, contentStyle, onLayout, onContentSizeChange, ...rest }) {
+export function Screen({ children, bottom, wide, scrollRef, searchBar = Infinity, contentStyle, onLayout, onContentSizeChange, ...rest }) {
   const { key, name } = useRoute();
   const paddingHorizontal = usePageMargin();
+  const fixed = useBottomFixed();
+  const testID = `screen-${name}`;
   const view = useRef(null);
   const seen = useRef({ rest: 0, scrolled: false, height: 0, content: 0 }).current;
   seen.searchBar = searchBar;
@@ -118,8 +125,9 @@ export function Screen({ children, wide, scrollRef, searchBar = Infinity, conten
           const end = seen.height && seen.content ? Math.max(top(), seen.content - seen.height) : Infinity;
           go(Math.min(top() + Math.max(0, y), end), animated);
         };
-        element.openAt = (y) => {
-          if (seen.openedAt !== undefined && seen.openAt === undefined) return;
+        element.openAt = (y, { again = false } = {}) => {
+          if (again) seen.openedAt = undefined;
+          else if (seen.openedAt !== undefined && seen.openAt === undefined) return;
           seen.openAt = y;
           openAgain();
         };
@@ -138,10 +146,10 @@ export function Screen({ children, wide, scrollRef, searchBar = Infinity, conten
     [seen, scrollRef],
   );
   useScrollToTop(view);
-  return (
+  const page = (
     <ScrollView
       ref={hold}
-      testID={`screen-${name}`}
+      testID={bottom === undefined ? testID : undefined}
       contentContainerStyle={[styles.screen, { paddingHorizontal }, wide && styles.wide, contentStyle]}
       contentInsetAdjustmentBehavior="automatic"
       keyboardShouldPersistTaps="handled"
@@ -177,8 +185,34 @@ export function Screen({ children, wide, scrollRef, searchBar = Infinity, conten
     >
       <Behind />
       {children}
+      {fixed ? null : bottom}
     </ScrollView>
   );
+  if (bottom === undefined) return page;
+  return (
+    <View style={styles.withBottom} testID={testID}>
+      {page}
+      {fixed ? bottom : null}
+    </View>
+  );
+}
+
+// What a page is there for, as its `bottom` (see Screen): a button that stays at its foot
+// while the rest is scrolled, with the `line` that belongs to it right above it. The two grow
+// with the phone's text: at the first accessibility size they would take half of what a small
+// iPhone has between its bars, and at the larger ones all of it. So beyond LARGE_TEXT_SCALE
+// they are the last part of the page.
+const useBottomFixed = () => useTextSize() <= LARGE_TEXT_SCALE;
+export function BottomBar({ line, children }) {
+  const paddingHorizontal = usePageMargin();
+  const fixed = useBottomFixed();
+  const inside = (
+    <View style={[styles.bottom, fixed && [styles.bottomFixed, { paddingHorizontal }]]}>
+      {line ? <SmallPrint>{line}</SmallPrint> : null}
+      {children}
+    </View>
+  );
+  return fixed ? <View style={styles.bottomBar} testID="fixed-button">{inside}</View> : inside;
 }
 
 // A phone moves a page only by a finger that is put down on something in it. So this lies
@@ -300,6 +334,17 @@ export function Beside({ look, children }) {
   return <View style={[styles.beside, { height: look.lineHeight * fontScale }]}>{children}</View>;
 }
 
+// One of a few points: a text with a `mark` beside its first line, such as a tick, which is
+// for the eye only. `look` is the text's style, and what else is given goes to it too.
+export function Point({ mark, look = type.body, children, ...rest }) {
+  return (
+    <View style={styles.point}>
+      <View aria-hidden><Beside look={look}>{mark}</Beside></View>
+      <Text {...rest} style={[look, styles.pointWords]}>{children}</Text>
+    </View>
+  );
+}
+
 // Words with a picture at their left, or without one. Where there is no room for a
 // long word beside it, as with large text on a phone, the words go beneath the
 // picture and take the whole line; with `beneath` they do so in any case. The picture
@@ -407,9 +452,15 @@ export function Loading({ children }) {
   );
 }
 
-// Tiles in two columns, or one below the other with the accessibility text sizes.
+// Tiles in two columns, in three on an iPad, or one below the other with the accessibility
+// text sizes.
 const TILE_GAP = 12;
-const useColumns = () => (useTextSize() > LARGE_TEXT_SCALE ? 1 : 2);
+const THREE = 700; // points, of a window that has room for three
+function useColumns() {
+  const { width } = useWindowDimensions();
+  if (useTextSize() > LARGE_TEXT_SCALE) return 1;
+  return width < THREE ? 2 : 3;
+}
 export function Tiles({ children }) {
   const across = useColumns();
   const tiles = React.Children.toArray(children);
@@ -419,7 +470,7 @@ export function Tiles({ children }) {
       {lines.map((line) => (
         <View key={line[0].key} style={styles.tileLine}>
           {line}
-          {line.length < across ? <View style={styles.tileLess} /> : null}
+          {Array.from({ length: across - line.length }, (_, less) => <View key={less} style={styles.tileLess} />)}
         </View>
       ))}
     </View>
@@ -461,16 +512,21 @@ export function moveFocusTo(element) {
 // Has VoiceOver or TalkBack say `text` by itself.
 export const announce = (text) => AccessibilityInfo.announceForAccessibility(text);
 
-// The web build has nobody to say it. So a test build writes down what the phone is told, in
-// the place where it is told, whichever part of the app does it: there the checks read it.
+// The web build has nobody to say it, or to go on from somewhere. So a test build writes down
+// what the phone is told, and where VoiceOver is led, by the words there, in the place where
+// that is done, whichever part of the app does it: there the checks read it.
 if (emulatorHost) {
-  const said = [];
-  const { announceForAccessibility: tell } = AccessibilityInfo;
+  const [said, ledTo] = [[], []];
+  const { announceForAccessibility: tell, sendAccessibilityEvent: lead } = AccessibilityInfo;
   AccessibilityInfo.announceForAccessibility = (text) => {
     said.push(text);
     tell(text);
   };
-  globalThis.__app = { ...globalThis.__app, said: () => said };
+  AccessibilityInfo.sendAccessibilityEvent = (element, event) => {
+    ledTo.push(element.innerText);
+    lead?.(element, event);
+  };
+  globalThis.__app = { ...globalThis.__app, said: () => said, ledTo: () => ledTo };
 }
 
 // A small count, such as the reviews waiting to be written. Nothing for 0.
@@ -530,14 +586,15 @@ export function Notice({ children, tone = "warn", icon = "information-circle-out
 
 // Where there is nothing to show, such as what a search has not found: the sentence that
 // says so, in the middle and some way below the bar, and beneath it what can be done about
-// it, if anything: `action` is a button, [its words, what it does].
-export function Nothing({ children, action }) {
+// it, if anything: `action` is a button, [its words, what it does], and `busy` while that is
+// being done.
+export function Nothing({ children, action, busy }) {
   return (
     <View style={styles.nothing}>
       <Text style={styles.nothingWords}>{children}</Text>
       {action ? (
         <Actions style={styles.nothingAction}>
-          <Button variant="secondary" onPress={action[1]}>{action[0]}</Button>
+          <Button variant="secondary" busy={busy} onPress={action[1]}>{action[0]}</Button>
         </Actions>
       ) : null}
     </View>
@@ -659,29 +716,10 @@ export function PageHead({ title, lead, children }) {
 }
 
 export const H2 = Heading;
-export const H3 = headline(type.h3);
 export const Small = SmallPrint;
 
 export function P({ children, style, ...rest }) {
   return <Text style={[type.body, style]} {...rest}>{children}</Text>;
-}
-
-// A chip, 40 points tall; `style` sizes or places it.
-export function Chip({ active, onPress, children, style }) {
-  return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ selected: !!active }} style={[styles.chip, active && styles.chipActive, style]}>
-      <Text style={[styles.chipText, active && styles.chipTextActive]}>{children}</Text>
-    </Pressable>
-  );
-}
-
-export function ChipRow({ children }) {
-  const margin = usePageMargin();
-  return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={[styles.chipScroll, { marginHorizontal: -margin }]} contentContainerStyle={[styles.chipRow, { paddingHorizontal: margin }]}>
-      {children}
-    </ScrollView>
-  );
 }
 
 export function Card({ children, style, onLayout }) {
@@ -733,52 +771,13 @@ export function Check({ checked, onToggle, children, small, ...rest }) {
   );
 }
 
-export function Steps({ items }) {
-  return (
-    <View style={styles.steps}>
-      {items.map(([title, body], index) => (
-        <View key={title} style={styles.step}>
-          <View style={styles.stepRail}>
-            <View style={styles.stepNumber}><Text style={styles.stepNumberText} maxFontSizeMultiplier={LARGE_TEXT_SCALE}>{index + 1}</Text></View>
-            {index < items.length - 1 ? <View style={styles.stepLine} /> : null}
-          </View>
-          <View style={styles.stepBody}>
-            <H3>{title}</H3>
-            <P style={{ color: colors.ink2 }}>{body}</P>
-          </View>
-        </View>
-      ))}
-    </View>
-  );
-}
-
-export function Faq({ items }) {
-  const [open, setOpen] = useState(null);
-  return (
-    <View style={styles.faq}>
-      {items.map(([question, answer]) => {
-        const isOpen = open === question;
-        return (
-          <View key={question} style={styles.faqItem}>
-            <Pressable onPress={() => setOpen(isOpen ? null : question)} style={styles.faqSummary} accessibilityRole="button" accessibilityState={{ expanded: isOpen }}>
-              <Text style={styles.faqQuestion}>{question}</Text>
-              <Icon name={isOpen ? "remove" : "add"} size={22} color={colors.ink} />
-            </Pressable>
-            {isOpen ? <P style={styles.faqAnswer}>{answer}</P> : null}
-          </View>
-        );
-      })}
-    </View>
-  );
-}
-
-export function Divider() {
-  return <View style={styles.divider} />;
-}
-
 const styles = StyleSheet.create({
   screen: { width: "100%", maxWidth: PAGE_WIDTH, alignSelf: "center", paddingTop: TOP, paddingBottom: 48, gap: 20 },
   wide: { maxWidth: "100%" },
+  withBottom: { flex: 1 },
+  bottom: { gap: 8 },
+  bottomBar: { borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.line2, backgroundColor: colors.paper },
+  bottomFixed: { width: "100%", maxWidth: PAGE_WIDTH, alignSelf: "center", paddingVertical: 12 },
   // A button is 50 points tall, a small one 44, also where the phone's text is small and
   // its lines are low; with large text, or words on more lines than one, it is taller.
   button: {
@@ -808,6 +807,8 @@ const styles = StyleSheet.create({
   // A link on its own (see LinkText): 44 points tall at the least, its words centred in it.
   linkAlone: { alignSelf: "flex-start", maxWidth: "100%", minHeight: 44, justifyContent: "center" },
   beside: { justifyContent: "center" },
+  point: { flexDirection: "row", gap: 10 },
+  pointWords: { flex: 1 },
   // In a line that wraps, all parts have to be able to shrink, not only the one that
   // also grows: else a phone does not measure that one, and the line never wraps
   // (linesWrap in test/app-check/page.cjs says why, and looks for such lines).
@@ -871,12 +872,6 @@ const styles = StyleSheet.create({
 
   // For the screens of 1.2.0.
   pageHead: { gap: 12, paddingTop: 8 },
-  chipScroll: { flexGrow: 0 },
-  chipRow: { gap: 8 },
-  chip: { minHeight: 40, maxWidth: "100%", borderWidth: 1.5, borderColor: colors.line2, borderRadius: radius.md, paddingHorizontal: 14, paddingVertical: 6, justifyContent: "center", backgroundColor: colors.paper },
-  chipActive: { borderColor: colors.ink, backgroundColor: colors.ink },
-  chipText: { fontWeight: "600", fontSize: 15, color: colors.ink },
-  chipTextActive: { color: colors.paper },
   card: { borderWidth: 1, borderColor: colors.line, borderRadius: radius.lg, backgroundColor: colors.paper, padding: CARD, gap: 16 },
   sidePanel: { borderTopWidth: 3, borderTopColor: colors.ink, paddingTop: 18, gap: 14 },
   optionsField: { gap: 6 },
@@ -892,17 +887,4 @@ const styles = StyleSheet.create({
   box: { width: 24, height: 24, marginTop: 1, borderWidth: 1.5, borderColor: colors.ink, borderRadius: radius.sm, alignItems: "center", justifyContent: "center", backgroundColor: colors.paper },
   boxOn: { backgroundColor: colors.brand },
   checkDone: { color: colors.ink3, textDecorationLine: "line-through", textDecorationColor: colors.line2 },
-  steps: { gap: 0 },
-  step: { flexDirection: "row", gap: 14 },
-  stepRail: { alignItems: "center", width: 36 },
-  stepNumber: { width: 36, height: 36, borderRadius: 18, borderWidth: 1, borderColor: colors.ink, backgroundColor: colors.brand, alignItems: "center", justifyContent: "center" },
-  stepNumberText: { fontWeight: "700", fontSize: 16, color: colors.ink },
-  stepLine: { flex: 1, width: 1.5, backgroundColor: colors.line2, marginVertical: 4 },
-  stepBody: { flex: 1, gap: 4, paddingBottom: 22, paddingTop: 6 },
-  faq: { borderTopWidth: 1, borderTopColor: colors.line },
-  faqItem: { borderBottomWidth: 1, borderBottomColor: colors.line },
-  faqSummary: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 16 },
-  faqQuestion: { ...type.h3, flex: 1 },
-  faqAnswer: { paddingBottom: 16, color: colors.ink2 },
-  divider: { height: 1, backgroundColor: colors.line },
 });

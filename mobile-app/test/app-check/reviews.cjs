@@ -577,8 +577,7 @@ module.exports = {
       await signIn(page, people.homeowner);
       await openReviews(page);
       await card(page, "job-write").getByRole("link", { name: BUSINESS, exact: true }).click();
-      const link = page.getByRole("link", { name: copy.reviews.howLink, exact: true });
-      await link.click({ timeout: 25000 });
+      await page.getByRole("button", { name: copy.reviews.howLink, exact: true }).click({ timeout: 25000 });
       const steps = copy.how.steps;
       const index = steps.findIndex((step) => step.id === "reviews");
       const heading = (n) => page.getByRole("heading", { name: `${n + 1}. ${steps[n].title}`, exact: true });

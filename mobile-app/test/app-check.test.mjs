@@ -96,9 +96,9 @@ test("what is wrong in a picture is told with its step, which goes on", async ()
     waitForTimeout: delay,
     screenshot: async ({ path: file }) => taken.push(file),
     // One fault for each that asks: an icon that is read out, a line that does not wrap,
-    // and a button that is too low (of these two only fitsAPhone's look is given OLD).
+    // and a button that is too low (of these two only fitsAPhone's look is given OLD_TICK).
     locator: () => ({ ariaSnapshot: async () => '- button "\u{E000} Share"' }),
-    evaluate: async (look, OLD) => (OLD ? { low: ["20.0: Share"] } : ["Share and save"]),
+    evaluate: async (look, OLD_TICK) => (OLD_TICK ? { low: ["20.0: Share"] } : ["Share and save"]),
   };
   const problems = [];
   const shot = camera(page, "shots/a", problems);

@@ -7,6 +7,7 @@ const assert = require("node:assert/strict");
 // The app's own text and rules: ES modules, which Node loads with require.
 const { texts } = require("../../src/app-copy.js");
 const { serviceAddress } = require("../../src/assistant-service.js");
+const { colors } = require("../../src/colors.js");
 const { moderationCopy } = require("../../src/moderation.js");
 const { titles } = require("../../src/nav/routes.js");
 const { writeCopy } = require("../../src/review-writing.js");
@@ -209,12 +210,9 @@ async function linesWrap(page) {
   assert.deepEqual(stuck, [], "a line that does not wrap on a phone");
 }
 
-// The parts of 1.2.0 that the screens not yet rebuilt still have, by their styles, under
-// what they fall short of below. They stay as they were, and go with those screens.
-const chip = { borderWidth: 1.5, paddingHorizontal: 14, paddingVertical: 6 };
-const question = { gap: 12, paddingVertical: 16 }; // in Help
-const oldTick = { gap: 12, paddingVertical: 2 };
-const OLD = { breaks: [chip, question], low: [chip, oldTick] };
+// The tick of 1.2.0, by its style, is lower than 44 points. The forms not yet rebuilt still
+// have it: it stays as it was, and goes with them.
+const OLD_TICK = { gap: 12, paddingVertical: 2 };
 
 // What a picture of the web build does not show, as its text grows only while a step has it
 // so (withTextSize) and never shrinks, or what is easily overlooked in one. Asked of all that
@@ -243,13 +241,13 @@ const OLD = { breaks: [chip, question], low: [chip, oldTick] };
 async function fitsAPhone(page) {
   // (A browser fetches a font with the first text that has it, and the page may have none.)
   await page.evaluate(() => document.fonts.load("17px Archivo-Bold"));
-  const look = () => page.evaluate((OLD) => {
+  const look = () => page.evaluate((OLD_TICK) => {
     const pages = [...document.querySelectorAll('[data-testid^="screen-"], [role="alert"], [role="alertdialog"]')].filter((part) => !part.closest('[aria-hidden="true"]'));
     const drawn = (selector, places = pages) =>
       [...new Set(places.flatMap((place) => [place, ...place.querySelectorAll("*")]))].filter((element) => element.matches(selector) && element.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
     const textsIn = (...places) => drawn('[dir="auto"]:not(input, textarea)', places).filter((text) => text.textContent.trim());
     const inWords = (text) => /\p{L}/u.test(text.textContent);
-    const isOld = (kind, element) => OLD[kind].some((look) => Object.entries(look).every(([key, value]) => __given(element).style[key] === value));
+    const isOldTick = (element) => Object.entries(OLD_TICK).every(([key, value]) => __given(element).style[key] === value);
     // An icon alone has no name that can be read: then what it stands in.
     const nameOf = (element) => {
       const words = (element.ariaLabel || element.textContent || element.placeholder).trim();
@@ -257,7 +255,7 @@ async function fitsAPhone(page) {
     };
 
     const headings = drawn('[role="heading"]').flatMap((heading) => textsIn(heading).filter(inWords));
-    const buttons = drawn('[role="button"], [role="radio"]').filter((button) => !isOld("breaks", button)).flatMap((button) => textsIn(button).filter(inWords).slice(0, 1));
+    const buttons = drawn('[role="button"], [role="radio"]').flatMap((button) => textsIn(button).filter(inWords).slice(0, 1));
     const pressed = drawn('[role="button"], [role="link"], [role="checkbox"], [role="radio"], [role="tab"]').filter((part) => getComputedStyle(part).display !== "inline");
     const heightOf = (part) => {
       const { hitSlop: around = 0 } = __given(part);
@@ -335,12 +333,12 @@ async function fitsAPhone(page) {
       beyond: whileThey(narrow, drawn('[dir="auto"]').filter(givesWay), () => [...drawn('[dir="auto"]'), ...pressed].filter(isCutOff)).map(nameOf),
       fixed: pressed.filter((part) => inWords(part) && ["height", "maxHeight"].some((key) => typeof __given(part).style[key] === "number")).map(nameOf),
       pale: inks.filter(([, much]) => !(much >= 4.5)).map(([part, much]) => `${much.toFixed(2)}: ${nameOf(part)}`),
-      low: pressed.filter((part) => heightOf(part) < 43.99 && !isOld("low", part)).map((part) => `${heightOf(part).toFixed(1)}: ${nameOf(part)}`),
+      low: pressed.filter((part) => heightOf(part) < 43.99 && !isOldTick(part)).map((part) => `${heightOf(part).toFixed(1)}: ${nameOf(part)}`),
     };
     if (!written.length) found.unread = ["no text at all"];
     if (![...document.fonts].some(({ family, status }) => /^"?Archivo-Bold"?$/.test(family) && status === "loaded")) found.unread = ["the widest font is not there"];
     return Object.fromEntries(Object.entries(found).filter(([, names]) => names.length).map(([kind, names]) => [kind, [...new Set(names)]]));
-  }, OLD);
+  }, OLD_TICK);
   // What has just been pressed is paler for a moment.
   const end = Date.now() + 1000;
   let found = await look();
@@ -428,17 +426,22 @@ async function toTop(locator) {
   await locator.page().waitForTimeout(250);
 }
 
-// The part of a page that scrolls: the page itself, or what is in it. Then how far down it
-// stands, and how much there still is below.
+// The part of a page that scrolls, or would if it were longer: the page itself, or what is in
+// it. Then how far down it stands, and how much there still is below.
 const scroller = (screen) =>
-  screen.evaluateHandle((element) => [element, ...element.querySelectorAll("*")].find((box) => box.scrollHeight > box.clientHeight + 1 && ["auto", "scroll"].includes(getComputedStyle(box).overflowY)) ?? element);
+  screen.evaluateHandle((element) => {
+    const boxes = [element, ...element.querySelectorAll("*")].filter((box) => ["auto", "scroll"].includes(getComputedStyle(box).overflowY));
+    return boxes.find((box) => box.scrollHeight > box.clientHeight + 1) ?? boxes[0] ?? element;
+  });
 const offset = async (screen) => (await scroller(screen)).evaluate((box) => box.scrollTop);
 const left = async (screen) => (await scroller(screen)).evaluate((box) => box.scrollHeight - box.clientHeight - box.scrollTop);
 // A page that has moved comes to rest: the web build tells the app of it a tenth of a second
 // later. It would tell 0 for a page that is covered by then, and take the keyboard from a field
 // that has been opened meanwhile, as if somebody dragged the page: the letters typed after that
-// are lost. Waited for by the page's own clock, which a busy machine holds up with the rest.
-const rest = (page) => page.evaluate(() => new Promise((rested) => setTimeout(rested, 150)));
+// are lost. Waited for by the page's own clock, which a busy machine holds up with the rest, and
+// from when the page is next drawn: only then does it move, and while another page draws a model
+// of the 3D tour that can be most of a second later.
+const rest = (page) => page.evaluate(() => new Promise((rested) => requestAnimationFrame(() => setTimeout(rested, 150))));
 // Scrolls a page so far down, or to its end if that comes before, and gives the place.
 async function scrollTo(screen, y) {
   await (await scroller(screen)).evaluate((box, to) => void (box.scrollTop = to), y);
@@ -520,6 +523,46 @@ const isAtTheTop = (page, box) =>
     const place = await box.boundingBox();
     return place && Math.abs(place.y - (await measure(page)).bar - 20) < 2;
   }, { timeout: 5000, what: "the card at the top of the page" });
+
+// How far a part is from the two sides of the window. And that it is so far: the app follows
+// another window a moment later.
+const sides = async (part) => {
+  const { x, width } = await part.boundingBox();
+  return [x, part.page().viewportSize().width - x - width];
+};
+async function standsAt(part, wanted, what) {
+  let is;
+  await until(async () => String((is = await sides(part))) === String(wanted), { timeout: 3000 }).catch(() => assert.deepEqual(is, wanted, `${what} in a window of ${part.page().viewportSize().width}`));
+}
+
+// How far each line of a text, or of the words on a button, stands from the middle of the
+// screen, by its first and its last word: a space at the end of a line counts for the browser.
+const offMiddle = (part) =>
+  part.evaluate((element) => {
+    const [nodes, word, lines] = [document.createTreeWalker(element, NodeFilter.SHOW_TEXT), document.createRange(), {}];
+    while (nodes.nextNode()) {
+      for (const { 0: { length }, index } of nodes.currentNode.data.matchAll(/\S+/g)) {
+        word.setStart(nodes.currentNode, index);
+        word.setEnd(nodes.currentNode, index + length);
+        const { top, left, right } = word.getBoundingClientRect();
+        lines[top] = [Math.min(left, lines[top]?.[0] ?? left), right];
+      }
+    }
+    return Object.values(lines).map(([left, right]) => Math.abs((left + right) / 2 - innerWidth / 2));
+  });
+// What stands where there is nothing to show (Nothing in src/ui.js): a sentence in the middle,
+// 40 points below the bar, in the colour of a row's second line, and beneath it, in the middle
+// too, the button for what can be done about it, if there is one.
+async function standsAlone(page, sentence, way) {
+  const front = await inFront(page);
+  const words = front.getByText(sentence, { exact: true });
+  const button = front.getByRole("button", { name: way, exact: true });
+  for (const part of way ? [words, button] : [words]) assert.ok((await offMiddle(part)).every((off) => off < 1), `in the middle: ${await part.innerText()}`);
+  const [above, below] = [await words.boundingBox(), way && (await button.boundingBox())];
+  assert.equal(above.y - (await measure(page)).bar, 40, "below the bar");
+  if (way) assert.ok(below.y >= above.y + above.height + 12, "one beneath the other");
+  assert.equal(await words.evaluate((element) => getComputedStyle(element).color), rgb(colors.ink3));
+}
 
 // The text of the page in front, by lines, without the bars, and without its icons,
 // which are signs of a font, and the signs where an address may break, which nobody sees
@@ -638,10 +681,10 @@ const awayAndBack = (page) =>
     delete document.visibilityState;
   });
 
-// The scroll view that a screen is, one that can be pulled down, found from the
-// element that React drew for it. In the browser: its `props` are the latest it got.
-const scrollView = (screen) =>
-  screen.evaluateHandle((element) => {
+// The scroll view that a screen is, or has in it, one that can be pulled down, found from
+// the element that React drew for it. In the browser: its `props` are the latest it got.
+const scrollView = async (screen) =>
+  (await scroller(screen)).evaluateHandle((element) => {
     let part = element[Object.keys(element).find((key) => key.startsWith("__reactFiber$"))];
     while (part && !part.stateNode?.props?.refreshControl) part = part.return;
     if (!part) throw new Error("There is nothing to pull down on this page.");
@@ -802,6 +845,6 @@ module.exports = {
   accountOf, accountRow, appHolds, appTab, awayAndBack, back, bar, bodyOf, camera, card, close, colorAt, connect, countLoads, day, dialog, filled, fillReview, forProfile,
   forRequests, forReviews, fromStorage, goToLists, grounds, groupsShown, hurry, iconSizes, inFront, inWindows, isAt, isAtTheTop, isPulled, left, leftAtThat, lines, liteRead,
   loadsInVain, logIn, lose, measure, newAccount, notLoaded, offset, on, onScreen, openAccount, openPart, openReviews, pageShows, passTime, pullDown, quietly, readsSettled,
-  reportButtons, rest, rgb, says, scrollTo, scrollView, searchField, sendReview, shown, showProps, signIn, signOut, tellPlaces, toast, toAssistant, toAuth, toFirestore, toTop,
-  typeChosen, until, view, withBadge, withTextSize, writeButton,
+  reportButtons, rest, rgb, says, scrollTo, scrollView, searchField, sendReview, shown, showProps, sides, signIn, signOut, standsAlone, standsAt, tellPlaces, toast, toAssistant,
+  toAuth, toFirestore, toTop, typeChosen, until, view, withBadge, withTextSize, writeButton,
 };

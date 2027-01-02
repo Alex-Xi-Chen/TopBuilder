@@ -11,6 +11,9 @@ const project = (type) => `${/^[aeiou]/i.test(type) ? "an" : "a"} ${type.charAt(
 // General information, as the end of Guides and of each guide says.
 const guidesNote = "General information, not advice about your particular building.";
 
+// What can be done with each room of the 3D tour, as the website says it of the kitchen.
+const tryIt = "Turn the model, step inside, or switch to before.";
+
 export const texts = {
   home: {
     lead: "TopBuilder helps you plan a renovation in the Greater Toronto Area, with free guides and a checklist for each type of project.",
@@ -89,10 +92,37 @@ export const texts = {
     nameMissing: "Enter your name.",
     delete: "Delete account",
   },
+  contractor: {
+    // The website shows its page for an address it does not know.
+    missing: "This profile is not available.",
+  },
   pros: {
     // The website's step says "below", where its form is; the app's is in the sheet.
     tellUs: "Tell us about your company",
   },
+  legal: {
+    // The Privacy Policy describes the website. The app collects the same things, except for
+    // what it keeps on the phone, so a short note says how the app differs.
+    privacy: "This policy also covers the TopBuilder app. The app sends the same requests, applications, and messages as the website, to the same place, and its assistant works as the website's does. It keeps your checklist ticks and your sign-in on your phone, and uses no analytics or advertising. In the app, review drafts and the people you block are kept only on this phone. If you block someone while signed in, the app also lets us know, so that we can look into it.",
+    terms: "These terms also apply when you use the TopBuilder app.",
+    latest: "The latest version is always at topbuilderhome.com.",
+  },
+  tour: {
+    rooms: { kitchen: "Kitchen", bathroom: "Bathroom", basement: "Basement", addition: "Addition", cafe: "Café", home: "Whole floor" },
+    // Each room is an example, and this is the only place that says so. The kitchen's sentence
+    // is the website's (copy.how.tourLead).
+    leads: {
+      bathroom: `An example bathroom: the tub came out and a walk-in shower with no step went in. ${tryIt}`,
+      basement: `An example basement: a larger window, one tidy bulkhead, and a warm floor turned storage into a family room. ${tryIt}`,
+      addition: `An example rear addition: the old back wall opened onto a new room with a wall of glass. ${tryIt}`,
+      cafe: `An example café: a narrow shop fitted with a counter by the door, bench seating, and an accessible washroom. ${tryIt}`,
+      home: `An example main floor: two walls came out, so the kitchen, dining room, and living room became one space. ${tryIt}`,
+    },
+    unsupported: "This phone cannot show the 3D tour.",
+    failed: "The 3D tour could not be started.",
+  },
+  // A web page or an email that nothing on the phone can open.
+  notOpened: "This phone could not open that link.",
   // In every form of the sheet.
   sheet: {
     close: "Close",

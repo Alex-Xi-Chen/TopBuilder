@@ -16,8 +16,8 @@ const { REVIEW_DAYS } = require("../../src/web/reviews.js");
 const { BUSINESS, DAY, deadlineOf, drafts, jobPlan, NOW, requestPlan, seed, seedRequests, titleOf } = require("./data.cjs");
 const {
   appTab, back, bodyOf, close, countLoads, day, filled, fillReview, forRequests, forReviews, hurry, iconSizes, isAt, isPulled, leftAtThat, lines, liteRead,
-  loadsInVain, lose, passTime, pullDown, quietly, readsSettled, says, scrollView, sendReview, shown, signIn, signOut, toast, toAuth, toFirestore, until,
-  withTextSize,
+  loadsInVain, lose, passTime, pullDown, quietly, readsSettled, says, scrollView, sendReview, shown, signIn, signOut, standsAt, toast, toAuth, toFirestore,
+  until, withTextSize,
 } = require("./page.cjs");
 
 const { home } = texts;
@@ -190,30 +190,15 @@ module.exports = {
     }],
 
     ["a page begins where iOS begins its large title, also when the window changes while it is open", async ({ page }) => {
-      const sides = async (part) => {
-        const { x, width } = await part.boundingBox();
-        return [x, page.viewportSize().width - x - width];
-      };
-      const standsAt = async (part, wanted, what) => {
-        let is;
-        await until(async () => String((is = await sides(part))) === String(wanted), { timeout: 3000 }).catch(() => assert.deepEqual(is, wanted, `${what} in a window of ${page.viewportSize().width}`));
-      };
-      const chip = page.locator(shown("Tour")).getByRole("button", { name: "Kitchen", exact: true });
-      const pale = page.locator(shown("ForContractors")).getByRole("heading", { name: copy.pros.stepsTitle, exact: true }).locator("xpath=..");
+      const rooms = page.locator(shown("Tour")).getByRole("button", { name: "Kitchen", exact: true }).locator("xpath=..");
       try {
         for (const [width, margin] of [[320, 16], [375, 16], [413, 16], [414, 20], [440, 20], [820, 20]]) {
           await page.setViewportSize({ width, height: 844 });
           await standsAt(block(page), [margin, margin], "the block");
-          // What goes on to both sides of the page: the 3D tour's row of chips, whose first
-          // one begins with the page, and the pale box in For contractors. Those pages are no
-          // wider than 760.
+          // A page to read in is no wider than 760, and stands in the middle.
           const beside = Math.max(0, (width - 760) / 2);
           await page.evaluate(() => globalThis.__app.open.tour());
-          await standsAt(chip.locator("xpath=../.."), [beside, beside], "the row of chips");
-          assert.equal((await chip.boundingBox()).x, beside + margin);
-          await back(page).click();
-          await page.evaluate(() => globalThis.__app.open.forContractors());
-          await standsAt(pale, [beside, beside], "the pale box");
+          await standsAt(rooms, [beside + margin, beside + margin], "the tour's rooms");
           await back(page).click();
         }
       } finally {

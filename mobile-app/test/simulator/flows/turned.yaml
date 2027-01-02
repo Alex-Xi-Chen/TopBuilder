@@ -1,0 +1,126 @@
+# An iPad on its side, where the window is half as wide again and the pages were never looked
+# at: Home at its top and its end, a guide, the tiles of Guides, a list, How it works with the
+# card of the tour, Ask with its keyboard, and the request in its sheet. What these pages do,
+# other flows try; here the pictures count. An iPhone stays upright (`orientation` in
+# app.json), so there this ends at once.
+#
+# The iPad is set upright again at the end, for the flows after this one. So that no flow
+# follows before that if this one breaks off, it is the last by its name: it is then tried
+# again on a simulator that has started anew, and stands upright by that.
+appId: com.topbuilderhome.app
+---
+- runFlow: parts/start.yaml
+- runFlow:
+    when:
+      true: ${DEVICE.startsWith("iPad")}
+    commands:
+      - setOrientation: LANDSCAPE_LEFT
+      - waitForAnimationToEnd
+      - assertVisible: "TopBuilder helps you plan a renovation.*"
+      - takeScreenshot: turned-home
+
+      # A guide from Home, and Home's end.
+      - scrollUntilVisible:
+          element: "Try a 3D tour.*"
+          timeout: 60000
+      - scroll
+      - waitForAnimationToEnd
+      - takeScreenshot: turned-home-end
+      - tapOn: "How to set a realistic whole-home renovation budget.*"
+      - extendedWaitUntil:
+          visible: "A budget that survives.*"
+          timeout: 15000
+      - waitForAnimationToEnd
+      - takeScreenshot: turned-guide
+
+      # The six types of project, and a list.
+      - tapOn:
+          id: tab-Guides
+      - extendedWaitUntil:
+          visible: "Start here"
+          timeout: 15000
+      - waitForAnimationToEnd
+      - takeScreenshot: turned-guides
+      - scrollUntilVisible:
+          element: "Commercial, 6 guides"
+          timeout: 60000
+      - waitForAnimationToEnd
+      - takeScreenshot: turned-guides-tiles
+      - tapOn:
+          id: tab-Checklists
+      - tapOn: "Kitchen, Not started"
+      - extendedWaitUntil:
+          visible: "Kitchens have the longest ordering times.*"
+          timeout: 15000
+      - waitForAnimationToEnd
+      - takeScreenshot: turned-checklist
+
+      # How it works, where the card of the tour stands.
+      - tapOn:
+          id: tab-Account
+      - scrollUntilVisible:
+          element: "For contractors"
+      - tapOn: "How it works"
+      - scrollUntilVisible:
+          element: "4\\. Hire directly"
+          timeout: 60000
+      - waitForAnimationToEnd
+      - takeScreenshot: turned-how
+
+      # Ask with its keyboard. Its conversation, dragged, closes that.
+      - tapOn:
+          id: tab-Ask
+      - runFlow:
+          file: parts/type.yaml
+          env:
+            FIELD: Ask about your renovation
+            TEXT: How long does a kitchen take?
+      - pressKey: Enter
+      - extendedWaitUntil:
+          visible: "Read: How long a kitchen remodel really takes"
+          timeout: 30000
+      - waitForAnimationToEnd
+      - takeScreenshot: turned-ask
+      - swipe:
+          start: "50%, 30%"
+          end: "50%, 18%"
+      - waitForAnimationToEnd
+
+      # The request in its sheet, and the keyboard over that. (In Home's tab the guide is still
+      # open: pressed once more the tab leads back to Home, and then to its top.)
+      - tapOn:
+          id: tab-Home
+      - tapOn:
+          id: tab-Home
+      - waitForAnimationToEnd
+      - tapOn:
+          id: tab-Home
+      - waitForAnimationToEnd
+      - tapOn: "Get matched.*"
+      - extendedWaitUntil:
+          visible: "Close"
+          timeout: 15000
+      - waitForAnimationToEnd
+      - takeScreenshot: turned-request
+      - tapOn:
+          text: "Kitchen remodel.*"
+          below: "What are you working on\\?"
+      - scrollUntilVisible:
+          element: "Continue"
+          speed: 80
+      - tapOn: "Continue"
+      - runFlow:
+          file: parts/type.yaml
+          env:
+            FIELD: Describe the project
+            TEXT: New cabinets and a longer counter
+      - waitForAnimationToEnd
+      - takeScreenshot: turned-request-typing
+      - tapOn: "Close"
+      - extendedWaitUntil:
+          notVisible: "Close"
+          timeout: 15000
+      - setOrientation: PORTRAIT
+      - waitForAnimationToEnd
+      - assertVisible: "Continue your request, Kitchen remodel.*step 2 of 3"
+      - takeScreenshot: turned-back

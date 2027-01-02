@@ -1,44 +1,44 @@
+// The 3D tour: six example rooms, each drawn by the website's own viewer in a frame of its
+// own (../tour-view.js), and the card that leads to it from Home and from How it works.
 import React, { useCallback, useEffect, useState } from "react";
 import { Image, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
-import { useIsFocused } from "@react-navigation/native";
-import { copy } from "../web/content";
-import { useApp } from "../app-context";
+import { useIsFocused, useNavigation } from "@react-navigation/native";
 import { texts } from "../app-copy";
 import { open } from "../nav/open";
 import { colors, LARGE_TEXT_SCALE, radius, type } from "../theme";
-import { Button, Chip, ChipRow, PageHead, Screen, Text, WholeWords } from "../ui";
 import { TourView } from "../tour-view";
+import { Actions, Beside, Button, Group, PAGE_WIDTH, Screen, SmallPrint, Text, WholeWords } from "../ui";
+import { copy } from "../web/content";
 
-// The example kitchen shown on the website's How it works page (exampleTour in src/main.js).
-export const exampleTour = { scene: "kitchen", seed: "topbuilder-example", palette: { wood: "#dbb98d", metal: "#2b2f33", tile: "#ece6da", paint: "#f3efe6" } };
-
-// Every room the viewer can build. The website shows the other five only on
-// the demo's contractor profiles, with notes about those (made-up) projects;
-// here they are examples, so they keep the viewer's own notes from tour.js.
-const tryIt = " Turn the model, step inside, or switch to before.";
-export const rooms = [
-  { scene: "kitchen", label: "Kitchen", lead: copy.how.tourLead, spec: exampleTour },
-  { scene: "bathroom", label: "Bathroom", lead: `An example bathroom: the tub came out and a walk-in shower with no step went in.${tryIt}` },
-  { scene: "basement", label: "Basement", lead: `An example basement: a larger window, one tidy bulkhead, and a warm floor turned storage into a family room.${tryIt}` },
-  { scene: "addition", label: "Addition", lead: `An example rear addition: the old back wall opened onto a new room with a wall of glass.${tryIt}` },
-  { scene: "cafe", label: "Café", lead: `An example café: a narrow shop fitted with a counter by the door, bench seating, and an accessible washroom.${tryIt}` },
-  { scene: "home", label: "Whole floor", lead: `An example main floor: two walls came out, so the kitchen, dining room, and living room became one space.${tryIt}` },
-].map((room) => ({ ...room, spec: room.spec || { scene: room.scene, seed: `topbuilder-example-${room.scene}` } }));
+// Every room the viewer can build. The kitchen is the one the website shows on its How it
+// works page (exampleTour in src/main.js). The other five it shows only on the demo's
+// contractor profiles, with notes about those (made-up) projects; here they are examples, so
+// they keep the viewer's own notes.
+const kitchen = { scene: "kitchen", seed: "topbuilder-example", palette: { wood: "#dbb98d", metal: "#2b2f33", tile: "#ece6da", paint: "#f3efe6" } };
+const rooms = Object.entries(texts.tour.rooms).map(([scene, name]) =>
+  scene === "kitchen" ? { scene, name, lead: copy.how.tourLead, spec: kitchen } : { scene, name, lead: texts.tour.leads[scene], spec: { scene, seed: `topbuilder-example-${scene}` } },
+);
 
 const poster = require("../../assets/tour-poster.webp");
 
 // The way into the tour, with the example kitchen's picture: on Home, and where How it
-// works speaks of it.
+// works speaks of it. In a window as wide as an iPad's the picture is a small one and stands
+// beside the words: as wide as the page it would be as tall as half the screen.
+const WIDE = 600;
+const PICTURE = 300;
 export function TourCard() {
+  const beside = useWindowDimensions().width >= WIDE;
   const [title] = copy.home.featuresLink.tour;
   const { tourNote } = texts.home;
   return (
-    <Pressable onPress={() => open.tour()} accessibilityRole="button" accessibilityLabel={`${title}, ${tourNote}`} style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}>
-      <View style={styles.cardPicture}>
-        <Image source={poster} style={styles.poster} resizeMode="cover" accessibilityIgnoresInvertColors />
+    <Pressable onPress={() => open.tour()} accessibilityRole="button" accessibilityLabel={`${title}, ${tourNote}`} style={({ pressed }) => [styles.card, beside && styles.cardWide, pressed && styles.cardPressed]}>
+      <View style={beside && styles.cardSide}>
+        <View style={styles.cardPicture}>
+          <Image source={poster} style={styles.poster} resizeMode="cover" accessibilityIgnoresInvertColors />
+        </View>
       </View>
-      <View style={styles.cardWords}>
-        <WholeWords less={2 * 16} style={styles.cardTitle}>{title}</WholeWords>
+      <View style={[styles.cardWords, beside && styles.cardWordsWide]}>
+        <WholeWords less={2 * 16 + (beside ? PICTURE : 0)} style={styles.cardTitle}>{title}</WholeWords>
         <Text style={type.second}>{tourNote}</Text>
       </View>
     </Pressable>
@@ -46,27 +46,39 @@ export function TourCard() {
 }
 
 export function TourScreen({ route }) {
-  const { nav } = useApp();
+  const navigation = useNavigation();
   const { width, height } = useWindowDimensions();
-  const room = rooms.find((item) => item.scene === route.params?.scene) || rooms[0];
+  const room = rooms.find(({ scene }) => scene === route.params?.scene) || rooms[0];
   const [status, setStatus] = useState("loading"); // loading, ready, unsupported, failed
+  // The room's own, which its model tells once it is built. They stay while that is built
+  // again, so that the page stays where it was scrolled to.
   const [notes, setNotes] = useState([]);
   const [attempt, setAttempt] = useState(0);
+
   // While a finger is on the model, the page does not scroll, so the drag turns the model.
+  // Where the finger goes off to something else iOS does not always tell the model of it: so
+  // the page moves again also after a swipe back that was given up, and once it is left.
   const [holding, setHolding] = useState(false);
+  useEffect(() => navigation.addListener("gestureCancel", () => setHolding(false)), [navigation]);
+
   // The model runs only while the page is in view, and starts again after that.
   const inView = useIsFocused();
   useEffect(() => {
     if (inView) return;
-    setNotes([]);
     setStatus("loading");
+    setHolding(false);
   }, [inView]);
 
   const choose = (scene) => {
     if (scene === room.scene) return;
     setNotes([]);
     setStatus("loading");
-    nav.setParams({ scene });
+    navigation.setParams({ scene });
+  };
+
+  const tryAgain = () => {
+    setStatus("loading");
+    setAttempt((n) => n + 1);
   };
 
   const onMessage = useCallback((message) => {
@@ -78,17 +90,22 @@ export function TourScreen({ route }) {
     }
   }, []);
 
-  const stageHeight = Math.round(Math.min(Math.min(width, 760) * 1.2, height * 0.62));
+  const stageHeight = Math.round(Math.min(Math.min(width, PAGE_WIDTH) * 1.2, height * 0.62));
   const broken = status === "unsupported" || status === "failed";
 
   return (
     <Screen scrollEnabled={!holding}>
-      <PageHead title={copy.how.tourTitle} lead={room.lead} />
-      <ChipRow>
-        {rooms.map((item) => (
-          <Chip key={item.scene} active={item.scene === room.scene} onPress={() => choose(item.scene)}>{item.label}</Chip>
-        ))}
-      </ChipRow>
+      <View style={styles.rooms}>
+        {rooms.map(({ scene, name }) => {
+          const chosen = scene === room.scene;
+          return (
+            <Pressable key={scene} onPress={() => choose(scene)} accessibilityRole="button" aria-selected={chosen} style={({ pressed }) => [styles.room, chosen ? styles.roomChosen : pressed && styles.roomPressed]}>
+              <WholeWords less={2 * 16} style={[styles.roomName, chosen && styles.roomNameChosen]}>{name}</WholeWords>
+            </Pressable>
+          );
+        })}
+      </View>
+      <SmallPrint>{room.lead}</SmallPrint>
       <View
         style={[styles.stage, { height: stageHeight }]}
         onTouchStart={() => setHolding(true)}
@@ -102,30 +119,35 @@ export function TourScreen({ route }) {
         ) : null}
         {status === "loading" ? (
           <View style={styles.cover} pointerEvents="none">
-            <Text style={styles.status} accessibilityRole="text" accessibilityLiveRegion="polite">{copy.tour.loading}</Text>
+            <Text style={styles.status} accessibilityLiveRegion="polite">{copy.tour.loading}</Text>
           </View>
         ) : null}
         {broken ? (
-          <View style={styles.error} accessibilityRole="alert">
-            <Text style={styles.status}>{status === "unsupported" ? "This phone cannot show the 3D tour." : "The 3D tour could not be started."}</Text>
+          <View style={styles.broken} accessibilityRole="alert">
+            <Text style={styles.status}>{texts.tour[status]}</Text>
             {status === "failed" ? (
-              <Button size="sm" variant="secondary" onPress={() => { setStatus("loading"); setAttempt((n) => n + 1); }}>Try again</Button>
+              <Actions style={styles.again}>
+                <Button size="sm" variant="secondary" onPress={tryAgain}>{copy.liveReviews.retry}</Button>
+              </Actions>
             ) : null}
           </View>
         ) : null}
       </View>
       {notes.length ? (
-        <View style={styles.notes}>
-          {notes.map((note, index) => (
-            <View key={note.id} style={styles.note}>
-              <View style={styles.noteNumber}><Text style={styles.noteNumberText} maxFontSizeMultiplier={LARGE_TEXT_SCALE}>{index + 1}</Text></View>
-              <View style={{ flex: 1, gap: 2 }}>
-                <Text style={styles.noteTitle}>{note.title}</Text>
-                <Text style={styles.noteText}>{note.text}</Text>
+        <Group>
+          {notes.map(({ id, title, text }, index) => (
+            <View key={id} style={styles.note} accessible accessibilityLabel={`${index + 1}, ${title}, ${text}`}>
+              {/* The number that stands at the place in the model. */}
+              <Beside look={type.row}>
+                <View style={styles.number}><Text style={styles.numberText} maxFontSizeMultiplier={LARGE_TEXT_SCALE}>{index + 1}</Text></View>
+              </Beside>
+              <View style={styles.noteWords}>
+                <Text style={styles.noteTitle}>{title}</Text>
+                <Text style={type.second}>{text}</Text>
               </View>
             </View>
           ))}
-        </View>
+        </Group>
       ) : null}
     </Screen>
   );
@@ -134,22 +156,31 @@ export function TourScreen({ route }) {
 const styles = StyleSheet.create({
   // White with the hair of a line that a group of rows has.
   card: { minHeight: 52, overflow: "hidden", borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, backgroundColor: colors.paper },
+  cardWide: { flexDirection: "row", alignItems: "center" },
   cardPressed: { backgroundColor: colors.sheet },
+  cardSide: { width: PICTURE },
   cardPicture: { width: "100%", aspectRatio: 1.9, backgroundColor: colors.sheet },
   cardWords: { gap: 2, paddingHorizontal: 16, paddingVertical: 12 },
+  cardWordsWide: { flex: 1 },
   cardTitle: { ...type.row, fontWeight: "600" },
   // The picture fills its box, as Photo's does (see ui.js). Without a width
   // and height of its own, an Image takes its file's size, whatever its
   // edges are pinned to, so absoluteFill alone left it its own size.
   poster: { position: "absolute", top: 0, left: 0, width: "100%", height: "100%" },
-  stage: { width: "100%", overflow: "hidden", borderWidth: 1.5, borderColor: colors.ink, borderRadius: radius.lg, backgroundColor: colors.sheet },
-  cover: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center", padding: 24, backgroundColor: colors.sheet },
-  status: { fontWeight: "600", fontSize: 15, color: colors.ink2, textAlign: "center" },
-  error: { position: "absolute", top: 0, left: 0, right: 0, gap: 10, alignItems: "center", padding: 16, backgroundColor: "rgba(255,255,255,0.94)", borderBottomWidth: 1.5, borderColor: colors.ink },
-  notes: { gap: 12 },
-  note: { flexDirection: "row", gap: 10 },
-  noteNumber: { width: 24, height: 24, borderRadius: 12, borderWidth: 1.5, borderColor: colors.ink, backgroundColor: colors.brand, alignItems: "center", justifyContent: "center", marginTop: 1 },
-  noteNumberText: { fontWeight: "700", fontSize: 12, color: colors.ink },
-  noteTitle: { fontWeight: "600", fontSize: 16, color: colors.ink },
-  noteText: { fontSize: 15, lineHeight: 22, color: colors.ink2 },
+  rooms: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  room: { minHeight: 44, maxWidth: "100%", justifyContent: "center", paddingHorizontal: 16, paddingVertical: 10, borderWidth: 1, borderColor: colors.line2, borderRadius: 22, backgroundColor: colors.paper },
+  roomChosen: { borderColor: colors.ink, backgroundColor: colors.ink },
+  roomPressed: { backgroundColor: colors.sheet2 },
+  roomName: { ...type.second, fontWeight: "600", color: colors.ink },
+  roomNameChosen: { color: colors.paper },
+  stage: { width: "100%", overflow: "hidden", borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line2, borderRadius: radius.lg, backgroundColor: colors.paper },
+  cover: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center", padding: 24, backgroundColor: colors.paper },
+  status: { ...type.second, textAlign: "center", color: colors.ink2 },
+  broken: { position: "absolute", top: 0, left: 0, right: 0, gap: 12, padding: 16, backgroundColor: "rgba(255, 255, 255, 0.94)" },
+  again: { justifyContent: "center" },
+  note: { flexDirection: "row", gap: 12, paddingHorizontal: 16, paddingVertical: 12 },
+  number: { width: 24, height: 24, borderRadius: 12, borderWidth: 1, borderColor: colors.ink, backgroundColor: colors.brand, alignItems: "center", justifyContent: "center" },
+  numberText: { ...type.small, fontSize: 12, fontWeight: "700", lineHeight: 16, color: colors.ink },
+  noteWords: { flex: 1, gap: 2 },
+  noteTitle: { ...type.row, fontWeight: "600" },
 });

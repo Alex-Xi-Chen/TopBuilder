@@ -1,4 +1,4 @@
-# Reviews, pulled down once, and a contractor's profile, for the homeowner who has jobs. A
+# Reviews and a contractor's profile, each pulled down once, for the homeowner who has jobs. A
 # contractor and reviews are on these pages, if only made-up ones. So there is no picture of
 # them, and of a step that fails only its kind is told (see run.cjs).
 appId: com.topbuilderhome.app
@@ -31,9 +31,16 @@ appId: com.topbuilderhome.app
 - extendedWaitUntil:
     visible: "Send a request"
     timeout: 30000
+- waitForAnimationToEnd
+- runFlow: # its reviews can fail on their own, and have words of their own for it
+    file: parts/pull.yaml
+    env:
+      FAILED: "This profile could not be loaded.*|The reviews could not be loaded.*"
+- assertVisible: "Send a request"
 - scrollUntilVisible:
     element: ".*Second T\\., .*" # the older of its two reviews, by who wrote it
     timeout: 60000
+- assertVisible: "Send a request" # which stays at the foot of the page
 - tapOn:
     id: tab-Account
 - extendedWaitUntil:

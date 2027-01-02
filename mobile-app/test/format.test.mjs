@@ -71,10 +71,12 @@ test("what looks like an email address", () => {
 });
 
 test("a shown address may break after its @ and its dots, and nowhere else", () => {
-  const parts = (address) => addressToShow(address).split("\u200B");
+  const parts = (text) => addressToShow(text).split("\u200B");
   assert.deepEqual(parts("anna.tester@mail.example.test"), ["anna.", "tester@", "mail.", "example.", "test"]);
   // No line begins with nothing: what staff typed wrong may end in a dot.
   assert.deepEqual(["nobody", "anna@", "anna.", ""].map(parts), [["nobody"], ["anna@"], ["anna."], [""]]);
+  // In a text too, where a sentence ends in a dot as well, and may end in a bracket.
+  assert.deepEqual(parts("Open example.test. Write (to anna@example.test.) One. Two."), ["Open example.", "test. Write (to anna@", "example.", "test.) One. Two."]);
 });
 
 test("how many fields need attention", () => {

@@ -1,30 +1,31 @@
 // A contractor's public profile, as on the website (LiveProfilePage in
 // src/main.js), with its text: the business details staff approved, and the
-// reviews homeowners have published, with their average. Account → Reviews
-// opens it with { uid }: a homeowner's job card from the contractor's name, and
-// a contractor's "Your public profile". reviewsData.loadProfile reads it (see
-// reviews-data.js): only an active contractor with a name is shown; any other
-// is not available here, as the website does not find it. Requests go to
-// TopBuilder, which matches each project with a contractor, so "Send a
-// request" opens Get matched, with the website's note to name the contractor
-// in the request: in a bar at the foot of the screen, or, with the larger
-// accessibility text sizes, in the profile itself (see RequestBar).
-import React, { useCallback, useEffect, useRef, useState } from "react";
-import { AppState, Pressable, RefreshControl, StyleSheet, View } from "react-native";
+// reviews homeowners have published, with their average. Reviews opens it with
+// { uid }: a homeowner's job card from the contractor's name, and a contractor's
+// "Your public profile". reviewsData.loadProfile reads it (see reviews-data.js):
+// only an active contractor with a name is shown; any other is not available
+// here, as the website does not find it. Requests go to TopBuilder, which matches
+// each project with a contractor, so "Send a request" opens its form, with the
+// website's note to name the contractor in the request.
+import React, { useCallback, useRef, useState } from "react";
+import { AppState, StyleSheet, View } from "react-native";
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
-import { copy } from "../web/content";
-import { summarize, toMillis } from "../web/reviews";
+import { texts } from "../app-copy";
 import { useApp } from "../app-context";
 import { onReturnToForeground } from "../foreground";
+import { formatMonth, plain, serviceLabel } from "../format";
 import { moderationCopy } from "../moderation";
-import { plain, ReportButton, ScoreBars, Stars, useReportOrBlock } from "../review-parts";
+import { useTitleOnceGone } from "../nav/header";
+import { open } from "../nav/open";
+import { ReportButton, ScoreBars, Stars, useReportOrBlock } from "../review-parts";
+import { messages } from "../stores";
 import { useTextSize } from "../text-size";
 import { colors, fonts, LARGE_TEXT_SCALE, radius, type } from "../theme";
-import { Button, H2, H3, P, PageTitle, Screen, Text, usePageMargin } from "../ui";
-import { formatMonth, serviceLabel } from "./shared";
+import { BottomBar, Button, Group, Heading, Nothing, PageTitle, Row, Screen, Text, usePull } from "../ui";
+import { copy } from "../web/content";
+import { summarize, toMillis } from "../web/reviews";
 
-// The app's own words: the website shows its page for an address it does not know.
-const missingText = "This profile is not available.";
+const live = copy.liveReviews;
 
 // The profiles loaded since the app started are kept here, by contractor id:
 // one opened again is shown at once, and loaded again, quietly: it stays on
@@ -63,7 +64,7 @@ function shownFirst(uid) {
   return kept?.profile ? { profile: kept.profile, reloading: false } : loading;
 }
 
-// How wide the monogram is that stands beside the name.
+// How wide the monogram is that stands beside the name, or above it with large text.
 const MONOGRAM = 64;
 
 // The contractor's initials, as the website's monogram shows them: the first
@@ -84,15 +85,12 @@ const tones = ["#dfe9f5", "#ffe2a8", "#dcecdb", "#f6dccf", "#e6e0f3", "#d6ecec"]
 const toneOf = (uid) => tones[[...uid].reduce((sum, char) => sum + char.charCodeAt(0), 0) % tones.length];
 
 export function ContractorScreen({ route }) {
-  const { nav, reviewsData, toast } = useApp();
+  const { uid } = route.params || {};
+  const { reviewsData } = useApp();
   const navigation = useNavigation();
-  const fontScale = useTextSize();
-  const live = copy.liveReviews;
-  const uid = route.params?.uid;
   const [shown, setShown] = useState(() => shownFirst(uid));
   // The latest of `shown`, for what happens between redraws.
   const shownNow = useRef(shown);
-  const [pulling, setPulling] = useState(false);
   // This screen's newest load: what any other brings is not shown.
   const newest = useRef(0);
 
@@ -128,12 +126,12 @@ export function ContractorScreen({ route }) {
       if (newest.current !== id) return;
       if (keep && (profile.status === "error" || (profile.reviewsError && before.profile.status === "ready"))) {
         show({ ...shownNow.current, reloading: false });
-        if (asked && navigation.isFocused()) toast(profile.status === "error" ? live.failed : live.reviewsFailed);
+        if (asked && navigation.isFocused()) messages.say(profile.status === "error" ? live.failed : live.reviewsFailed);
         return;
       }
       show({ profile, reloading: false });
     },
-    [uid, reviewsData, navigation, show, toast],
+    [uid, reviewsData, navigation, show],
   );
 
   // In view, and back in the foreground while it is (see foreground.js):
@@ -146,56 +144,29 @@ export function ContractorScreen({ route }) {
     }, [load]),
   );
 
-  function pull() {
-    setPulling(true);
-    load({ quiet: true, asked: true }).finally(() => setPulling(false));
-  }
-  const openHow = () => nav.push("how", { section: "reviews" });
-  const openMatch = () => nav.openTab("match");
-  // Try again, on the profile or on its reviews: the screen stays as it is,
-  // with the button busy, until the new one comes, and says so if that fails
-  // too (see load).
-  const retry = () => load({ quiet: true, asked: true });
+  // Pulled down, or Try again, on the profile or on its reviews: the screen stays as it is
+  // until the new one comes, and says so if that fails too (see load).
+  const again = () => load({ quiet: true, asked: true });
+  const refreshControl = usePull(again);
 
-  const { profile } = shown;
-  const title = profile?.contractor?.name;
-  useEffect(() => {
-    if (title) navigation.setOptions({ title });
-  }, [navigation, title]);
-  // See RequestBar: at the foot of the screen, or in the profile.
-  const barFixed = fontScale <= LARGE_TEXT_SCALE;
-  let body;
-  if (!profile) {
-    body = <P style={{ color: colors.ink3 }}>{live.loading}</P>;
-  } else if (profile.status === "error") {
-    body = (
-      <View style={styles.empty}>
-        <P>{live.failed}</P>
-        <Button variant="secondary" busy={shown.reloading} onPress={retry}>{live.retry}</Button>
-      </View>
-    );
-  } else if (profile.status !== "ready") {
-    body = (
-      <View style={styles.empty}>
-        <P>{missingText}</P>
-        <Button variant="secondary" onPress={nav.back}>Back</Button>
-      </View>
-    );
-  } else {
-    const request = barFixed ? null : <Request name={profile.contractor.name} onRequest={openMatch} />;
-    body = <ContractorProfile uid={uid} profile={profile} reloading={shown.reloading} onRetry={retry} onHow={openHow} request={request} />;
-  }
-
-  // The scroll view has the pull-to-refresh control whatever it shows, so
-  // that the screen keeps one shape (see AccountScreen). The name the checks
-  // find a page by is that of the whole page here, with the bar at its foot.
+  const { profile, reloading } = shown;
+  const ready = profile?.status === "ready";
+  const name = ready ? profile.contractor.name : "";
+  const onHead = useTitleOnceGone(name);
+  let page;
+  if (!profile) page = <Nothing>{live.loading}</Nothing>;
+  else if (ready) page = <Profile uid={uid} profile={profile} reloading={reloading} onRetry={again} onHead={onHead} />;
+  else if (profile.status === "error") page = <Nothing action={[live.retry, again]} busy={reloading}>{live.failed}</Nothing>;
+  else page = <Nothing>{texts.contractor.missing}</Nothing>;
+  const request = (
+    <BottomBar line={live.requestNote(name)}>
+      <Button block onPress={() => open.request()}>{live.request}</Button>
+    </BottomBar>
+  );
   return (
-    <View style={styles.page} testID="screen-Contractor">
-      <Screen testID={undefined} refreshControl={<RefreshControl refreshing={pulling} onRefresh={pull} tintColor={colors.ink3} colors={[colors.ink]} />}>
-        {body}
-      </Screen>
-      {profile?.status === "ready" && barFixed ? <RequestBar name={profile.contractor.name} onRequest={openMatch} /> : null}
-    </View>
+    <Screen contentStyle={styles.page} refreshControl={refreshControl} bottom={ready ? request : null}>
+      {page}
+    </Screen>
   );
 }
 
@@ -203,10 +174,9 @@ export function ContractorScreen({ route }) {
 // reviews and of each area, the intro, the services and area, how reviews
 // work, and the reviews, newest first. `reloading` while a quiet load is on
 // its way, which `onRetry` starts when the reviews could not be loaded.
-// `onHow` opens How it works at its reviews step. `request`, when given, is
-// "Send a request" with its note, shown after the intro, as on the website.
-function ContractorProfile({ uid, profile, reloading, onRetry, onHow, request }) {
-  const live = copy.liveReviews;
+// `onHead` is the `onLayout` of the part with the name, for the title in the bar.
+function Profile({ uid, profile, reloading, onRetry, onHead }) {
+  const large = useTextSize() > LARGE_TEXT_SCALE;
   const { contractor, reviews, reviewsError } = profile;
   const { hidden, canReport, reportOrBlock } = useReportOrBlock();
   // Null when there is nothing to average, and when the list could not be
@@ -214,96 +184,73 @@ function ContractorProfile({ uid, profile, reloading, onRetry, onHow, request })
   // reviews of people blocked on this phone count too, though each is shown
   // as one line: the average and the count are the profile's public figures.
   const summary = reviewsError ? null : summarize(reviews, copy.reviews.categories.length);
-  const average = summary ? summary.rating.toFixed(1) : "";
   const services = contractor.services.map(serviceLabel).filter(Boolean).join(", ");
   // The paragraphs staff typed, split at line breaks.
   const intro = contractor.intro.split(/\n+/).map((text) => text.trim()).filter(Boolean);
   let list;
   if (reviewsError) {
     list = (
-      <View style={styles.empty}>
-        <P>{live.reviewsFailed}</P>
+      <View style={styles.words}>
+        <Text style={type.body}>{live.reviewsFailed}</Text>
         <Button variant="secondary" busy={reloading} onPress={onRetry}>{live.retry}</Button>
       </View>
     );
   } else if (summary) {
-    list = (
-      <View style={styles.list}>
-        {reviews.map((review) =>
-          hidden(review) ? (
-            <View key={review.id} style={styles.review}>
-              <Text style={styles.hiddenText}>{moderationCopy.hidden}</Text>
-            </View>
-          ) : (
-            <ProfileReview key={review.id} review={review} onReport={canReport(review) ? () => reportOrBlock(review.id, review) : undefined} />
-          ),
-        )}
-      </View>
+    list = reviews.map((review) =>
+      hidden(review) ? (
+        <Text key={review.id} style={[type.second, styles.words]}>{moderationCopy.hidden}</Text>
+      ) : (
+        <Review key={review.id} review={review} onReport={canReport(review) ? () => reportOrBlock(review.id, review) : undefined} />
+      ),
     );
   } else {
-    list = (
-      <View style={styles.empty}>
-        <P>{live.noReviews}</P>
-      </View>
-    );
+    list = <Text style={[type.body, styles.words]}>{live.noReviews}</Text>;
   }
   return (
     <>
-      <View style={styles.head}>
+      <View style={[styles.head, large && styles.headLarge]} onLayout={onHead}>
         <View style={[styles.monogram, { backgroundColor: toneOf(uid) }]} aria-hidden>
-          <Text style={styles.monogramText} maxFontSizeMultiplier={1.4}>{initials(contractor.name)}</Text>
+          <Text style={styles.monogramText} maxFontSizeMultiplier={LARGE_TEXT_SCALE}>{initials(contractor.name)}</Text>
         </View>
-        <PageTitle style={styles.name} beside={MONOGRAM + 16}>{contractor.name}</PageTitle>
+        <PageTitle style={!large && styles.name} beside={large ? 0 : MONOGRAM + 16}>{contractor.name}</PageTitle>
       </View>
-      {summary ? (
-        <View style={styles.summary}>
-          <View style={styles.total}>
-            {/* Read as one: the average out of 5. */}
-            <View style={styles.average} accessible accessibilityRole="image" accessibilityLabel={copy.reviews.outOfFive(average)}>
-              <View style={styles.averageRow} aria-hidden>
-                <Stars value={summary.rating} size={22} />
-                <Text style={styles.averageText}>{average}</Text>
-              </View>
-            </View>
-            <Text style={styles.count}>{live.reviewCount(summary.count)}</Text>
-          </View>
-          <View style={styles.breakdown}>
-            <H3>{copy.reviews.breakdown}</H3>
-            <ScoreBars labels={copy.reviews.categories} scores={summary.scores} />
-          </View>
-        </View>
-      ) : null}
-      {intro.length ? <View style={styles.intro}>{intro.map((text, index) => <P key={index}>{text}</P>)}</View> : null}
-      {request}
+      {summary ? <Scores summary={summary} /> : null}
+      {intro.length ? <View style={styles.intro}>{intro.map((text, index) => <Text key={index} style={type.body}>{text}</Text>)}</View> : null}
       {services || contractor.area ? (
-        <View style={styles.facts}>
-          {services ? <Fact label={live.servicesLabel} value={services} /> : null}
-          {contractor.area ? <Fact label={live.areaLabel} value={contractor.area} /> : null}
-        </View>
+        <Group>
+          {services ? <Row title={live.servicesLabel} value={services} /> : null}
+          {contractor.area ? <Row title={live.areaLabel} value={contractor.area} /> : null}
+        </Group>
       ) : null}
-      <View style={styles.how}>
-        <H3>{copy.reviews.howTitle}</H3>
-        <Text style={styles.howText}>{copy.reviews.howText}</Text>
-        <Pressable onPress={onHow} accessibilityRole="link" style={({ pressed }) => [styles.howLink, pressed && { opacity: 0.6 }]}>
-          <Text style={styles.howLinkText}>{copy.reviews.howLink}</Text>
-        </Pressable>
-      </View>
-      <View style={styles.reviews}>
-        <H2>{live.reviewsTitle}</H2>
-        {list}
-      </View>
+      <Group title={copy.reviews.howTitle}>
+        <Text style={[type.body, styles.words]}>{copy.reviews.howText}</Text>
+        <Row title={copy.reviews.howLink} onPress={() => open.how("reviews")} />
+      </Group>
+      <Group title={live.reviewsTitle}>{list}</Group>
     </>
   );
 }
 
-// A fact about the business, read as one, "Services: Kitchen remodel", as
-// the website's term and description are.
-function Fact({ label, value }) {
+// What the reviews come to: their average, how many they are, and the average of each area.
+function Scores({ summary }) {
+  const average = summary.rating.toFixed(1);
   return (
-    <View style={styles.fact} accessible accessibilityLabel={`${label}: ${value}`}>
-      <Text style={styles.factLabel}>{label}</Text>
-      <Text style={styles.factValue}>{value}</Text>
-    </View>
+    <Group>
+      <View style={styles.scores}>
+        <View style={styles.total}>
+          {/* Read as one: the average out of 5. */}
+          <View style={styles.average} accessible accessibilityRole="image" accessibilityLabel={copy.reviews.outOfFive(average)}>
+            <View style={styles.averageLine} aria-hidden>
+              <Stars value={summary.rating} size={22} />
+              <Text style={styles.averageText}>{average}</Text>
+            </View>
+          </View>
+          <Text style={type.second}>{live.reviewCount(summary.count)}</Text>
+        </View>
+        <Heading style={type.h3}>{copy.reviews.breakdown}</Heading>
+        <ScoreBars labels={copy.reviews.categories} scores={summary.scores} />
+      </View>
+    </Group>
   );
 }
 
@@ -318,7 +265,7 @@ const sentence = (part) => (/[.!?…]$/.test(part) ? part : `${part}.`);
 // `onReport`, on a review the viewer did not write, adds Report under it (see
 // useReportOrBlock), beside that one element rather than in it, so that
 // VoiceOver and TalkBack reach it on its own.
-function ProfileReview({ review, onReport }) {
+function Review({ review, onReport }) {
   const text = plain(review.text);
   const name = plain(review.authorDisplay);
   const service = serviceLabel(review.service);
@@ -328,12 +275,12 @@ function ProfileReview({ review, onReport }) {
   return (
     <View style={styles.review}>
       <View accessible accessibilityLabel={spoken}>
-        <View style={styles.reviewBody} aria-hidden>
+        <View style={styles.said} aria-hidden>
           <Stars value={review.rating} />
-          {text ? <Text style={styles.reviewText}>{text}</Text> : null}
+          {text ? <Text style={type.body}>{text}</Text> : null}
           {name || details ? (
-            <Text style={styles.by}>
-              {name ? <Text style={styles.byName}>{name}</Text> : null}
+            <Text style={type.second}>
+              {name ? <Text style={styles.by}>{name}</Text> : null}
               {name && details ? "  ·  " : ""}
               {details}
             </Text>
@@ -345,69 +292,21 @@ function ProfileReview({ review, onReport }) {
   );
 }
 
-// "Send a request": requests go to TopBuilder, so the button opens Get
-// matched, and the note says to name the contractor in the request.
-function Request({ name, onRequest }) {
-  const live = copy.liveReviews;
-  return (
-    <View style={styles.request}>
-      <Button block onPress={onRequest}>{live.request}</Button>
-      <Text style={type.small}>{live.requestNote(name)}</Text>
-    </View>
-  );
-}
-
-// The request in a bar at the foot of the screen, under the profile as it
-// scrolls. It grows with the text: about 144 points tall at the default size,
-// 192 at iOS's largest standard size, but 263 at its first accessibility size,
-// half of what a small iPhone has between the header and the tab bar, and the
-// whole of it at the larger ones. So beyond LARGE_TEXT_SCALE the request is in
-// the profile instead (see ContractorProfile), where it scrolls with the rest.
-function RequestBar({ name, onRequest }) {
-  const paddingHorizontal = usePageMargin();
-  return (
-    <View style={styles.bar} testID="fixed-button">
-      <View style={[styles.barInner, { paddingHorizontal }]}>
-        <Request name={name} onRequest={onRequest} />
-      </View>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
-  page: { flex: 1 },
-  empty: { gap: 14, alignItems: "flex-start", padding: 20, borderWidth: 1.5, borderStyle: "dashed", borderColor: colors.line2, borderRadius: radius.lg },
-  head: { flexDirection: "row", alignItems: "center", gap: 16, paddingTop: 8 },
-  monogram: { width: MONOGRAM, height: MONOGRAM, borderWidth: 1.5, borderColor: colors.ink, borderRadius: radius.md, alignItems: "center", justifyContent: "center" },
+  page: { gap: 28 },
+  head: { flexDirection: "row", alignItems: "center", gap: 16 },
+  headLarge: { flexDirection: "column", alignItems: "flex-start" },
+  monogram: { width: MONOGRAM, height: MONOGRAM, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line2, borderRadius: radius.lg, alignItems: "center", justifyContent: "center" },
   monogramText: { fontFamily: fonts.display, fontSize: 22, color: colors.ink, letterSpacing: -0.4 },
   name: { flex: 1 },
-  summary: { gap: 20 },
+  scores: { gap: 12, padding: 16 },
   total: { gap: 4 },
   average: { alignSelf: "flex-start" },
-  averageRow: { flexDirection: "row", alignItems: "center", gap: 10 },
-  averageText: { fontWeight: "700", fontSize: 30, lineHeight: 36, color: colors.ink },
-  count: { fontWeight: "500", fontSize: 15, lineHeight: 21, color: colors.ink2 },
-  breakdown: { gap: 10 },
-  intro: { gap: 14 },
-  facts: { gap: 16, borderTopWidth: 3, borderTopColor: colors.ink, paddingTop: 18 },
-  fact: { gap: 4 },
-  factLabel: { fontWeight: "600", fontSize: 14, lineHeight: 19, color: colors.ink3 },
-  factValue: { fontWeight: "500", fontSize: 16, lineHeight: 23, color: colors.ink },
-  how: { gap: 10, padding: 18, borderRadius: radius.lg, backgroundColor: colors.sheet },
-  howText: { fontSize: 15, lineHeight: 22, color: colors.ink2 },
-  // At least 44 points tall to touch: the room above and below its words
-  // reaches into the box's gap and padding, short of the text above.
-  howLink: { alignSelf: "flex-start", minHeight: 44, justifyContent: "center", marginTop: -6, marginBottom: -10 },
-  howLinkText: { fontWeight: "600", fontSize: 16, color: colors.link },
-  reviews: { gap: 14 },
-  list: { borderBottomWidth: 1, borderBottomColor: colors.line2 },
-  review: { gap: 10, paddingVertical: 20, borderTopWidth: 1, borderTopColor: colors.line2 },
-  reviewBody: { gap: 10 },
-  hiddenText: { fontSize: 15, lineHeight: 22, color: colors.ink2 },
-  reviewText: { fontSize: 16, lineHeight: 25, color: colors.ink },
-  by: { fontSize: 14, lineHeight: 20, color: colors.ink3 },
-  byName: { fontWeight: "700", color: colors.ink },
-  request: { gap: 8 },
-  bar: { borderTopWidth: 1, borderTopColor: colors.line, backgroundColor: colors.paper },
-  barInner: { width: "100%", maxWidth: 760, alignSelf: "center", paddingVertical: 12 },
+  averageLine: { flexDirection: "row", alignItems: "center", gap: 10 },
+  averageText: { fontSize: 28, fontWeight: "700", lineHeight: 33, color: colors.ink },
+  intro: { gap: 12 },
+  words: { gap: 12, padding: 16 },
+  review: { gap: 10, padding: 16 },
+  said: { gap: 10 },
+  by: { fontWeight: "600", color: colors.ink },
 });

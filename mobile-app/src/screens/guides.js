@@ -1,14 +1,14 @@
 // Guides: the first page of their tab with the search in its bar, the six guides of a type of
 // project, and a guide. What the search finds is in ../guide-search.js.
-import React, { useEffect } from "react";
+import React from "react";
 import { StyleSheet, View } from "react-native";
 import { texts } from "../app-copy";
 import { countText, guidesOf, searchGuides, startHere } from "../guide-search";
-import { useSearch, useTitleOnceGone } from "../nav/header";
+import { useOutcome, useSearch, useTitleOnceGone } from "../nav/header";
 import { open } from "../nav/open";
 import { useTextSize } from "../text-size";
 import { colors, markSize, radius, type } from "../theme";
-import { announce, Beside, Button, Group, Heading, Icon, Nothing, NotThere, PageTitle, Photo, Row, Screen, SmallPrint, Text, Tile, Tiles } from "../ui";
+import { Button, Group, Heading, Icon, Nothing, NotThere, PageTitle, Photo, Point, Row, Screen, SmallPrint, Text, Tile, Tiles } from "../ui";
 import { copy } from "../web/content";
 import { serviceImage, serviceKeys } from "../web/data";
 import { guides, guidesUpdated } from "../web/guides";
@@ -45,15 +45,11 @@ export function GuidesScreen() {
 }
 
 // What the search has found, in the place of all else on the page. VoiceOver says how much
-// that is, or that it is nothing, once nobody has typed for half a second: it says every
-// letter too, and would be cut off by the next one.
+// that is, or that it is nothing.
 function Found({ typed, onClear }) {
   const found = searchGuides(typed);
   const outcome = found.length ? countText(found.length) : copy.guides.empty;
-  useEffect(() => {
-    const timer = setTimeout(() => announce(outcome), 500);
-    return () => clearTimeout(timer);
-  }, [typed, outcome]);
+  useOutcome(typed, outcome);
   if (!found.length) return <Nothing action={[copy.guides.clear, onClear]}>{outcome}</Nothing>;
   return (
     <View style={styles.found}>
@@ -110,12 +106,7 @@ function Guide({ guide: { id, title, summary, category, sections, takeaways } })
       ))}
       <View style={styles.points}>
         <Heading>{copy.guides.takeaways}</Heading>
-        {takeaways.map((point) => (
-          <View key={point} style={styles.point}>
-            <Beside look={type.body}><Icon name="checkmark" size={tick} color={colors.ink} /></Beside>
-            <Text style={[type.body, styles.pointWords]}>{point}</Text>
-          </View>
-        ))}
+        {takeaways.map((point) => <Point key={point} mark={<Icon name="checkmark" size={tick} color={colors.ink} />}>{point}</Point>)}
       </View>
       <SmallPrint>{texts.guides.noteOf(guidesUpdated)}</SmallPrint>
       <Button block onPress={() => open.request(category)}>{copy.nav.match}</Button>
@@ -135,6 +126,4 @@ const styles = StyleSheet.create({
   found: { gap: 12 },
   section: { gap: 6 },
   points: { gap: 12, padding: 16, borderRadius: radius.lg, backgroundColor: colors.sheet },
-  point: { flexDirection: "row", gap: 10 },
-  pointWords: { flex: 1 },
 });

@@ -19,7 +19,9 @@ test("no text is empty, speaks of a page or of the bottom right", () => {
     assert.equal(typeof text, "string", place);
     assert.ok(text && text === text.trim(), place);
     // What is on a screen of the app is not a page, and nothing is where the website has it.
-    assert.doesNotMatch(text, /\bpages?\b|bottom right|website|undefined| {2}/i, place);
+    assert.doesNotMatch(text, /\bpages?\b|bottom right|undefined| {2}/i, place);
+    // The Privacy Policy is the website's: the app's note in it says what is the same there.
+    if (place !== "legal.privacy") assert.doesNotMatch(text, /website/i, place);
   }
 });
 

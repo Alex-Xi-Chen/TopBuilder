@@ -964,11 +964,16 @@ test("the flows keep contractors and reviews out of the pictures, and each pictu
 test("a page that a flow pulls down would be heard if it could not load: the flow listens for that page's own words", () => {
   const { account, liveReviews } = copy;
   const { notRefreshed } = appTexts.home;
-  const says = { account: [liveReviews.loadFailed, account.messagesFailed], home: [notRefreshed, notRefreshed], "private-reviews": [liveReviews.loadFailed] };
+  // Of each pull, all that its page may say then.
+  const says = {
+    account: [[liveReviews.loadFailed], [account.messagesFailed]],
+    home: [[notRefreshed], [notRefreshed]],
+    "private-reviews": [[liveReviews.loadFailed], [liveReviews.failed, liveReviews.reviewsFailed]],
+  };
   for (const flow of flowsIn(FLOWS)) {
     const listens = under("FAILED", readFlow(path.join(FLOWS, `${flow}.yaml`)).read);
     assert.equal(listens.length, says[flow]?.length ?? 0, flow);
-    for (const [index, words] of listens.entries()) assert.match(says[flow][index], new RegExp(`^(?:${words})$`), flow);
+    for (const [index, words] of listens.entries()) for (const said of says[flow][index]) assert.match(said, new RegExp(`^(?:${words})$`), flow);
   }
 });
 

@@ -9,7 +9,7 @@ import { HeaderBackButton, useHeaderHeight } from "@react-navigation/elements";
 import { DefaultTheme, StackActions, useNavigation, useRoute } from "@react-navigation/native";
 import { texts } from "../app-copy";
 import { colors, fonts, type } from "../theme";
-import { Icon, Text, watchPlace } from "../ui";
+import { announce, Icon, Text, watchPlace } from "../ui";
 import { open } from "./open";
 
 const web = Platform.OS === "web";
@@ -113,6 +113,17 @@ export function useSearch(placeholder) {
   }, [navigation, placeholder]);
   useEffect(() => scrollRef.current?.scrollToTop({ animated: false }), [typed]);
   return { typed, clear: () => field.current?.cancelSearch(), page: { scrollRef, searchBar: searching ? barHeight : undefined, keyboardDismissMode: "on-drag" } };
+}
+
+// Has VoiceOver say what a search has come to (`outcome`, nothing for ""), such as how much it
+// has found, once nobody has typed for half a second: it says every letter too, and would be
+// cut off by the next one.
+export function useOutcome(typed, outcome) {
+  useEffect(() => {
+    if (!outcome) return undefined;
+    const timer = setTimeout(() => announce(outcome), 500);
+    return () => clearTimeout(timer);
+  }, [typed, outcome]);
 }
 
 // A button at the right end of a bar, as options of its page: iOS's own on an iPhone or
