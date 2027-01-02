@@ -159,11 +159,11 @@ test("the phone's text size is asked for in one place", () => {
 });
 
 // An icon is a sign of a font, and would be read out with the words of the row or
-// button it stands in. The part Icon hides it from VoiceOver and TalkBack, and gives it
-// the room a text has.
+// button it stands in. The part Icon hides it from VoiceOver and TalkBack, keeps its size
+// within a text too, and gives it the room a text has.
 test("icons are drawn by the part Icon and by nothing else", () => {
   assert.deepEqual(using(/vector-icons/), ["src/ui.js"]);
-  assert.deepEqual(parts.match(/<Ionicons[^>]*>/g), ["<Ionicons aria-hidden accessible={false} {...rest} style={withRoom(style)} />"]);
+  assert.deepEqual(parts.match(/<Ionicons[^>]*>/g), ["<Ionicons aria-hidden accessible={false} maxFontSizeMultiplier={1} {...rest} style={withRoom(style)} />"]);
 });
 
 // A font the app does not load is another font everywhere, in a browser one with

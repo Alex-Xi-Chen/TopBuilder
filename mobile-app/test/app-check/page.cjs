@@ -241,9 +241,10 @@ const OLD_TICK = { gap: 12, paddingVertical: 2 };
 //           that takes a press as well (hitSlop). Not a link within a sentence
 //   spoken  a text with an icon in it and no label: a phone reads the icon out with the words,
 //           though it says of itself that it is hidden
-//   uneven  an icon within a text that does not say how high the text's lines are now. On iOS
-//           all of them are as high as the first sign in the text says, and an icon takes that
-//           height over as it is before the text grows
+//   uneven  an icon within a text that is not told how large it is and how high the text's
+//           lines are. A phone lets it grow with the text, whatever size it has been given, as
+//           React Native hears in there only of maxFontSizeMultiplier, not of allowFontScaling.
+//           And on iOS all lines are as high as the first sign in the text says
 async function fitsAPhone(page) {
   // (A browser fetches a font with the first text that has it, and the page may have none.)
   await page.evaluate(() => document.fonts.load("17px Archivo-Bold"));
@@ -261,6 +262,7 @@ async function fitsAPhone(page) {
       return /^[\u{E000}-\u{F8FF}]+$/u.test(words) ? `an icon in ${nameOf(element.parentElement)}` : words.slice(0, 60);
     };
     const withIcon = textsIn(...pages).filter((text) => [...text.children].some(isIcon));
+    const isTold = (icon, text) => __given(icon).maxFontSizeMultiplier === 1 && Math.abs(__given(icon).style.lineHeight - parseFloat(getComputedStyle(text).lineHeight)) < 0.1;
 
     const headings = drawn('[role="heading"]').flatMap((heading) => textsIn(heading).filter(inWords));
     const buttons = drawn('[role="button"], [role="radio"]').flatMap((button) => textsIn(button).filter(inWords).slice(0, 1));
@@ -343,7 +345,7 @@ async function fitsAPhone(page) {
       pale: inks.filter(([, much]) => !(much >= 4.5)).map(([part, much]) => `${much.toFixed(2)}: ${nameOf(part)}`),
       low: pressed.filter((part) => heightOf(part) < 43.99 && !isOldTick(part)).map((part) => `${heightOf(part).toFixed(1)}: ${nameOf(part)}`),
       spoken: withIcon.filter((text) => !text.ariaLabel).map(nameOf),
-      uneven: withIcon.filter((text) => [...text.children].some((part) => isIcon(part) && !(Math.abs(__given(part).style.lineHeight - parseFloat(getComputedStyle(text).lineHeight)) < 0.1))).map(nameOf),
+      uneven: withIcon.filter((text) => [...text.children].some((part) => isIcon(part) && !isTold(part, text))).map(nameOf),
     };
     if (!written.length) found.unread = ["no text at all"];
     if (![...document.fonts].some(({ family, status }) => /^"?Archivo-Bold"?$/.test(family) && status === "loaded")) found.unread = ["the widest font is not there"];

@@ -32,9 +32,11 @@ export function Text({ style, ...rest }) {
 
 // An icon. It is drawn with a font, and to VoiceOver its sign would be a word of
 // the button or row it stands in, and a strange one: so it is not spoken, and the
-// spoken name is what can be read, or the label the part is given.
+// spoken name is what can be read, or the label the part is given. It is as large as its
+// `size` says, at every text size of the phone. (It asks for that itself, by allowFontScaling,
+// but within a text React Native passes only maxFontSizeMultiplier on.)
 export function Icon({ style, ...rest }) {
-  return <Ionicons aria-hidden accessible={false} {...rest} style={withRoom(style)} />;
+  return <Ionicons aria-hidden accessible={false} maxFontSizeMultiplier={1} {...rest} style={withRoom(style)} />;
 }
 // Until that font is there an icon is a text without a sign, and the words beside it take
 // its room as well. So the app opens with it, as with the fonts of the theme (App.js).
@@ -336,8 +338,8 @@ export function Beside({ look, children }) {
 export function Point({ mark, look = type.body, beside, children, ...rest }) {
   const size = useTextSize();
   const within = size > LARGE_TEXT_SCALE && !beside;
-  // On iOS all lines of a text are as high as the first sign in it says. An icon takes that
-  // height over from the text, but as it is before the text grows: so it is told.
+  // On iOS all lines of a text are as high as the first sign in it says. An icon does not grow,
+  // so it would say what they are at the ordinary text size: it is told what they are now.
   const line = within && { lineHeight: look.lineHeight * size };
   const sign = mark ?? <Icon name="checkmark" size={markSize(20, size)} color={colors.ink} style={line} />;
   if (within) return <Text accessibilityLabel={children} {...rest} style={look}>{sign} {children}</Text>;
