@@ -12,8 +12,8 @@ const { copy } = require("../../src/web/content.js");
 const { serviceImage, serviceKeys } = require("../../src/web/data.js");
 const { guides } = require("../../src/web/guides.js");
 const {
-  appTab, back, bar, close, colorAt, grounds, iconSizes, inWindows, isAt, offset, on, onScreen, rest, says, scrollTo, searchField, standsAlone, typeChosen,
-  until, withTextSize,
+  appTab, back, bar, close, colorAt, grounds, iconSizes, inWindows, isAt, measure, offset, on, onScreen, rest, says, scrollTo, searchField, standsAlone,
+  typeChosen, until, withTextSize,
 } = require("./page.cjs");
 
 const byId = (id) => guides.find((guide) => guide.id === id);
@@ -167,6 +167,7 @@ module.exports = {
     }],
 
     ["what is found begins at the top of the page, and so does the page after it", async ({ page }) => {
+      await goToGuides(page);
       assert.equal(await scrollTo(on(page, "Guides"), 200), 200);
       const field = await search(page);
       const many = searchGuides("the");
@@ -242,41 +243,61 @@ module.exports = {
       assert.equal(await (await search(page)).inputValue(), "");
     }],
 
-    // The finger that drags the page closes an iPad's keyboard, and where nothing is typed the
-    // search is over with that. iOS tells it as by "Cancel", and also that the field was left,
-    // before or after that, and the app may draw the page between the two. If it goes by the
-    // field, the page then stays where the finger has let it go, without its large title, as
-    // run 53008748347 showed it. (The web build knows of no iPad, and its bar has no such top:
-    // so this step says what iOS says, and sees where the page goes.)
-    ["on an iPad a search without a word ends at the page's top, however iOS tells it", async ({ page }) => {
+    // What the bar of a phone does in a search the web build cannot show: here it has no large
+    // title, and is as high all the time. So this looks at what the app asks for: where the page
+    // goes, and whether it slides there. (Where it is then the simulators tell.)
+    ["what is found begins where the bar ends, and an iPad keeps its large title", async ({ page }) => {
       const screen = on(page, "Guides");
-      const [cancel, left] = ["onCancelButtonPress", "onBlur"];
-      await page.evaluate(() => Object.defineProperty(Object.prototype, "isPad", { configurable: true, value: true }));
-      try {
-        for (const [told, letGo, place] of [
-          [[cancel, left], -146, 0],
-          [[left, cancel], -146, 0],
-          [[cancel, cancel], -146, 0], // as the app's own cancelSearch() has it
-          [[cancel, left], 25, 25], // pushed up: there it stays
-        ]) {
+      await page.evaluate(() => {
+        const { scroll } = Element.prototype;
+        globalThis.__sent = [];
+        Element.prototype.scroll = function (to) {
+          globalThis.__sent.push([to.top, to.behavior]);
+          return scroll.call(this, to);
+        };
+      });
+      const sent = () => page.evaluate(() => globalThis.__sent.splice(0));
+      const { bar: end } = await measure(page);
+      for (const isPad of [false, true]) {
+        const begin = async () => {
           await page.evaluate(() => globalThis.__app.open.tab("GuidesTab")); // anew, without a search
           await says(page, overview);
           await scrollTo(screen, 25);
           await rest(page); // the end of this scrolling would close the field again
           const field = await search(page);
           await field.click();
-          for (const name of told) await field.evaluate((input, name) => __given(input)[name]?.({ nativeEvent: {} }), name);
-          await screen.evaluate((element, y) => {
-            const nativeEvent = { contentOffset: { y }, targetContentOffset: { y } };
-            __given(element).onScrollBeginDrag({ nativeEvent });
-            __given(element).onScrollEndDrag({ nativeEvent });
-          }, letGo);
-          await page.waitForTimeout(300);
-          const what = `the page at ${place}, let go at ${letGo} after ${told.join(" and ")}`;
-          await until(async () => (await offset(screen)) === place, { timeout: 3000, what });
+          await sent();
+          return [field, (name) => field.evaluate((input, name) => __given(input)[name]?.({ nativeEvent: {} }), name)];
+        };
+        if (isPad) await page.evaluate(() => Object.defineProperty(Object.prototype, "isPad", { configurable: true, value: true }));
+        try {
+          const [field, tell] = await begin();
+          assert.equal(await field.evaluate((input) => __given(input).hideNavigationBar), isPad ? false : undefined);
+          await field.fill("wall");
+          await says(page, found(searchGuides("wall")));
+          assert.deepEqual(await sent(), [[-end, "auto"]]);
+          // Without a word an iPad's search is over, if nobody types. Its title comes back only
+          // as the page slides. An iPhone's goes on until "Cancel", and then brings it along.
+          await field.fill("");
+          await says(page, overview);
+          assert.deepEqual(await sent(), [isPad ? [0, "smooth"] : [-end, "auto"]]);
+          await field.fill("wall");
+          await says(page, found(searchGuides("wall")));
+          await sent();
+          await tell("onCancelButtonPress");
+          await field.fill("");
+          await says(page, overview);
+          assert.deepEqual(await sent(), [[0, isPad ? "smooth" : "auto"]]);
+          // And if nothing was typed the page stays where it is, however iOS tells it.
+          for (const told of [["onCancelButtonPress", "onBlur"], ["onBlur", "onCancelButtonPress"], ["onCancelButtonPress", "onCancelButtonPress"]]) {
+            const [, tell] = await begin();
+            for (const name of told) await tell(name);
+            await page.waitForTimeout(300);
+            assert.deepEqual(await sent(), [], told.join(" and "));
+          }
+        } finally {
+          await page.evaluate(() => delete Object.prototype.isPad);
         }
-      } finally {
-        await page.evaluate(() => delete Object.prototype.isPad);
       }
     }],
 

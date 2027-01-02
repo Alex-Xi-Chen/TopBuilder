@@ -53,10 +53,12 @@ final class SwipeTests: XCTestCase {
 
   // A page that is left while it stands at its very top has its large title again
   // once a swipe has gone back to it, and a small one once it is scrolled. For
-  // that a list is begun: its row is on Home's first screen, on every phone.
+  // that a list is begun: its row is on Home's first screen, on every phone. (All of Home
+  // fits on an iPad held upright, and nothing scrolls there. On its side it does not.)
   @MainActor
   func testTheLargeTitleComesBack() throws {
     let app = start()
+    defer { XCUIDevice.shared.orientation = .portrait }
     app.buttons["tab-Checklists"].tap()
     press(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Whole home, ")).firstMatch, in: app)
     press(app.descendants(matching: .any)["Have wiring, plumbing, and structure assessed before finalizing scope"].firstMatch, in: app)
@@ -69,6 +71,11 @@ final class SwipeTests: XCTestCase {
     sleep(1) // until nothing moves any more
     try takePicture("home-back-by-finger")
     XCTAssertEqual(title.frame, large, "the large title is not as it was")
+    if app.frame.width > 700 {
+      XCUIDevice.shared.orientation = .landscapeLeft
+      sleep(2)
+      XCTAssertEqual(title.frame.height, large.height, "on its side the large title is not there")
+    }
     app.swipeUp()
     XCTAssertLessThan(title.frame.height, large.height, "the title does not shrink")
   }
@@ -100,62 +107,79 @@ final class SwipeTests: XCTestCase {
     }
   }
 
-  // Guides has its search in the bar, where a phone does what the web build does not. The
-  // title goes while the search is open: what it finds begins right beneath the field,
-  // wherever the page was before. The page ends where the keyboard begins, for whoever
-  // scrolls it without a finger. That one closes the keyboard, and so does its Search key.
-  // And iOS corrects no word that is typed there, but makes a full stop of two spaces.
+  // Guides has its search in the bar, where a phone does what the web build does not. On an
+  // iPhone the title goes while the search is open, on an iPad it stays. What it finds begins
+  // right beneath the field, wherever the page was before. The page ends where the keyboard
+  // begins, for whoever scrolls it without a finger. That one closes the keyboard, and so does
+  // its Search key. And iOS corrects no word that is typed there, but makes a full stop of two
+  // spaces.
   @MainActor
   func testTheSearchBeginsAtTheTop() throws {
     let app = start()
     continueAfterFailure = true // so that one run tells all that is wrong
+    defer { XCUIDevice.shared.orientation = .portrait }
+    let isPad = app.frame.width > 700
     let tab = app.buttons["tab-Guides"]
     tab.tap()
     let page = app.descendants(matching: .any)["screen-Guides"].firstMatch
     let field = app.searchFields.firstMatch
     let keyboard = app.keyboards.firstMatch
     let clear = app.buttons["Clear text"].firstMatch
-    // A cross from iOS 26 on. An iPad has none: its search ends once the field is emptied
-    // while the keyboard is closed, and then the title is back.
+    // A cross from iOS 26 on. An iPad has none: there nothing but the keyboard says that
+    // somebody searches, as long as the field is empty.
     let cancel = app.navigationBars.buttons.matching(NSPredicate(format: "label IN {'Cancel', 'Close', 'close'}")).firstMatch
     let first = app.staticTexts["Start here"].firstMatch
     XCTAssertTrue(first.waitForExistence(timeout: 15), "Guides did not open")
     sleep(1) // here and below: until nothing moves any more
-    let atFirst = first.frame
+    var atFirst = first.frame
+    // (An iPad on its side has the middle of its page behind the bar while the keyboard is open.)
+    @MainActor func drag(_ distance: CGFloat, _ speed: XCUIGestureVelocity) {
+      let finger = page.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.8))
+      finger.press(forDuration: 0.1, thenDragTo: finger.withOffset(CGVector(dx: 0, dy: distance)), withVelocity: speed, thenHoldForDuration: speed == .slow ? 0.5 : 0)
+    }
+    @MainActor func turn(_ orientation: UIDeviceOrientation) {
+      XCUIDevice.shared.orientation = orientation
+      sleep(2)
+      atFirst = first.frame
+    }
 
     // A search without a word: an iPhone ends it with its button, an iPad by itself, once a
     // finger drags the page and so closes the keyboard. Pulled down, quickly or slowly, the
     // page is as it was after that, with its large title. Pushed up, it stays where the finger
-    // left it, until the tab is pressed. (An iPad's keyboard has a key that closes it too. It
-    // leaves the search open, and is not pressed here: after that a simulator shows no
-    // keyboard at all.)
-    let ways: [(String, CGFloat?)] = [("pulled down", nil), ("pulled down slowly", 180), ("pushed up", -150)]
-    for (how, slowly) in ways where slowly == nil || app.frame.width > 700 {
-      let then = "after a search without a word, the page \(how),"
-      field.tap()
-      XCTAssertTrue(keyboard.waitForExistence(timeout: 5), "the field opens no keyboard")
-      if let slowly {
-        let finger = page.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.5))
-        finger.press(forDuration: 0.1, thenDragTo: finger.withOffset(CGVector(dx: 0, dy: slowly)), withVelocity: .slow, thenHoldForDuration: 0.5)
-      } else {
-        page.swipeDown()
+    // left it, until the tab is pressed; but on an iPad held upright all of it fits, and it is
+    // always at its top. (An iPad's keyboard has a key that closes it too. It is not pressed
+    // here: after that a simulator shows no keyboard at all.)
+    let ways: [(String, CGFloat, XCUIGestureVelocity)] = [("pulled down", 180, .fast), ("pulled down slowly", 180, .slow), ("pushed up", -150, .slow)]
+    for onItsSide in isPad ? [false, true] : [false] {
+      if onItsSide { turn(.landscapeLeft) }
+      for (how, distance, speed) in isPad ? ways : Array(ways.prefix(1)) {
+        let then = "\(onItsSide ? "on its side, " : "")after a search without a word, the page \(how),"
+        field.tap()
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 5), "the field opens no keyboard")
+        if isPad {
+          sleep(1)
+          XCTAssertEqual(first.frame, atFirst, "the page moves as the field is pressed")
+        }
+        drag(distance, speed)
+        if cancel.exists { cancel.tap() }
+        XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5), "\(then) the keyboard stays")
+        sleep(1)
+        if onItsSide && distance < 0 {
+          XCTAssertLessThan(first.frame.minY, atFirst.minY - 100, "\(then) it does not stay there")
+        } else {
+          // To the point only after the tab, as the app goes there by itself. Here iOS brings the
+          // page to rest, and after a slow finger an iPad once did so a point too high.
+          XCTAssertEqual(first.frame.minY, atFirst.minY, accuracy: 1, "\(then) it is not as it was")
+        }
+        tab.tap()
+        sleep(1)
+        XCTAssertEqual(first.frame, atFirst, "\(then) the tab does not go to its top")
       }
-      if cancel.exists { cancel.tap() }
-      XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5), "\(then) the keyboard stays")
-      sleep(1)
-      if how == "pushed up" {
-        XCTAssertLessThan(first.frame.minY, atFirst.minY - 100, "\(then) it does not stay there")
-      } else {
-        // To the point only after the tab, as the app goes there by itself. Here iOS brings the
-        // page to rest, and after a slow finger an iPad once did so at 217 points in place of 218.
-        XCTAssertEqual(first.frame.minY, atFirst.minY, accuracy: 1, "\(then) it is not as it was")
-      }
-      tab.tap()
-      sleep(1)
-      XCTAssertEqual(first.frame, atFirst, "\(then) the tab does not go to its top")
     }
 
+    // From further down, for which an iPad still lies on its side.
     page.swipeUp()
+    XCTAssertLessThan(first.frame.minY, atFirst.minY - 100, "the page does not scroll")
     field.tap()
     field.typeText("wall")
     let count = app.staticTexts["9 of 36 guides"].firstMatch
@@ -168,7 +192,7 @@ final class SwipeTests: XCTestCase {
     XCTAssertLessThanOrEqual(page.frame.maxY, keyboard.frame.minY + 1, "the page goes on beneath the keyboard")
     XCTAssertGreaterThanOrEqual(page.frame.maxY, keyboard.frame.minY - 60, "the page ends well above the keyboard")
 
-    page.swipeUp()
+    drag(-150, .fast)
     XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5), "the keyboard stays while the page is dragged")
     XCTAssertEqual(field.value as? String, "wall", "dragging the page changes what was typed")
     tab.tap()
@@ -178,6 +202,7 @@ final class SwipeTests: XCTestCase {
     XCTAssertTrue(first.waitForExistence(timeout: 5), "the field's own button does not clear the search")
     sleep(1)
     XCTAssertEqual(first.frame.minY, cancel.exists ? top : atFirst.minY, accuracy: 1, "without a word the page does not begin at its top")
+    if isPad { turn(.portrait) }
 
     // In a field of the app's own iOS corrects a word once a space follows it. In the bar it
     // leaves each as it is, the two of the trade and even "teh". But of two quick spaces it
@@ -216,6 +241,40 @@ final class SwipeTests: XCTestCase {
     XCTAssertTrue(keyboard.waitForExistence(timeout: 5), "Ask has no keyboard")
     pressKeys("teh ", of: keyboard)
     XCTAssertEqual((question.value as? String)?.lowercased(), "the ", "iOS corrects nothing in Ask either")
+  }
+
+  // Help has its search in the bar as well, but only ever a small title. What it finds begins
+  // as far beneath the field as it does from the page's top, also where that was scrolled.
+  @MainActor
+  func testHelpsSearchBeginsAtTheTop() throws {
+    let app = start()
+    app.buttons["tab-Account"].tap()
+    press(app.buttons["Help centre"].firstMatch, in: app)
+    let page = app.descendants(matching: .any)["screen-Help"].firstMatch
+    let field = app.searchFields.firstMatch
+    let first = app.buttons["What is TopBuilder?"].firstMatch
+    let found = app.buttons["What do you review?"].firstMatch
+    let cancel = app.navigationBars.buttons.matching(NSPredicate(format: "label IN {'Cancel', 'Close', 'close'}")).firstMatch
+    var gaps: [CGFloat] = []
+    for scrolled in [false, true] {
+      XCTAssertTrue(first.waitForExistence(timeout: 15), "Help does not show its questions")
+      sleep(1) // here and below: until nothing moves any more
+      if scrolled {
+        page.swipeUp()
+        sleep(1)
+        XCTAssertLessThan(first.frame.minY, field.frame.maxY, "Help is not scrolled")
+      }
+      field.tap()
+      field.typeText("insurance")
+      XCTAssertTrue(first.waitForNonExistence(timeout: 5), "Help does not search")
+      sleep(1)
+      gaps.append(found.frame.minY - field.frame.maxY)
+      if scrolled { try takePicture("help-found-from-below") }
+      app.buttons["Clear text"].firstMatch.tap()
+      if cancel.exists { cancel.tap() }
+    }
+    XCTAssertEqual(gaps[1], gaps[0], accuracy: 1, "what was found does not begin where it does from the top")
+    XCTAssertLessThan(gaps[0], 100, "what was found does not begin beneath the field")
   }
 
   // An answer comes while the keyboard is still open, and so does the request that is put

@@ -74,17 +74,19 @@ export function useTitleOnceGone(title) {
 // The search field in a page's bar, below its title and always in sight. It keeps its text
 // by itself and tells `onChange(text)` of each change. `ref` gets its functions:
 // cancelSearch() empties and closes it, and tells; clearText() would tell nobody. The
-// Search key closes the keyboard: iOS leaves that to the app. `onOpen(true)` is called once
-// somebody has pressed the field, when iOS takes the title out of the bar, and
-// `onOpen(false)` after Cancel, when it puts it back. (An iPad has no Cancel. It ends a
-// search by itself, and mostly tells it in the same way: see Screen in ui.js.) That the
-// field is left says less: the search may go on without a keyboard. iOS corrects no word
-// that is typed here, unlike in the app's own fields.
+// Search key closes the keyboard: iOS leaves that to the app. iOS corrects no word that is
+// typed here, unlike in the app's own fields.
+//
+// An iPhone takes the title out of its bar while a search is open: `onOpen(true)` is called
+// once somebody has pressed the field, and `onOpen(false)` after Cancel, when the title is
+// back. An iPad has room for both, and no Cancel: it ends a search by itself, does not always
+// tell, and then left the page anywhere but at its place. So its title stays where it is.
 export const searchOptions = ({ placeholder, onChange, onOpen = () => {}, ref }) => ({
   ref,
   placeholder,
   placement: "stacked", // or from iOS 26 on it may stand at the foot of the screen
   hideWhenScrolling: false,
+  ...(Platform.isPad && { hideNavigationBar: false }),
   autoCapitalize: "none",
   onFocus: () => onOpen(true),
   onCancelButtonPress: () => onOpen(false),
@@ -95,23 +97,22 @@ export const searchOptions = ({ placeholder, onChange, onOpen = () => {}, ref })
 // For a page that shows what its search finds in the place of all else. Gives what is
 // `typed`, what empties the field (`clear`), and what goes to the page's Screen (`page`):
 // it begins at its top at every letter, and dragging it closes the keyboard. The search
-// goes with the page: a link that opens it anew has none.
+// goes with the page: a link that opens it anew has none. An iPad's page that was scrolled
+// has a small title, and what is found begins right beneath that; the large one comes back
+// with the page, once the field is empty, but only if this slides to its top.
 export function useSearch(placeholder) {
   const navigation = useNavigation();
   const barHeight = useHeaderHeight();
   const field = useRef(null);
   const scrollRef = useRef(null);
   const [typed, setTyped] = useState("");
-  const [searching, setSearching] = useState(false);
+  const [isOpen, setOpen] = useState(false);
+  const searching = Platform.isPad ? typed !== "" : isOpen;
   useLayoutEffect(() => {
-    const onOpen = (is) => {
-      if (!is && Platform.isPad) scrollRef.current?.searchLeft();
-      setSearching(is);
-    };
-    const options = { placeholder, onChange: setTyped, onOpen, ref: field };
+    const options = { placeholder, onChange: setTyped, onOpen: setOpen, ref: field };
     navigation.setOptions({ headerSearchBarOptions: searchOptions(options) });
   }, [navigation, placeholder]);
-  useEffect(() => scrollRef.current?.scrollToTop({ animated: false }), [typed]);
+  useEffect(() => scrollRef.current?.scrollToTop({ animated: Platform.isPad ? !typed : false }), [typed]);
   return { typed, clear: () => field.current?.cancelSearch(), page: { scrollRef, searchBar: searching ? barHeight : undefined, keyboardDismissMode: "on-drag" } };
 }
 

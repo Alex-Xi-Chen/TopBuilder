@@ -68,20 +68,12 @@ export const useLine = () => Math.min(useWindowDimensions().width, PAGE_WIDTH) -
 // it. Nothing tells that offset but the scroll events, as iOS moves the page
 // there by itself: it is the highest one seen before anybody scrolled.
 //
-// While a search is open in the page's bar iOS has taken the title out of it, the large
-// one and the small one, and the page's top is where the rest of the bar ends: `searchBar`
-// is how high the bar is then (see useSearch in nav/header.js). An iPad also ends a search
-// by itself. When the field is emptied while the keyboard is closed it tells nobody; but the
-// bar is higher again after that. When the field is left with nothing typed it brings the
-// large title back too, but not if that was done by a finger that pulls the page down: this
-// then comes to rest at its top without it. So useSearch calls `searchLeft()`, and a page
-// that stands at its top goes there with its title, as if the tab had been pressed.
+// In a search the page's top is where the bar ends just then: that is `searchBar` points high
+// (see useSearch in nav/header.js).
 //
 // Behind all of it lies `Behind`, as a page has to be moved also beside its words.
-const LARGE_TITLE = 52; // iOS's heights of the two titles in a bar, of the small one at least
-const SMALL_TITLE = 44;
 const TOP = 20; // the room above the first part of a page
-export function Screen({ children, bottom, wide, scrollRef, searchBar = Infinity, contentStyle, onLayout, onContentSizeChange, ...rest }) {
+export function Screen({ children, bottom, wide, scrollRef, searchBar, contentStyle, onLayout, onContentSizeChange, ...rest }) {
   const { key, name } = useRoute();
   const paddingHorizontal = usePageMargin();
   const fixed = useBottomFixed();
@@ -100,17 +92,10 @@ export function Screen({ children, bottom, wide, scrollRef, searchBar = Infinity
     view.current?.scrollToPlace(seen.openAt - TOP, { animated: false });
     seen.openedAt = seen.y;
   };
-  // `left` is where the page's top was in the search that has just been left, and `y` where
-  // the page is, or where it comes to rest once a finger has let it go.
-  const afterSearch = (y) => {
-    if (y <= seen.left + 1) view.current?.scrollToTop();
-    seen.left = undefined;
-  };
   const hold = useCallback(
     (element) => {
       if (element) {
-        // A bar that is lower than it is without its large title alone has lost both.
-        const top = () => (seen.searchBar < -seen.rest - LARGE_TITLE - SMALL_TITLE / 2 ? -seen.searchBar : seen.rest);
+        const top = () => (seen.searchBar === undefined ? seen.rest : -seen.searchBar);
         const go = (y, animated) => {
           seen.scrolled = true;
           if (!animated) seen.y = y;
@@ -132,14 +117,6 @@ export function Screen({ children, bottom, wide, scrollRef, searchBar = Infinity
           else if (seen.openedAt !== undefined && seen.openAt === undefined) return;
           seen.openAt = y;
           openAgain();
-        };
-        // That a finger drags the page iOS tells in the same moment, before this or after. The
-        // end of a search it may tell twice: by the second time the page no longer knows how
-        // high the bar was in it.
-        element.searchLeft = () => {
-          if (seen.searchBar === Infinity) return;
-          Object.assign(seen, { left: -seen.searchBar, searchBar: Infinity });
-          setTimeout(() => seen.held || afterSearch(seen.y), 100);
         };
       }
       view.current = element;
@@ -168,10 +145,9 @@ export function Screen({ children, bottom, wide, scrollRef, searchBar = Infinity
         seen.scrolled = true;
         seen.held = true;
       }}
-      onScrollEndDrag={({ nativeEvent: { contentOffset, targetContentOffset = contentOffset } }) => {
+      onScrollEndDrag={() => {
         seen.held = false;
         openAgain();
-        afterSearch(targetContentOffset.y);
       }}
       onLayout={(event) => {
         seen.height = event.nativeEvent.layout.height;
