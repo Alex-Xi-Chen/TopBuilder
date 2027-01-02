@@ -15,6 +15,112 @@ import XCTest
 final class SwipeTests: XCTestCase {
   private let home = "Your renovation"
 
+  // (the trial)
+  @MainActor
+  func testTrial() throws {
+    let folder = try XCTUnwrap(ProcessInfo.processInfo.environment["PICTURES"], "run.cjs has not said where")
+    let app = XCUIApplication(bundleIdentifier: "com.topbuilderhome.app")
+    continueAfterFailure = true
+    app.launch()
+    XCTAssertTrue(app.navigationBars[home].waitForExistence(timeout: 60), "Home did not open")
+    let began = Date()
+    let isPad = app.frame.width > 700
+    let log = app.descendants(matching: .any)["trial-log"].firstMatch
+    var told = ""
+    @MainActor func tell(_ words: String) throws {
+      told += words + "\n"
+      try told.write(toFile: "\(folder)/trial.txt", atomically: true, encoding: .utf8)
+    }
+    @MainActor func begin(_ way: String) {
+      app.launchArguments = ["-trial", way]
+      app.launch()
+      XCTAssertTrue(app.navigationBars[home].waitForExistence(timeout: 60), "Home did not open")
+    }
+
+    // 1. A press on a tab right after the app has opened, and one a second later.
+    let ask = app.buttons["tab-Ask"]
+    let fieldOfAsk = app.textViews.firstMatch
+    for late in [false, true] {
+      var lost = 0
+      let turns = isPad ? 24 : 6
+      for turn in 0..<turns {
+        begin("1")
+        if late { sleep(1) }
+        ask.tap()
+        if fieldOfAsk.waitForExistence(timeout: 5) { continue }
+        lost += 1
+        sleep(1)
+        try takePicture("trial-tab-\(late ? "late" : "soon")-\(turn)")
+        try tell("\n== \(late ? "late" : "soon"), turn \(turn): the press on the tab is LOST\n    \(log.exists ? log.label : "no log")")
+        ask.tap()
+        try tell("  the second press \(fieldOfAsk.waitForExistence(timeout: 5) ? "arrives" : "is LOST too")")
+      }
+      try tell("\n== \(late ? "late" : "soon"): \(lost) of \(turns) presses on the tab lost, after \(Int(Date().timeIntervalSince(began))) s")
+    }
+
+    // 2. A search that begins further down, and where the page is after it.
+    let tab = app.buttons["tab-Guides"]
+    let page = app.descendants(matching: .any)["screen-Guides"].firstMatch
+    let field = app.searchFields.firstMatch
+    let keyboard = app.keyboards.firstMatch
+    let clear = app.buttons["Clear text"].firstMatch
+    let cancel = app.navigationBars.buttons.matching(NSPredicate(format: "label IN {'Cancel', 'Close', 'close'}")).firstMatch
+    let first = app.staticTexts["Start here"].firstMatch
+    let count = app.staticTexts["9 of 36 guides"].firstMatch
+    if isPad {
+      XCUIDevice.shared.orientation = .landscapeLeft
+      sleep(2)
+    }
+    defer { XCUIDevice.shared.orientation = .portrait }
+    var wrong: [String: Int] = [:]
+    var tried: [String: Int] = [:]
+    for block in 0..<(isPad ? 2 : 4) {
+      for way in isPad ? ["1", "0"] : ["1", "0", "2"] {
+        begin(way)
+        tab.tap()
+        _ = first.waitForExistence(timeout: 15)
+        sleep(1)
+        let atFirst = first.frame
+        for turn in 0..<5 {
+          page.swipeUp()
+          field.tap()
+          field.typeText("wall")
+          _ = count.waitForExistence(timeout: 15)
+          sleep(1)
+          let end = keyboard.exists ? keyboard.frame.minY - 60 : page.frame.maxY
+          let finger = page.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: page.frame.width / 4, dy: end * 0.8))
+          finger.press(forDuration: 0.1, thenDragTo: finger.withOffset(CGVector(dx: 0, dy: -150)), withVelocity: .fast, thenHoldForDuration: 0)
+          _ = keyboard.waitForNonExistence(timeout: 5)
+          tab.tap()
+          sleep(1)
+          clear.tap()
+          _ = first.waitForExistence(timeout: 5)
+          sleep(1)
+          let between = first.frame
+          if cancel.exists {
+            cancel.tap()
+            sleep(1)
+          }
+          let after = first.frame
+          tried[way, default: 0] += 1
+          let same = abs(after.minY - atFirst.minY) < 1
+          if !same || (block == 0 && turn == 0) {
+            if !same { wrong[way, default: 0] += 1 }
+            sleep(1)
+            try takePicture("trial-search-\(way)-\(block)-\(turn)")
+            try tell("\n== way \(way), block \(block), turn \(turn): \(same ? "as before" : "NOT AS BEFORE"), \(atFirst.minY), then \(between.minY), then \(after.minY)\n    \(log.exists ? log.label : "no log")")
+          }
+          if !same {
+            tab.tap()
+            sleep(1)
+            try tell("  after the tab \(first.frame.minY)")
+          }
+        }
+        try tell("\n== way \(way): \(wrong[way] ?? 0) of \(tried[way] ?? 0) searches end wrong, after \(Int(Date().timeIntervalSince(began))) s")
+      }
+    }
+  }
+
   // Before iOS 26 only a swipe from the edge goes back from a guide.
   @MainActor
   func testAGuideIsLeftFromTheEdge() {
