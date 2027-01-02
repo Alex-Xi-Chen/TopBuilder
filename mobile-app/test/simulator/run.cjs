@@ -170,7 +170,7 @@ const SWITCHES = "/var/tmp";
 // job, so that the run still tells how each flow ended and shuts the simulator
 // down: with one running, a Mac may never hand over the job's log.
 const MINUTE = 60000;
-const LIMITS = { call: 5 * MINUTE, boot: 8 * MINUTE, open: 10000, quiet: 8 * MINUTE, xcode: 35 * MINUTE, all: 65 * MINUTE };
+const LIMITS = { call: 5 * MINUTE, boot: 8 * MINUTE, open: 10000, quiet: 8 * MINUTE, xcode: 15 * MINUTE, all: 60 * MINUTE };
 const NO_TIME = "the time for all flows is up";
 
 // Something the flows need is not there: the run ends, and says so in one line.
@@ -504,7 +504,7 @@ async function swipe([name], { swipeFolder, phone, pictures, limits, end, tell }
   };
   try {
     await phone.reinstall(); // nothing is stored, and nobody still logged in
-    const args = ["test", "-project", path.join(swipeFolder, "Swipe.xcodeproj"), "-scheme", "Swipe", "-destination", `id=${phone.udid}`, "-derivedDataPath", work, "-only-testing:Swipe/SwipeTests/testTrial"]; // (the trial)
+    const args = ["test", "-project", path.join(swipeFolder, "Swipe.xcodeproj"), "-scheme", "Swipe", "-destination", `id=${phone.udid}`, "-derivedDataPath", work];
     // Xcode hands on to the tests what begins so, without its beginning.
     const env = { ...process.env, TEST_RUNNER_PICTURES: pictures };
     const { code, all } = await run("xcodebuild", args, { limit: limits.xcode, end, env }).catch(async (error) => {
@@ -512,7 +512,7 @@ async function swipe([name], { swipeFolder, phone, pictures, limits, end, tell }
       throw error;
     });
     const time = `${Math.round((Date.now() - began) / 1000)}s`;
-    const tests = [...fs.readFileSync(path.join(swipeFolder, "SwipeTests.swift"), "utf8").matchAll(/func (test\w+)/g)].map(([, test]) => test).filter((test) => test === "testTrial"); // (the trial)
+    const tests = [...fs.readFileSync(path.join(swipeFolder, "SwipeTests.swift"), "utf8").matchAll(/func (test\w+)/g)].map(([, test]) => test);
     const left = tests.find((test) => !all.some((line) => line.includes(`${test}]' passed`)));
     const good = code === 0 && tests.length > 0 && !left;
     const [, reason] = all.join("\n").match(/ error: (?:-\[.*?\] : )?(.*)/) || [];
@@ -531,7 +531,7 @@ async function swipe([name], { swipeFolder, phone, pictures, limits, end, tell }
 async function printPictures(folder, { limits, print }) {
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "walk-"));
   const small = path.join(work, "small.jpg");
-  for (const file of fs.readdirSync(folder).filter((file) => !file.startsWith("trial")).sort()) { // (the trial)
+  for (const file of fs.readdirSync(folder).sort()) {
     const { code, all } = await run("sips", ["-Z", "900", "-s", "format", "jpeg", "-s", "formatOptions", "60", path.join(folder, file), "--out", small], { limit: limits.call });
     if (code !== 0) {
       print(`(${file} could not be made small: ${lastOf(all)})`);
@@ -551,7 +551,7 @@ async function printPictures(folder, { limits, print }) {
 // Runs the flows of a folder on a new simulator and tells how each ended.
 // Resolves to whether there were any and all of them passed.
 async function walk({ name, os: system, device, app = APP, flows: folder = FLOWS, swipeFolder = SWIPE_FOLDER, pictures = path.join(SHOTS, name), switches = SWITCHES, limits = LIMITS, print = console.log }) {
-  const flows = flowsIn(folder).filter((flow) => (name.startsWith("ipad") ? /^(navigation|trial-press-\d)$/.test(flow) : flow === "first")); // (the trial)
+  const flows = flowsIn(folder);
   fs.rmSync(pictures, { recursive: true, force: true });
   fs.mkdirSync(pictures, { recursive: true });
   // The number at the end and the result are read off this and nothing else.
@@ -584,7 +584,7 @@ async function walk({ name, os: system, device, app = APP, flows: folder = FLOWS
       [swipe, [SWIPE], "large"],
     ]) {
       let left = part;
-      for (const second of [false]) { // (the trial)
+      for (const second of [false, true]) {
         if (!left.length) break;
         print(`${call === swipe ? "Xcode" : "Maestro"}: ${left.join(", ")} at the text size ${size} (the Mac's load is ${os.loadavg()[0].toFixed(0)})`);
         const results = await attempt(call, left, size, second);
