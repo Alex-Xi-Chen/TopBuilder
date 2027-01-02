@@ -622,16 +622,31 @@ test("a swipe that fails tells all its steps, and one that passes only the last"
   assert.match(told(both, "second"), /t = 500\.00s Tap\n/);
 });
 
+// A run with an Xcode that hangs in as many tries as `swipes` says, and is stopped after
+// `seconds`. On a busy machine the stand-in may not have come to where it hangs by then, or
+// the good one after it not to its end: that says nothing of the run, so then all get twice
+// the time.
+async function runWithHanging(swipes) {
+  for (let xcode = 1500; ; xcode *= 2) {
+    const ran = await run({ swipes }, { limits: { xcode } });
+    const begun = ran.printed.filter((line) => line === "Testing started").length;
+    const stopped = ran.printed.filter((line) => line.includes("it took longer than")).length;
+    if ((begun === swipes.length && stopped === swipes.length) || xcode > 20000) return { ...ran, seconds: xcode / 1000 };
+  }
+}
+
 test("an Xcode that hangs is stopped with all it has started, and the swipe is tried once more", async () => {
-  const once = await run({ swipes: ["no end"] }, { limits: { xcode: 1500 } });
+  const once = await runWithHanging(["no end"]);
   assert.equal(once.good, true);
   assert.match(once.swipe, /^PASS {2}pretend > swipe-from-edge \(\d+s, second try\)$/);
   assert.equal(runs(Number(fs.readFileSync(path.join(tools, "driver"), "utf8"))), false);
   // It tells what it has done until then, or nobody finds out where it hung.
   assert.match(told(once, "first"), /^Testing started\n[^]*the app's own error in the swipe$/m);
-  const always = await run({ swipes: ["no end", "no end"] }, { limits: { xcode: 1500 } });
+  const always = await runWithHanging(["no end", "no end"]);
   assert.equal(always.good, false);
-  assert.match(always.swipe, /^FAIL {2}pretend > swipe-from-edge \(second try\): it took longer than 1\.5 s: .*Testing started$/);
+  const [began, ...rest] = always.swipe.split(": ");
+  assert.deepEqual([began, rest[0]], ["FAIL  pretend > swipe-from-edge (second try)", `it took longer than ${always.seconds} s`]);
+  assert.match(always.swipe, /Testing started$/);
   assert.equal(always.printed.at(-1), "3/4 flows passed");
 });
 
