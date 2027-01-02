@@ -397,6 +397,11 @@ const brokenWords = (screen) =>
     return broken;
   }, IPHONE);
 
+// The texts with an address that may break (wholeAddress in src/theme.js), each as it is spoken
+// and as it is shown, without the sign that a point has in large text.
+const mayBreak = (screen) =>
+  screen.locator("[dir=auto]").evaluateAll((all) => all.filter((text) => text.textContent.includes("\u200B")).map((text) => [text.closest("[aria-label]")?.ariaLabel, text.textContent.replace(/^•\s|\u200B/g, "")]));
+
 // Has the app draw its texts `size` times as large as they are, as on a phone whose person
 // wants them so, for as long as `work` takes (see src/text-size.js).
 async function withTextSize(page, size, work) {
@@ -901,7 +906,7 @@ const hurry = (page, ms) =>
 module.exports = {
   accountOf, accountRow, appHolds, appTab, awayAndBack, back, bar, bodyOf, brokenWords, camera, card, close, colorAt, connect, countLoads, day, dialog, filled, fillReview, forProfile,
   forRequests, forReviews, fromStorage, goToLists, grounds, groupsShown, hurry, iconSizes, inFront, inWindows, isAt, isAtTheTop, isPulled, left, leftAtThat, lines, liteRead,
-  loadsInVain, logIn, lose, measure, newAccount, notLoaded, offset, on, onScreen, openAccount, openPart, openReviews, pageShows, passTime, pullDown, quietly, readsSettled,
+  loadsInVain, logIn, lose, mayBreak, measure, newAccount, notLoaded, offset, on, onScreen, openAccount, openPart, openReviews, pageShows, passTime, pullDown, quietly, readsSettled,
   reportButtons, rest, rgb, says, scrollTo, scrollView, searchField, sendReview, shown, showProps, sides, signIn, signOut, standsAlone, standsAt, tellPlaces, tellScroll, toast, toAssistant,
   toAuth, toFirestore, toTop, typeChosen, until, view, withBadge, withTextSize, writeButton,
 };

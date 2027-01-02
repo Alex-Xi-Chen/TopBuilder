@@ -1,8 +1,9 @@
 // The colours and the type (src/colors.js, src/theme.js): what can be read and
-// seen, the sizes and fonts, and that the words of a heading stay whole. (That no
-// text loses a line is in styles.test.mjs. What the screens make of the colours and
-// of such words, the browser check asks: fitsAPhone in app-check/page.cjs.) Nothing here
-// needs the emulator; it runs with the other app tests: npm run test:app.
+// seen, the sizes and fonts, and that the words of a heading stay whole, and an
+// address in a text as long as it can. (That no text loses a line is in
+// styles.test.mjs. What the screens make of the colours and of such words, the
+// browser check asks: fitsAPhone in app-check/page.cjs.) Nothing here needs the
+// emulator; it runs with the other app tests: npm run test:app.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -13,7 +14,7 @@ import { guides } from "../src/web/guides.js";
 // The theme names the font files, which Metro packs into the app; here their
 // paths are enough.
 globalThis.require = (path) => new URL(path, new URL("../src/", import.meta.url));
-const { colors: passedOn, fontFiles, fonts, markSize, pageMargin, type, wholeWords } = await import("../src/theme.js");
+const { colors: passedOn, fontFiles, fonts, markSize, pageMargin, type, wholeAddress, wholeWords } = await import("../src/theme.js");
 
 // The contrast of two colours as WCAG 2 works it out, from 1 to 21.
 function contrast(...pair) {
@@ -104,4 +105,13 @@ test("a heading grows with the phone's text size as long as its words stay whole
   assert.equal(wholeWords("Donaudampfschifffahrtsgesellschaft", size, 335), 1); // never smaller than it is without them
   // A word that may break at a place, which a sign without a width marks, is two.
   assert.equal(wholeWords("Donaudampfschiff\u200Bfahrtsgesellschaft", size, 335), wholeWords("Donaudampfschiff fahrtsgesellschaft", size, 335));
+});
+
+test("an address stays whole where a line has room for it, and breaks after its @ and its dots where none has", () => {
+  const text = "Write to anna.tester@example.test. We answer.";
+  const broken = "Write to anna.\u200Btester@\u200Bexample.\u200Btest. We answer.";
+  // In letters of 15 points it takes 191 at most. (In a card of an iPhone SE a line has 311.)
+  assert.deepEqual([[15, 311], [15, 180], [30, 311], [30, 420]].map(([size, room]) => wholeAddress(text, size, room)), [text, broken, broken, text]);
+  // It goes by the longest word, and nothing but an address has such places.
+  assert.equal(wholeAddress("Our responsibilities", 60, 200), "Our responsibilities");
 });

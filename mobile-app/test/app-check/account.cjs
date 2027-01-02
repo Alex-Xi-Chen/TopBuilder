@@ -19,8 +19,8 @@ const {
   accountExists, all, BUSINESS, changeAccount, changeDocument, createPerson, DAY, jobPlan, NOW, PASSWORD, requestPlan, seed, seedRequests, stored,
 } = require("./data.cjs");
 const {
-  accountRow, appHolds, appTab, awayAndBack, back, bar, bodyOf, card, close, countLoads, day, dialog, forProfile, forRequests, forReviews, fromStorage, grounds, hurry, iconSizes,
-  inFront, inWindows, isAt, isAtTheTop, isPulled, leftAtThat, lines, logIn, lose, newAccount, offset, on, openAccount, openPart, openReviews, passTime,
+  accountRow, appHolds, appTab, awayAndBack, back, bar, bodyOf, brokenWords, card, close, countLoads, day, dialog, forProfile, forRequests, forReviews, fromStorage, grounds, hurry, iconSizes,
+  inFront, inWindows, isAt, isAtTheTop, isPulled, leftAtThat, lines, logIn, lose, mayBreak, newAccount, offset, on, openAccount, openPart, openReviews, passTime,
   pullDown, reportButtons, rgb, says, scrollTo, signIn, signOut, tellPlaces, toast, toAuth, toFirestore, typeChosen, until, view, withBadge, withTextSize,
 } = require("./page.cjs");
 
@@ -247,8 +247,13 @@ const ofThem = {
   named: { contractorId: "a-contractor", contractorName: BUSINESS, service: "kitchen", message: "Test request: to one contractor.", status: "new", daysAgo: 200 },
   nameless: { contractorId: "a-contractor", contractorName: 7, service: "home", message: "Test request: to a contractor without a name.", status: "new", daysAgo: 250 },
   strange: { service: "constructor", message: "Test request: a type that there is not.", status: "toString", daysAgo: 300 },
+  // With another address than the account has: that of whoever typed it.
+  unaddressed: { service: "commercial", email: "", message: "Test request: answered, and nobody knows at which address.", status: "replied", daysAgo: 350 },
   undated: { service: "addition", message: "Test request: without a date.", status: "new" },
 };
+// Where the answer to a request is, once somebody has answered it.
+const answerAt = (email) => `Replies come by email, to ${email}. Nothing there? Check your spam folder.`;
+const answerSomewhere = "Replies come by email. Nothing there? Check your spam folder.";
 
 // The card of a request, by a line of its text: the box around it and its title.
 const requestCard = (page, line) => on(page, "Requests").getByText(line).locator('xpath=ancestor::*[.//*[@role="heading"]][1]');
@@ -1117,31 +1122,46 @@ module.exports = {
       await seedRequests({ uid: uid.planning, ...people.planning }, [replied, latest, ...Object.values(ofThem)]);
       await signIn(page, people.planning);
       await openPart(page, "Requests");
-      const { long, named, nameless, strange, undated } = ofThem;
-      const cardOf = async (request, ...top) => [...top, ...(await sentOn(page, request)), ...request.message.split("\n").filter(Boolean)];
+      const { long, named, nameless, strange, unaddressed, undated } = ofThem;
+      // The lines at a card's top, what somebody wrote, and beneath it what they chose, a row
+      // for each.
+      const cardOf = ({ message }, ...top) => {
+        const [written, chosen = ""] = message.split(/\n\n(?=Timeline: )/);
+        return [...top, ...written.split("\n"), ...chosen.split("\n").filter(Boolean).flatMap((line) => line.split(": "))];
+      };
+      const sent = (request) => sentOn(page, request).then(([line]) => line);
+      const byEmail = answerAt(people.planning.email);
       const cards = [
-        await cardOf(latest, copy.services.bathroom),
-        await cardOf(replied, copy.services.kitchen, "Replied"),
-        await cardOf(long, copy.services.basement, "Quote received"),
-        await cardOf(named, copy.services.kitchen, `Request to ${BUSINESS}`),
-        await cardOf(nameless, copy.services.home),
+        cardOf(latest, copy.services.bathroom, await sent(latest)),
+        cardOf(replied, copy.services.kitchen, "Replied", await sent(replied), byEmail),
+        cardOf(long, copy.services.basement, "Quote received", await sent(long), byEmail),
+        cardOf(named, copy.services.kitchen, `Request to ${BUSINESS}`, await sent(named)),
+        cardOf(nameless, copy.services.home, await sent(nameless)),
         // What staff typed wrong is left out.
-        await cardOf(strange, "Match request"),
+        cardOf(strange, "Match request", await sent(strange)),
+        cardOf(unaddressed, copy.services.commercial, "Replied", await sent(unaddressed), answerSomewhere),
         // Without a date nothing else says that it was sent.
-        await cardOf(undated, copy.services.addition, "Sent"),
+        cardOf(undated, copy.services.addition, "Sent"),
       ].flat();
       await says(page, cards);
       await shot("requests");
       // What was sent can be read to its end, however long it is: what a text has no room for
       // lies beyond its box.
-      const beyondIts = (words) => on(page, "Requests").getByText(firstLine(long.message)).evaluate((text, wanted) => {
+      const basement = requestCard(page, firstLine(long.message));
+      const beyond = await basement.getByText(firstLine(long.message)).evaluate((text, wanted) => {
         const place = document.createRange();
         const at = text.firstChild.data.indexOf(wanted);
         place.setStart(text.firstChild, at);
         place.setEnd(text.firstChild, at + wanted.length);
         return Math.round(Math.max(0, place.getBoundingClientRect().bottom - text.getBoundingClientRect().bottom));
-      }, words);
-      assert.deepEqual([await beyondIts("Line 12 of a test request."), await beyondIts("Budget: $25,000 to $75,000")], [0, 0], "its last line and the budget");
+      }, "Line 12 of a test request.");
+      assert.equal(beyond, 0, "its last line");
+      // What they chose VoiceOver says with its name. That there is an answer is good news, and
+      // where it is stands in the size of the line above it, and darker than that.
+      for (const fact of ["Timeline, In 1 to 3 months", "Budget, $25,000 to $75,000"]) assert.equal(await on(page, "Requests").getByLabel(fact, { exact: true }).count(), 2, fact);
+      const lookOf = (words) => basement.getByText(words, { exact: true }).evaluate((text) => ["color", "fontSize", "fontWeight"].map((key) => getComputedStyle(text)[key]));
+      assert.deepEqual(await lookOf("Quote received"), [rgb(colors.ok), "15px", "600"]);
+      assert.deepEqual([await lookOf(byEmail), await lookOf(await sent(long))], [[rgb(colors.ink), "15px", "400"], [rgb(colors.ink3), "15px", "400"]]);
       await scrollTo(on(page, "Requests"), 9999);
       await shot("requests-older");
       await signOut(page);
@@ -1232,6 +1252,38 @@ module.exports = {
         assert.equal(await offset(on(page, "Requests")), 40);
       } finally {
         await page.setViewportSize({ width: 390, height: 844 });
+      }
+      await signOut(page);
+    }],
+
+    ["the cards of Your requests in large text: no word is broken, nor an address that a line has room for", async ({ page, own, shot }) => {
+      const person = { email: own("large@example.test"), name: "Large Text" };
+      const [short, long] = ["a.b@example.test", "alexandra.tester@mail.examplecompany.test"];
+      // The widest words there are to choose, and an answer to a request without a date.
+      const chosen = ["Timeline: Just researching for now", "Budget: $75,000 to $150,000"];
+      const [dated, undated] = ["Test request: with an address that fits.", "Test request: with one that is longer than a line."];
+      await seedRequests({ uid: await createPerson(person), ...person }, [
+        { service: "addition", email: short, message: `${dated}\n\n${chosen.join("\n")}`, status: "quoted", daysAgo: 2 },
+        { service: "commercial", email: long, message: undated, status: "replied" },
+      ]);
+      await signIn(page, person);
+      await openPart(page, "Requests");
+      const sent = `Sent ${await day(page, NOW - 2 * DAY)}`;
+      await says(
+        page,
+        copy.services.addition, "Quote received", sent, answerAt(short), dated, chosen.flatMap((line) => line.split(": ")),
+        copy.services.commercial, "Replied", answerAt(long), undated,
+      );
+      const screen = on(page, "Requests");
+      // What is spoken has none of the signs that mark where an address may break.
+      const may = async () => (await mayBreak(screen)).map(([spoken, seen]) => (spoken === seen ? spoken : [spoken, seen]));
+      for (const [size, width, those] of [[1, 390, [long]], [1, 320, [long]], [1.5, 390, [long]], [2, 390, [long]], [2, 320, [short, long]]]) {
+        await withTextSize(page, size, () => inWindows(page, [width], async () => {
+          const what = `${size} times, in a window of ${width}`;
+          await until(async () => String(await may()) === String(those.map(answerAt)), { timeout: 3000 }).catch(async () => assert.deepEqual(await may(), those.map(answerAt), what));
+          assert.deepEqual(await brokenWords(screen), [], what);
+          await shot(`requests-${size}-${width}`);
+        }));
       }
       await signOut(page);
     }],

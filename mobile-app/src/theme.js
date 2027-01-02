@@ -2,6 +2,7 @@
 // the brand's font; everything else is in the phone's own, at the sizes that
 // iPhone apps have, and grows with the phone's text size.
 import { colors } from "./colors.js";
+import { addressToShow } from "./format.js";
 
 export { colors };
 
@@ -90,3 +91,11 @@ export const longestWord = (text, fontSize) => fontSize * Math.max(...text.split
 // maxFontSizeMultiplier): until its longest word takes the whole line of `room`
 // points. Beyond that a phone breaks the word in the middle, without a hyphen.
 export const wholeWords = (text, fontSize, room) => Math.max(1, room / longestWord(text, fontSize));
+
+// A text with an address in it, as it is drawn: in the phone's own font, in letters that are
+// `fontSize` points large on that phone, on a line of `room` points. An address goes to the next
+// line as a whole, as every word does. Only where it is longer than a line may it break, after
+// its "@" and its dots: then this has signs there that are for the eye alone (addressToShow),
+// and the text itself is what is spoken. (The letters of the phone's font are at most 0.87 times
+// as wide as those that longestWord knows.)
+export const wholeAddress = (text, fontSize, room) => (longestWord(text, 0.87 * fontSize) > room ? addressToShow(text) : text);

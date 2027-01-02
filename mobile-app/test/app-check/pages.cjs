@@ -13,7 +13,7 @@ const { copy } = require("../../src/web/content.js");
 const { serviceKeys } = require("../../src/web/data.js");
 const { all, at, BUSINESS, changeDocument, DAY, jobPlan, NOW, seed, texts } = require("./data.cjs");
 const {
-  appTab, awayAndBack, back, bar, bodyOf, brokenWords, close, forReviews, grounds, inWindows, isAt, isAtTheTop, isPulled, left, lines, lose, measure, offset, on, onScreen, openPart, pullDown,
+  appTab, awayAndBack, back, bar, bodyOf, brokenWords, close, forReviews, grounds, inWindows, isAt, isAtTheTop, isPulled, left, lines, lose, mayBreak, measure, offset, on, onScreen, openPart, pullDown,
   quietly, readsSettled, rest, says, scrollTo, searchField, sides, standsAlone, standsAt, toast, toFirestore, typeChosen, until, withTextSize,
 } = require("./page.cjs");
 
@@ -107,11 +107,6 @@ const notThere = "This profile could not be loaded. Check your connection and tr
 // What a load asks for: who it is, and then the reviews.
 const ofProfile = (request, url) => forReviews(request, url) && bodyOf(request).includes("/documents/contractors/");
 const ofReviews = (request, url) => forReviews(request, url) && bodyOf(request).includes('"reviews"');
-
-// The texts with an address that may break, each as it is spoken and as it is shown, without the
-// sign that a point has in large text.
-const mayBreak = (screen) =>
-  screen.locator("[dir=auto]").evaluateAll((all) => all.filter((text) => text.textContent.includes("\u200B")).map((text) => [text.closest("[aria-label]")?.ariaLabel, text.textContent.replace(/^•\s|\u200B/g, "")]));
 
 // The 3D tour: its rooms, each with its sentence, and the frame that the model is drawn in.
 const tryIt = " Turn the model, step inside, or switch to before.";

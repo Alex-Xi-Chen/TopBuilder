@@ -3,12 +3,14 @@
 import React, { useCallback, useRef } from "react";
 import { StyleSheet, View } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
-import { plain, requestWords } from "../format";
+import { texts } from "../app-copy";
+import { plain, requestParts, requestWords } from "../format";
 import { open } from "../nav/open";
 import { account, requests } from "../stores";
 import { useStore } from "../stores/use-store";
-import { colors, type } from "../theme";
-import { Group, Heading, Nothing, Screen, Text, usePull } from "../ui";
+import { useTextSize } from "../text-size";
+import { colors, type, wholeAddress } from "../theme";
+import { goodNews, Group, Heading, Nothing, Row, Screen, Text, useLine, usePull } from "../ui";
 import { copy } from "../web/content";
 import { MATCH_ID } from "../web/data";
 import { LoggedOut } from "./account";
@@ -43,22 +45,38 @@ export function RequestsScreen({ route }) {
   );
 }
 
-// An older version of the app and of the website sent requests to one contractor.
+// What somebody wrote, and beneath it what they chose, a row for each. (Staff may have written a
+// second line of the same name.) An older version of the app and of the website sent requests to
+// one contractor.
 function Request({ request }) {
-  const { title, sent, status } = requestWords(request);
+  const { title, sent, status, answered } = requestWords(request);
+  const { words, facts } = requestParts(request.message);
   const contractor = request.contractorId === MATCH_ID ? "" : plain(request.contractorName);
   return (
     <Group>
       <View style={styles.card}>
         <View style={styles.first}>
           <Heading style={styles.title}>{title}</Heading>
-          {status ? <Text style={[styles.status, status !== copy.account.status.new && styles.answered]}>{status}</Text> : null}
+          {status ? <Text style={[styles.status, answered && goodNews]}>{status}</Text> : null}
         </View>
         {contractor ? <Text style={type.second}>{copy.account.requestTo(contractor)}</Text> : null}
         {sent ? <Text style={type.second}>{sent}</Text> : null}
-        <Text style={styles.message}>{plain(request.message)}</Text>
+        {answered ? <Answer email={plain(request.email)} /> : null}
+        <Text style={styles.message}>{words}</Text>
       </View>
+      {facts.map(([name, value], index) => <Row key={index} title={name} value={value} />)}
     </Group>
+  );
+}
+
+// Where the answer is, as the app shows none: answers come by email.
+function Answer({ email }) {
+  const words = texts.account.answer(email);
+  const [size, line] = [useTextSize(), useLine()];
+  return (
+    <Text accessibilityLabel={words} style={styles.answer}>
+      {wholeAddress(words, styles.answer.fontSize * size, line - 2 * styles.card.padding)}
+    </Text>
   );
 }
 
@@ -68,6 +86,6 @@ const styles = StyleSheet.create({
   first: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 12, rowGap: 4 },
   title: { flexGrow: 1, flexShrink: 1 },
   status: { ...type.second, flexShrink: 1, fontWeight: "600", color: colors.ink2 },
-  answered: { color: colors.ok },
+  answer: { ...type.second, color: colors.ink },
   message: { ...type.body, marginTop: 4 },
 });

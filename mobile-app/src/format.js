@@ -48,6 +48,18 @@ export function requestWords({ service, status, createdAt }) {
   };
 }
 
+// A request's text as Your requests shows it: the `words` that somebody wrote, and the `facts`
+// that they chose, each its name and its value. Every version of the app and the website stores
+// these as the text's last lines, after an empty one. Staff can change the text: one that ends
+// in any other way is words from its beginning to its end.
+const FACT = /^(Timeline|Budget): (.+)$/;
+export function requestParts(message) {
+  const text = plain(message);
+  const end = text.lastIndexOf("\n\n");
+  const facts = end < 0 ? [] : text.slice(end + 2).split("\n").map((line) => FACT.exec(line)?.slice(1));
+  return facts.length && facts.every(Boolean) ? { words: text.slice(0, end).trimEnd(), facts } : { words: text, facts: [] };
+}
+
 // What the question before a log-out says beneath its title: what nobody could bring back,
 // by the names that texts.account.unsent has for it. Nothing (undefined) if there is none.
 export function lostByLogOut(names) {

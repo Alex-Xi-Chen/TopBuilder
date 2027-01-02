@@ -89,6 +89,8 @@ export const texts = {
     // lostByLogOut in format.js).
     unsent: { request: "your unsent request", message: "your unsent message", application: "your unsent application", talk: "your conversation with the assistant" },
     lost: (what) => `${what} will be lost. This cannot be undone.`,
+    // Of a request that somebody has answered: how answers come, at the address it was sent with.
+    answer: (email) => `Replies come by email${email ? `, to ${email}` : ""}. Nothing there? Check your spam folder.`,
     nameMissing: "Enter your name.",
     delete: "Delete account",
   },

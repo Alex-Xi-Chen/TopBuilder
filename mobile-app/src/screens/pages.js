@@ -7,14 +7,13 @@ import { useNavigation } from "@react-navigation/native";
 import { texts } from "../app-copy";
 import { useApp, WEBSITE } from "../app-context";
 import { ChoiceRows, Field } from "../fields";
-import { addressToShow } from "../format";
 import { helpItems, searchHelp } from "../help-answers";
 import { useOutcome, useSearch } from "../nav/header";
 import { onAskedAgain, open, SLIDE } from "../nav/open";
 import { sendDocument, displayName } from "../services";
 import { messages, theseForms } from "../stores";
 import { useTextSize } from "../text-size";
-import { colors, LARGE_TEXT_SCALE, markSize, radius, type, wholeWords } from "../theme";
+import { colors, LARGE_TEXT_SCALE, markSize, radius, type, wholeAddress } from "../theme";
 import { Actions, Button, Card, Group, H2, Heading, Icon, LinkText, MessageArt, moveFocusTo, Nothing, P, PageHead, PageTitle, Point, Row, rowLook, Screen, Small, SmallPrint, Text, useLine, WholeWords } from "../ui";
 import { copy } from "../web/content";
 import { serviceKeys } from "../web/data";
@@ -440,14 +439,12 @@ export function ContactScreen({ route }) {
 export function LegalScreen({ route }) {
   const name = route.name === "Privacy" ? "privacy" : "terms";
   const { lead, updated, sections } = copy.legal[name];
-  // An address goes to the next line as a whole, as every word does, and may break only in text
-  // so large that it is longer than a line, which is shorter where a point's sign stands beside
-  // it (see Point in ui.js). (The letters of the phone's own font are at most 0.87 times as wide
-  // as those that wholeWords knows.)
+  // An address breaks only where a line has no room for it, and that is shorter where a point's
+  // sign stands beside it (see Point in ui.js).
   const [size, line] = [useTextSize(), useLine()];
-  const { fontSize } = type.body;
-  const shown = (text, room = line) => (wholeWords(text, 0.87 * fontSize, room) < size ? addressToShow(text) : text);
-  const lineOfPoint = size > LARGE_TEXT_SCALE ? line : line - 10 - fontSize * size;
+  const fontSize = type.body.fontSize * size;
+  const shown = (text, room = line) => wholeAddress(text, fontSize, room);
+  const lineOfPoint = size > LARGE_TEXT_SCALE ? line : line - 10 - fontSize;
   return (
     <Screen>
       <Text accessibilityLabel={lead} style={type.lead}>{shown(lead)}</Text>

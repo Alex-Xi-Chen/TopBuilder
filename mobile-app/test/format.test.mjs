@@ -2,7 +2,7 @@
 // (src/format.js). Runs with the other app tests: npm run test:app.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addressToShow, checkId, formatDate, formatMonth, howFar, initialOf, isEmail, labelIn, lostByLogOut, needAttention, plain, requestWords, serviceLabel } from "../src/format.js";
+import { addressToShow, checkId, formatDate, formatMonth, howFar, initialOf, isEmail, labelIn, lostByLogOut, needAttention, plain, requestParts, requestWords, serviceLabel } from "../src/format.js";
 import { copy } from "../src/web/content.js";
 import { serviceKeys } from "../src/web/data.js";
 
@@ -48,6 +48,24 @@ test("a request says once that it was sent, how it stands, and whether somebody 
     assert.deepEqual(["new", "opened", "replied", "quoted"].map((status) => words({ status, createdAt: none }).slice(1)), [["", "Sent", false], ["", "Sent", false], ["", "Replied", true], ["", "Quote received", true]]);
   }
   for (const service of ["roof", "constructor", "", undefined, null, 7]) assert.equal(words({ service })[0], "Match request", String(service));
+});
+
+test("a request's text in what was written and what was chosen", () => {
+  const [start, budget] = ["Timeline: In 1 to 3 months", "Budget: $25,000 to $75,000"];
+  const facts = [["Timeline", "In 1 to 3 months"], ["Budget", "$25,000 to $75,000"]];
+  assert.deepEqual(requestParts(`New cabinets.\n\n${start}\n${budget}`), { words: "New cabinets.", facts });
+  assert.deepEqual(requestParts(`New cabinets.\n\n${start}`), { words: "New cabinets.", facts: facts.slice(0, 1) });
+  assert.deepEqual(requestParts(`Two rooms.\n\nThe kitchen: first.\n\n${start}\n${budget}`), { words: "Two rooms.\n\nThe kitchen: first.", facts });
+  assert.deepEqual(requestParts(`New cabinets.\n\n\n${start}`), { words: "New cabinets.", facts: facts.slice(0, 1) });
+  // Staff have written a second one.
+  assert.deepEqual(requestParts(`New cabinets.\n\n${budget}\nBudget: $30,000`), { words: "New cabinets.", facts: [facts[1], ["Budget", "$30,000"]] });
+  // Whatever ends in another way stays as it is.
+  const others = [
+    "New cabinets.", "", "New cabinets.\n\nAnd a longer counter.", "New cabinets.\nTwo of them.", `New cabinets.\n\n${start}\nCall me before that.`, `New cabinets.\n\nCall me.\n${start}`,
+    `New cabinets.\n${start}`, start, "New cabinets.\n\nTimeline:", "New cabinets.\n\nTimelines: two", "New cabinets.\n\nThe Budget: $25,000", "New cabinets.\n\nbudget: $25,000", "New cabinets.\n\nWhere: Toronto",
+  ];
+  for (const text of others) assert.deepEqual(requestParts(text), { words: text, facts: [] }, text);
+  for (const none of [undefined, null, 7, {}]) assert.deepEqual(requestParts(none), { words: "", facts: [] }, String(none));
 });
 
 test("a name's first letter is a whole one", () => {
