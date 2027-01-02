@@ -53,7 +53,6 @@ export function TourScreen({ route }) {
   // The room's own, which its model tells once it is built. They stay while that is built
   // again, so that the page stays where it was scrolled to.
   const [notes, setNotes] = useState([]);
-  const [attempt, setAttempt] = useState(0);
 
   // While a finger is on the model, the page does not scroll, so the drag turns the model.
   // Where the finger goes off to something else iOS does not always tell the model of it: so
@@ -74,11 +73,6 @@ export function TourScreen({ route }) {
     setNotes([]);
     setStatus("loading");
     navigation.setParams({ scene });
-  };
-
-  const tryAgain = () => {
-    setStatus("loading");
-    setAttempt((n) => n + 1);
   };
 
   const onMessage = useCallback((message) => {
@@ -115,7 +109,7 @@ export function TourScreen({ route }) {
         {broken ? (
           room.scene !== "kitchen" ? null : <Image source={poster} style={styles.poster} resizeMode="cover" accessibilityLabel={copy.tour.poster} accessibilityIgnoresInvertColors />
         ) : inView ? (
-          <TourView key={`${room.scene}-${attempt}`} spec={room.spec} onMessage={onMessage} style={StyleSheet.absoluteFill} />
+          <TourView key={room.scene} spec={room.spec} onMessage={onMessage} style={StyleSheet.absoluteFill} />
         ) : null}
         {status === "loading" ? (
           <View style={styles.cover} pointerEvents="none">
@@ -127,7 +121,7 @@ export function TourScreen({ route }) {
             <Text style={styles.status}>{texts.tour[status]}</Text>
             {status === "failed" ? (
               <Actions style={styles.again}>
-                <Button size="sm" variant="secondary" onPress={tryAgain}>{copy.liveReviews.retry}</Button>
+                <Button size="sm" variant="secondary" onPress={() => setStatus("loading")}>{copy.liveReviews.retry}</Button>
               </Actions>
             ) : null}
           </View>

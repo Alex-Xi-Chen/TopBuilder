@@ -277,6 +277,14 @@ module.exports = {
         await page.waitForTimeout(200);
         assert.equal(await offset(on(page, "How")), 0);
       }
+      // Nor is somebody led there who has gone elsewhere by then.
+      await page.evaluate(() => {
+        globalThis.__app.open.how("reviews");
+        globalThis.__app.open.tab("HomeTab");
+      });
+      await appTab(page, copy.nav.account).click();
+      await isAt(page, "AccountTab", ["Account", "How", "How"]);
+      await isAtTheTop(page, heading(page, "How", steps.find(({ id }) => id === "reviews").heading));
       assert.equal(await ledSoFar(page), led);
     }],
 
@@ -645,9 +653,13 @@ module.exports = {
       await tells(page, { type: "unsupported" });
       await says(page, ...inRoom("Kitchen"), "This phone cannot show the 3D tour.", ...notes);
       await shot("tour-unsupported");
-      // Another room, or another look, is another try.
+      // Another room is another try, and the notes of the one before go at once.
+      await unheard(page, true);
       await button(page, "Tour", "Basement").click();
-      await isBuilt(page, "Basement");
+      await says(page, ...inRoom("Basement"), loading);
+      await unheard(page, false);
+      await button(page, "Tour", "Addition").click();
+      await isBuilt(page, "Addition");
       await back(page).click();
     }],
 
