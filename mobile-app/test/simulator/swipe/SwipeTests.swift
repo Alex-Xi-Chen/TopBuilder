@@ -505,6 +505,35 @@ final class SwipeTests: XCTestCase {
     let back = app.navigationBars.buttons.firstMatch
     var told = ""
 
+    // Home's large title, once a page that was opened from it is left again: after a finger has
+    // moved Home, or has not. (The list is begun by the test of the large title.)
+    let large = app.navigationBars[home].staticTexts[home].firstMatch
+    let heading = app.staticTexts["Your checklist"].firstMatch
+    for how in ["untouched", "pulled", "pushed", "pulled by the button"] {
+      app.launchArguments = ["-trial", "4"]
+      app.launch()
+      _ = large.waitForExistence(timeout: 60)
+      sleep(2)
+      let screen = app.descendants(matching: .any)["screen-Home"].firstMatch
+      told += "\n\n== Home \(how): at first title \(large.frame), heading \(heading.frame.minY)"
+      let finger = screen.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5))
+      if how.hasPrefix("pulled") { finger.press(forDuration: 0.1, thenDragTo: finger.withOffset(CGVector(dx: 0, dy: 150)), withVelocity: .slow, thenHoldForDuration: 0.3) }
+      if how == "pushed" { finger.press(forDuration: 0.1, thenDragTo: finger.withOffset(CGVector(dx: 0, dy: -20)), withVelocity: .slow, thenHoldForDuration: 0.3) }
+      sleep(3)
+      told += "\n  then title \(large.frame), heading \(heading.frame.minY)"
+      visit("Whole home checklist", in: app)
+      sleep(1)
+      if how.hasSuffix("button") { app.navigationBars.buttons.firstMatch.tap() } else { draw(from: 0, to: 0.9, in: app) }
+      sleep(3)
+      told += "\n  back title \(large.frame), heading \(heading.frame.minY)"
+      try takePicture("trial-home-\(how.replacingOccurrences(of: " ", with: "-"))")
+      if log.exists { told += "\n    \(log.label)" }
+      app.buttons["tab-Home"].tap()
+      sleep(1)
+      told += "\n  tab title \(large.frame), heading \(heading.frame.minY)"
+      try told.write(toFile: "\(folder)/trial.txt", atomically: true, encoding: .utf8)
+    }
+
     let blocks: [(Int, String, Bool)] = isPad
       ? [(4, "Guides", false), (4, "Guides", true), (4, "Help", false), (4, "Help", true), (1, "Guides", false), (2, "Guides", false), (2, "Guides", true), (1, "Help", false)]
       : [(4, "Guides", false), (4, "Help", false), (1, "Help", false)]

@@ -153,7 +153,7 @@ export function Screen({ children, bottom, wide, scrollRef, searchBar, contentSt
         if (y > 0) seen.scrolled = true;
         else if (!seen.scrolled) seen.rest = Math.min(seen.rest, y);
         seen.y = y;
-        if (name === "Guides" || name === "Help") note("at", y);
+        if (["Home", "Guides", "Help"].includes(name)) note("at", y);
         places.get(key)?.(y - seen.rest);
       }}
       onScrollBeginDrag={() => {
