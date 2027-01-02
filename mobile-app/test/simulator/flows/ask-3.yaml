@@ -1,0 +1,97 @@
+# Ask, in its tab and in the request's sheet: a question, its answer with what stands under
+# it, and the field, which stands right on the keyboard while that is open, and else on the
+# tabs or at the foot of the sheet. A finger that drags the conversation closes the keyboard.
+# (To the point all this is measured in ../swipe/, and there an iPad lies on its side too.)
+appId: com.topbuilderhome.app
+---
+- runFlow: parts/start.yaml
+- tapOn:
+    id: tab-Ask
+- extendedWaitUntil:
+    visible: "Hello\\. I can answer questions.*"
+    timeout: 15000
+- assertVisible: "AI answers can be wrong\\. Leave out personal details\\."
+- waitForAnimationToEnd
+- takeScreenshot: trial-ask3-begins
+- runFlow:
+    file: parts/type.yaml
+    env:
+      FIELD: Ask about your renovation
+      TEXT: How long does a kitchen take?
+- pressKey: Enter
+- extendedWaitUntil: # the link to the guide that the stand-in names for this question
+    visible: "Read: How long a kitchen remodel really takes"
+    timeout: 30000
+- assertVisible: "This is a test answer.*"
+- waitForAnimationToEnd
+- takeScreenshot: trial-ask3-keyboard
+
+# Dragged, and a tab can be pressed: while the keyboard was open it lay over that.
+- swipe:
+    start: "50%, 38%"
+    end: "50%, 25%"
+- waitForAnimationToEnd
+- takeScreenshot: trial-ask3-answer
+- tapOn:
+    id: tab-Home
+- extendedWaitUntil:
+    visible: "TopBuilder helps you plan a renovation.*"
+    timeout: 15000
+
+# In the sheet, over the request, goes on what was begun in the tab.
+- tapOn: "Get matched.*"
+- extendedWaitUntil:
+    visible: "Close"
+    timeout: 15000
+- tapOn:
+    text: "Kitchen remodel.*"
+    below: "What are you working on\\?"
+- scrollUntilVisible:
+    element: "Continue"
+    speed: 80
+- tapOn: "Continue"
+- scrollUntilVisible:
+    element: ".*Ask the assistant"
+- tapOn:
+    text: ".*Ask the assistant"
+    index: -1
+- extendedWaitUntil:
+    visible: "Read: How long a kitchen remodel really takes"
+    timeout: 15000
+- assertVisible: "AI answers can be wrong\\. Leave out personal details\\."
+- runFlow:
+    file: parts/type.yaml
+    env:
+      FIELD: Ask about your renovation
+      TEXT: Do I need a permit for a basement?
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: "Read: Permit timelines homeowners should expect"
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: trial-ask3-sheet-keyboard
+- swipe:
+    start: "50%, 38%"
+    end: "50%, 25%"
+- waitForAnimationToEnd
+- takeScreenshot: trial-ask3-sheet
+
+# The guide opens on the page beneath, and the sheet is gone.
+- tapOn: "Read: Permit timelines homeowners should expect"
+- extendedWaitUntil:
+    visible: "Permit timelines homeowners should expect"
+    timeout: 15000
+- assertNotVisible: "Close"
+- waitForAnimationToEnd
+- takeScreenshot: trial-ask3-guide
+
+# The tab, which was left from the end of the first answer, shows the end of what has been
+# said in the sheet since.
+- tapOn:
+    id: tab-Ask
+- extendedWaitUntil:
+    visible: "Read: Permit timelines homeowners should expect"
+    timeout: 15000
+- assertVisible: "Ask about your renovation"
+- waitForAnimationToEnd
+- takeScreenshot: trial-ask3-back

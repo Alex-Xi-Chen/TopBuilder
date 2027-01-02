@@ -1,0 +1,40 @@
+# (the trial)
+appId: com.topbuilderhome.app
+---
+- launchApp:
+    clearState: true
+    arguments:
+      trial: "1"
+- extendedWaitUntil:
+    visible: "Guides"
+    timeout: 60000
+- scrollUntilVisible:
+    element: "How to set a realistic whole-home renovation budget.*"
+    centerElement: true
+    timeout: 90000
+- scroll
+- waitForAnimationToEnd
+- tapOn: "How to set a realistic whole-home renovation budget.*"
+- extendedWaitUntil:
+    visible: "A budget that survives.*"
+    timeout: 15000
+- waitForAnimationToEnd
+- swipe:
+    start: "97%, 80%"
+    end: "97%, 30%"
+    duration: 3000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element: "What older GTA homes hide behind the walls"
+    speed: 80
+    timeout: 60000
+- scroll
+- waitForAnimationToEnd
+- swipe:
+    start: "0%, 50%"
+    end: "90%, 50%"
+- extendedWaitUntil:
+    notVisible: "What older GTA homes hide behind the walls"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: trial-back-1

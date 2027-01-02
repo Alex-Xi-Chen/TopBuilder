@@ -15,6 +15,72 @@ import XCTest
 final class SwipeTests: XCTestCase {
   private let home = "Your renovation"
 
+  // (the trial)
+  @MainActor
+  func testTrial() throws {
+    let folder = try XCTUnwrap(ProcessInfo.processInfo.environment["PICTURES"], "run.cjs has not said where")
+    let app = XCUIApplication(bundleIdentifier: "com.topbuilderhome.app")
+    continueAfterFailure = true
+    app.launch()
+    XCTAssertTrue(app.navigationBars[home].waitForExistence(timeout: 60), "Home did not open")
+    let isPad = app.frame.width > 700
+    let log = app.descendants(matching: .any)["trial-log"].firstMatch
+    // The tab, its title, what is opened from it, whether the page is pushed up before, whether
+    // what was opened is scrolled, and the way back.
+    let guide = "How to set a realistic whole-home renovation budget"
+    var all: [(String, String, String, Bool, Bool, String)] = [
+      ("Checklists", "Checklists", "Kitchen, ", true, true, "quick"),
+      ("Checklists", "Checklists", "Kitchen, ", true, false, "slow"),
+      ("Checklists", "Checklists", "Kitchen, ", false, true, "arrow"),
+    ]
+    if isPad {
+      all = [
+        ("Home", home, guide, true, true, "quick"),
+        ("Home", home, guide, true, true, "slow"),
+        ("Home", home, guide, true, true, "arrow"),
+        ("Home", home, guide, true, false, "quick"),
+        ("Home", home, guide, false, true, "quick"),
+        ("Home", home, guide, false, false, "quick"),
+        ("Guides", "Guides", guide, true, true, "quick"),
+        ("Account", "Account", "Help centre", true, true, "quick"),
+      ] + all
+    }
+    var told = ""
+    for way in ["0", "1"] {
+      for (tab, name, link, pushed, scrolled, back) in all {
+        app.launchArguments = ["-trial", way]
+        app.launch()
+        XCTAssertTrue(app.navigationBars[home].waitForExistence(timeout: 60), "Home did not open")
+        sleep(1)
+        if tab != "Home" { app.buttons["tab-\(tab)"].tap() }
+        let title = app.navigationBars[name].staticTexts[name].firstMatch
+        _ = title.waitForExistence(timeout: 15)
+        sleep(1)
+        let large = title.frame
+        if pushed { app.swipeUp() }
+        sleep(2)
+        told += "\n\n== way \(way), \(tab)\(pushed ? ", pushed up" : ""), \(link)\(scrolled ? " scrolled" : ""), back by \(back)\n  title \(large), then \(title.frame)"
+        press(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", link)).firstMatch, in: app)
+        _ = app.navigationBars[name].waitForNonExistence(timeout: 15)
+        sleep(1)
+        if scrolled { for _ in 1...3 { app.swipeUp(velocity: .fast) }; sleep(1) }
+        let first = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
+        let last = app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5))
+        switch back {
+        case "quick": first.press(forDuration: 0.05, thenDragTo: last, withVelocity: .fast, thenHoldForDuration: 0)
+        case "slow": first.press(forDuration: 0.1, thenDragTo: last, withVelocity: .slow, thenHoldForDuration: 0.5)
+        default: app.navigationBars.buttons.firstMatch.tap()
+        }
+        let came = title.waitForExistence(timeout: 10)
+        sleep(2)
+        told += "\n  \(came ? "back" : "NOT BACK") \(title.frame) \(title.frame == large ? "as before" : "NOT AS BEFORE")"
+        if log.exists { told += "\n    \(log.label)" }
+        if title.frame != large { try takePicture("trial-\(way)-\(tab)-\(pushed)-\(scrolled)-\(back)") }
+        try told.write(toFile: "\(folder)/trial.txt", atomically: true, encoding: .utf8)
+      }
+    }
+  }
+
   // Before iOS 26 only a swipe from the edge goes back from a guide.
   @MainActor
   func testAGuideIsLeftFromTheEdge() {

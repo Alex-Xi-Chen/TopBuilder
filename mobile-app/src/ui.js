@@ -5,13 +5,14 @@
 import React, { createContext, Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AccessibilityInfo, Alert, Image, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text as PlainText, useWindowDimensions, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { useRoute, useScrollToTop } from "@react-navigation/native";
+import { useFocusEffect, useRoute, useScrollToTop } from "@react-navigation/native";
 import { SvgXml } from "react-native-svg";
 import { howFar } from "./format";
 import { copy } from "./web/content";
 import { houseSection, messageArt, vignette } from "./web/drawing";
 import { houseWithoutWords, nativeSvg, withoutGround } from "./svg";
 import { emulatorHost } from "./test-build";
+import { note as noteDown, way } from "./trial";
 import { useGrown, useTextSize } from "./text-size";
 import { colors, LARGE_TEXT_SCALE, markSize, pageMargin, radius, type, wholeWords, withRoom } from "./theme";
 
@@ -81,6 +82,8 @@ export function Screen({ children, bottom, wide, scrollRef, searchBar, contentSt
   const view = useRef(null);
   const seen = useRef({ rest: 0, scrolled: false, height: 0, content: 0 }).current;
   seen.searchBar = searchBar;
+  const top = () => (seen.searchBar === undefined ? seen.rest : -seen.searchBar);
+  const note = ["Home", "Guides", "Checklists", "Account"].includes(name) ? noteDown : () => {};
   // Where a page that was opened at a place has been moved to (`openedAt`) it stays as long as
   // it is found there. How high the page and its content are may be told after the place.
   const openAgain = () => {
@@ -95,7 +98,6 @@ export function Screen({ children, bottom, wide, scrollRef, searchBar, contentSt
   const hold = useCallback(
     (element) => {
       if (element) {
-        const top = () => (seen.searchBar === undefined ? seen.rest : -seen.searchBar);
         const go = (y, animated) => {
           seen.scrolled = true;
           if (!animated) seen.y = y;
@@ -125,6 +127,16 @@ export function Screen({ children, bottom, wide, scrollRef, searchBar, contentSt
     [seen, scrollRef],
   );
   useScrollToTop(view);
+  useFocusEffect(
+    useCallback(() => {
+      note(`${name} in front`, seen.y);
+      if (way === 1 && seen.atTop && seen.y > top()) view.current?.scrollToTop();
+      return () => {
+        note(`${name} left, top ${Math.round(top())}`, seen.y);
+        seen.atTop = seen.y <= top();
+      };
+    }, [seen]),
+  );
   const page = (
     <ScrollView
       ref={hold}
@@ -139,6 +151,7 @@ export function Screen({ children, bottom, wide, scrollRef, searchBar, contentSt
         if (y > 0) seen.scrolled = true;
         else if (!seen.scrolled) seen.rest = Math.min(seen.rest, y);
         seen.y = y;
+        note(`${name} at`, y);
         places.get(key)?.(y - seen.rest);
       }}
       onScrollBeginDrag={() => {
