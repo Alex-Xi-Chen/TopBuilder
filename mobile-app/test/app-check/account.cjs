@@ -34,7 +34,7 @@ const version = `TopBuilder ${app.expo.version} (test)`;
 // The rows of the three groups by their titles. Each opens a page, and "Contact us" a form.
 const pages = ["Help", "How", "ForContractors", "HowWeReview", "About", "Privacy", "Terms"].map((name) => titles[name]);
 const more = ["Help", pages[0], pages[1], "Contact us", "Contractors", pages[2], pages[3], "About", ...pages.slice(4)];
-const blockedLines = (n) => [`Blocked people (${n})`, "Unblock all", "Their reviews are hidden on this phone."];
+const blockedLines = (n) => [`Blocked people (${n})`, "Unblock all", "Their reviews are hidden on this device."];
 const verifyLines = [copy.account.verifyTitle, copy.account.verifyCopy, copy.account.verifyResend, copy.account.verifyRefresh];
 
 const signedOut = ({ blocked = [] } = {}) => [words.lead, "Log in", "Create an account", ...blocked, ...more, version];

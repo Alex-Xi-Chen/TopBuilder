@@ -72,7 +72,7 @@ export const texts = {
     model: "An AI model writes these answers from our guides.",
     // What becomes of the words typed there. The website's answer to this speaks of the
     // browser and its page.
-    kept: "What you type here is sent to the assistant service so that an AI model can write a reply. We do not store conversations, and they are gone when you close the app. Your answers to the questions I ask while filling in a request stay on your phone until you send the request yourself.",
+    kept: "What you type here is sent to the assistant service so that an AI model can write a reply. We do not store conversations, and they are gone when you close the app. Your answers to the questions I ask while filling in a request stay on your device until you send the request yourself.",
     filled: "Filled in from your conversation. Check it, then add how to reach you.",
     replaceTitle: "Replace the request you started?",
     replace: "Replace",
@@ -105,8 +105,7 @@ export const texts = {
   legal: {
     // The Privacy Policy describes the website. The app collects the same things, except for
     // what it keeps on the phone, so a short note says how the app differs.
-    privacy: "This policy also covers the TopBuilder app. The app sends the same requests, applications, and messages as the website, to the same place, and its assistant works as the website's does. It keeps your checklist ticks and your sign-in on your phone, and uses no analytics or advertising. In the app, review drafts and the people you block are kept only on this phone. If you block someone while signed in, the app also lets us know, so that we can look into it.",
-    terms: "These terms also apply when you use the TopBuilder app.",
+    privacy: "This policy also covers the TopBuilder app. The app sends the same requests, applications, and messages as the website, to the same place, and its assistant works as the website's does. It keeps your checklist ticks and your sign-in on your device, and uses no analytics or advertising. In the app, review drafts and the people you block are kept only on this device. If you block someone while signed in, the app also lets us know, so that we can look into it.",
     latest: "The latest version is always at topbuilderhome.com.",
   },
   tour: {
@@ -120,11 +119,11 @@ export const texts = {
       cafe: `An example café: a narrow shop fitted with a counter by the door, bench seating, and an accessible washroom. ${tryIt}`,
       home: `An example main floor: two walls came out, so the kitchen, dining room, and living room became one space. ${tryIt}`,
     },
-    unsupported: "This phone cannot show the 3D tour.",
+    unsupported: "This device cannot show the 3D tour.",
     failed: "The 3D tour could not be started.",
   },
   // A web page or an email that nothing on the phone can open.
-  notOpened: "This phone could not open that link.",
+  notOpened: "This device could not open that link.",
   // In every form of the sheet.
   sheet: {
     close: "Close",

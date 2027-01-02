@@ -37,14 +37,14 @@ test("the app's own words for Report, Block and deleting an account", () => {
   assert.equal(moderationCopy.blockPerson, "Block this person");
   assert.equal(moderationCopy.blockTitle("Hana T."), "Block Hana T.?");
   assert.equal(moderationCopy.blockTitle(""), "Block this person?");
-  assert.equal(moderationCopy.blockText, "You will no longer see their reviews on this phone. If you are signed in, we also let TopBuilder know so we can look into it.");
+  assert.equal(moderationCopy.blockText, "You will no longer see their reviews on this device. If you are signed in, we also let TopBuilder know so we can look into it.");
   assert.equal(moderationCopy.hidden, "A review is hidden because you blocked its author.");
   assert.equal(moderationCopy.blockedPeople(2), "Blocked people (2)");
   assert.equal(moderationCopy.unblockAll, "Unblock all");
   assert.equal(moderationCopy.unblockTitle, "Unblock everyone?");
-  assert.equal(moderationCopy.unblockText, "Their reviews will show again on this phone.");
+  assert.equal(moderationCopy.unblockText, "Their reviews will show again on this device.");
   // Said once it is done, for VoiceOver and TalkBack too (a toast).
-  assert.equal(moderationCopy.blockedToast, "Blocked. Their reviews are hidden on this phone.");
+  assert.equal(moderationCopy.blockedToast, "Blocked. Their reviews are hidden on this device.");
   assert.equal(moderationCopy.unblockedToast, "Everyone is unblocked.");
   assert.equal(moderationCopy.deleting, "Deleting…");
   assert.equal(

@@ -331,22 +331,22 @@ export function Beside({ look, children }) {
 }
 
 // One of a few points: a text with a sign beside its first line, which is for the eye only. It
-// is a tick, or the `mark` that is given. `look` is the text's style, and what else is given
-// goes to it too. Beyond LARGE_TEXT_SCALE the sign stands in that line, and the lines below it
+// is a tick, or the `mark` that is given: a text, such as a bullet. What else is given goes to
+// the words. Beyond LARGE_TEXT_SCALE the sign stands in their first line, and the lines below it
 // begin at the edge: beside the sign many a word would be longer than its line, and a phone
-// breaks it in the middle then. A text can hold an icon or a text; any other mark stays `beside`.
-export function Point({ mark, look = type.body, beside, children, ...rest }) {
+// breaks it in the middle then.
+export function Point({ mark, children, ...rest }) {
   const size = useTextSize();
-  const within = size > LARGE_TEXT_SCALE && !beside;
+  const within = size > LARGE_TEXT_SCALE;
   // On iOS all lines of a text are as high as the first sign in it says. An icon does not grow,
   // so it would say what they are at the ordinary text size: it is told what they are now.
-  const line = within && { lineHeight: look.lineHeight * size };
+  const line = within && { lineHeight: type.body.lineHeight * size };
   const sign = mark ?? <Icon name="checkmark" size={markSize(20, size)} color={colors.ink} style={line} />;
-  if (within) return <Text accessibilityLabel={children} {...rest} style={look}>{sign} {children}</Text>;
+  if (within) return <Text accessibilityLabel={children} {...rest} style={type.body}>{sign} {children}</Text>;
   return (
     <View style={styles.point}>
-      <View aria-hidden><Beside look={look}>{sign}</Beside></View>
-      <Text {...rest} style={[look, styles.pointWords]}>{children}</Text>
+      <View aria-hidden><Beside look={type.body}>{sign}</Beside></View>
+      <Text {...rest} style={[type.body, styles.pointWords]}>{children}</Text>
     </View>
   );
 }

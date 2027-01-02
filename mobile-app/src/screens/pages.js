@@ -14,7 +14,7 @@ import { sendDocument, displayName } from "../services";
 import { messages, theseForms } from "../stores";
 import { useTextSize } from "../text-size";
 import { colors, LARGE_TEXT_SCALE, markSize, radius, type, wholeAddress } from "../theme";
-import { Actions, Button, Card, Group, H2, Heading, Icon, LinkText, MessageArt, moveFocusTo, Nothing, P, PageHead, PageTitle, Point, Row, rowLook, Screen, Small, SmallPrint, Text, useLine, WholeWords } from "../ui";
+import { Button, Card, Group, H2, Heading, Icon, LinkText, MessageArt, moveFocusTo, Nothing, P, PageHead, PageTitle, Point, Row, rowLook, Screen, Small, SmallPrint, Text, useLine, WholeWords } from "../ui";
 import { copy } from "../web/content";
 import { serviceKeys } from "../web/data";
 import { LegalLinks } from "./match";
@@ -163,7 +163,11 @@ export function HowScreen({ route: { key, params } }) {
   );
 }
 
-const standing = { open: colors.ok, try: colors.ok }; // what is not open yet is grey
+// What a step says, and what leads on from it: a row to each page, and among the words the
+// button to the form, which Get matched opens. The website also says of each thing whether it
+// is open (`status`). Here only what is not open yet is said: to the rest the rows lead.
+const isForm = ([, target]) => target === "match";
+const isNotYet = ([, state]) => state !== "open" && state !== "try";
 function HowStep({ step: { id, body, points, status, actions } }) {
   return (
     <Group>
@@ -172,21 +176,17 @@ function HowStep({ step: { id, body, points, status, actions } }) {
         {(copy.how.livePoints[id] || points || []).map((text) => (
           <Point key={text}>{text}</Point>
         ))}
-        {status.map(([name, state]) => (
-          <Point key={name} beside look={type.second} mark={<View style={[styles.dot, { backgroundColor: standing[state] || colors.ink3 }]} />}>
-            {`${name}: ${copy.how.statusText[state]}`}
-          </Point>
+        {status.filter(isNotYet).map(([name, state]) => (
+          <Text key={name} style={type.second}>{`${name}: ${copy.how.statusText[state]}`}</Text>
         ))}
-        {/* Get matched is what the page leads to: the other buttons are second ones. */}
-        {id === "plan" || actions.length ? (
-          <Actions>
-            {id === "plan" ? <Button size="sm" variant="secondary" onPress={() => open.ask()}>{copy.assistant.launcher}</Button> : null}
-            {actions.map(([label, target]) => (
-              <Button key={label} size="sm" variant={target === "match" ? "primary" : "secondary"} onPress={() => open.website(target)}>{label}</Button>
-            ))}
-          </Actions>
-        ) : null}
+        {actions.filter(isForm).map(([label, target]) => (
+          <Button key={label} size="sm" onPress={() => open.website(target)}>{label}</Button>
+        ))}
       </View>
+      {id === "plan" ? <Row title={copy.assistant.launcher} onPress={() => open.ask()} /> : null}
+      {actions.filter((action) => !isForm(action)).map(([label, target]) => (
+        <Row key={label} title={label} onPress={() => open.website(target)} />
+      ))}
     </Group>
   );
 }
@@ -434,7 +434,8 @@ export function ContactScreen({ route }) {
 
 // The Privacy Policy and the Terms, the website's own text. Their first sentences belong to
 // it: that somebody agrees to the Terms by creating an account or sending a request stands
-// nowhere else. Both end with a link to their latest version on the website (`#privacy` and
+// nowhere else. The Terms name the app there; what the Privacy Policy does not say of it stands
+// in a note. Both end with a link to their latest version on the website (`#privacy` and
 // `#terms` there).
 export function LegalScreen({ route }) {
   const name = route.name === "Privacy" ? "privacy" : "terms";
@@ -449,9 +450,11 @@ export function LegalScreen({ route }) {
     <Screen>
       <Text accessibilityLabel={lead} style={type.lead}>{shown(lead)}</Text>
       <SmallPrint>{updated}</SmallPrint>
-      <View style={styles.note}>
-        <Text style={type.body}>{texts.legal[name]}</Text>
-      </View>
+      {name === "privacy" ? (
+        <View style={styles.note}>
+          <Text style={type.body}>{texts.legal.privacy}</Text>
+        </View>
+      ) : null}
       {sections.map(([heading, items]) => (
         <View key={heading} style={styles.section}>
           <Heading>{heading}</Heading>
@@ -475,7 +478,6 @@ const styles = StyleSheet.create({
   question: { flex: 1 },
   answer: { paddingHorizontal: 16, paddingBottom: 14 },
   step: { gap: 8 },
-  dot: { width: 8, height: 8, borderRadius: 4 },
   opening: { gap: 8 },
   form: { gap: 16 },
   note: { padding: 16, borderRadius: radius.lg, backgroundColor: colors.sheet },

@@ -51,18 +51,18 @@ export const moderationCopy = {
   reportReview: "Report this review",
   blockPerson: "Block this person",
   blockTitle: (name) => (name ? `Block ${name}?` : "Block this person?"),
-  blockText: "You will no longer see their reviews on this phone. If you are signed in, we also let TopBuilder know so we can look into it.",
+  blockText: "You will no longer see their reviews on this device. If you are signed in, we also let TopBuilder know so we can look into it.",
   block: "Block",
   // In place of a review by someone blocked.
   hidden: "A review is hidden because you blocked its author.",
   blockedPeople: (n) => `Blocked people (${n})`,
-  blockedNote: "Their reviews are hidden on this phone.",
+  blockedNote: "Their reviews are hidden on this device.",
   unblockAll: "Unblock all",
   unblockTitle: "Unblock everyone?",
-  unblockText: "Their reviews will show again on this phone.",
+  unblockText: "Their reviews will show again on this device.",
   // Said once it is done: the Report button that opened Block, or the Blocked
   // people card, is gone, so VoiceOver and TalkBack users are told (a toast).
-  blockedToast: "Blocked. Their reviews are hidden on this phone.",
+  blockedToast: "Blocked. Their reviews are hidden on this device.",
   unblockedToast: "Everyone is unblocked.",
   deleteNote,
   deleteTitle: "Delete account?",

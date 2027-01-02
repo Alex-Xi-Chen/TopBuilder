@@ -42,9 +42,11 @@ const help = ({ opened = [], found = Object.keys(helpItems) } = {}) => [
 const numbered = (steps) => steps.map(([title, text], index) => [`${index + 1}. ${title}`, text]);
 const steps = copy.how.steps.map((step, index) => ({ ...step, heading: `${index + 1}. ${step.title}`, points: copy.how.livePoints[step.id] || step.points || [] }));
 const tourCard = ["Try a 3D tour", "Six example rooms"];
+// Of what the website says is open or not the app says only what is not open yet.
+const notYet = "Contractor profiles: Not open yet. Opens as contractors join";
 const how = [
-  ...steps.flatMap(({ id, heading: title, body, points, status, actions }) => [
-    title, ...body, ...points, ...status.map(([what, standing]) => `${what}: ${copy.how.statusText[standing]}`),
+  ...steps.flatMap(({ id, heading: title, body, points, actions }) => [
+    title, ...body, ...points, ...(id === "compare" ? [notYet] : []),
     ...(id === "plan" ? ["Ask the assistant"] : []), ...actions.map(([name]) => name), ...(id === "compare" ? tourCard : []),
   ]),
   "Ready to start?", copy.how.closingLead, "Get matched", "Do you run a renovation company? Apply to join.",
@@ -58,18 +60,15 @@ const reviewing = [copy.review.lead, ...numbered(copy.review.steps).flat(), copy
 const legal = {
   Privacy: [
     "What personal information TopBuilder collects, how it is used, and the choices you have.",
-    "This policy also covers the TopBuilder app. The app sends the same requests, applications, and messages as the website, to the same place, and its assistant works as the website's does. It keeps your checklist ticks and your sign-in on your phone, and uses no analytics or advertising. In the app, review drafts and the people you block are kept only on this phone. If you block someone while signed in, the app also lets us know, so that we can look into it.",
+    "This policy also covers the TopBuilder app. The app sends the same requests, applications, and messages as the website, to the same place, and its assistant works as the website's does. It keeps your checklist ticks and your sign-in on your device, and uses no analytics or advertising. In the app, review drafts and the people you block are kept only on this device. If you block someone while signed in, the app also lets us know, so that we can look into it.",
   ],
-  Terms: [
-    "These terms apply when you use topbuilderhome.com or the TopBuilder app. By creating an account or sending a request, you agree to them.",
-    "These terms also apply when you use the TopBuilder app.",
-  ],
+  Terms: ["These terms apply when you use topbuilderhome.com or the TopBuilder app. By creating an account or sending a request, you agree to them."],
 };
 const latest = "The latest version is always at topbuilderhome.com.";
 const whole = (name) => {
-  const [first, note] = legal[name];
+  const [first, ...note] = legal[name];
   const { updated, sections } = copy.legal[name.toLowerCase()];
-  return [first, updated, note, ...sections.flatMap(([title, items]) => [title, ...(items.length > 1 ? items.flatMap((item) => ["•", item]) : items)]), "Contact us", latest];
+  return [first, updated, ...note, ...sections.flatMap(([title, items]) => [title, ...(items.length > 1 ? items.flatMap((item) => ["•", item]) : items)]), "Contact us", latest];
 };
 
 // That How it works was opened at one of its steps: its heading stands at the top, what comes
@@ -278,23 +277,25 @@ module.exports = {
 
     ["How it works opens at each of its steps, in every window, and without one at its top", async ({ page }) => {
       const at = (section) => open(page, "tab", "AccountTab", { name: "How", params: { section } });
-      const each = async () => {
-        for (const { id } of steps) {
+      // The last ones (`atEnd`) the page is too short for in a tall window: it is at its end then,
+      // and shows them in one.
+      const each = async (atEnd = 0) => {
+        for (const [index, { id, heading: name }] of steps.entries()) {
           await at(id);
-          await isOpenedAt(page, id);
-        }
-      };
-      await inWindows(page, [390, 320, 440, 1180], each, { 320: 568, 440: 956, 1180: 820 });
-      await withTextSize(page, 2, each);
-      // An iPad held upright shows the last two in one, at the page's end.
-      await inWindows(page, [820], async () => {
-        for (const { id, heading: name } of steps.slice(-2)) {
-          await at(id);
+          if (index < steps.length - atEnd) {
+            await isOpenedAt(page, id);
+            continue;
+          }
           await isLedTo(page, name);
           await until(async () => (await left(on(page, "How"))) < 1, { timeout: 3000, what: "the page's end" });
           assert.ok(await onScreen(heading(page, "How", name)));
         }
-      }, { 820: 1180 });
+      };
+      await inWindows(page, [390, 320, 440], () => each(), { 320: 568, 440: 956 });
+      await withTextSize(page, 2, () => each());
+      // An iPad on its side, and held upright.
+      await inWindows(page, [1180], () => each(1), { 1180: 820 });
+      await inWindows(page, [820], () => each(2), { 820: 1180 });
       const led = await ledSoFar(page);
       for (const section of ["", undefined]) {
         await at(section);
@@ -313,20 +314,42 @@ module.exports = {
       assert.equal(await ledSoFar(page), led);
     }],
 
-    ["each button of How it works leads where it says", async ({ page, shot }) => {
+    ["each row and button of How it works leads where it says", async ({ page, shot }) => {
       const screen = on(page, "How");
       await openPart(page, "How");
       await bar(page, "How it works");
       await says(page, how);
       assert.deepEqual(await grounds(page), pale);
       await shot("how");
-      // Each step's card ends as far below the last thing in it as it begins above the first,
-      // also without a button.
-      const around = await Promise.all(steps.map((step) => heading(page, "How", step.heading).evaluate(({ nextElementSibling: card }) => {
-        const [box, ...inside] = [card, ...card.querySelectorAll("[dir=auto], [role=button]")].map((part) => part.getBoundingClientRect());
-        return [Math.min(...inside.map(({ top }) => top)) - box.top, box.bottom - Math.max(...inside.map(({ bottom }) => bottom))].map(Math.round);
-      })));
-      assert.deepEqual(around, steps.map(() => [17, 17]), "above and below, in each card");
+      // What opens a page is a row at the end of its step's card, with the sign that such a row
+      // has everywhere. The one button among the steps, which opens the form, stands with the
+      // words. Nothing else has a sign, but for the ticks of the points.
+      const rows = { plan: ["Ask the assistant", "Read the guides", "Open the checklists"], compare: ["How we review contractors"], hire: ["What a good contract includes"] };
+      const [tick, chevron] = [["checkmark", 20, colors.ink], ["chevron-forward", 18, colors.field]].map(([name, size, color]) => ({ name, size, color: rgb(color) }));
+      for (const { id, heading: name, points } of steps) {
+        const card = heading(page, "How", name).locator("xpath=following-sibling::*[1]");
+        const its = rows[id] || [];
+        assert.deepEqual(await card.getByRole("button").evaluateAll((all) => all.map((one) => one.ariaLabel || one.textContent)), id === "match" ? ["Get matched"] : its, name);
+        assert.deepEqual(await icons(card), [...points.map(() => tick), ...its.map(() => chevron)], name);
+        // The card ends as far below the last of its words, or the button, as it begins above the
+        // first. Rows take all of its width, and have nothing below them but the card's line.
+        const [above, below, beside] = await card.evaluate((box, isRows) => {
+          const edges = box.getBoundingClientRect();
+          const all = [...box.querySelectorAll("[role=button]")].map((part) => part.getBoundingClientRect());
+          const words = [...box.querySelectorAll("[dir=auto], [role=button]")].filter((part) => !isRows || !part.closest("[role=button]")).map((part) => part.getBoundingClientRect());
+          const end = isRows ? Math.min(...all.map(({ top }) => top)) : edges.bottom;
+          return [
+            Math.min(...words.map(({ top }) => top)) - edges.top,
+            end - Math.max(...words.map(({ bottom }) => bottom)),
+            isRows ? [edges.bottom - Math.max(...all.map(({ bottom }) => bottom)), ...all.map(({ width }) => edges.width - width)] : [],
+          ].map((room) => (Array.isArray(room) ? room.map(Math.round) : Math.round(room)));
+        }, its.length > 0);
+        assert.deepEqual([above, below, beside], [17, 17, its.length ? [1, ...its.map(() => 2)] : []], name);
+      }
+      // What is not open yet is said as a second line, and begins where the words begin.
+      const [said, body] = [notYet, steps.find(({ id }) => id === "compare").body[0]].map((text) => screen.getByText(text, { exact: true }));
+      assert.deepEqual(await said.evaluate((text) => [getComputedStyle(text).fontSize, getComputedStyle(text).color]), ["15px", rgb(colors.ink3)]);
+      assert.equal((await said.boundingBox()).x, (await body.boundingBox()).x);
       const here = ["Account", "How"];
       const [link, press] = ["link", "button"].map((role) => (name) => screen.getByRole(role, { name, exact: true }));
       const leads = [
@@ -415,7 +438,7 @@ module.exports = {
       }
     }],
 
-    ["the legal pages keep their first sentence, date, text and note, and Contact us opens the sheet", async ({ page, shot }) => {
+    ["the legal pages keep their first sentence, date and text, the Privacy Policy its note, and Contact us opens the sheet", async ({ page, shot }) => {
       const link = (name, words) => on(page, name).getByRole("link", { name: words, exact: true });
       // Where a link would open the browser.
       await page.evaluate(() => {
@@ -463,7 +486,7 @@ module.exports = {
         };
       });
       await link("Privacy", latest).click();
-      await toast(page, "This phone could not open that link.");
+      await toast(page, "This device could not open that link.");
     }],
 
     ["a contractor's name moves into the bar, Send a request opens the form, and a profile that is gone says so", async ({ page, uid, shot }) => {
@@ -910,7 +933,7 @@ module.exports = {
       await isBuilt(page, "Kitchen");
       assert.equal(await scrolls(page), true);
       await tells(page, { type: "unsupported" });
-      await says(page, ...inRoom("Kitchen"), "This phone cannot show the 3D tour.", ...notes);
+      await says(page, ...inRoom("Kitchen"), "This device cannot show the 3D tour.", ...notes);
       await shot("tour-unsupported");
       // Another room is another try, and the notes of the one before go at once. Their place
       // stays, until it is known that none will come.

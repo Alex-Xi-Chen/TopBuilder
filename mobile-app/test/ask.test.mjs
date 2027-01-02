@@ -346,7 +346,7 @@ test("a question about TopBuilder itself has the page about it below the answer"
   // And what becomes of the words typed here the phone says by itself, in the app's own words.
   phone.says("Is this conversation saved?");
   assert.deepEqual([phone.calls.length, phone.last().text], [1, texts.ask.kept]);
-  assert.match(texts.ask.kept, /stay on your phone/);
+  assert.match(texts.ask.kept, /stay on your device/);
 });
 
 // ------------------------------------------- without a screen, and the next person
