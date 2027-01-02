@@ -72,6 +72,7 @@ appId: com.topbuilderhome.app
 - extendedWaitUntil:
     visible: "More about reviews"
     timeout: 30000
+- waitForAnimationToEnd # the answer still moves up, and brings another button to this place
 - tapOn: "More about reviews"
 - extendedWaitUntil:
     visible: "5\\. Review each other"
