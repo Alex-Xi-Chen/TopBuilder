@@ -28,7 +28,7 @@ import { ProfileScreen } from "../screens/profile";
 import { RequestsScreen } from "../screens/requests";
 import { ReviewsScreen, WriteReviewScreen } from "../screens/reviews";
 import { TourScreen } from "../screens/tour";
-import { bar, barButton, close, ground, largeTitle, theme } from "./header";
+import { bar, barButton, close, ground, largeTitle, noLineAtTop, theme } from "./header";
 import { navigationRef, unknown } from "./open";
 import { pages, sheetPages, tabs, titles } from "./routes";
 
@@ -90,7 +90,9 @@ const sheetScreens = {
 // the large titles, the pale ground under white groups, a bar that is empty until
 // the title in the page has gone (useTitleOnceGone), a checklist's button to share it,
 // and the 3D tour, where a swipe across the page turns the model, so that only one from
-// the edge goes back.
+// the edge goes back. And no line beneath the bar at the top of a page that is there to be
+// read. It stays on Ask, which goes to its end by itself, and on a page with a form, with
+// something fixed at its foot or with a search in its bar.
 const ofType = (titleOf, all) => ({ route }) => {
   const type = copy.serviceShort[route.params?.service];
   return { title: type ? titleOf(type) : all };
@@ -104,19 +106,21 @@ const options = {
   Checklists: largeTitle(colors.sheet),
   Ask: ground(colors.sheet),
   Account: largeTitle(colors.sheet),
-  GuideType: (props) => ({ ...ground(colors.sheet), ...ofType(texts.guides.title, titles.Guides)(props) }),
-  Guide: { headerTitle: "" },
-  Checklist: (props) => ({ ...ground(colors.sheet), ...ofType(texts.checklists.title, titles.Checklists)(props), ...shareButtons[props.route.params?.service] }),
+  GuideType: (props) => ({ ...ground(colors.sheet), ...noLineAtTop, ...ofType(texts.guides.title, titles.Guides)(props) }),
+  Guide: { ...noLineAtTop, headerTitle: "" },
+  Checklist: (props) => ({ ...ground(colors.sheet), ...noLineAtTop, ...ofType(texts.checklists.title, titles.Checklists)(props), ...shareButtons[props.route.params?.service] }),
   Contractor: { ...ground(colors.sheet), headerTitle: "" },
-  Requests: ground(colors.sheet),
-  Reviews: ground(colors.sheet),
+  Requests: { ...ground(colors.sheet), ...noLineAtTop },
+  Reviews: { ...ground(colors.sheet), ...noLineAtTop },
   Profile: ground(colors.sheet),
   Help: ground(colors.sheet),
-  How: ground(colors.sheet),
+  How: { ...ground(colors.sheet), ...noLineAtTop },
   ForContractors: ground(colors.sheet),
-  HowWeReview: ground(colors.sheet),
-  About: ground(colors.sheet),
-  Tour: { ...ground(colors.sheet), fullScreenGestureEnabled: false },
+  HowWeReview: { ...ground(colors.sheet), ...noLineAtTop },
+  About: { ...ground(colors.sheet), ...noLineAtTop },
+  Tour: { ...ground(colors.sheet), ...noLineAtTop, fullScreenGestureEnabled: false },
+  Privacy: noLineAtTop,
+  Terms: noLineAtTop,
 };
 
 // The pages of the sheet that Tasks 14 and 15 build: today's forms hold all

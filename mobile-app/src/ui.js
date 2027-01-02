@@ -441,7 +441,7 @@ export function Row({ title, strong, detail, value, good, left, badge, onPress, 
         {children ? <View aria-hidden style={styles.rowMore}>{children}</View> : null}
       </Pictured>
       <Badge count={badge} />
-      {onPress && opens ? <Icon name="chevron-forward" size={chevron} color={colors.ink3} /> : null}
+      {onPress && opens ? <Icon name="chevron-forward" size={chevron} color={colors.field} /> : null}
     </>
   );
   const spoken = label || [title, value, detail, badge].filter(Boolean).join(", ");

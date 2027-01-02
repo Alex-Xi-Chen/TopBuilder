@@ -13,8 +13,8 @@ const { copy } = require("../../src/web/content.js");
 const { serviceKeys } = require("../../src/web/data.js");
 const { all, at, BUSINESS, changeDocument, DAY, jobPlan, NOW, seed, texts } = require("./data.cjs");
 const {
-  appTab, awayAndBack, back, bar, bodyOf, brokenWords, close, forReviews, grounds, inWindows, isAt, isAtTheTop, isPulled, left, lines, lose, mayBreak, measure, offset, on, onScreen, openPart, pullDown,
-  quietly, readsSettled, rest, says, scrollTo, searchField, sides, standsAlone, standsAt, toast, toFirestore, typeChosen, until, withTextSize,
+  appTab, awayAndBack, back, bar, bodyOf, brokenWords, close, forReviews, grounds, icons, inWindows, isAt, isAtTheTop, isPulled, left, lines, lose, mayBreak, measure, offset, on, onScreen, openPart,
+  pullDown, quietly, readsSettled, rest, rgb, says, scrollTo, searchField, sides, standsAlone, standsAt, toast, toFirestore, typeChosen, until, withTextSize,
 } = require("./page.cjs");
 
 const live = copy.liveReviews;
@@ -178,6 +178,9 @@ module.exports = {
         assert.equal(asked.y, y);
         assert.ok(told.y >= asked.y + asked.height, "the answer stands below its question");
       }
+      // Beside each question stands a sign, paler than its words: whether it can be opened or closed.
+      const keys = copy.help.groups.flatMap(([, those]) => those);
+      assert.deepEqual((await icons(screen)).map(({ name, color }) => [name, color]), keys.map((key) => [opened.includes(key) ? "remove" : "add", rgb(colors.field)]));
       await scrollTo(screen, 0);
       await shot("help-opened");
 

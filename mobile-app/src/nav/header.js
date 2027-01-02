@@ -42,6 +42,13 @@ export const bar = ({ navigation, route }) => ({
 // Its bar gets the same colour, always, so the two are given here in one.
 export const ground = (color) => ({ contentStyle: { backgroundColor: color }, headerStyle: { backgroundColor: color } });
 
+// For a page that is opened from another: no line beneath its bar as long as it rests at its
+// top, as on the first screens, and iOS's thin one as soon as it is scrolled. In spite of its
+// name the option asks for no large title: it takes the line out of the look that iOS gives
+// the bar over the top of a page, and out of no other. iOS knows that a page is there only if
+// it begins with its ScrollView.
+export const noLineAtTop = { headerLargeTitleShadowVisible: false };
+
 // The title begins large above the page and shrinks into the bar as the page is
 // scrolled. The page has to begin with its ScrollView for that: with any view
 // around it the title stays large and lies over the page's words. Such a page

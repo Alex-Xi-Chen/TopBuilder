@@ -489,13 +489,15 @@ module.exports = {
         [copy.nav.match, "RequestProject"],
       ];
       // They are rows, and a guide's shows its title, as everywhere in the app. The sign that a page
-      // slides in stands in those that lead to one, and not in those that lead to a form. Three are
-      // the most there can be under one answer: they are one group, as wide as the page's other parts.
+      // slides in, paler than the words, stands in those that lead to one, and not in those that
+      // lead to a form. Three are the most there can be under one answer: they are one group, as
+      // wide as the page's other parts.
       async function areRows() {
         for (const [name, opens] of links) {
           const row = button(page, name);
           assert.equal((await row.innerText()).split("\n")[0], name === links[0][0] ? titleOf("permit-timeline") : name);
-          assert.deepEqual((await icons(row)).map((icon) => icon.name), ["Guide", "Checklist"].includes(opens) ? ["chevron-forward"] : [], name);
+          const chevron = ["Guide", "Checklist"].includes(opens) ? [["chevron-forward", rgb(colors.field)]] : [];
+          assert.deepEqual((await icons(row)).map((icon) => [icon.name, icon.color]), chevron, name);
         }
         const three = [links[0][0], text.readGuide(titleOf("basement-moisture")), links[3][0]];
         const [beside, ...rows] = await Promise.all([said(page, MODEL), ...three.map((name) => button(page, name))].map((part) => part.boundingBox()));

@@ -76,7 +76,7 @@ function Questions({ title, keys, opened, press }) {
               <View style={styles.question}>
                 <WholeWords less={2 * 16 + 12 + mark} style={type.row}>{question}</WholeWords>
               </View>
-              <Icon name={isOpen ? "remove" : "add"} size={mark} color={colors.ink3} />
+              <Icon name={isOpen ? "remove" : "add"} size={mark} color={colors.field} />
             </Pressable>
             {isOpen ? <Text style={[type.lead, styles.answer]}>{answer}</Text> : null}
           </View>
