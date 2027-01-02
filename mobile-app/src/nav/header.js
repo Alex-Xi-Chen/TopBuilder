@@ -8,7 +8,6 @@ import { Platform, Pressable, StyleSheet } from "react-native";
 import { HeaderBackButton, useHeaderHeight } from "@react-navigation/elements";
 import { DefaultTheme, StackActions, useNavigation, useRoute } from "@react-navigation/native";
 import { texts } from "../app-copy";
-import { note, way } from "../trial";
 import { useKeyboardInset } from "../keyboard";
 import { colors, fonts, type } from "../theme";
 import { announce, Icon, Text, watchPlace } from "../ui";
@@ -121,23 +120,9 @@ export function useSearch(placeholder) {
   const [typed, setTyped] = useState("");
   const before = useRef(typed);
   const [isOpen, setOpen] = useState(false);
-  const bar = useRef(0);
-  if (bar.current !== barHeight) note("bar", (bar.current = barHeight));
   const searching = Platform.isPad ? typed !== "" : isOpen;
   useLayoutEffect(() => {
-    const options = {
-      placeholder,
-      onChange: (text) => {
-        note(`typed "${text}"`);
-        setTyped(text);
-      },
-      onOpen: (is) => {
-        note(is ? "search opens" : "search CLOSES");
-        if (!is && way === 2) scrollRef.current?.searchLeft();
-        setOpen(is);
-      },
-      ref: field,
-    };
+    const options = { placeholder, onChange: setTyped, onOpen: setOpen, ref: field };
     navigation.setOptions({ headerSearchBarOptions: searchOptions(options) });
   }, [navigation, placeholder]);
   useEffect(() => {

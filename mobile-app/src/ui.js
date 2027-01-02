@@ -12,7 +12,6 @@ import { copy } from "./web/content";
 import { houseSection, messageArt, vignette } from "./web/drawing";
 import { houseWithoutWords, nativeSvg, withoutGround } from "./svg";
 import { emulatorHost } from "./test-build";
-import { note as noteDown, way } from "./trial";
 import { useGrown, useTextSize } from "./text-size";
 import { colors, LARGE_TEXT_SCALE, markSize, pageMargin, radius, type, wholeWords, withRoom } from "./theme";
 
@@ -87,8 +86,6 @@ export function Screen({ children, bottom, wide, scrollRef, searchBar, contentSt
   const testID = `screen-${name}`;
   const view = useRef(null);
   const seen = useRef({ rest: 0, scrolled: false, height: 0, content: 0 }).current;
-  const note = name === "Guides" ? noteDown : () => {};
-  if (seen.searchBar !== searchBar) note(searchBar === undefined ? "NO SEARCH, rest" : "search, top", searchBar === undefined ? seen.rest : -searchBar);
   seen.searchBar = searchBar;
   const top = () => (seen.searchBar === undefined ? seen.rest : -seen.searchBar);
   // Where a page that was opened at a place has been moved to (`openedAt`) it stays as long as
@@ -107,7 +104,6 @@ export function Screen({ children, bottom, wide, scrollRef, searchBar, contentSt
       if (element) {
         const go = (y, animated) => {
           seen.scrolled = true;
-          note(animated ? "SLIDES to" : "GOES to", y);
           if (!animated) seen.y = y;
           element.scrollTo({ y, animated });
         };
@@ -115,10 +111,6 @@ export function Screen({ children, bottom, wide, scrollRef, searchBar, contentSt
         // while the bar above it changes.
         element.scrollToTop = ({ animated = true } = {}) => {
           if (seen.scrolled) go(top(), animated);
-        };
-        element.searchLeft = () => {
-          note("left at", seen.y);
-          if (seen.y <= top() + 1) setTimeout(() => element.scrollToTop(), 250);
         };
         // With `scrollToOverflowEnabled`, which the way above 0 needs, iOS no
         // longer stops at the end of the page by itself.
@@ -153,23 +145,18 @@ export function Screen({ children, bottom, wide, scrollRef, searchBar, contentSt
         if (y > 0) seen.scrolled = true;
         else if (!seen.scrolled) seen.rest = Math.min(seen.rest, y);
         seen.y = y;
-        note("at", y);
         places.get(key)?.(y - seen.rest);
       }}
-      onMomentumScrollBegin={({ nativeEvent: { contentOffset: { y } } }) => note("COASTS from", y)}
       onScrollBeginDrag={() => {
-        note("dragged");
         seen.scrolled = true;
         seen.held = true;
       }}
       onScrollEndDrag={() => {
-        note("let go");
         seen.held = false;
         openAgain();
       }}
       onMomentumScrollEnd={({ nativeEvent: { contentOffset: { y } } }) => {
-        note("STANDS at", y);
-        if (way === 1 && y > top() && y < top() + 1) view.current?.scrollToTop({ animated: false });
+        if (y > top() && y < top() + 1) view.current?.scrollToTop({ animated: false });
       }}
       onLayout={(event) => {
         seen.height = event.nativeEvent.layout.height;

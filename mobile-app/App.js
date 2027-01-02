@@ -15,8 +15,6 @@ import { canOpen, LONGEST } from "./src/opening";
 import { account, checklists, holdForms, messages, requests } from "./src/stores";
 import { useStore } from "./src/stores/use-store";
 import { colors, fontFiles } from "./src/theme";
-import { note, shown } from "./src/trial";
-import { TrialView } from "./src/trial-view";
 import { Button, iconFont, P, QuestionHost } from "./src/ui";
 import { ReviewsProvider, useReviewDrafts, useReviews } from "./src/reviews-store";
 import { Navigator } from "./src/nav/navigator";
@@ -130,15 +128,10 @@ function TopBuilderApp() {
       {/* On an iPhone the pages themselves say how the clock looks (see nav/navigator.js). */}
       {Platform.OS === "android" ? <StatusBar barStyle="dark-content" backgroundColor={colors.paper} /> : null}
       <BegunRequest.Provider value={begun}>
-        {shown ? (
-          <View style={{ flex: 1 }} onStartShouldSetResponderCapture={({ nativeEvent: { pageX, pageY } }) => note(`touched ${Math.round(pageX)}/${Math.round(pageY)}`) || false}>
-            <Navigator onReady={() => note("ready")} />
-          </View>
-        ) : <Navigator />}
+        <Navigator />
       </BegunRequest.Provider>
       {/* Questions (see ask in ui.js) are Alerts on a phone; the web build draws them. */}
       {Platform.OS === "web" ? <QuestionHost /> : null}
-      <TrialView />
     </AppContext.Provider>
   );
 }

@@ -9,7 +9,6 @@ import { NavigationContainer } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { AppContext } from "../app-context";
 import { texts } from "../app-copy";
-import { note } from "../trial";
 import { SheetFoot } from "../keyboard";
 import { MessageBar } from "../message-bar";
 import { toWrite } from "../review-parts";
@@ -155,7 +154,7 @@ function TabsScreen() {
   const { reviewsWaiting } = useContext(AppContext);
   return (
     <View style={styles.fill}>
-      <Tabs.Navigator screenOptions={{ headerShown: false, tabBarInactiveTintColor: colors.ink3 }} screenListeners={({ route }) => ({ tabPress: () => note(`pressed ${route.name}`), focus: () => note(`in front ${route.name}`) })}>
+      <Tabs.Navigator screenOptions={{ headerShown: false, tabBarInactiveTintColor: colors.ink3 }}>
         {tabs.map(({ tab, first, label, icon, iconOn }) => {
           // The reviews the person can write now.
           const waiting = first === "Account" ? reviewsWaiting : 0;
