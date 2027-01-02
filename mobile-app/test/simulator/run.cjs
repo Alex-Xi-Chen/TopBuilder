@@ -551,7 +551,7 @@ async function printPictures(folder, { limits, print }) {
 // Runs the flows of a folder on a new simulator and tells how each ended.
 // Resolves to whether there were any and all of them passed.
 async function walk({ name, os: system, device, app = APP, flows: folder = FLOWS, swipeFolder = SWIPE_FOLDER, pictures = path.join(SHOTS, name), switches = SWITCHES, limits = LIMITS, print = console.log }) {
-  const flows = flowsIn(folder).filter((flow) => (name.startsWith("ipad") ? /^(ask(-\d)?|navigation|trial-back-\d)$/.test(flow) : flow === "first")); // (the trial)
+  const flows = flowsIn(folder).filter((flow) => (name.startsWith("ipad") ? /^(navigation|trial-press-\d)$/.test(flow) : flow === "first")); // (the trial)
   fs.rmSync(pictures, { recursive: true, force: true });
   fs.mkdirSync(pictures, { recursive: true });
   // The number at the end and the result are read off this and nothing else.

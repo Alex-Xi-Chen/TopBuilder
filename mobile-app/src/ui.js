@@ -130,10 +130,10 @@ export function Screen({ children, bottom, wide, scrollRef, searchBar, contentSt
   useFocusEffect(
     useCallback(() => {
       note(`${name} in front`, seen.y);
-      if (way === 1 && seen.atTop && seen.y > top()) view.current?.scrollToTop();
+      if (way === 2 && seen.atTop && seen.y > top() + 1) view.current?.scrollToTop();
       return () => {
         note(`${name} left, top ${Math.round(top())}`, seen.y);
-        seen.atTop = seen.y <= top();
+        seen.atTop = seen.y <= top() + 1;
       };
     }, [seen]),
   );
@@ -154,11 +154,19 @@ export function Screen({ children, bottom, wide, scrollRef, searchBar, contentSt
         note(`${name} at`, y);
         places.get(key)?.(y - seen.rest);
       }}
+      onTouchStart={() => note(`${name} touched`)}
+      onMomentumScrollBegin={({ nativeEvent: { contentOffset: { y } } }) => note(`${name} COASTS from ${y.toFixed(1)}`)}
+      onMomentumScrollEnd={({ nativeEvent: { contentOffset: { y } } }) => {
+        note(`${name} STANDS at ${y.toFixed(1)}`);
+        if (way === 1 && y > top() && y < top() + 1) view.current?.scrollToTop({ animated: false });
+      }}
       onScrollBeginDrag={() => {
+        note(`${name} dragged`);
         seen.scrolled = true;
         seen.held = true;
       }}
       onScrollEndDrag={() => {
+        note(`${name} let go`);
         seen.held = false;
         openAgain();
       }}

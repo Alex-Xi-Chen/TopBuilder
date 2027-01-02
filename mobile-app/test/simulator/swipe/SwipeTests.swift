@@ -25,45 +25,40 @@ final class SwipeTests: XCTestCase {
     XCTAssertTrue(app.navigationBars[home].waitForExistence(timeout: 60), "Home did not open")
     let isPad = app.frame.width > 700
     let log = app.descendants(matching: .any)["trial-log"].firstMatch
-    // The tab, its title, what is opened from it, whether the page is pushed up before, whether
-    // what was opened is scrolled, and the way back.
     let guide = "How to set a realistic whole-home renovation budget"
-    var all: [(String, String, String, Bool, Bool, String)] = [
-      ("Checklists", "Checklists", "Kitchen, ", true, true, "quick"),
-      ("Checklists", "Checklists", "Kitchen, ", true, false, "slow"),
-      ("Checklists", "Checklists", "Kitchen, ", false, true, "arrow"),
-    ]
-    if isPad {
-      all = [
-        ("Home", home, guide, true, true, "quick"),
-        ("Home", home, guide, true, true, "slow"),
-        ("Home", home, guide, true, true, "arrow"),
-        ("Home", home, guide, true, false, "quick"),
-        ("Home", home, guide, false, true, "quick"),
-        ("Home", home, guide, false, false, "quick"),
-        ("Guides", "Guides", guide, true, true, "quick"),
-        ("Account", "Account", "Help centre", true, true, "quick"),
-      ] + all
-    }
     var told = ""
-    for way in ["0", "1"] {
-      for (tab, name, link, pushed, scrolled, back) in all {
-        app.launchArguments = ["-trial", way]
-        app.launch()
-        XCTAssertTrue(app.navigationBars[home].waitForExistence(timeout: 60), "Home did not open")
-        sleep(1)
-        if tab != "Home" { app.buttons["tab-\(tab)"].tap() }
-        let title = app.navigationBars[name].staticTexts[name].firstMatch
-        _ = title.waitForExistence(timeout: 15)
-        sleep(1)
+    @MainActor func tell(_ words: String) throws {
+      told += words + "\n"
+      try told.write(toFile: "\(folder)/trial.txt", atomically: true, encoding: .utf8)
+    }
+    @MainActor func begin(_ way: String, _ tab: String, _ name: String) -> XCUIElement {
+      app.launchArguments = ["-trial", way]
+      app.launch()
+      XCTAssertTrue(app.navigationBars[home].waitForExistence(timeout: 60), "Home did not open")
+      sleep(1)
+      if tab != "Home" { app.buttons["tab-\(tab)"].tap() }
+      let title = app.navigationBars[name].staticTexts[name].firstMatch
+      _ = title.waitForExistence(timeout: 15)
+      sleep(1)
+      return title
+    }
+    @MainActor func place(_ frame: CGRect) -> String { String(format: "%.2f to %.2f", frame.minY, frame.maxY) }
+
+    // 1. The title: the tab, its title, what is opened, the way back.
+    var all: [(String, String, String, String)] = [("Checklists", "Checklists", "Kitchen, ", "quick"), ("Checklists", "Checklists", "Kitchen, ", "arrow")]
+    if isPad { all = [("Home", home, guide, "quick"), ("Home", home, guide, "slow"), ("Home", home, guide, "arrow"), ("Guides", "Guides", guide, "quick"), ("Account", "Account", "Help centre", "arrow")] + all }
+    for way in ["1", "2", "0"] {
+      for (tab, name, link, back) in all {
+        let title = begin(way, tab, name)
         let large = title.frame
-        if pushed { app.swipeUp() }
+        app.swipeUp()
         sleep(2)
-        told += "\n\n== way \(way), \(tab)\(pushed ? ", pushed up" : ""), \(link)\(scrolled ? " scrolled" : ""), back by \(back)\n  title \(large), then \(title.frame)"
+        try tell("\n== way \(way), \(tab), back by \(back)\n  title \(place(large)), pushed up \(place(title.frame))")
         press(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", link)).firstMatch, in: app)
         _ = app.navigationBars[name].waitForNonExistence(timeout: 15)
         sleep(1)
-        if scrolled { for _ in 1...3 { app.swipeUp(velocity: .fast) }; sleep(1) }
+        app.swipeUp()
+        sleep(1)
         let first = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
         let last = app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5))
         switch back {
@@ -72,12 +67,47 @@ final class SwipeTests: XCTestCase {
         default: app.navigationBars.buttons.firstMatch.tap()
         }
         let came = title.waitForExistence(timeout: 10)
+        if back == "arrow" { try takePicture("trial-\(way)-\(tab)-at-once") }
         sleep(2)
-        told += "\n  \(came ? "back" : "NOT BACK") \(title.frame) \(title.frame == large ? "as before" : "NOT AS BEFORE")"
-        if log.exists { told += "\n    \(log.label)" }
-        if title.frame != large { try takePicture("trial-\(way)-\(tab)-\(pushed)-\(scrolled)-\(back)") }
-        try told.write(toFile: "\(folder)/trial.txt", atomically: true, encoding: .utf8)
+        let same = abs(title.frame.minY - large.minY) < 1 && abs(title.frame.height - large.height) < 1
+        try tell("  \(came ? "back" : "NOT BACK") \(place(title.frame)) \(same ? "as before" : "NOT AS BEFORE")\n    \(log.exists ? log.label : "")")
+        if !same { try takePicture("trial-\(way)-\(tab)-\(back)") }
       }
+    }
+
+    // 2. A press some time after the page was pushed up: does it arrive? By its place alone, as
+    // a finger's.
+    let (tab, name, link) = isPad ? ("Home", home, guide) : ("Checklists", "Checklists", "Kitchen, ")
+    for way in ["0", "1"] {
+      _ = begin(way, tab, name)
+      var lost = 0
+      for turn in 0..<24 {
+        switch turn % 3 {
+        case 0: app.swipeUp()
+        case 1: app.swipeUp(velocity: .fast)
+        default:
+          app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)), withVelocity: .default, thenHoldForDuration: 0)
+        }
+        usleep(useconds_t(1_000_000 + 500_000 * (turn % 5)))
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", link)).firstMatch.frame
+        let point = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: row.midX, dy: row.midY))
+        point.tap()
+        if !app.navigationBars[name].waitForNonExistence(timeout: 4) {
+          lost += 1
+          sleep(1)
+          try tell("\n== way \(way), \(tab), turn \(turn): the press at \(place(row)) is LOST\n    \(log.exists ? log.label : "")")
+          try takePicture("trial-lost-\(way)-\(turn)")
+          point.tap()
+          let second = app.navigationBars[name].waitForNonExistence(timeout: 4)
+          try tell("  the second press \(second ? "arrives" : "is LOST too")")
+          if !second { continue }
+        }
+        sleep(1)
+        app.navigationBars.buttons.firstMatch.tap()
+        _ = app.navigationBars[name].waitForExistence(timeout: 10)
+        sleep(1)
+      }
+      try tell("\n== way \(way), \(tab): \(lost) of 24 presses lost\n    \(log.exists ? log.label : "")")
     }
   }
 

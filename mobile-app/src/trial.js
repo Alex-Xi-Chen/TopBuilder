@@ -3,7 +3,8 @@
 // app's start (`-trial 0`), and what the app is told meanwhile stands on the page (trial-view.js).
 //
 //   0  as it is: the app leaves it to iOS
-//   1  the page goes to its top once more as it comes to the front
+//   1  a page that comes to rest less than a point below its top is put there at once
+//   2  the page goes to its top once more as it comes to the front
 import { Platform, Settings } from "react-native";
 
 const given = Platform.OS === "ios" ? Settings.get("trial") : undefined;
@@ -26,4 +27,4 @@ export function note(what, place) {
   timer = setTimeout(() => trial.tell(events.length), 300);
 }
 
-export const noted = () => events.slice(-45).map(({ from, what, place }) => `${from} ${what}${place === undefined ? "" : ` ${Math.round(place)}`}`).join(", ");
+export const noted = () => events.slice(-60).map(({ from, what, place }) => `${from} ${what}${place === undefined ? "" : ` ${Math.round(place)}`}`).join(", ");
