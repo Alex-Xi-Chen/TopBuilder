@@ -118,6 +118,9 @@ const brokenWords = (screen) =>
     }
     return broken;
   });
+// The texts with an address that may break, each as it is spoken and as it is shown.
+const mayBreak = (screen) =>
+  screen.locator("[dir=auto]").evaluateAll((all) => all.filter((text) => text.textContent.includes("\u200B")).map((text) => [text.closest("[aria-label]")?.ariaLabel, text.textContent.replaceAll("\u200B", "")]));
 
 // The 3D tour: its rooms, each with its sentence, and the frame that the model is drawn in.
 const tryIt = " Turn the model, step inside, or switch to before.";
@@ -394,12 +397,7 @@ module.exports = {
         await openPart(page, name);
         await bar(page, title);
         await says(page, whole(name));
-        // An address that may break says so to the eye alone.
-        const addresses = await on(page, name).locator("[dir=auto]").evaluateAll((all) =>
-          all.filter((text) => text.textContent.includes("\u200B")).map((text) => [text.closest("[aria-label]")?.ariaLabel, text.textContent.replaceAll("\u200B", "")]),
-        );
-        assert.ok(addresses.length);
-        for (const [spoken, shown] of addresses) assert.equal(spoken, shown);
+        assert.deepEqual(await mayBreak(on(page, name)), [], "a line has room for every address");
         assert.deepEqual(await grounds(page), white);
         await shot(name.toLowerCase());
         await link(name, latest).click();
@@ -705,6 +703,10 @@ module.exports = {
           await inBoth(async (width) => {
             await shot(`${name}-large-${width}`);
             assert.deepEqual(await brokenWords(on(page, name)), [], `${name} in a window of ${width}`);
+            // That an address is longer than a line is for the eye alone.
+            const addresses = await mayBreak(on(page, name));
+            assert.equal(addresses.length > 0, ["Privacy", "Terms"].includes(name));
+            for (const [spoken, shown] of addresses) assert.equal(spoken, shown);
             if (!top) return;
             await heading(page, name, top).evaluate((element) => element.scrollIntoView());
             await shot(`${name}-large-${width}-below`);

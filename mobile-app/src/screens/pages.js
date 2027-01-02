@@ -14,8 +14,8 @@ import { onAskedAgain, open, SLIDE } from "../nav/open";
 import { sendDocument, displayName } from "../services";
 import { messages, theseForms } from "../stores";
 import { useTextSize } from "../text-size";
-import { colors, markSize, radius, type } from "../theme";
-import { Actions, Button, Card, Group, H2, Heading, Icon, LinkText, MessageArt, moveFocusTo, Nothing, P, PageHead, PageTitle, Point, Row, rowLook, Screen, Small, SmallPrint, Text, WholeWords } from "../ui";
+import { colors, markSize, radius, type, wholeWords } from "../theme";
+import { Actions, Button, Card, Group, H2, Heading, Icon, LinkText, MessageArt, moveFocusTo, Nothing, P, PageHead, PageTitle, Point, Row, rowLook, Screen, Small, SmallPrint, Text, useLine, WholeWords } from "../ui";
 import { copy } from "../web/content";
 import { serviceKeys } from "../web/data";
 import { LegalLinks } from "./match";
@@ -435,13 +435,19 @@ export function ContactScreen({ route }) {
 // The Privacy Policy and the Terms, the website's own text. Their first sentences belong to
 // it: that somebody agrees to the Terms by creating an account or sending a request stands
 // nowhere else. Both end with a link to their latest version on the website (`#privacy` and
-// `#terms` there). In large text an address in them can be longer than a line.
+// `#terms` there).
 export function LegalScreen({ route }) {
   const name = route.name === "Privacy" ? "privacy" : "terms";
   const { lead, updated, sections } = copy.legal[name];
+  // An address goes to the next line as a whole, as every word does, and may break only in text
+  // so large that it is longer than a line: one of a point's, beside its sign. (The letters of
+  // the phone's own font are at most 0.87 times as wide as those that wholeWords knows.)
+  const [size, line] = [useTextSize(), useLine()];
+  const { fontSize } = type.body;
+  const shown = (text) => (wholeWords(text, 0.87 * fontSize, line - 10 - fontSize * size) < size ? addressToShow(text) : text);
   return (
     <Screen>
-      <Text accessibilityLabel={lead} style={type.lead}>{addressToShow(lead)}</Text>
+      <Text accessibilityLabel={lead} style={type.lead}>{shown(lead)}</Text>
       <SmallPrint>{updated}</SmallPrint>
       <View style={styles.note}>
         <Text style={type.body}>{texts.legal[name]}</Text>
@@ -450,13 +456,13 @@ export function LegalScreen({ route }) {
         <View key={heading} style={styles.section}>
           <Heading>{heading}</Heading>
           {items.length > 1
-            ? items.map((item) => <Point key={item} accessibilityLabel={item} mark={<Text style={type.body}>•</Text>}>{addressToShow(item)}</Point>)
-            : <Text accessibilityLabel={items[0]} style={type.body}>{addressToShow(items[0])}</Text>}
+            ? items.map((item) => <Point key={item} accessibilityLabel={item} mark={<Text style={type.body}>•</Text>}>{shown(item)}</Point>)
+            : <Text accessibilityLabel={items[0]} style={type.body}>{shown(items[0])}</Text>}
         </View>
       ))}
       <View>
         <LinkText onPress={() => open.contact()}>{copy.contact.title}</LinkText>
-        <LinkText label={texts.legal.latest} onPress={() => openOutside(`${WEBSITE}#${name}`)}>{addressToShow(texts.legal.latest)}</LinkText>
+        <LinkText label={texts.legal.latest} onPress={() => openOutside(`${WEBSITE}#${name}`)}>{shown(texts.legal.latest)}</LinkText>
       </View>
     </Screen>
   );

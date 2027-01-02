@@ -44,6 +44,8 @@ export const iconFont = Ionicons.font;
 // it leaves free at its sides, for a part that reaches to them or stands beside the page.
 export const PAGE_WIDTH = 760;
 export const usePageMargin = () => pageMargin(useWindowDimensions().width);
+// How long a line of a page is, in points.
+export const useLine = () => Math.min(useWindowDimensions().width, PAGE_WIDTH) - 2 * usePageMargin();
 
 // A page: one ScrollView, the first view of its screen, or a large title would
 // not shrink as the page is scrolled. `wide` lets its content be as wide as the
@@ -247,9 +249,8 @@ export function watchPlace(key, scrolled) {
 // theme.js). `less` is what its line lacks to the page's width, or to a column's
 // where the page has some (`columns`).
 export function WholeWords({ children, style, less, columns = 1, ...rest }) {
-  const { width } = useWindowDimensions();
   const words = React.Children.toArray(children).join("");
-  const room = (Math.min(width, PAGE_WIDTH) - 2 * pageMargin(width) - (columns - 1) * TILE_GAP) / columns - less;
+  const room = (useLine() - (columns - 1) * TILE_GAP) / columns - less;
   return (
     <Text maxFontSizeMultiplier={wholeWords(words, StyleSheet.flatten(style).fontSize, room)} {...rest} style={style}>
       {children}
