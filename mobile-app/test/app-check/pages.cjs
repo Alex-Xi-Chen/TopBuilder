@@ -823,6 +823,21 @@ module.exports = {
           }
           await back(page).click();
         }, sizes);
+        // What is told last counts: a phone may first tell the page's height without its bar. And
+        // beneath another page, where the web build tells a height of 0, the box stays as it is.
+        await open(page, "tour");
+        await inWindows(page, [402, 375], async (width) => {
+          await rest(page);
+          const now = await stage();
+          assert.equal(now.height, Math.min(most(width), now.room), `in a window that is now ${width} points wide`);
+          const box = await model(page).locator("xpath=..").elementHandle();
+          await open(page, "help");
+          await until(async () => !(await models(page).count()), { timeout: 3000, what: "the model to stop" });
+          await rest(page);
+          assert.equal(await box.evaluate((element) => getComputedStyle(element).height), `${now.height}px`, "beneath another page");
+          await back(page).click();
+        }, sizes);
+        await back(page).click();
         await inWindows(page, [375], () => withTextSize(page, 2, async () => {
           await open(page, "tour");
           await rest(page);
