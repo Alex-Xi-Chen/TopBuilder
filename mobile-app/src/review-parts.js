@@ -20,7 +20,7 @@ import { account, messages } from "./stores";
 import { useStore } from "./stores/use-store";
 import { useTextSize } from "./text-size";
 import { colors, LARGE_TEXT_SCALE, radius, type } from "./theme";
-import { ask, Group, Heading, Text, WholeWords } from "./ui";
+import { ask, Bar, Group, Heading, Text, WholeWords } from "./ui";
 
 // Homeowners rate the contractor in five areas, contractors the client in four.
 export const scoreLabels = (side) => (side === "homeowner" ? copy.reviews.categories : copy.reviews.clientCategories);
@@ -112,8 +112,8 @@ export function ScoreBars({ labels, scores, digits = 1 }) {
           <View key={label} style={[styles.bar, stacked && styles.barStacked]} accessible accessibilityLabel={`${label}: ${copy.reviews.outOfFive(shown)}`}>
             <Text style={[styles.barLabel, !stacked && { width: BAR_LABEL_WIDTH * fontScale }]}>{label}</Text>
             <View style={[styles.barScore, !stacked && styles.barScoreBeside]}>
-              <View style={styles.barTrack}>
-                <View style={[styles.barFill, { width: `${(score / 5) * 100}%` }]} />
+              <View style={styles.barPlace}>
+                <Bar done={score} total={5} />
               </View>
               <Text style={[styles.barValue, { width: BAR_VALUE_WIDTH * fontScale }]}>{shown}</Text>
             </View>
@@ -277,8 +277,7 @@ const styles = StyleSheet.create({
   barLabel: { fontSize: 15, lineHeight: 20, color: colors.ink },
   barScore: { flexDirection: "row", alignItems: "center", gap: 10 },
   barScoreBeside: { flex: 1 },
-  barTrack: { flex: 1, height: 8, borderWidth: 1.5, borderColor: colors.ink, borderRadius: 99, backgroundColor: colors.paper, overflow: "hidden" },
-  barFill: { height: "100%", backgroundColor: colors.brand },
+  barPlace: { flex: 1 },
   barValue: { textAlign: "right", fontWeight: "700", fontSize: 15, color: colors.ink, fontVariant: ["tabular-nums"] },
   side: { gap: 10, padding: 16 },
   report: { alignSelf: "flex-start", minHeight: 44, justifyContent: "center", marginTop: -10, marginBottom: -12 },

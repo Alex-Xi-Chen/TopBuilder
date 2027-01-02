@@ -13,8 +13,8 @@ const { copy } = require("../../src/web/content.js");
 const { serviceKeys } = require("../../src/web/data.js");
 const { guides } = require("../../src/web/guides.js");
 const {
-  appTab, back, bar, close, colorAt, dialog, filled, fromStorage, goToLists, grounds, iconSizes, inWindows, isAt, offset, on, onScreen, rgb, says, scrollTo, toast,
-  typeChosen, until, withTextSize,
+  appTab, back, bar, brokenWords, close, colorAt, dialog, filled, fromStorage, goToLists, grounds, icons, iconSizes, inWindows, isAt, looksLikeABar, offset, on, onScreen, rgb, says,
+  scrollTo, toast, typeChosen, until, withTextSize,
 } = require("./page.cjs");
 
 const shortOf = (service) => copy.serviceShort[service];
@@ -66,12 +66,21 @@ const spoken = (part) =>
     return { accessible, label, value };
   });
 const ofBar = (service, done) => ({ accessible: true, label: `${shortOf(service)} checklist`, value: { min: 0, max: itemsOf(service).length, now: done } });
-// How large the box to tick is in a row, the one part of it with a line around it.
-const boxSize = (row) =>
-  row.evaluate((element) => {
-    const { width, height } = [...element.querySelectorAll("*")].find((part) => parseFloat(getComputedStyle(part).borderTopWidth)).getBoundingClientRect();
-    return [width, height].map((points) => Math.round(points * 10) / 10);
+// The mark of a row that can be ticked, the one part of it with a line around it: how large it
+// is, whether it is round, its ground and that line, and what stands in it.
+const markOf = async (row) => {
+  const mark = await row.evaluate((element) => {
+    const drawn = [...element.querySelectorAll("*")].find((part) => parseFloat(getComputedStyle(part).borderTopWidth));
+    const { width, height } = drawn.getBoundingClientRect();
+    const { backgroundColor, borderTopColor } = getComputedStyle(drawn);
+    const { borderRadius, borderWidth } = __given(drawn).style;
+    return { size: [width, height].map((points) => Math.round(points * 10) / 10), isRound: Math.abs(borderRadius - width / 2) < 0.1, ground: backgroundColor, line: [borderWidth, borderTopColor] };
   });
+  return { ...mark, icons: await icons(row) };
+};
+const [white, grey, orange, dark] = [colors.paper, colors.field, colors.brand, colors.ink].map(rgb);
+const openMark = (size) => ({ size: [size, size], isRound: true, ground: white, line: [1.5, grey], icons: [] });
+const tickedMark = (size, tick) => ({ size: [size, size], isRound: true, ground: orange, line: [1.5, orange], icons: [{ name: "checkmark-sharp", size: tick, color: dark }] });
 
 // The app as it opens on a phone that keeps these ticks, the first so many of each list, and
 // `saved` as the list in use: on the first page of Checklists.
@@ -142,6 +151,9 @@ module.exports = {
       await bar(page, "Checklists");
       await says(page, overview());
       assert.deepEqual(await grounds(page), pale);
+      // The tab has the mark of a ticked row: one for when it is open, over one for when it is not.
+      const marks = (await icons(page.getByTestId("tab-Checklists"))).map(({ name, color }) => [name, color]);
+      assert.deepEqual(marks, [["checkmark-circle", dark], ["checkmark-circle-outline", rgb(colors.ink3)]], "the tab's icon");
       assert.equal(await rowBars(lists(page)).count(), 0, "where nothing is ticked there is no bar");
       await shot("lists-new");
       const many = { home: 1, kitchen: 5, bathroom: 18, commercial: 16 };
@@ -153,6 +165,7 @@ module.exports = {
         assert.equal(await line.count(), many[service] ? 1 : 0, `whether ${service} has a bar`);
         if (!many[service]) continue;
         assert.equal(await filled(line, itemsOf(service).length), many[service], `the bar of ${service}`);
+        await looksLikeABar(line);
         const { accessible, label } = await spoken(line);
         assert.deepEqual([accessible, label], [false, undefined], "its row says in words what it shows");
       }
@@ -189,13 +202,18 @@ module.exports = {
       await says(page, whole("kitchen"));
       assert.deepEqual(await grounds(page), pale);
       await shot("list-new");
+      // The bar stands beneath the words that say the same, also while nothing is ticked.
+      const [state, line] = [await list(page).getByText("Not started", { exact: true }).boundingBox(), await listBar(page).boundingBox()];
+      assert.equal(Math.round(line.y - state.y - state.height), 8);
+      await looksLikeABar(listBar(page));
+      assert.equal(await filled(listBar(page), 18), 0);
       const [items, ids] = [itemsOf("kitchen"), idsOf("kitchen")];
       const rows = items.map((text) => itemRow(page, text));
       assert.equal(await list(page).getByRole("checkbox").count(), items.length, "each item is one box to tick");
       const boxes = () => Promise.all(rows.map((row) => row.evaluate((element) => [element.offsetTop, element.offsetHeight])));
       const before = await boxes();
       assert.ok(before.every(([, height]) => height >= 52), `how tall the rows are: ${before}`);
-      // At their very corners, on the box and on the words: rows from the middle of a group, as
+      // At their very corners, on the mark and on the words: rows from the middle of a group, as
       // the first and the last one have round corners.
       const at = [() => [1, 1], ({ width, height }) => [width - 1, height - 1], ({ width }) => [width - 1, 1], () => [28, 24], ({ width, height }) => [width / 2, height / 2]];
       const ticked = [];
@@ -210,8 +228,8 @@ module.exports = {
       }
       assert.deepEqual(await Promise.all(rows.map((row) => row.getAttribute("aria-checked"))), ids.map((id) => String(ticked.includes(id))));
       const look = (row) => row.getByText(/./).last().evaluate((words) => [getComputedStyle(words).textDecorationLine, getComputedStyle(words).color]);
-      assert.deepEqual([await look(rows[1]), await look(rows[0])], [["line-through", rgb(colors.ink3)], ["none", rgb(colors.ink)]], "ticked, and not");
-      assert.deepEqual([await boxSize(rows[1]), await iconSizes(rows[1]), await boxSize(rows[0])], [[24, 24], [18], [24, 24]]);
+      assert.deepEqual([await look(rows[1]), await look(rows[0])], [["none", rgb(colors.ink3)], ["none", rgb(colors.ink)]], "ticked, and not");
+      assert.deepEqual([await markOf(rows[1]), await markOf(rows[0])], [tickedMark(24, 18), openMark(24)]);
       await shot("list-five");
       // The first page and Home count the same.
       await back(page).click();
@@ -527,9 +545,10 @@ module.exports = {
 
         await openList(page, "kitchen", 7);
         const [ticked, open] = [itemRow(page, itemsOf("kitchen")[0]), itemRow(page, itemsOf("kitchen")[7])];
-        assert.deepEqual([await boxSize(ticked), await iconSizes(ticked), await boxSize(open)], [[38.4, 38.4], [28.8], [38.4, 38.4]], "the boxes and their ticks grow too");
+        assert.deepEqual([await markOf(ticked), await markOf(open)], [tickedMark(38.4, 28.8), openMark(38.4)], "the circles and their ticks grow too");
         await inWindows(page, [390, 320], async (width) => {
           await says(page, whole("kitchen", idsOf("kitchen", 7)));
+          assert.deepEqual(await brokenWords(list(page)), [], `in a window of ${width}`);
           await scrollTo(list(page), 0);
           await shot(`list-large-${width}`);
           // The end of the last group, and what stands below it.

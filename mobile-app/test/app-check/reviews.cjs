@@ -14,8 +14,8 @@ const { copy } = require("../../src/web/content.js");
 const { reviewDocument } = require("../../src/web/reviews.js");
 const { accountExists, all, BUSINESS, completedOf, deadlineOf, drafts, jobPlan, MINUTE, signedInAgo, stored, texts, titleOf } = require("./data.cjs");
 const {
-  accountOf, accountRow, appHolds, awayAndBack, bodyOf, card, close, day, dialog, fillReview, forReviews, fromStorage, groupsShown, isAtTheTop, lines,
-  onScreen, openAccount, openPart, openReviews, pageShows, readsSettled, reportButtons, sendReview, shown, signIn, signOut, toast, toAuth,
+  accountOf, accountRow, appHolds, awayAndBack, bodyOf, card, close, day, dialog, filled, fillReview, forReviews, fromStorage, groupsShown, isAtTheTop, lines,
+  looksLikeABar, onScreen, openAccount, openPart, openReviews, pageShows, readsSettled, reportButtons, sendReview, shown, signIn, signOut, toast, toAuth,
   toFirestore, toTop, until, withBadge, writeButton,
 } = require("./page.cjs");
 
@@ -97,7 +97,12 @@ module.exports = {
       assert.ok(await pageShows(page, `${copy.reviews.clientRatingCount(1)} ${live.clientRatingNote}`));
       const scores = [4, 5, 3, 5];
       for (const [index, area] of copy.reviews.clientCategories.entries()) {
-        assert.equal(await page.locator(`[aria-label="${area}: ${copy.reviews.outOfFive(scores[index].toFixed(1))}"]`).count(), 1, area);
+        const score = page.locator(`[aria-label="${area}: ${copy.reviews.outOfFive(scores[index].toFixed(1))}"]`);
+        assert.equal(await score.count(), 1, area);
+        const line = score.locator('[role="progressbar"]');
+        assert.equal(await filled(line, 5), scores[index], area);
+        await looksLikeABar(line);
+        assert.equal(await line.evaluate((part) => __given(part).accessibilityValue), undefined, "its row says it in words");
       }
       await shot("client-rating");
     }],

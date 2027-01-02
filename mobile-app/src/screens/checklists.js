@@ -23,7 +23,7 @@ const GUIDES = 4; // at the end of a list
 export function ChecklistsScreen() {
   // Until the phone has told its ticks (`ready`) nothing is said of them. And a bar stands
   // where something is ticked only: for somebody new six empty ones, one below the other,
-  // would look like the fields of a form.
+  // would say nothing beside "Not started".
   const { ready, checks } = useStore(checklists.store);
   return (
     <Screen wide>

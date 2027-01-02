@@ -76,17 +76,18 @@ export function ChoiceRows({ label, options, value, onChange, error, ...rest }) 
   );
 }
 
-// A tick with its words, in a form, or as a row of a Group: a thing to do, whose
-// words are struck through once it is done. A press anywhere on it ticks, but for one
-// on a link in the words. VoiceOver reads it all as one, with the error, and cannot
-// reach such a link: so the whole gets a label then, and the links as actions
-// (`rest`; see WriteReviewScreen). Whether it is ticked is given as aria-checked,
-// which React Native passes on as accessibilityState and the web build as the
-// attribute. The box grows with the words, as a row's other marks do.
+// A tick with its words: a box in a form, or a row of a Group with a round mark, a
+// thing to do, whose words turn grey once it is done. A press anywhere on it ticks,
+// but for one on a link in the words. VoiceOver reads it all as one, with the error,
+// and cannot reach such a link: so the whole gets a label then, and the links as
+// actions (`rest`; see WriteReviewScreen). Whether it is ticked is given as
+// aria-checked, which React Native passes on as accessibilityState and the web build
+// as the attribute. The mark grows with the words, as a row's others do.
 export function CheckRow({ checked, onToggle, error, children, style, ...rest }) {
   const row = useContext(InGroup);
   const fontScale = useTextSize();
   const size = markSize(24, fontScale);
+  const mark = row ? [styles.circle, { borderRadius: size / 2 }, checked && styles.circleOn] : checked && styles.boxOn;
   return (
     <Pressable
       onPress={onToggle}
@@ -98,8 +99,8 @@ export function CheckRow({ checked, onToggle, error, children, style, ...rest })
     >
       <View style={styles.tickLine}>
         <Beside look={type.row}>
-          <View style={[styles.box, { width: size, height: size }, checked && styles.boxOn, error && styles.wrong]}>
-            {checked ? <Icon name="checkmark" size={markSize(18, fontScale)} color={colors.ink} /> : null}
+          <View style={[styles.box, { width: size, height: size }, mark, error && styles.wrong]}>
+            {checked ? <Icon name={row ? "checkmark-sharp" : "checkmark"} size={markSize(18, fontScale)} color={colors.ink} /> : null}
           </View>
         </Beside>
         <View style={styles.words}>{typeof children === "string" ? <Text style={[type.row, row && checked && styles.done]}>{children}</Text> : children}</View>
@@ -140,5 +141,7 @@ const styles = StyleSheet.create({
   tickLine: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
   box: { borderWidth: 1.5, borderColor: colors.ink, borderRadius: radius.sm, alignItems: "center", justifyContent: "center", backgroundColor: colors.paper },
   boxOn: { backgroundColor: colors.brand },
-  done: { color: colors.ink3, textDecorationLine: "line-through" },
+  circle: { borderColor: colors.field },
+  circleOn: { borderColor: colors.brand, backgroundColor: colors.brand },
+  done: { color: colors.ink3 },
 });

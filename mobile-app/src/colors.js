@@ -10,6 +10,7 @@ export const colors = {
   paper: "#ffffff",
   sheet: "#eef3f8",
   sheet2: "#dfe8f2",
+  track: "#cdd7e2", // what a bar lies on, white or not
   brand: "#ffad24",
   brandDeep: "#f59a0c",
   brandWash: "#fff3d9",

@@ -12,7 +12,7 @@ import { guides } from "../web/guides.js";
 export const tabs = [
   { tab: "HomeTab", first: "Home", label: "Home", icon: "home-outline", iconOn: "home" },
   { tab: "GuidesTab", first: "Guides", label: copy.nav.guides, icon: "book-outline", iconOn: "book" },
-  { tab: "ChecklistsTab", first: "Checklists", label: copy.nav.checklists, icon: "checkbox-outline", iconOn: "checkbox" },
+  { tab: "ChecklistsTab", first: "Checklists", label: copy.nav.checklists, icon: "checkmark-circle-outline", iconOn: "checkmark-circle" },
   { tab: "AskTab", first: "Ask", label: "Ask", icon: "chatbubble-ellipses-outline", iconOn: "chatbubble-ellipses" },
   { tab: "AccountTab", first: "Account", label: copy.nav.account, icon: "person-outline", iconOn: "person" },
 ];

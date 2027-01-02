@@ -162,9 +162,9 @@ Signed out, first time                  Signed in, two requests sent
 
 ## Checklists
 
-**First screen.** Large title "Checklists". Six rows: the type's line drawing, its short name, "5 of 18 done" ("Not started", "All 18 done") and, once something is ticked, a bar. For somebody new six empty bars with a dark edge, one below the other, would look like the fields of a web form, so the rows may have two heights. In small print: "Your ticks are saved on this device."
+**First screen.** Large title "Checklists". Six rows: the type's line drawing, its short name, "5 of 18 done" ("Not started", "All 18 done") and, once something is ticked, a bar. For somebody new there would be six empty bars, one below the other, that say nothing beside "Not started", so the rows may have two heights. In small print: "Your ticks are saved on this device."
 
-**A checklist.** Title "Kitchen checklist". A share button in the top bar (the phone's share sheet, with today's text beneath the list's own name, "Kitchen checklist"; the press that closes that sheet ticks nothing). "5 of 18 done" with the bar, which stands here also while nothing is ticked, so that the first tick moves no row, and the list's two sentences of advice (website text) in small print, then four groups, Plan, Hire, Build and Finish, each with its own count ("2 of 5"). Pressing anywhere on a row ticks it, with a light vibration; ticked rows are grey and struck through. Below: "Clear ticks" (unavailable while nothing is ticked; it clears this list only, and asks first: "Clear ticks?", beneath it "Kitchen checklist: 5 of 18 done. This cannot be undone.", with "Clear ticks" and "Cancel"), up to four guides of the type, and "Get matched" with the type.
+**A checklist.** Title "Kitchen checklist". A share button in the top bar (the phone's share sheet, with today's text beneath the list's own name, "Kitchen checklist"; the press that closes that sheet ticks nothing). "5 of 18 done" and beneath it the bar, which stands here also while nothing is ticked, so that the first tick moves no row, and the list's two sentences of advice (website text) in small print, then four groups, Plan, Hire, Build and Finish, each with its own count ("2 of 5"). Each row has a round mark before its words, as the lists of iOS that are ticked off have: an empty circle, and once it is ticked an orange one with a dark tick. Pressing anywhere on a row ticks it, with a light vibration; the words of a ticked row turn grey, without a line through them, so that they can still be read. Below: "Clear ticks" (unavailable while nothing is ticked; it clears this list only, and asks first: "Clear ticks?", beneath it "Kitchen checklist: 5 of 18 done. This cannot be undone.", with "Clear ticks" and "Cancel"), up to four guides of the type, and "Get matched" with the type.
 
 **The list in use** is the one Home shows: the one last ticked in. Opening a list to look at it does not change it. The saved choice of 1.2.0 counts, and without one the list with the most ticks, as today.
 
@@ -292,7 +292,7 @@ Opened from Account they are a sheet of their own, which closes when the sign-in
 | Background | White, bordered cards | Pale brand blue-grey `sheet` with white groups; guides and legal pages on white |
 | Line breaks | Where a line is full | As in iOS's own labels (`lineBreakStrategyIOS`): the second of two lines does not hold a short word alone. In texts of three lines and more the last one may |
 | Page margins | 20 points | iOS's own beside a large title, so that a page's lines begin where its title does: 16 points in a window less than 414 points wide, 20 from there on |
-| Rows | Bordered list | Grouped rows at least 52 points tall, inset lines between them, corners of 14, a grey chevron only where a screen slides in. Chevrons and the boxes of ticks grow with the text up to 1.6 times |
+| Rows | Bordered list | Grouped rows at least 52 points tall, inset lines between them, corners of 14, a grey chevron only where a screen slides in. Chevrons and the round marks of ticks grow with the text up to 1.6 times |
 | Fields | Bordered, label above | The label stays above the field, never inside it. A white field with a thin border; an error takes the hint's place, with an icon and a red border, and is read with the field |
 | Choices | Circles, cards | Rows with a check mark on the chosen one |
 | Nothing to show | A line or two at the left | One sentence in the middle of its line, 40 points below the bar, in the grey of second lines, and beneath it, also in the middle, a second button for what can be done about it, if anything |
@@ -300,7 +300,7 @@ Opened from Account they are a sheet of their own, which closes when the sign-in
 | Second button | Outlined | Soft grey-blue fill `sheet2`, dark text, or red where it cannot be undone |
 | Links in text | Underlined | Semibold in a dark brown-orange `#8a5200`, no line. Orange itself is too pale for text on white (contrast 1.9) |
 | Bars, icons, chosen tab | Orange mark above the tab | Dark `ink` for the chosen tab and the bar's buttons, grey for the others |
-| Orange is used for | Many things | The main button, ticks, stars and progress, which keep a thin dark edge, because orange alone is too pale to be seen well |
+| Orange is used for | Many things | The main button, ticks, stars and bars. Orange alone is too pale to be seen well. So the stars keep a thin dark edge: nothing but the orange tells how many there are. Ticks and bars have none: a tick is itself dark, and beside every bar stand the words that say the same |
 | Drawings | Decoration on many pages | House on a new person's Home; the six types in Guides, Checklists and the request form; the envelope on last pages |
 
 The corners, sizes and spacing above are the target; the builder adjusts them on the simulator where iOS 26's own parts make something look wrong next to them.

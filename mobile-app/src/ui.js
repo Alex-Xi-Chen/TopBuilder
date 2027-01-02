@@ -556,10 +556,12 @@ export function Badge({ count }) {
 // The most that one can take of its line: its edges, and a sign's width as in wholeWords.
 const widthOfBadge = (count) => 12 + 0.68 * 12 * BADGE_GROWS * inBadge(count).length;
 
-// How much of a list is done, as a bar: orange with a thin dark edge, as orange by
-// itself is too pale to be seen. `label` says what it is the progress of. VoiceOver stops
-// at a bar that has one. It is left out where the words beside the bar are read anyway, as
-// in a row. Without `done` nobody knows yet: the bar is empty and tells no number.
+// How much of a list is done, or how good a score is, as a bar. It is calm, without the dark
+// edge that the stars have, and so too pale to be all that tells it: no bar stands without the
+// words that say the same. `label` says what it is the progress of. VoiceOver stops at a bar
+// that has one, and reads its number. Where the words beside the bar are read anyway, as in a
+// row, the label is left out, and the number too: React Native knows whole ones only there, and
+// a score may be 4.5. Without `done` nobody knows yet: the bar is empty and tells no number.
 export function Bar({ done, total, label }) {
   return (
     <View
@@ -567,19 +569,19 @@ export function Bar({ done, total, label }) {
       accessible={!!label}
       accessibilityRole="progressbar"
       accessibilityLabel={label}
-      accessibilityValue={done === undefined ? undefined : { min: 0, max: total, now: done }}
+      accessibilityValue={label && done !== undefined ? { min: 0, max: total, now: done } : undefined}
     >
       <View style={[styles.barDone, { width: `${done ? (done / total) * 100 : 0}%` }]} />
     </View>
   );
 }
 
-// The same and beneath it in words, or `words` in their place.
+// The same in words, or `words` in their place, and the bar beneath them.
 export function Progress({ done, total, label, words = howFar({ done, total }) }) {
   return (
     <View style={styles.progress}>
-      <Bar done={done} total={total} label={label} />
       <Text style={type.second}>{words}</Text>
+      <Bar done={done} total={total} label={label} />
     </View>
   );
 }
@@ -862,9 +864,9 @@ const styles = StyleSheet.create({
     backgroundColor: colors.brand,
   },
   badgeText: { ...type.small, fontSize: 12, fontWeight: "700", lineHeight: 16, color: colors.ink },
-  bar: { height: 8, borderRadius: 4, borderWidth: 1, borderColor: colors.ink, backgroundColor: colors.paper, overflow: "hidden" },
-  barDone: { height: "100%", backgroundColor: colors.brand },
-  progress: { gap: 6 },
+  bar: { height: 6, borderRadius: 3, backgroundColor: colors.track, overflow: "hidden" },
+  barDone: { height: "100%", borderRadius: 3, backgroundColor: colors.brand },
+  progress: { gap: 8 },
   notice: { flexDirection: "row", gap: 10, alignItems: "flex-start", borderWidth: 1, borderColor: colors.brandLine, borderRadius: radius.md, backgroundColor: colors.brandWash, padding: 12 },
   noticeOk: { borderColor: "#a8d8bf", backgroundColor: colors.okWash },
   noticeWords: { flex: 1 },

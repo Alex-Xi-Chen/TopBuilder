@@ -50,6 +50,11 @@ test("every text can be read on what it stands on", () => {
   );
 });
 
+// The line around a field, and around the circle that waits for a tick. (The tick itself is as
+// dark on its orange as the words of the main button, above.) A bar is not here: neither its
+// orange nor what it lies on stands out from white so far, and they need not, as the words that
+// say the same stand beside every bar. Of the stars nothing but the orange tells how many there
+// are: so they have a dark line around them.
 test("marks can be seen", () => {
   assert.deepEqual(tooPale(3, [["paper", ["field"]], ["sheet", ["field"]]]), []);
 });

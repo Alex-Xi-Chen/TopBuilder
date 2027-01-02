@@ -4,6 +4,8 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+// The signs of the icons' font by the names that Icon (src/ui.js) is given.
+const signs = require("@expo/vector-icons/build/vendor/react-native-vector-icons/glyphmaps/Ionicons.json");
 // The app's own text and rules: ES modules, which Node loads with require.
 const { texts } = require("../../src/app-copy.js");
 const { serviceAddress } = require("../../src/assistant-service.js");
@@ -181,10 +183,18 @@ async function iconsAreSilent(page) {
   assert.deepEqual(spoken.split("\n").filter((line) => /[\u{E000}-\u{F8FF}]/u.test(line)), [], "an icon is read out");
 }
 
-// How large the icons in a part of a page are, from the first to the last. One may stand in a
-// text, as a tick does in large text (Point in src/ui.js).
-const iconSizes = (part) =>
-  part.locator('[dir="auto"], [dir="auto"] *').evaluateAll((all) => all.filter(({ textContent }) => /^[\u{E000}-\u{F8FF}]$/u.test(textContent)).map((icon) => parseFloat(getComputedStyle(icon).fontSize)));
+// The icons in a part of a page, from the first to the last: each one's name, its size and its
+// colour. One may stand in a text, as a tick does in large text (Point in src/ui.js).
+const iconNames = Object.fromEntries(Object.entries(signs).map(([name, sign]) => [sign, name]));
+const icons = async (part) => {
+  const drawn = await part.locator('[dir="auto"], [dir="auto"] *').evaluateAll((all) =>
+    all.filter(({ textContent }) => /^[\u{E000}-\u{F8FF}]$/u.test(textContent)).map((icon) => {
+      const { fontSize, color } = getComputedStyle(icon);
+      return [icon.textContent.codePointAt(0), parseFloat(fontSize), color];
+    }));
+  return drawn.map(([sign, size, color]) => ({ name: iconNames[sign], size, color }));
+};
+const iconSizes = async (part) => (await icons(part)).map(({ size }) => size);
 
 // A line whose parts go under each other when they do not fit side by side
 // (flexWrap) never does so on a phone while only one of them can both grow and
@@ -560,8 +570,17 @@ async function bar(page, title) {
   await until(async () => String((is = await read())) === title, { timeout: 5000 }).catch(() => assert.deepEqual(is, [title], "the title in the bar"));
 }
 
-// For how many of `total` things a bar is filled (Bar in src/ui.js).
+// For how many of `total` things a bar is filled (Bar in src/ui.js). And that it looks as every
+// bar of the app does: flat, with round ends, the orange on a ground of grey-blue.
 const filled = (line, total) => line.evaluate((all, count) => Math.round((count * all.firstElementChild.getBoundingClientRect().width) / all.clientWidth), total);
+async function looksLikeABar(line) {
+  const look = await line.evaluate((all) =>
+    [all, all.firstElementChild].map((part) => {
+      const { height, borderTopWidth, borderTopLeftRadius, backgroundColor } = getComputedStyle(part);
+      return [height, borderTopWidth, borderTopLeftRadius, backgroundColor];
+    }));
+  assert.deepEqual(look, [["6px", "0px", "3px", rgb(colors.track)], ["6px", "0px", "3px", rgb(colors.brand)]], "the bar");
+}
 
 // Whether `locator` is on the screen, between the bars and above a fixed button.
 async function onScreen(locator) {
@@ -905,8 +924,8 @@ const hurry = (page, ms) =>
 
 module.exports = {
   accountOf, accountRow, appHolds, appTab, awayAndBack, back, bar, bodyOf, brokenWords, camera, card, close, colorAt, connect, countLoads, day, dialog, filled, fillReview, forProfile,
-  forRequests, forReviews, fromStorage, goToLists, grounds, groupsShown, hurry, iconSizes, inFront, inWindows, isAt, isAtTheTop, isPulled, left, leftAtThat, lines, liteRead,
-  loadsInVain, logIn, lose, mayBreak, measure, newAccount, notLoaded, offset, on, onScreen, openAccount, openPart, openReviews, pageShows, passTime, pullDown, quietly, readsSettled,
+  forRequests, forReviews, fromStorage, goToLists, grounds, groupsShown, hurry, icons, iconSizes, inFront, inWindows, isAt, isAtTheTop, isPulled, left, leftAtThat, lines, liteRead,
+  loadsInVain, logIn, looksLikeABar, lose, mayBreak, measure, newAccount, notLoaded, offset, on, onScreen, openAccount, openPart, openReviews, pageShows, passTime, pullDown, quietly, readsSettled,
   reportButtons, rest, rgb, says, scrollTo, scrollView, searchField, sendReview, shown, showProps, sides, signIn, signOut, standsAlone, standsAt, tellPlaces, tellScroll, toast, toAssistant,
   toAuth, toFirestore, toTop, typeChosen, until, view, withBadge, withTextSize, writeButton,
 };
