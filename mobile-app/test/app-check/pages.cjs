@@ -419,6 +419,15 @@ module.exports = {
         await isAt(page, "AccountTab", ["Account", name]);
         assert.equal(await offset(on(page, name)), end);
       }
+      // Beside a point's sign a line is shorter: with somewhat larger text an address may break
+      // there, while the same one still has room in a text without a sign.
+      const points = copy.legal.privacy.sections.flatMap(([, items]) => (items.length > 1 ? items : [])).filter((item) => item.includes("@"));
+      assert.equal(points.length, 1);
+      await openPart(page, "Privacy");
+      await withTextSize(page, 1.4, async () => {
+        await until(async () => (await mayBreak(on(page, "Privacy"))).length, { timeout: 3000, what: "an address that may break" });
+        assert.deepEqual((await mayBreak(on(page, "Privacy"))).map(([spoken]) => spoken), points);
+      });
     }],
 
     ["a contractor's name moves into the bar, Send a request opens the form, and a profile that is gone says so", async ({ page, uid, shot }) => {
@@ -706,8 +715,8 @@ module.exports = {
           await inBoth(async (width) => {
             await shot(`${name}-large-${width}`);
             assert.deepEqual(await brokenWords(on(page, name)), [], `${name} in a window of ${width}`);
-            // That an address is longer than a line is for the eye alone. (The one in the Terms
-            // still has room on a wider phone's.)
+            // An address that is longer than a line may break, for the eye alone. (The one in the
+            // Terms still has room in the wider window.)
             const addresses = await mayBreak(on(page, name));
             assert.equal(addresses.length > 0, name === "Privacy" || (name === "Terms" && width === 320), `${name} in a window of ${width}`);
             for (const [spoken, shown] of addresses) assert.equal(spoken, shown);

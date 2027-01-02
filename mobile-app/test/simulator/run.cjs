@@ -165,7 +165,7 @@ const SWITCHES = "/var/tmp";
 // Maestro, which prints a line when its driver runs, after about two minutes,
 // and one when a flow has ended: without any for this long, it hangs. `open` is
 // how long the app must stay open to have started. `xcode` is for the tests in
-// swipe/, which take up to nine minutes with being built. `all` is for all
+// swipe/, which take up to eight minutes with being built. `all` is for all
 // of it, with about a minute for a flow. It is less than the workflow gives the
 // job, so that the run still tells how each flow ended and shuts the simulator
 // down: with one running, a Mac may never hand over the job's log.
