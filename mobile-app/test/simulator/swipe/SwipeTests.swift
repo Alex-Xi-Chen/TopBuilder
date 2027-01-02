@@ -15,6 +15,10 @@ import XCTest
 final class SwipeTests: XCTestCase {
   private let home = "Your renovation"
 
+  // What the tests have found out and measured, for whoever reads the log. The last of them
+  // (testWhereAsksFieldStands) writes it there: if all went well run.cjs shows only the end.
+  @MainActor private static var found: [String] = []
+
   // Before iOS 26 only a swipe from the edge goes back from a guide.
   @MainActor
   func testAGuideIsLeftFromTheEdge() {
@@ -27,6 +31,10 @@ final class SwipeTests: XCTestCase {
   // finger turns the model. On the words above the model nothing but the page's own option
   // holds iOS back from it (`fullScreenGestureEnabled` in src/nav/navigator.js). The page stays
   // where it is while a finger turns the model, and moves again however that one has ended.
+  //
+  // An iPhone's model begins so near the edge that the swipe can begin on it. iOS takes the
+  // finger from the model then, and the page has to move again afterwards. Whether iOS takes
+  // it from there at all is no fault either way: the log tells it.
   @MainActor
   func testTheTourIsLeftFromTheEdgeOnly() {
     let app = start()
@@ -43,12 +51,26 @@ final class SwipeTests: XCTestCase {
     XCTAssertEqual(words.frame, place, "the page moved with the finger that turned the model")
     draw(from: 0.3, to: 0.9, at: place.midY / app.frame.height, in: app)
     stays(app, after: "a finger drawn across the words above the model")
-    giveUp(app)
     // At the side of the page: on the model the finger would turn that.
-    let first = app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.7))
-    let last = app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.55))
-    first.press(forDuration: 0.1, thenDragTo: last, withVelocity: .slow, thenHoldForDuration: 0.5)
-    XCTAssertLessThan(words.frame.minY, place.minY - 50, "the page does not move any more")
+    @MainActor func moveThePage(from: CGFloat, to: CGFloat) {
+      let first = app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: from))
+      let last = app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: to))
+      first.press(forDuration: 0.1, thenDragTo: last, withVelocity: .slow, thenHoldForDuration: 0.5)
+    }
+    giveUp(app)
+    moveThePage(from: 0.7, to: 0.55)
+    let up = words.frame.minY
+    XCTAssertLessThan(up, place.minY - 50, "the page does not move any more")
+    if app.frame.width < 700 {
+      let inside: CGFloat = app.frame.width < 414 ? 18 : 22 // two points more than the page's margin
+      giveUp(app, from: inside)
+      moveThePage(from: 0.55, to: 0.7)
+      XCTAssertGreaterThan(words.frame.minY, up + 50, "the page does not move any more after a swipe that began on the model")
+      draw(from: inside / app.frame.width, to: 0.9, in: app)
+      let isHome = app.navigationBars[home].waitForExistence(timeout: 10)
+      SwipeTests.found.append("a swipe back that begins on the 3D tour's model, \(inside) points from the edge: iOS \(isHome ? "takes it" : "does not take it")")
+      if isHome { return }
+    }
     leave(app)
   }
 
@@ -423,7 +445,7 @@ final class SwipeTests: XCTestCase {
     continueAfterFailure = true // so that one run tells all that is wrong
     defer { XCUIDevice.shared.orientation = .portrait }
     var measured: [String] = []
-    defer { for each in measured { XCTContext.runActivity(named: each) { _ in } } }
+    defer { for each in SwipeTests.found + measured { XCTContext.runActivity(named: each) { _ in } } }
     let isPad = app.frame.width > 700
     let bar: CGFloat = isPad ? 20 : app.frame.height > 700 ? 34 : 0 // what iOS keeps free for it
     let tab = app.buttons["tab-Ask"]
@@ -628,8 +650,8 @@ final class SwipeTests: XCTestCase {
   // little way is 100 points, and no part of the width: from 205 points, a quarter of
   // it, an iPad goes back now and then, and from 300 always.
   @MainActor
-  private func giveUp(_ app: XCUIApplication) {
-    draw(from: 0, to: 100 / app.frame.width, in: app)
+  private func giveUp(_ app: XCUIApplication, from side: CGFloat = 0) {
+    draw(from: side / app.frame.width, to: (side + 100) / app.frame.width, in: app)
     stays(app, after: "a swipe from the edge that was given up")
   }
 

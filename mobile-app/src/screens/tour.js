@@ -1,6 +1,6 @@
 // The 3D tour: six example rooms, each drawn by the website's own viewer in a frame of its
 // own (../tour-view.js), and the card that leads to it from Home and from How it works.
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Image, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import { useIsFocused, useNavigation } from "@react-navigation/native";
 import { texts } from "../app-copy";
@@ -45,21 +45,33 @@ export function TourCard() {
   );
 }
 
+// The box that the model is drawn in ends this far above the tab bar while the page stands at
+// its top, unless that left it less than a model can be seen well in.
+const ABOVE_TABS = 12;
+const LEAST = 300;
+
+// Hands on the height of a view each time that it changes. A 0 is none: the web build tells
+// that of a page which another one covers.
+const heightTo = (tell) => ({ nativeEvent: { layout } }) => layout.height && tell(layout.height);
+
 export function TourScreen({ route }) {
   const navigation = useNavigation();
   const { width, height } = useWindowDimensions();
   const room = rooms.find(({ scene }) => scene === route.params?.scene) || rooms[0];
   const [status, setStatus] = useState("loading"); // loading, ready, unsupported, failed
   // The room's own, which its model tells once it is built. They stay while that is built
-  // again, so that the page stays where it was scrolled to.
+  // again, so that the page stays where it was scrolled to. Those of another room go at once,
+  // and for the same reason leave their place empty, as high as they were, until the new ones
+  // are there or none can come.
   const [notes, setNotes] = useState([]);
+  const [notesHeight, setNotesHeight] = useState(0);
 
   // While a finger is on the model, the page does not scroll, so the drag turns the model. (One
   // that could not be drawn has nothing to turn: then its box moves the page like the rest.)
-  // Where the finger goes off to something else iOS does not always tell the model of it: so
-  // the page moves again also after a swipe back that was given up, and once it is left.
+  // The box hears of a finger that is lifted, and of one that a swipe back takes from it. It
+  // hears no more of one on a model that is taken away: so the page moves again also once it
+  // is left, and once its model has failed.
   const [holding, setHolding] = useState(false);
-  useEffect(() => navigation.addListener("gestureCancel", () => setHolding(false)), [navigation]);
 
   // The model runs only while the page is in view, and starts again after that.
   const inView = useIsFocused();
@@ -82,14 +94,29 @@ export function TourScreen({ route }) {
       setStatus("ready");
     } else if (message.type === "unsupported" || message.type === "failed") {
       setStatus(message.type);
+      setHolding(false);
     }
   }, []);
-
-  const stageHeight = Math.round(Math.min(Math.min(width, PAGE_WIDTH) * 1.2, height * 0.62));
   const broken = status === "unsupported" || status === "failed";
 
+  // The viewer's buttons stand at the foot of the model's box, and whoever does not see them
+  // does not know of them. So the box is only as tall as there is room above the tab bar:
+  // `seen` is how high the page is between its bars, and `top` is where the box begins in it,
+  // beneath a sentence of two lines or of four. Both are measured, as no bar has the same
+  // height on all phones, and a phone may first tell the page's height without its bar.
+  const box = useRef(null);
+  const [top, setTop] = useState(Infinity);
+  const [seen, setSeen] = useState(0);
+  useLayoutEffect(() => {
+    const { offsetTop } = box.current;
+    if (offsetTop) setTop(offsetTop); // 0 while another page covers this one, in the web build
+  });
+  const most = Math.round(Math.min(Math.min(width, PAGE_WIDTH) * 1.2, height * 0.62));
+  const free = Math.floor(seen - top) - ABOVE_TABS;
+  const stageHeight = free < LEAST ? most : Math.min(most, free);
+
   return (
-    <Screen scrollEnabled={!holding}>
+    <Screen scrollEnabled={!holding} onLayout={heightTo(setSeen)}>
       <View style={styles.rooms}>
         {rooms.map(({ scene, name }) => {
           const chosen = scene === room.scene;
@@ -102,6 +129,7 @@ export function TourScreen({ route }) {
       </View>
       <SmallPrint>{room.lead}</SmallPrint>
       <View
+        ref={box}
         style={[styles.stage, { height: stageHeight }]}
         onTouchStart={() => setHolding(!broken)}
         onTouchEnd={() => setHolding(false)}
@@ -129,20 +157,24 @@ export function TourScreen({ route }) {
         ) : null}
       </View>
       {notes.length ? (
-        <Group>
-          {notes.map(({ id, title, text }, index) => (
-            <View key={id} style={styles.note} accessible accessibilityLabel={`${index + 1}, ${title}, ${text}`}>
-              {/* The number that stands at the place in the model. */}
-              <Beside look={type.row}>
-                <View style={styles.number}><Text style={styles.numberText} maxFontSizeMultiplier={LARGE_TEXT_SCALE}>{index + 1}</Text></View>
-              </Beside>
-              <View style={styles.noteWords}>
-                <Text style={styles.noteTitle}>{title}</Text>
-                <Text style={type.second}>{text}</Text>
+        <View onLayout={heightTo(setNotesHeight)}>
+          <Group>
+            {notes.map(({ id, title, text }, index) => (
+              <View key={id} style={styles.note} accessible accessibilityLabel={`${index + 1}, ${title}, ${text}`}>
+                {/* The number that stands at the place in the model. */}
+                <Beside look={type.row}>
+                  <View style={styles.number}><Text style={styles.numberText} maxFontSizeMultiplier={LARGE_TEXT_SCALE}>{index + 1}</Text></View>
+                </Beside>
+                <View style={styles.noteWords}>
+                  <Text style={styles.noteTitle}>{title}</Text>
+                  <Text style={type.second}>{text}</Text>
+                </View>
               </View>
-            </View>
-          ))}
-        </Group>
+            ))}
+          </Group>
+        </View>
+      ) : notesHeight && !broken ? (
+        <View style={{ height: notesHeight }} />
       ) : null}
     </Screen>
   );

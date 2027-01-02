@@ -142,14 +142,35 @@ const touch = (part, type) =>
     target.dispatchEvent(new TouchEvent(kind, { bubbles: true, cancelable: true, touches: down, targetTouches: down, changedTouches: [finger] }));
   }, type);
 const scrolls = (page) => on(page, "Tour").evaluate((element) => getComputedStyle(element).overflowY !== "hidden");
-// What the page in the frame says to the app. And that the app hears nothing of it for now:
-// begun while there is no model, or the app listens first.
-const tells = async (page, message) => (await (await model(page).elementHandle()).contentFrame()).evaluate((text) => parent.postMessage(text, "*"), JSON.stringify(message));
+// The page in the frame, and what it says to the app. And that the app hears nothing of it for
+// now: begun while there is no model, or the app listens first. What a model says once it is
+// built it says only once: after `hasTold` nothing more comes of it by itself, and with `comes`
+// it says the same again to an app that did not hear it.
+const viewer = async (page) => (await model(page).elementHandle()).contentFrame();
+const tells = async (page, message) => (await viewer(page)).evaluate((text) => parent.postMessage(text, "*"), JSON.stringify(message));
 const unheard = (page, is) =>
   page.evaluate((quiet) => {
     if (globalThis.__quiet === undefined) window.addEventListener("message", (event) => globalThis.__quiet && event.stopImmediatePropagation(), true);
     globalThis.__quiet = quiet;
   }, is);
+const whileUnheard = async (page, work) => {
+  await unheard(page, true);
+  try {
+    await work();
+  } finally {
+    await unheard(page, false);
+  }
+};
+const hasTold = async (page) => {
+  const frame = await viewer(page);
+  await frame.waitForFunction(() => window.tour, undefined, { timeout: 30000 });
+  return frame;
+};
+const comes = async (page) => {
+  const frame = await hasTold(page);
+  await unheard(page, false);
+  await tells(page, { type: "ready", hotspots: await frame.evaluate(() => window.tour.hotspots) });
+};
 
 module.exports = {
   people: ["homeowner", "contractor", "second"],
@@ -749,11 +770,134 @@ module.exports = {
       await back(page).click();
     }],
 
+    ["the model and its buttons are in sight as the tour opens", async ({ page }) => {
+      // Its buttons stand at the foot of its box. As long as the page is at its top that ends 12
+      // points above the tab bar, unless it is as tall as it can be at the most before.
+      const sizes = { 375: 667, 402: 788, 320: 568 };
+      const most = (width) => Math.round(Math.min(width * 1.2, sizes[width] * 0.62));
+      const stage = async () => {
+        const [box, screen] = await Promise.all([model(page).locator("xpath=.."), on(page, "Tour")].map((part) => part.boundingBox()));
+        return { height: box.height, room: screen.y + screen.height - 12 - box.y };
+      };
+      await whileUnheard(page, async () => {
+        await inWindows(page, [375, 402, 320], async (width) => {
+          await open(page, "tour");
+          for (const name of Object.keys(rooms)) {
+            await button(page, "Tour", name).click();
+            await says(page, ...inRoom(name), loading);
+            await rest(page);
+            assert.equal(await offset(on(page, "Tour")), 0);
+            const before = await stage();
+            const what = `${name} in a window of ${width}: ${JSON.stringify(before)}`;
+            // With fewer than 300 points nobody would see much of a model: there it stays tall.
+            assert.equal(before.room >= 300, width !== 320, what);
+            assert.equal(before.height, width === 320 ? most(width) : Math.min(most(width), before.room), what);
+            if (width === 320) continue;
+            await comes(page);
+            await isBuilt(page, name);
+            assert.deepEqual(await stage(), before, `${name}: another height once the model has come`);
+            await unheard(page, true);
+          }
+          await back(page).click();
+        }, sizes);
+        await inWindows(page, [375], () => withTextSize(page, 2, async () => {
+          await open(page, "tour");
+          await rest(page);
+          assert.equal((await stage()).height, most(375), "with large text");
+          await back(page).click();
+        }), sizes);
+      });
+    }],
+
+    ["the page stays where it is as another room is chosen", async ({ page }) => {
+      const screen = on(page, "Tour");
+      const places = () => page.evaluate(() => [...globalThis.__places]);
+      await inWindows(page, [390, 375], async () => {
+        await open(page, "tour");
+        await isBuilt(page, "Kitchen");
+        assert.equal(await scrollTo(screen, 70), 70);
+        // Each place that it is seen at: Chromium puts a page back by itself, and a phone does not.
+        await screen.evaluate((element) => {
+          globalThis.__places = new Set();
+          const look = () => {
+            globalThis.__places.add(element.scrollTop);
+            if (element.isConnected) requestAnimationFrame(look);
+          };
+          look();
+        });
+        await whileUnheard(page, async () => {
+          await button(page, "Tour", "Café").click();
+          await says(page, ...inRoom("Café"), loading);
+          await rest(page);
+          assert.deepEqual(await places(), [70], "while the model is on its way");
+        });
+        await comes(page);
+        await isBuilt(page, "Café");
+        await rest(page);
+        assert.deepEqual(await places(), [70], "once it has come");
+        await back(page).click();
+      }, { 390: 844, 375: 667 });
+    }],
+
+    ["the viewer's buttons are the app's", async ({ page, shot }) => {
+      const [ink, paper, edge, brand] = [colors.ink, colors.paper, colors.line2, colors.brand].map(rgb);
+      await open(page, "tour");
+      await isBuilt(page, "Kitchen");
+      const frame = await viewer(page);
+      const press = async (name) => {
+        await frame.getByRole("button", { name, exact: true }).click();
+        // Until the model stands still: only then it has its numbers.
+        await until(() => frame.evaluate(() => !document.querySelector(".is-fixed") && document.querySelector(".tour-marker:not([hidden])")), { timeout: 10000, what: "the model to stand still" });
+      };
+      const shown = () => frame.evaluate(() => [...document.querySelectorAll(".tour-ui button")].filter((one) => one.getClientRects().length).map((one) => {
+        const { borderTopWidth, borderTopColor, backgroundColor, color, boxShadow, fontFamily } = getComputedStyle(one);
+        const isNumber = one.matches(".tour-marker");
+        const place = isNumber ? getComputedStyle(one, "::after") : one.getBoundingClientRect();
+        return {
+          name: one.ariaLabel || one.textContent,
+          kind: isNumber ? "number" : one.matches(".tour-note-close") ? "close" : one.ariaPressed === "true" ? "chosen" : "other",
+          size: [place.width, place.height].map(parseFloat),
+          look: [borderTopWidth, borderTopColor, backgroundColor, color],
+          ring: boxShadow,
+          fontFamily,
+        };
+      }));
+      const looks = { chosen: ["1px", ink, ink, paper], other: ["1px", edge, paper, ink], number: ["1px", ink, brand, ink] };
+      const always = ["Zoom in", "Zoom out", "Before", "After", "Overview", "Inside", "Plan"];
+      for (const [name, pressed, more] of [
+        ["outside", "Zoom in", []], // the mouse is still on it, as a phone takes the finger to be
+        ["note", "2. Island", ["Close the note"]],
+        ["inside", "Inside", ["From the doorway", "At the island", "By the sink"]],
+      ]) {
+        await press(pressed);
+        const buttons = await shown();
+        for (const wanted of [...always, ...more]) assert.ok(buttons.some((one) => one.name === wanted), `${wanted} is not there: ${buttons.map((one) => one.name)}`);
+        for (const { name: button, kind, size, look, ring, fontFamily } of buttons) {
+          const what = `${button}, ${name}`;
+          assert.ok(Math.min(...size) >= 44, `${what}: ${size}`);
+          assert.doesNotMatch(fontFamily, /Archivo/, what);
+          const isOpen = name === "note" && button === pressed;
+          if (looks[kind]) assert.deepEqual(look, isOpen ? ["1px", ink, ink, paper] : looks[kind], what);
+          // A number has a white ring to be seen by on the model, and nothing else has a shadow.
+          assert.match(ring, kind === "number" ? /^rgba\(255, 255, 255, 0\.86\) 0px 0px 0px 3px$/ : /^none$/, what);
+        }
+        const shadows = await frame.evaluate(() => [...document.querySelectorAll(".tour-switch, .tour-note")].map((part) => getComputedStyle(part).boxShadow));
+        assert.deepEqual(new Set(shadows), new Set(["none"]), name);
+        await shot(`tour-buttons-${name}`);
+      }
+      await back(page).click();
+    }],
+
     ["a model that cannot be drawn says so, and one that failed can be started again", async ({ page, shot }) => {
       await open(page, "tour");
       const notes = await isBuilt(page, "Kitchen");
+      // A finger is on the model as it goes: its box is not told that the finger has left it, and
+      // the page moves all the same, also once the model is there again.
+      await touch(model(page), "touchstart");
+      await until(async () => !(await scrolls(page)), { timeout: 3000, what: "the page to stay" });
       await tells(page, { type: "failed" });
       await says(page, ...inRoom("Kitchen"), "The 3D tour could not be started.", "Try again", ...notes);
+      assert.equal(await scrolls(page), true, "the page stands still for a finger that is gone");
       assert.equal(await models(page).count(), 0);
       await shot("tour-failed");
       // Nothing is there to be turned: a finger on its box moves the page, as everywhere.
@@ -764,14 +908,24 @@ module.exports = {
       await touch(box, "touchend");
       await button(page, "Tour", "Try again").click();
       await isBuilt(page, "Kitchen");
+      assert.equal(await scrolls(page), true);
       await tells(page, { type: "unsupported" });
       await says(page, ...inRoom("Kitchen"), "This phone cannot show the 3D tour.", ...notes);
       await shot("tour-unsupported");
-      // Another room is another try, and the notes of the one before go at once.
-      await unheard(page, true);
-      await button(page, "Tour", "Basement").click();
-      await says(page, ...inRoom("Basement"), loading);
-      await unheard(page, false);
+      // Another room is another try, and the notes of the one before go at once. Their place
+      // stays, until it is known that none will come.
+      const last = (read) => on(page, "Tour").evaluateHandle((element) => element.lastElementChild.lastElementChild).then((part) => part.evaluate(read));
+      const high = () => last((part) => part.getBoundingClientRect().height);
+      const ofNotes = await high();
+      await whileUnheard(page, async () => {
+        await button(page, "Tour", "Basement").click();
+        await says(page, ...inRoom("Basement"), loading);
+        assert.equal(await high(), ofNotes, "the place of the notes");
+        await hasTold(page);
+      });
+      await tells(page, { type: "failed" });
+      await says(page, ...inRoom("Basement"), "The 3D tour could not be started.", "Try again");
+      assert.equal(await last((part) => part.querySelectorAll('[role="alert"]').length), 1, "the box is the last thing on the page");
       await button(page, "Tour", "Addition").click();
       await isBuilt(page, "Addition");
       await back(page).click();

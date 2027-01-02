@@ -35,7 +35,6 @@ for (const file of files) {
   const tour = await readFile(path.join(webSrc, "tour.js"), "utf8");
   const three = await readFile(path.join(webSrc, "vendor/three.module.min.js"), "utf8");
   const styles = await readFile(path.join(webSrc, "styles.css"), "utf8");
-  const font = await readFile(path.resolve(here, "../assets/fonts/Archivo-SemiBold.ttf"));
 
   const importLine = /import \* as THREE from "\.\/vendor\/three\.module\.min\.js\?r=\d+";/;
   if (!importLine.test(tour)) throw new Error("tour.js no longer imports three.js the way this script expects");
@@ -52,16 +51,35 @@ for (const file of files) {
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <style>
-@font-face { font-family: "Archivo"; src: url(data:font/ttf;base64,${font.toString("base64")}) format("truetype"); font-weight: 400 800; }
 ${root[0]}
 *, *::before, *::after { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; overflow: hidden; background: var(--sheet); color: var(--ink);
-  font-family: "Archivo", system-ui, -apple-system, Roboto, sans-serif; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; }
+  font-family: -apple-system, system-ui, Roboto, sans-serif; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; }
 button { font: inherit; cursor: pointer; }
 #tour { position: fixed; inset: 0; }
 ${styles.slice(start, end)}
 /* The app's screen holds only the viewer, so every swipe belongs to the model. */
 .tour-view { touch-action: none; }
+
+/* Its buttons look like the app's own: thin pale edges, no shadows, and nothing to press that
+   is smaller than 44 by 44. */
+.tour-ui button { border: 1px solid var(--line-2); font-weight: 600; }
+/* A phone keeps :hover on what was pressed last. */
+.tour-ui button:hover { background: var(--paper); }
+.tour-ui button[aria-pressed="true"] { z-index: 1; border-color: var(--ink); background: var(--ink); }
+.tour-switch { border-radius: 12px; box-shadow: none; }
+.tour-switch button, .tour-stands button { min-width: 44px; min-height: 44px; }
+.tour-switch button + button { margin-left: -1px; }
+.tour-switch button:first-child { border-radius: 12px 0 0 12px; }
+.tour-switch button:last-child { border-radius: 0 12px 12px 0; }
+.tour-tools button { width: 44px; height: 44px; border-radius: 12px; font-size: 1.375rem; font-weight: 400; }
+/* A number has the edge that it has among the notes, and around it a place of 44 by 44. */
+.tour-ui .tour-marker, .tour-ui .tour-marker:hover { border-color: var(--ink); background: var(--brand); color: var(--ink); font-weight: 700; }
+.tour-ui .tour-marker.is-open { background: var(--ink); color: var(--paper); }
+.tour-marker::after { inset: -8px; }
+.tour-hint { font-weight: 500; }
+.tour-note { border: 1px solid var(--line-2); border-radius: 12px; box-shadow: none; }
+.tour-ui .tour-note-close { top: 0; right: 0; width: 44px; height: 44px; border-color: transparent; }
 </style></head>
 <body><div id="tour"></div>
 <script>

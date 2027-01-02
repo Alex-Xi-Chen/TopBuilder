@@ -169,7 +169,7 @@ test("icons are drawn by the part Icon and by nothing else", () => {
 });
 
 // A font the app does not load is another font everywhere, in a browser one with
-// serifs, and nobody is told. (The page of the 3D tour brings its own.)
+// serifs, and nobody is told.
 test("Archivo is named in the theme and nowhere else", () => {
   assert.deepEqual(using(/Archivo-/), ["src/theme.js"]);
 });
