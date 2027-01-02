@@ -9,7 +9,6 @@ import { HeaderBackButton, useHeaderHeight } from "@react-navigation/elements";
 import { DefaultTheme, StackActions, useNavigation, useRoute } from "@react-navigation/native";
 import { texts } from "../app-copy";
 import { colors, fonts, type } from "../theme";
-import { note, way } from "../trial";
 import { announce, Icon, Text, watchPlace } from "../ui";
 import { open } from "./open";
 
@@ -87,21 +86,11 @@ export const searchOptions = ({ placeholder, onChange, onOpen = () => {}, ref })
   placeholder,
   placement: "stacked", // or from iOS 26 on it may stand at the foot of the screen
   hideWhenScrolling: false,
-  ...(Platform.isPad && way === 4 && { hideNavigationBar: false }),
+  ...(Platform.isPad && { hideNavigationBar: false }),
   autoCapitalize: "none",
-  onFocus: () => {
-    note("focus");
-    onOpen(true);
-  },
-  onBlur: () => note("blur"),
-  onCancelButtonPress: () => {
-    note("cancel");
-    onOpen(false);
-  },
-  onChangeText: ({ nativeEvent }) => {
-    note(`text '${nativeEvent.text}'`);
-    onChange(nativeEvent.text);
-  },
+  onFocus: () => onOpen(true),
+  onCancelButtonPress: () => onOpen(false),
+  onChangeText: ({ nativeEvent }) => onChange(nativeEvent.text),
   onSearchButtonPress: () => ref.current?.blur(),
 });
 
@@ -118,22 +107,12 @@ export function useSearch(placeholder) {
   const scrollRef = useRef(null);
   const [typed, setTyped] = useState("");
   const [isOpen, setOpen] = useState(false);
-  const searching = Platform.isPad && way === 4 ? typed !== "" : isOpen;
-  useEffect(() => note("height", barHeight), [barHeight]);
+  const searching = Platform.isPad ? typed !== "" : isOpen;
   useLayoutEffect(() => {
-    let ended = 0;
-    const onOpen = (is) => {
-      if (!is && Platform.isPad && way === 1) scrollRef.current?.searchLeft();
-      if (!is && Platform.isPad && way === 2 && Date.now() - ended > 500) {
-        ended = Date.now();
-        field.current?.cancelSearch();
-      }
-      setOpen(is);
-    };
-    const options = { placeholder, onChange: setTyped, onOpen, ref: field };
+    const options = { placeholder, onChange: setTyped, onOpen: setOpen, ref: field };
     navigation.setOptions({ headerSearchBarOptions: searchOptions(options) });
   }, [navigation, placeholder]);
-  useEffect(() => scrollRef.current?.scrollToTop({ animated: Platform.isPad && way === 4 ? !typed : false }), [typed]);
+  useEffect(() => scrollRef.current?.scrollToTop({ animated: Platform.isPad ? !typed : false }), [typed]);
   return { typed, clear: () => field.current?.cancelSearch(), page: { scrollRef, searchBar: searching ? barHeight : undefined, keyboardDismissMode: "on-drag" } };
 }
 
