@@ -32,8 +32,9 @@ export function formatDate(value, format = dayFormat) {
 }
 
 // What a request that was sent says of itself, on Home and in Your requests: the type of
-// project; `sent`, the line with its date; and its `status`, "" where that line says as much
-// already. Staff change requests by hand, so each of these can be missing or be anything.
+// project; `sent`, the line with its date; its `status`, "" where that line says as much
+// already; and whether somebody has `answered`. Staff change requests by hand, so each of
+// these can be missing or be anything.
 const statuses = new Map(Object.entries(copy.account.status));
 const SENT = copy.account.status.new;
 export function requestWords({ service, status, createdAt }) {
@@ -43,6 +44,7 @@ export function requestWords({ service, status, createdAt }) {
     title: serviceLabel(service) || copy.account.matchRequest,
     sent: date && texts.home.sent(date),
     status: date && state === SENT ? "" : state,
+    answered: state !== SENT,
   };
 }
 

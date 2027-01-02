@@ -142,6 +142,7 @@ function Opening({ fonts, children }) {
   const ticks = useStore(checklists.store, (now) => now.ready);
   const known = useStore(account.store, (now) => now.ready);
   const uid = useStore(account.store, (now) => now.uid);
+  const sent = useStore(requests.store, (now) => now.status);
   const { reviews } = useReviews();
   const [waited, setWaited] = useState(0);
   useEffect(() => {
@@ -150,7 +151,7 @@ function Opening({ fonts, children }) {
     return () => clearTimeout(timer);
   }, [fonts]);
   const opened = useRef(false);
-  opened.current ||= canOpen({ fonts, ticks, account: known, uid, reviews: reviews.status, waited });
+  opened.current ||= canOpen({ fonts, ticks, account: known, uid, requests: sent, reviews: reviews.status, waited });
   if (opened.current) return children;
   return (
     <View style={[styles.safe, styles.center]}>

@@ -114,18 +114,18 @@ Tabs                                       One sheet (slides up over the tabs)
 Large title "Your renovation"; the tab is called Home.
 
 ```text
-Signed out, first time                  Signed in
+Signed out, first time                  Signed in, two requests sent
 ┌────────────────────────────────┐      ┌────────────────────────────────┐
 │ Your renovation                │      │ Your renovation                │
 │ ⌂ house drawing                │      │ To do                          │
 │ One sentence about TopBuilder  │      │ ☆ Review {name}                │
 │ ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓ │      │   {job} · until Jan 4, 2027    │
-│ ┃ Get matched                ┃ │      │ ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓ │
-│ ┃ Tell us about your project ┃ │      │ ┃ Get matched                ┃ │
-│ ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛ │      │ ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛ │
-│ Your checklist                 │      │ Your requests          See all │
-│  Start a checklist           › │      │  Kitchen remodel    Replied  › │
-│ Guides                 See all │      │  Sent Dec 23, 2026             │
+│ ┃ Get matched                ┃ │      │ Your requests          See all │
+│ ┃ Tell us about your project ┃ │      │  Kitchen remodel    Replied  › │
+│ ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛ │      │  Sent Dec 23, 2026             │
+│ Your checklist                 │      │  Bathroom remodel            › │
+│  Start a checklist           › │      │  Sent Dec 20, 2026             │
+│ Guides                 See all │      │ [         Get matched        ] │
 │  three rows                    │      │ Your checklist                 │
 │ 3D tour card                   │      │  Kitchen checklist  5 of 18  › │
 │                                │      │  ▓▓▓▓▓░░░░░░░░░░░              │
@@ -138,14 +138,15 @@ Signed out, first time                  Signed in
 - **The sentence**, only while Home has nothing of the person's own (signed out, no checklist in use, no request started): "TopBuilder helps you plan a renovation in the Greater Toronto Area, with free guides and a checklist for each type of project."
 - **The house drawing** stands above it. It is decoration: hidden from VoiceOver, and without the small labels, which are links on the website and too small to read here. Above 1.4 times the normal text size it is left out, because it would push "Get matched" off the first screen.
 - **To do** (signed in, only when there is something): one row for each review to write, nearest deadline first, at most three. When there are more, "See all {n}" stands beside the title and opens Reviews. A row opens the review form. While a review is being sent its row says "Sending…"; once it is stored the row is gone. When a review may not have arrived, the row says "It may not have reached us. Check it and send it again by {date}."
-- **Get matched**: a full-width orange block, the only orange block on Home: "Get matched", "Tell us about your project. When we have a contractor who fits, we introduce you. It is free." It opens the sheet. A request counts as started when something has been typed or its second step has been reached; then the block says "Continue your request" and "Kitchen remodel · step 2 of 3". While one is being sent, or was not sent, or was sent after the sheet had been closed, the block says that instead (see "Sending").
-- **Your requests** (signed in): the two latest, each with the project type and "Sent {date}", and at the right "Replied" or "Quote received" once there is an answer. (A request without a date has no second line, and says "Sent" at the right.) A row opens Your requests at that request, "See all" opens the list. When there are none, the section is left out.
+- **Get matched**: a full-width orange block: "Get matched", "Tell us about your project. When we have a contractor who fits, we introduce you. It is free." It opens the sheet. A request counts as started when something has been typed or its second step has been reached; then the block says "Continue your request" and "Kitchen remodel · step 2 of 3". While one is being sent, or was not sent, or was sent after the sheet had been closed, the block says that instead (see "Sending"). The block stands above Your requests: for everybody signed out, until it is known who is signed in, for somebody who has sent nothing, and whenever there is something to go on with.
+- **Once a request was sent, what was sent comes first.** There is no block then. Your requests stands right below To do, and beneath it the app's ordinary orange button, "Get matched". It is so too as long as the list has not come, be it on its way or failed: for somebody with requests nothing changes its place when it comes. (If neither the requests nor the reviews could be loaded, the button follows the line that says so.) For somebody who has sent nothing the button becomes the block once, as the answer comes.
+- **Your requests** (signed in): the two latest, each with the project type and "Sent {date}", and at the right "Replied" or "Quote received", semibold and in green, once there is an answer. (A request without a date has no second line, and says "Sent" at the right.) A row opens Your requests at that request, "See all" opens the list. When there are none, the section is left out.
 - **Loading and failing**: while the requests load for the first time their section says so. When the requests, the reviews or both cannot be loaded, one line says which, with "Try again"; for the reviews it stands where To do goes. Home never says or suggests that there is nothing. After a failure it tries again quietly when it comes into view.
-- **Your checklist**: the list in use, with "5 of 18 done", a bar, and "Next: {first item not ticked}". It opens that checklist. Once its ticks have been cleared it says "Not started", without a bar. When every item is ticked: "All 18 done". When no list is in use, one row: "Start a checklist", "Six lists, from planning to the finishing touches", which opens the Checklists tab.
-- **Guides**: three rows. With a list in use, the first three guides of that type; otherwise the three general ones (contractor-estimates, whole-home-budget, permit-timeline).
+- **Your checklist**: the list in use, with "5 of 18 done", a bar, and "Next: {first item not ticked}". It opens that checklist. Once its ticks have been cleared it says "Not started", without a bar. When every item is ticked: "All 18 done". When no list is in use, the row is that of the project they are asking about: the type of the request that is begun, or else of the newest one sent, and of no older one. It then says "Bathroom checklist", "Not started", "Next: …", without a bar, and opens that list. Nothing is stored by that: only a tick makes a list the one in use. Without such a type, or as long as the requests have not come, one row: "Start a checklist", "Kitchen, bathroom, basement, and more", which opens the Checklists tab.
+- **Guides**: three rows, the first three guides of the type that the row above them has; otherwise the three general ones (contractor-estimates, whole-home-budget, permit-timeline).
 - **3D tour**: a card with the kitchen picture, "Try a 3D tour", "Six example rooms". In a window at least 600 points wide the picture is a small one and stands beside the words: as wide as the page it would fill half an iPad's screen.
 - **"See all"** says to VoiceOver what it opens: "See all, Guides".
-- **Opening the app**: the logo screen stays until the saved ticks have been read, the sign-in is known and, for someone signed in, the reviews have come, but at most one second after the fonts are there. So on a normal connection Home does not rebuild itself under the finger. If the sign-in is still unknown then, a line at the top says "Loading your account…".
+- **Opening the app**: the logo screen stays until the saved ticks have been read, the sign-in is known and, for someone signed in, the requests and the reviews have come, as the two decide what stands at the top, or could not be loaded; but at most one second after the fonts are there. So on a normal connection Home does not rebuild itself under the finger. If the sign-in is still unknown then, a line at the top says "Loading your account…".
 - **Pull to refresh** reloads the requests and the reviews. If that fails, the lists stay and one message says so. The control is there signed out too.
 - Names, titles, types and dates that staff type by hand can be missing: Home uses the same replacements as the lists ("the contractor", "the client", "Match request"), leaves out an empty job title, and shows no "Sent" without a date.
 
@@ -357,7 +358,7 @@ The release is done when every line has been checked against the app.
 | Logo in the header, goes Home | The Home tab. The logo stays on the opening screen and in Log in |
 | Back in the header; Android's Back button | iOS's back arrow and edge swipe; Android's button as today |
 | Ask button on every screen | The Ask tab; inside the request, the link to the assistant |
-| Get matched tab | Home's block; the buttons in guides, checklists, a contractor's profile, How it works, Your requests and Ask open the same sheet |
+| Get matched tab | Home's block, or the button beneath the requests sent; the buttons in guides, checklists, a contractor's profile, How it works, Your requests and Ask open the same sheet |
 | Badge with the number of reviews to write | Account tab and the Reviews row |
 | Messages at the bottom, system questions | Messages at the top, same questions, above sheets too |
 | Pull to refresh in Account and a contractor's profile | There, in Reviews and Your requests, and on Home |
@@ -435,7 +436,7 @@ The owner confirms or changes these together with the plan, before anything is b
 
 What people will notice:
 
-1. On a signed-in Home the to-dos stand above the "Get matched" block. Most people have none, so for them the block is at the top.
+1. On a signed-in Home the to-dos stand above the "Get matched" block. Most people have none, so for them the block is at the top. Once a request has been sent, the requests come first and the block becomes an ordinary button beneath them.
 2. Guides and Checklists open with an overview (six tiles, six lists) instead of one long page with filter buttons.
 3. "Log out" and "Blocked people" move from Profile to Account's first screen.
 4. The 3D tour keeps a card on Home, because Home was one of only two ways to it.

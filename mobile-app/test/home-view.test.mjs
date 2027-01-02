@@ -59,6 +59,7 @@ test("someone new", () => {
     todo: [],
     todoMore: 0,
     problem: "",
+    offer: "block",
     block: { title: "Get matched", detail: "Tell us about your project. When we have a contractor who fits, we introduce you. It\u00a0is\u00a0free." },
     requests: null,
     checklist: null,
@@ -176,15 +177,75 @@ const addition = { id: "r3", service: "addition", status: "quoted", createdAt: t
 test("the two latest requests", () => {
   const rows = (items, status = "ready") => annas({ requests: { status, items } }).requests;
   assert.deepEqual(rows([kitchen, bathroom, addition]), [
-    { id: "r1", title: "Kitchen remodel", detail: "Sent Dec 23, 2026", status: "Replied" },
-    { id: "r2", title: "Bathroom remodel", detail: "Sent Dec 20, 2026", status: "" }, // the line beneath says it
+    { id: "r1", title: "Kitchen remodel", detail: "Sent Dec 23, 2026", status: "Replied", answered: true },
+    { id: "r2", title: "Bathroom remodel", detail: "Sent Dec 20, 2026", status: "", answered: false }, // the line beneath says it
   ]);
-  assert.deepEqual(rows([addition]), [{ id: "r3", title: "Addition or new build", detail: "Sent Nov 2, 2026", status: "Quote received" }]);
+  assert.deepEqual(rows([addition]), [{ id: "r3", title: "Addition or new build", detail: "Sent Nov 2, 2026", status: "Quote received", answered: true }]);
   assert.equal(rows([]), null, "none sent");
   // `idle` is what the store says for a moment, just after somebody has signed in.
   assert.deepEqual([rows([], "loading"), rows([], "idle")], ["loading", "loading"]);
   // What has come before stays while it loads again, and when that fails.
   assert.deepEqual([rows([addition], "loading"), rows([addition], "failed")], [rows([addition]), rows([addition])]);
+});
+
+test("once a request has been sent, the requests come before the offer", () => {
+  const two = { status: "ready", items: [kitchen, bathroom] };
+  const offers = (...views) => views.map(({ offer }) => offer);
+  // The block on top: for nobody signed in, for an account that is not known yet, and for
+  // somebody of whom it is known that they have sent nothing.
+  assert.deepEqual(offers(view(), view({ account: { ready: false, uid: null }, requests: two }), annas()), ["block", "block", "block"]);
+  // A button beneath them: with requests to show, also while they load again and after that
+  // has failed, and as long as nobody knows whether there are any.
+  const all = ["ready", "loading", "failed"].map((status) => annas({ requests: { ...two, status } }));
+  const unknown = ["idle", "loading", "failed"].map((status) => annas({ requests: { ...noRequests, status } }));
+  assert.deepEqual(offers(...all, ...unknown), Array(6).fill("button"));
+  // The words are the same either way.
+  assert.deepEqual(all[0].block, annas().block);
+  // What there is to go on with stands on top again: a request that is begun, and one that is
+  // sent or was not.
+  const again = [{ request: { started: true, service: "kitchen", step: 2 } }, ...["sending", "failed", "unconfirmed", "sent"].map((send) => ({ send }))];
+  assert.deepEqual(offers(...again.map((change) => annas({ requests: two, ...change }))), Array(5).fill("block"));
+});
+
+test("without a list in use the request says what it is about", () => {
+  const begun = (service) => ({ started: true, service, step: 1 });
+  const ready = (...items) => ({ status: "ready", items });
+  const about = ({ checklist, guides }) => [checklist, guides];
+  const ofKitchen = [
+    { service: "kitchen", title: "Kitchen checklist", done: 0, total: 18, state: "Not started", next: `Next: ${itemsOf("kitchen")[0]}` },
+    ["kitchen-layout", "kitchen-island-size", "kitchen-storage"],
+  ];
+  const ofAddition = [
+    { service: "addition", title: "Addition checklist", done: 0, total: itemsOf("addition").length, state: "Not started", next: `Next: ${itemsOf("addition")[0]}` },
+    ["addition-up-or-out", "addition-foundation", "adu-design"],
+  ];
+  const ofNobody = about(view());
+
+  // The one that is begun, signed out too; the newest that was sent.
+  assert.deepEqual(about(view({ request: begun("kitchen") })), ofKitchen);
+  assert.deepEqual(about(annas({ requests: ready(addition, bathroom) })), ofAddition);
+  // The one that is begun before the one that was sent, and a list in use before both, also
+  // one whose ticks were taken away.
+  assert.deepEqual(about(annas({ request: begun("kitchen"), requests: ready(addition) })), ofKitchen);
+  const cleared = annas({ lists: { ready: true, saved: "home", checks: new Set() }, request: begun("kitchen"), requests: ready(addition) });
+  assert.deepEqual([cleared.checklist.service, cleared.guides[0]], ["home", "whole-home-budget"]);
+  // One that is begun without a type so far says nothing yet.
+  assert.deepEqual(about(annas({ request: begun(""), requests: ready(addition) })), ofAddition);
+  // What is no type of the app says nothing either, and no older request speaks in its place.
+  for (const typed of ["roof", "constructor", "", undefined, null, 7]) {
+    assert.deepEqual(about(annas({ requests: ready({ ...addition, service: typed }, kitchen) })), ofNobody, String(typed));
+    assert.deepEqual(about(view({ request: begun(typed) })), ofNobody, String(typed));
+  }
+
+  // Until the ticks have been read nobody knows whether a list is in use.
+  const unread = { lists: { ready: false, saved: "", checks: new Set() }, request: begun("kitchen"), requests: ready(addition) };
+  assert.deepEqual(about(annas(unread)), ["loading", ofNobody[1]]);
+  // Until the requests have come, and when they could not be loaded, it is as for somebody
+  // new. Those that have come before go on speaking.
+  for (const status of ["idle", "loading", "failed"]) assert.deepEqual(about(annas({ requests: { status, items: [] } })), ofNobody, status);
+  for (const status of ["loading", "failed"]) assert.deepEqual(about(annas({ requests: { status, items: [addition] } })), ofAddition, status);
+  // Of somebody who is not known yet, or no longer there, nothing is said.
+  for (const account of [nobody, { ready: false, uid: null }]) assert.deepEqual(about(view({ account, requests: ready(addition) })), ofNobody);
 });
 
 test("what could not be loaded is named", () => {

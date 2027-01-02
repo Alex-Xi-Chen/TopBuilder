@@ -7,6 +7,7 @@ import { guidesOf, startHere } from "./guide-search.js";
 import { jobsToReview } from "./review-writing.js";
 import { listInUse, nextItem, progress } from "./stores/checklists.js";
 import { copy } from "./web/content.js";
+import { serviceKeys } from "./web/data.js";
 import { reviewDeadline } from "./web/reviews.js";
 
 const { home, sending } = texts;
@@ -26,14 +27,19 @@ function toDoRow({ job, role }, { sending: onTheirWay }, unsent) {
 }
 
 function requestRow(request) {
-  const { title, sent, status } = requestWords(request);
-  return { id: request.id, title, detail: sent, status };
+  const { title, sent, status, answered } = requestWords(request);
+  return { id: request.id, title, detail: sent, status, answered };
 }
 
-// The list in use, null for none, or "loading" while the phone has not said yet.
-function checklistOf({ ready = true, saved, checks }) {
-  const service = listInUse({ saved, checks });
-  if (!service) return ready ? null : "loading";
+// The list in use. While there is none, that of the project they ask a contractor about:
+// `asked` are types of project in the order in which they count, and can be anything, as
+// staff change requests by hand. Null for none, or "loading" while the phone has not said
+// yet whether a list is in use.
+function checklistOf({ ready = true, saved, checks }, asked) {
+  const inUse = listInUse({ saved, checks });
+  if (!inUse && !ready) return "loading";
+  const service = inUse || asked.find((type) => serviceKeys.includes(type));
+  if (!service) return null;
   const { done, total } = progress(checks, service);
   const next = nextItem(checks, service);
   return {
@@ -72,17 +78,18 @@ function blockOf({ started, service, step }, send) {
  *   todo: [{ jobId, title, detail }], the next reviews to write,
  *   todoMore: how many there are, if there are more than those, else 0,
  *   problem: which lists could not be loaded, "requests", "reviews", "both", or "",
- *   block: { title, detail }, of the orange block,
- *   requests: [{ id, title, detail, status }], the latest, "loading", or null for none;
- *     `status` is "" where it says no more than `detail` does,
+ *   offer: how Home offers to send a request, as an orange "block" above those that were
+ *     sent, or as an ordinary "button" beneath them,
+ *   block: { title, detail }, the words of the block; the button has its title,
+ *   requests: [{ id, title, detail, status, answered }], the latest, "loading", or null for
+ *     none; `status` is "" where it says no more than `detail` does,
  *   checklist: { service, title, done, total, state, next }, "loading", or null for none,
  *   guides: [id],
  * }
  */
 export function homeView({ now, account, requests, reviews, unsent, lists, request, send, largeText }) {
   const signedIn = account.ready && account.uid !== null;
-  const checklist = checklistOf(lists);
-  const inUse = checklist?.service;
+  const checklist = checklistOf(lists, [request.started && request.service, signedIn && requests.items[0]?.service]);
   const lead = account.ready && !signedIn && !checklist && !request.started && !send;
 
   const jobs = signedIn ? jobsToReview(reviews, now).sort((a, b) => reviewDeadline(a.job) - reviewDeadline(b.job)) : [];
@@ -92,6 +99,12 @@ export function homeView({ now, account, requests, reviews, unsent, lists, reque
   if (signedIn && requests.items.length) sent = requests.items.slice(0, REQUESTS).map(requestRow);
   else if (signedIn && ["idle", "loading"].includes(requests.status)) sent = "loading";
 
+  // What somebody has sent stands above the offer to send more. As long as it is not known
+  // whether they have sent anything it stands there too: if they have, nothing changes its
+  // place once the list is there. But what there is to go on with comes before all of it.
+  const noneSent = requests.status === "ready" && !requests.items.length;
+  const offer = signedIn && !noneSent && !request.started && !send ? "button" : "block";
+
   return {
     account: !account.ready ? "loading" : signedIn ? "in" : "out",
     lead,
@@ -99,9 +112,10 @@ export function homeView({ now, account, requests, reviews, unsent, lists, reque
     todo: jobs.slice(0, TO_DO).map((item) => toDoRow(item, reviews, unsent)),
     todoMore: jobs.length > TO_DO ? jobs.length : 0,
     problem: failed.length === 2 ? "both" : failed[0] || "",
+    offer,
     block: blockOf(request, send),
     requests: sent,
     checklist,
-    guides: inUse ? guidesOf(inUse).slice(0, GUIDES).map(({ id }) => id) : startHere,
+    guides: checklist?.service ? guidesOf(checklist.service).slice(0, GUIDES).map(({ id }) => id) : startHere,
   };
 }

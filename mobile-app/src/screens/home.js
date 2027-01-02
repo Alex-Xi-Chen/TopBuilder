@@ -101,16 +101,18 @@ export function HomeScreen() {
         </Group>
       ) : null}
 
-      <GetMatched {...view.block} />
+      {view.offer === "block" ? <GetMatched {...view.block} /> : null}
 
       {view.requests || ofRequests ? (
         <Group title={copy.account.messagesTitle} action={[home.seeAll, () => open.requests()]}>
-          {view.requests === "loading" ? <Loading>{copy.account.messagesLoading}</Loading> : view.requests?.map(({ id, title, detail, status }) => (
-            <Row key={id} title={title} detail={detail} value={status} onPress={() => open.requests(id)} />
+          {view.requests === "loading" ? <Loading>{copy.account.messagesLoading}</Loading> : view.requests?.map(({ id, title, detail, status, answered }) => (
+            <Row key={id} title={title} detail={detail} value={status} good={answered} onPress={() => open.requests(id)} />
           ))}
           {ofRequests}
         </Group>
       ) : null}
+
+      {view.offer === "button" ? <Button block onPress={() => open.request()}>{view.block.title}</Button> : null}
 
       <Group title={home.checklist}>
         <YourChecklist list={view.checklist} />
@@ -127,7 +129,9 @@ export function HomeScreen() {
   );
 }
 
-// The way to the request's form, the only orange block on Home.
+// The way to the request's form, as the orange block that stands above all but what there is
+// to do. Once somebody has sent a request that comes first, and the way to another one is an
+// ordinary button beneath it (see `offer` in home-view.js).
 function GetMatched({ title, detail }) {
   return (
     <Pressable

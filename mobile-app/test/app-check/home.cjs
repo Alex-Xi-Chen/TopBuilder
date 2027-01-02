@@ -8,6 +8,7 @@
 
 const assert = require("node:assert/strict");
 const { texts } = require("../../src/app-copy.js");
+const { colors } = require("../../src/colors.js");
 const { LONGEST } = require("../../src/opening.js");
 const { checklists } = require("../../src/web/checklists.js");
 const { copy } = require("../../src/web/content.js");
@@ -15,9 +16,9 @@ const { guides } = require("../../src/web/guides.js");
 const { REVIEW_DAYS } = require("../../src/web/reviews.js");
 const { BUSINESS, DAY, deadlineOf, drafts, jobPlan, NOW, requestPlan, seed, seedRequests, titleOf } = require("./data.cjs");
 const {
-  appTab, back, bodyOf, close, countLoads, day, filled, fillReview, forRequests, forReviews, hurry, iconSizes, isAt, isPulled, leftAtThat, lines, liteRead,
-  loadsInVain, lose, offset, passTime, pullDown, quietly, readsSettled, rest, says, scrollTo, scrollView, sendReview, shown, signIn, signOut, standsAt, tellScroll, toast,
-  toAuth, toFirestore, until, withTextSize,
+  appTab, back, bodyOf, brokenWords, close, countLoads, day, filled, fillReview, forRequests, forReviews, fromStorage, hurry, iconSizes, isAt, isPulled, leftAtThat, lines, liteRead,
+  inWindows, loadsInVain, lose, offset, passTime, pullDown, quietly, readsSettled, rest, rgb, says, scrollTo, scrollView, sendReview, shown, signIn, signOut, standsAt,
+  tellScroll, toast, toAuth, toFirestore, until, withTextSize,
 } = require("./page.cjs");
 
 const { home } = texts;
@@ -30,32 +31,42 @@ const goHome = (page) => appTab(page, "Home").click();
 const house = (page) => onHome(page).locator("svg");
 const toTop = (page) => onHome(page).evaluate((screen) => void (screen.scrollTop = 0));
 const toEnd = (page) => onHome(page).evaluate((screen) => void (screen.scrollTop = screen.scrollHeight));
-// The orange block, whatever it says now.
-const block = (page) => button(page, new RegExp(`^(${copy.home.primary}|${home.continue})`));
+// The orange block, whatever it says now. Where nothing is begun a line follows its first two
+// words, which are all that the button says that stands beneath the requests in its place.
+const block = (page) => button(page, new RegExp(`^(${copy.home.primary}, |${home.continue})`));
+const another = (page) => onHome(page).getByRole("button", { name: copy.home.primary, exact: true });
 const tryAgain = (page) => button(page, live.retry);
 
 // What Home, which shows reviews to write and requests now, says once the app has been
 // opened again: `whole`, or `loading` until the requests have come. Both without a request
-// that was begun: nothing of it is kept on the phone. And what it says of the reviews
-// (`reviews`), of the requests (`sentOnes`), and from the checklist on (`rest`).
+// that was begun: nothing of it is kept on the phone, and the button is there in place of the
+// block. And what it says of the reviews (`reviews`), of the requests (`sentOnes`), and from
+// the checklist on (`rest`).
 async function afterOpening(page) {
   const all = await lines(page);
-  const [first, second, third] = [(await block(page).innerText()).split("\n")[0], "Your requests", home.checklist].map((line) => all.indexOf(line));
-  const [reviews, sentOnes, rest] = [all.slice(0, first), all.slice(second, third), all.slice(third)];
+  const first = (await block(page).count()) ? (await block(page).innerText()).split("\n")[0] : "Your requests";
+  const [end, second, third] = [first, "Your requests", home.checklist].map((line) => all.indexOf(line));
+  const [reviews, sentOnes, rest] = [all.slice(0, end), all.slice(second, third).filter((line) => line !== anotherOne), all.slice(third)];
   return {
     reviews, sentOnes, rest,
-    whole: [...reviews, ...match, ...sentOnes, ...rest],
-    loading: [...reviews, ...match, "Your requests", "See all", copy.account.messagesLoading, ...rest],
+    whole: [...reviews, ...sentOnes, anotherOne, ...rest],
+    loading: [...reviews, "Your requests", "See all", copy.account.messagesLoading, anotherOne, ...rest],
   };
 }
 
 // Home's parts by their lines.
 const titles = (ids) => ids.map((id) => guides.find((guide) => guide.id === id).title);
-const match = [copy.home.primary, home.match];
+const match = [copy.home.primary, home.match]; // the block
+const anotherOne = copy.home.primary; // the button
 const noList = [home.checklist, home.start, home.startNote];
 const general = [copy.nav.guides, home.seeAll, ...titles(["contractor-estimates", "whole-home-budget", "permit-timeline"])];
 const tour = ["Try a 3D tour", "Six example rooms"];
 const items = checklists.kitchen.stages.flat();
+// Of a request for a bathroom, with no list in use.
+const bathroom = [
+  home.checklist, "Bathroom checklist", "Not started", `Next: ${checklists.bathroom.stages.flat()[0]}`,
+  copy.nav.guides, home.seeAll, ...titles(["bathroom-waterproofing", "tile-selection", "bathroom-ventilation"]),
+];
 const kitchen = (done) => [
   home.checklist, "Kitchen checklist", `${done} of 18 done`, `Next: ${items[done]}`,
   copy.nav.guides, home.seeAll, ...titles(["kitchen-layout", "kitchen-island-size", "kitchen-storage"]),
@@ -241,6 +252,28 @@ module.exports = {
       await says(page, home.lead, match, noList, general, tour);
     }],
 
+    ["without a list in use the request that was begun says which list and guides, and nothing is kept of it", async ({ page, shot }) => {
+      const form = page.locator(shown("RequestProject"));
+      const typed = async (postal) => {
+        await block(page).click();
+        await form.getByRole("radio", { name: new RegExp(`^${copy.services.bathroom}`) }).click();
+        await form.getByLabel(copy.match.postal, { exact: true }).fill(postal);
+        await close(page).click();
+      };
+      await typed("M4C");
+      await says(page, begun(1), bathroom, tour);
+      await shot("list-of-the-request");
+      const row = button(page, bathroom.slice(1, 4).join(", "));
+      assert.equal(await row.getByRole("progressbar", { includeHidden: true }).count(), 0, "no bar where nothing is ticked");
+      await row.click();
+      assert.equal((await isAt(page, "HomeTab", ["Home", "Checklist"])).params.service, "bathroom");
+      await back(page).click();
+      assert.deepEqual([await fromStorage(page, "topbuilder:checklist"), await fromStorage(page, "topbuilder:checks")], [null, null], "only a tick chooses a list");
+      // With the request it goes again.
+      await typed("");
+      await says(page, home.lead, match, noList, general, tour);
+    }],
+
     ["the list in use, its next item and the way to it", async ({ page, shot }) => {
       await button(page, `${home.start}, ${home.startNote}`).click();
       await isAt(page, "ChecklistsTab", ["Checklists"]);
@@ -289,12 +322,15 @@ module.exports = {
       await after(next, begun(3));
     }],
 
-    ["signed in: to-dos, block, requests, checklist, in that order", async ({ page, people, uid, shot }) => {
+    ["signed in with a request begun: to-dos, block, requests, checklist, in that order", async ({ page, people, uid, shot }) => {
       await seedRequests({ uid: uid.homeowner, ...people.homeowner }, [older, latest, replied]);
       await signIn(page, people.homeowner);
       await goHome(page);
       await says(page, await toDo(page, waiting), begun(3), await requests(page), kitchen(2), tour);
       assert.equal(await house(page).count(), 0);
+      // That somebody has answered is good news, and stands on the line of the title.
+      const replies = await onHome(page).getByText("Replied", { exact: true }).evaluate((word) => ["color", "fontSize", "fontWeight", "lineHeight"].map((key) => getComputedStyle(word)[key]));
+      assert.deepEqual(replies, [rgb(colors.ok), "15px", "600", "22px"]);
       await shot("signed-in");
       await toEnd(page);
       await shot("signed-in-below");
@@ -475,7 +511,7 @@ module.exports = {
         await form.getByText(copy.match.doneTitle, { exact: true }).waitFor();
         today = `Sent ${await day(page, Date.now())}`;
         await close(page).click();
-        await says(page, reviews, match, await requests(page), "Your requests could not be loaded.", "Try again", kitchen(2), tour);
+        await says(page, reviews, await requests(page), "Your requests could not be loaded.", "Try again", anotherOne, kitchen(2), tour);
         await shot("request-sent-not-loaded");
         await leftAtThat(page);
       } finally {
@@ -483,20 +519,61 @@ module.exports = {
       }
       await tryAgain(page).click();
       const rows = ["Bathroom remodel", today, "Bathroom remodel", await sent(page, latest)];
-      await says(page, reviews, match, "Your requests", "See all", rows, kitchen(2), tour);
+      await says(page, reviews, "Your requests", "See all", rows, anotherOne, kitchen(2), tour);
     }],
 
-    ["Home opens as it is going to stay", async ({ page }) => {
-      const { whole, loading } = await afterOpening(page);
+    ["once a request was sent, it comes before the offer", async ({ page, net, shot }) => {
+      const { whole, loading, reviews, sentOnes, rest } = await afterOpening(page);
+      assert.deepEqual([reviews[0], sentOnes[0], rest[0]], [home.toDo, "Your requests", home.checklist], "the homeowner has all of it");
+      // While the first load is held back nothing stands above the place of the requests that
+      // would go there once they come, and what stands above it stays where it is.
+      const place = async () => (await onHome(page).getByRole("heading", { name: "Your requests", exact: true }).boundingBox()).y;
+      net.hold = forRequests;
+      let before;
+      try {
+        await page.reload();
+        await says(page, loading);
+        before = await place();
+      } finally {
+        net.hold = null;
+        await net.letGo();
+      }
+      await says(page, whole);
+      assert.equal(await place(), before);
+      await another(page).scrollIntoViewIfNeeded();
+      await shot("offer-beneath-the-requests");
+      assert.equal(await block(page).count(), 0, "there is one way to the form");
+      const look = await another(page).evaluate((element) => [getComputedStyle(element).backgroundColor, element.getBoundingClientRect().width]);
+      assert.deepEqual(look, [rgb(colors.brand), 390 - 2 * 16], "the app's main button, as wide as the page");
+
+      // It opens the form. With a request begun in there the block stands on top again, and
+      // there is no button.
+      const form = page.locator(shown("RequestProject"));
+      const typed = async (from, postal) => {
+        await from(page).click();
+        await isAt(page, "HomeTab", ["Home"], ["RequestProject"]);
+        await form.getByLabel(copy.match.postal, { exact: true }).fill(postal);
+        await close(page).click();
+      };
+      await typed(another, "M4C");
+      await says(page, reviews, home.continue, copy.match.stepOf(1, 3), sentOnes, rest);
+      assert.equal(await another(page).count(), 0);
+      await typed(block, "");
+      await says(page, whole);
+    }],
+
+    ["Home opens as it is going to stay", async ({ page, net }) => {
+      const { whole } = await afterOpening(page);
       await page.addInitScript(watchHome, [WATCH, LONGEST]);
       await page.evaluate((key) => sessionStorage.setItem(key, "yes"), WATCH);
+      // All that stands on Home is asked for at once, and the requests come last.
+      net.watch = (request, url) => forRequests(request, url) && new Promise((goOn) => setTimeout(goOn, 500));
       try {
         await page.reload();
         await says(page, whole);
-        // The logo does not wait for the requests: their section says that they are on their way.
-        const drawn = await page.evaluate(() => globalThis.__drawn);
-        for (const text of drawn) assert.ok([whole, loading].some((words) => words.join() === text), `Home said for a moment: ${text}`);
+        assert.deepEqual(await page.evaluate(() => globalThis.__drawn), [whole.join()], "what Home said from its first moment on");
       } finally {
+        net.watch = null;
         await page.evaluate((key) => sessionStorage.removeItem(key), WATCH);
       }
     }],
@@ -548,9 +625,9 @@ module.exports = {
     ["what could not be loaded stays named while Home tries again by itself, and Try again brings it", async ({ page, net, shot }) => {
       const { reviews, sentOnes, rest, whole } = await afterOpening(page);
       const cases = [
-        [forRequests, [1, 0], "requests", (line) => [...reviews, ...match, "Your requests", "See all", line, "Try again", ...rest]],
-        [forReviews, [0, 1], "reviews", (line) => [line, "Try again", ...match, ...sentOnes, ...rest]],
-        [liteRead, [1, 1], "requests and reviews", (line) => [line, "Try again", ...match, ...rest]],
+        [forRequests, [1, 0], "requests", (line) => [...reviews, "Your requests", "See all", line, "Try again", anotherOne, ...rest]],
+        [forReviews, [0, 1], "reviews", (line) => [line, "Try again", ...sentOnes, anotherOne, ...rest]],
+        [liteRead, [1, 1], "requests and reviews", (line) => [line, "Try again", anotherOne, ...rest]],
       ];
       for (const [kind, loads, name, withLine] of cases) {
         const words = withLine(`Your ${name} could not be loaded.`);
@@ -651,7 +728,7 @@ module.exports = {
       const long = module.exports.jobs["job-long"];
       const reviews = [home.toDo, "Review the contractor", `Until ${await until14(2)}`, `Review ${long.contractorName}`, `${long.title} · until ${await until14(1)}`];
       const theirs = ["Your requests", "See all", copy.services.addition, "Quote received", await sent(page, wide), "Match request", await sent(page, untyped)];
-      await says(page, reviews, match, theirs, kitchen(2), tour);
+      await says(page, reviews, theirs, anotherOne, kitchen(2), tour);
       try {
         await page.setViewportSize({ width: 320, height: 568 });
         await shot("long-names");
@@ -663,6 +740,12 @@ module.exports = {
       } finally {
         await page.setViewportSize({ width: 390, height: 844 });
       }
+      await withTextSize(page, 2, () =>
+        inWindows(page, [390, 320], async (width) => {
+          await onHome(page).getByText("Quote received", { exact: true }).scrollIntoViewIfNeeded();
+          await shot(`long-names-large-${width}`);
+          assert.deepEqual(await brokenWords(onHome(page)), [], `in a window of ${width}`);
+        }));
     }],
 
     ["a contractor reviews the clients", async ({ page, people, own, shot }) => {
@@ -672,7 +755,9 @@ module.exports = {
       await until(async () => (await lines(page))[0] === home.toDo, { what: "the clients to review" });
       const [, , first] = await lines(page);
       assert.match(first, /^Review (Test H\.|Second T\.)$/);
-      assert.equal((await lines(page)).includes("Your requests"), false, "none sent, so none spoken of");
+      // None sent, so none spoken of, and the offer stands on top as for somebody new.
+      await until(async () => (await lines(page)).join().includes([...match, ...kitchen(2)].join()), { what: "the block above the checklist" });
+      assert.equal((await lines(page)).includes("Your requests"), false);
       await shot("contractor");
       await signOut(page);
     }],

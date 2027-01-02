@@ -40,7 +40,7 @@ export const texts = {
     checklistLoading: "Loading your checklist…",
     next: (item) => `Next: ${item}`,
     start: "Start a checklist",
-    startNote: "Six lists, from planning to the finishing touches",
+    startNote: "Kitchen, bathroom, basement, and more",
     tourNote: "Six example rooms",
     // In place of a name that staff left out.
     contractor: "the contractor",

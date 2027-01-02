@@ -116,7 +116,7 @@ appId: com.topbuilderhome.app
 # and its top again. A link leads there, not the tab: a tab opened by a link gets a new
 # page.
 - scrollUntilVisible: # the second guide below the link, so that this is not beneath the tabs
-    element: "How to set a realistic whole-home renovation budget.*"
+    element: "Kitchen island sizes that actually work.*" # of the kitchen's, as its request is begun
     speed: 80
 - tapOn: "See all, Guides"
 - extendedWaitUntil:

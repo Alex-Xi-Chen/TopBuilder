@@ -415,13 +415,17 @@ export function Group({ title, action, note, children }) {
   );
 }
 
+// How a word looks that is good news, such as that somebody has replied to a request.
+export const goodNews = { fontSize: type.second.fontSize, fontWeight: "600", color: colors.ok };
+
 // A row of a Group. Under its `title` a second line (`detail`) and `children`, such
 // as a checklist's bar; at the right a short `value`, which goes under the title
-// where the two do not fit side by side, and a count (`badge`); at the left a
-// picture (`left`). With `onPress` it is one button. Its chevron says that a screen
-// slides in: `opens={false}` for a row that does something else. VoiceOver says the
-// words in one, or `label` in their place; pictures and `children` are not spoken.
-export function Row({ title, detail, value, left, badge, onPress, opens = true, danger, label, children }) {
+// where the two do not fit side by side and is green if it is `good` news, and a
+// count (`badge`); at the left a picture (`left`). With `onPress` it is one button.
+// Its chevron says that a screen slides in: `opens={false}` for a row that does
+// something else. VoiceOver says the words in one, or `label` in their place; pictures
+// and `children` are not spoken.
+export function Row({ title, detail, value, good, left, badge, onPress, opens = true, danger, label, children }) {
   const fontScale = useTextSize();
   const chevron = markSize(18, fontScale);
   const less = 2 * 16 + 12 + chevron + (badge ? 12 + widthOfBadge(badge) : 0); // the room at its sides, and what stands beside the words
@@ -430,7 +434,7 @@ export function Row({ title, detail, value, left, badge, onPress, opens = true, 
       <Pictured picture={left}>
         <View style={styles.rowFirst}>
           <WholeWords less={less} style={[type.row, styles.rowTitle, danger && styles.danger]}>{title}</WholeWords>
-          {value ? <WholeWords less={less} style={[type.row, styles.shrinks, styles.rowValue]}>{value}</WholeWords> : null}
+          {value ? <WholeWords less={less} style={[type.row, styles.shrinks, styles.rowValue, good && goodNews]}>{value}</WholeWords> : null}
         </View>
         {detail ? <Text style={type.second}>{detail}</Text> : null}
         {children ? <View aria-hidden style={styles.rowMore}>{children}</View> : null}

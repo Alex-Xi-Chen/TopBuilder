@@ -35,17 +35,17 @@ test("dates as people here write them, and nothing for what is no date", () => {
   for (const none of [undefined, null, "", 0, NaN, "yesterday", new Date(NaN)]) assert.deepEqual([formatDate(none), formatMonth(none)], ["", ""], String(none));
 });
 
-test("a request says once that it was sent, and how it stands", () => {
+test("a request says once that it was sent, how it stands, and whether somebody has answered", () => {
   const createdAt = { toMillis: () => new Date(2026, 11, 23, 12).getTime() };
   const words = (request) => Object.values(requestWords({ service: "kitchen", createdAt, ...request }));
   const sent = "Sent Dec 23, 2026";
-  assert.deepEqual(requestWords({ service: "kitchen", status: "replied", createdAt }), { title: "Kitchen remodel", sent, status: "Replied" });
-  assert.deepEqual(words({ status: "quoted" }), ["Kitchen remodel", sent, "Quote received"]);
+  assert.deepEqual(requestWords({ service: "kitchen", status: "replied", createdAt }), { title: "Kitchen remodel", sent, status: "Replied", answered: true });
+  assert.deepEqual(words({ status: "quoted" }), ["Kitchen remodel", sent, "Quote received", true]);
   // The line with the date has said it already.
-  for (const status of ["new", "opened", "constructor", "", undefined, null, 7]) assert.deepEqual(words({ status }), ["Kitchen remodel", sent, ""], String(status));
+  for (const status of ["new", "opened", "constructor", "", undefined, null, 7]) assert.deepEqual(words({ status }), ["Kitchen remodel", sent, "", false], String(status));
   // Without a date there is no such line.
   for (const none of [undefined, null, "Dec 23, 2026", {}]) {
-    assert.deepEqual(["new", "opened", "replied", "quoted"].map((status) => words({ status, createdAt: none }).slice(1)), [["", "Sent"], ["", "Sent"], ["", "Replied"], ["", "Quote received"]]);
+    assert.deepEqual(["new", "opened", "replied", "quoted"].map((status) => words({ status, createdAt: none }).slice(1)), [["", "Sent", false], ["", "Sent", false], ["", "Replied", true], ["", "Quote received", true]]);
   }
   for (const service of ["roof", "constructor", "", undefined, null, 7]) assert.equal(words({ service })[0], "Match request", String(service));
 });

@@ -7,11 +7,13 @@ export const LONGEST = 1000;
 
 /**
  * fonts, ticks: whether they are there; account: whether it is known who is signed in,
- * and uid, who that is, or null; reviews: the status of their reviews (reviews-store.js),
- * "idle" until it has begun to load them; waited: how long, since the fonts are there.
+ * and uid, who that is, or null; requests and reviews: the status of theirs
+ * (stores/requests.js, reviews-store.js), which decide what stands at the top of Home:
+ * "idle" until they have begun to load; waited: how long, since the fonts are there.
  */
-export function canOpen({ fonts, ticks, account, uid, reviews, waited }) {
+export function canOpen({ fonts, ticks, account, uid, requests, reviews, waited }) {
   if (!fonts) return false;
   if (waited >= LONGEST) return true;
-  return ticks && account && (uid === null || !["idle", "loading"].includes(reviews));
+  const onItsWay = (status) => ["idle", "loading"].includes(status);
+  return ticks && account && (uid === null || ![requests, reviews].some(onItsWay));
 }
