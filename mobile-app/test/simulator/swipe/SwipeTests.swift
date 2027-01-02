@@ -32,9 +32,10 @@ final class SwipeTests: XCTestCase {
   // holds iOS back from it (`fullScreenGestureEnabled` in src/nav/navigator.js). The page stays
   // where it is while a finger turns the model, and moves again however that one has ended.
   //
-  // An iPhone's model begins so near the edge that the swipe can begin on it. iOS takes the
-  // finger from the model then, and the page has to move again afterwards. Whether iOS takes
-  // it from there at all is no fault either way: the log tells it.
+  // An iPhone's model begins so near the edge that iOS could take a finger on it for a swipe
+  // back. Two points inside the model it does not, on all three (January 2, 2027). If it ever
+  // does, that is no fault, and the log tells it. Either way the page has to move again once
+  // the finger is gone.
   @MainActor
   func testTheTourIsLeftFromTheEdgeOnly() {
     let app = start()

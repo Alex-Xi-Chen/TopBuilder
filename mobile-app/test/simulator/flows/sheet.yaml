@@ -1,6 +1,7 @@
 # What only a phone shows of the sheet and the keyboard: the short message stands
 # over the sheet, and what one types or the end of the page is above the keyboard,
 # in the sheet as in a tab. (Ask, with a field that stands on it, has ask.yaml.)
+# And the line under the sheet's bar, which comes only as a page is scrolled.
 appId: com.topbuilderhome.app
 ---
 - runFlow: parts/start.yaml
@@ -52,6 +53,30 @@ appId: com.topbuilderhome.app
 - inputText: This is the last line.
 - waitForAnimationToEnd
 - takeScreenshot: message-typing
+- tapOn: "Close"
+- extendedWaitUntil:
+    notVisible: "Close"
+    timeout: 15000
+
+# The Terms open in the sheet too, by the link above the button to send. At their top there is
+# no line under the bar, as in a tab, and there is one once they are scrolled.
+- tapOn: "Contact us"
+- extendedWaitUntil:
+    visible: "Close"
+    timeout: 15000
+- scrollUntilVisible:
+    element: "Send message"
+- tapOn: "Terms" # the one word of the link. Account, which lies under the sheet, says more
+- extendedWaitUntil:
+    visible: "These terms apply when you use.*"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: terms-sheet
+- swipe:
+    start: "50%, 70%"
+    end: "50%, 45%"
+- waitForAnimationToEnd
+- takeScreenshot: terms-sheet-scrolled
 - tapOn: "Close"
 - extendedWaitUntil:
     notVisible: "Close"

@@ -68,9 +68,9 @@ export function TourScreen({ route }) {
 
   // While a finger is on the model, the page does not scroll, so the drag turns the model. (One
   // that could not be drawn has nothing to turn: then its box moves the page like the rest.)
-  // The box hears of a finger that is lifted, and of one that a swipe back takes from it. It
-  // hears no more of one on a model that is taken away: so the page moves again also once it
-  // is left, and once its model has failed.
+  // The box hears of a finger that is lifted, and of one that iOS wants for itself. It hears no
+  // more of one on a model that is taken away: so the page moves again also once it is left,
+  // and once its model has failed.
   const [holding, setHolding] = useState(false);
 
   // The model runs only while the page is in view, and starts again after that.
