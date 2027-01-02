@@ -12,6 +12,7 @@ import { copy } from "./web/content";
 import { houseSection, messageArt, vignette } from "./web/drawing";
 import { houseWithoutWords, nativeSvg, withoutGround } from "./svg";
 import { emulatorHost } from "./test-build";
+import { note, way } from "./trial";
 import { useGrown, useTextSize } from "./text-size";
 import { colors, LARGE_TEXT_SCALE, markSize, pageMargin, radius, type, wholeWords, withRoom } from "./theme";
 
@@ -92,11 +93,24 @@ export function Screen({ children, bottom, wide, scrollRef, searchBar, contentSt
     view.current?.scrollToPlace(seen.openAt - TOP, { animated: false });
     seen.openedAt = seen.y;
   };
+  const afterSearch = (y) => {
+    if (y <= seen.left + 1) view.current?.scrollToTop();
+    seen.left = undefined;
+  };
   const hold = useCallback(
     (element) => {
       if (element) {
-        const top = () => (seen.searchBar === undefined ? seen.rest : -seen.searchBar);
+        const top = () => {
+          if (way !== 4) return (seen.searchBar ?? Infinity) < -seen.rest - 52 - 22 ? -seen.searchBar : seen.rest;
+          return seen.searchBar === undefined ? seen.rest : -seen.searchBar;
+        };
+        element.searchLeft = () => {
+          if (seen.searchBar === undefined) return;
+          Object.assign(seen, { left: -seen.searchBar, searchBar: undefined });
+          setTimeout(() => seen.held || afterSearch(seen.y), 100);
+        };
         const go = (y, animated) => {
+          note(animated ? "slides to" : "jumps to", y);
           seen.scrolled = true;
           if (!animated) seen.y = y;
           element.scrollTo({ y, animated });
@@ -139,15 +153,19 @@ export function Screen({ children, bottom, wide, scrollRef, searchBar, contentSt
         if (y > 0) seen.scrolled = true;
         else if (!seen.scrolled) seen.rest = Math.min(seen.rest, y);
         seen.y = y;
+        if (name === "Guides" || name === "Help") note("at", y);
         places.get(key)?.(y - seen.rest);
       }}
       onScrollBeginDrag={() => {
         seen.scrolled = true;
         seen.held = true;
+        note("held");
       }}
-      onScrollEndDrag={() => {
+      onScrollEndDrag={({ nativeEvent: { contentOffset, targetContentOffset = contentOffset } }) => {
         seen.held = false;
+        note("let go, to", targetContentOffset.y);
         openAgain();
+        afterSearch(targetContentOffset.y);
       }}
       onLayout={(event) => {
         seen.height = event.nativeEvent.layout.height;

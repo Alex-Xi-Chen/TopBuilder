@@ -15,6 +15,7 @@ import { canOpen, LONGEST } from "./src/opening";
 import { account, checklists, holdForms, messages, requests } from "./src/stores";
 import { useStore } from "./src/stores/use-store";
 import { colors, fontFiles } from "./src/theme";
+import { TrialView } from "./src/trial-view";
 import { Button, iconFont, P, QuestionHost } from "./src/ui";
 import { ReviewsProvider, useReviewDrafts, useReviews } from "./src/reviews-store";
 import { Navigator } from "./src/nav/navigator";
@@ -132,6 +133,7 @@ function TopBuilderApp() {
       </BegunRequest.Provider>
       {/* Questions (see ask in ui.js) are Alerts on a phone; the web build draws them. */}
       {Platform.OS === "web" ? <QuestionHost /> : null}
+      <TrialView />
     </AppContext.Provider>
   );
 }
