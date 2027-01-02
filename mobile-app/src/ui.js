@@ -328,12 +328,22 @@ export function Beside({ look, children }) {
   return <View style={[styles.beside, { height: look.lineHeight * fontScale }]}>{children}</View>;
 }
 
-// One of a few points: a text with a `mark` beside its first line, such as a tick, which is
-// for the eye only. `look` is the text's style, and what else is given goes to it too.
-export function Point({ mark, look = type.body, children, ...rest }) {
+// One of a few points: a text with a sign beside its first line, which is for the eye only. It
+// is a tick, or the `mark` that is given. `look` is the text's style, and what else is given
+// goes to it too. Beyond LARGE_TEXT_SCALE the sign stands in that line, and the lines below it
+// begin at the edge: beside the sign many a word would be longer than its line, and a phone
+// breaks it in the middle then. A text can hold an icon or a text; any other mark stays `beside`.
+export function Point({ mark, look = type.body, beside, children, ...rest }) {
+  const size = useTextSize();
+  const within = size > LARGE_TEXT_SCALE && !beside;
+  // On iOS all lines of a text are as high as the first sign in it says. An icon takes that
+  // height over from the text, but as it is before the text grows: so it is told.
+  const line = within && { lineHeight: look.lineHeight * size };
+  const sign = mark ?? <Icon name="checkmark" size={markSize(20, size)} color={colors.ink} style={line} />;
+  if (within) return <Text accessibilityLabel={children} {...rest} style={look}>{sign} {children}</Text>;
   return (
     <View style={styles.point}>
-      <View aria-hidden><Beside look={look}>{mark}</Beside></View>
+      <View aria-hidden><Beside look={look}>{sign}</Beside></View>
       <Text {...rest} style={[look, styles.pointWords]}>{children}</Text>
     </View>
   );

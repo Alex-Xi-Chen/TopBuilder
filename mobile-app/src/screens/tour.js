@@ -54,7 +54,8 @@ export function TourScreen({ route }) {
   // again, so that the page stays where it was scrolled to.
   const [notes, setNotes] = useState([]);
 
-  // While a finger is on the model, the page does not scroll, so the drag turns the model.
+  // While a finger is on the model, the page does not scroll, so the drag turns the model. (One
+  // that could not be drawn has nothing to turn: then its box moves the page like the rest.)
   // Where the finger goes off to something else iOS does not always tell the model of it: so
   // the page moves again also after a swipe back that was given up, and once it is left.
   const [holding, setHolding] = useState(false);
@@ -102,7 +103,7 @@ export function TourScreen({ route }) {
       <SmallPrint>{room.lead}</SmallPrint>
       <View
         style={[styles.stage, { height: stageHeight }]}
-        onTouchStart={() => setHolding(true)}
+        onTouchStart={() => setHolding(!broken)}
         onTouchEnd={() => setHolding(false)}
         onTouchCancel={() => setHolding(false)}
       >

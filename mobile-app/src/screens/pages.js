@@ -14,7 +14,7 @@ import { onAskedAgain, open, SLIDE } from "../nav/open";
 import { sendDocument, displayName } from "../services";
 import { messages, theseForms } from "../stores";
 import { useTextSize } from "../text-size";
-import { colors, markSize, radius, type, wholeWords } from "../theme";
+import { colors, LARGE_TEXT_SCALE, markSize, radius, type, wholeWords } from "../theme";
 import { Actions, Button, Card, Group, H2, Heading, Icon, LinkText, MessageArt, moveFocusTo, Nothing, P, PageHead, PageTitle, Point, Row, rowLook, Screen, Small, SmallPrint, Text, useLine, WholeWords } from "../ui";
 import { copy } from "../web/content";
 import { serviceKeys } from "../web/data";
@@ -166,26 +166,27 @@ export function HowScreen({ route: { key, params } }) {
 
 const standing = { open: colors.ok, try: colors.ok }; // what is not open yet is grey
 function HowStep({ step: { id, body, points, status, actions } }) {
-  const tick = markSize(20, useTextSize());
   return (
     <Group>
       <View style={styles.words}>
         {body.map((text) => <Text key={text} style={type.body}>{text}</Text>)}
         {(copy.how.livePoints[id] || points || []).map((text) => (
-          <Point key={text} mark={<Icon name="checkmark" size={tick} color={colors.ink} />}>{text}</Point>
+          <Point key={text}>{text}</Point>
         ))}
         {status.map(([name, state]) => (
-          <Point key={name} look={type.second} mark={<View style={[styles.dot, { backgroundColor: standing[state] || colors.ink3 }]} />}>
+          <Point key={name} beside look={type.second} mark={<View style={[styles.dot, { backgroundColor: standing[state] || colors.ink3 }]} />}>
             {`${name}: ${copy.how.statusText[state]}`}
           </Point>
         ))}
         {/* Get matched is what the page leads to: the other buttons are second ones. */}
-        <Actions>
-          {id === "plan" ? <Button size="sm" variant="secondary" onPress={() => open.ask()}>{copy.assistant.launcher}</Button> : null}
-          {actions.map(([label, target]) => (
-            <Button key={label} size="sm" variant={target === "match" ? "primary" : "secondary"} onPress={() => open.website(target)}>{label}</Button>
-          ))}
-        </Actions>
+        {id === "plan" || actions.length ? (
+          <Actions>
+            {id === "plan" ? <Button size="sm" variant="secondary" onPress={() => open.ask()}>{copy.assistant.launcher}</Button> : null}
+            {actions.map(([label, target]) => (
+              <Button key={label} size="sm" variant={target === "match" ? "primary" : "secondary"} onPress={() => open.website(target)}>{label}</Button>
+            ))}
+          </Actions>
+        ) : null}
       </View>
     </Group>
   );
@@ -440,12 +441,13 @@ export function LegalScreen({ route }) {
   const name = route.name === "Privacy" ? "privacy" : "terms";
   const { lead, updated, sections } = copy.legal[name];
   // An address goes to the next line as a whole, as every word does, and may break only in text
-  // so large that it is longer than a line, which is shorter beside a point's sign. (The letters
-  // of the phone's own font are at most 0.87 times as wide as those that wholeWords knows.)
+  // so large that it is longer than a line, which is shorter where a point's sign stands beside
+  // it (see Point in ui.js). (The letters of the phone's own font are at most 0.87 times as wide
+  // as those that wholeWords knows.)
   const [size, line] = [useTextSize(), useLine()];
   const { fontSize } = type.body;
   const shown = (text, room = line) => (wholeWords(text, 0.87 * fontSize, room) < size ? addressToShow(text) : text);
-  const beside = line - 10 - fontSize * size;
+  const lineOfPoint = size > LARGE_TEXT_SCALE ? line : line - 10 - fontSize * size;
   return (
     <Screen>
       <Text accessibilityLabel={lead} style={type.lead}>{shown(lead)}</Text>
@@ -457,7 +459,7 @@ export function LegalScreen({ route }) {
         <View key={heading} style={styles.section}>
           <Heading>{heading}</Heading>
           {items.length > 1
-            ? items.map((item) => <Point key={item} accessibilityLabel={item} mark={<Text style={type.body}>•</Text>}>{shown(item, beside)}</Point>)
+            ? items.map((item) => <Point key={item} accessibilityLabel={item} mark={<Text style={type.body}>•</Text>}>{shown(item, lineOfPoint)}</Point>)
             : <Text accessibilityLabel={items[0]} style={type.body}>{shown(items[0])}</Text>}
         </View>
       ))}

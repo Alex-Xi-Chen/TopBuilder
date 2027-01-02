@@ -181,9 +181,10 @@ async function iconsAreSilent(page) {
   assert.deepEqual(spoken.split("\n").filter((line) => /[\u{E000}-\u{F8FF}]/u.test(line)), [], "an icon is read out");
 }
 
-// How large the icons in a part of a page are, from the first to the last.
+// How large the icons in a part of a page are, from the first to the last. One may stand in a
+// text, as a tick does in large text (Point in src/ui.js).
 const iconSizes = (part) =>
-  part.locator('[dir="auto"]').evaluateAll((all) => all.filter(({ textContent }) => /[\u{E000}-\u{F8FF}]/u.test(textContent)).map((icon) => parseFloat(getComputedStyle(icon).fontSize)));
+  part.locator('[dir="auto"], [dir="auto"] *').evaluateAll((all) => all.filter(({ textContent }) => /^[\u{E000}-\u{F8FF}]$/u.test(textContent)).map((icon) => parseFloat(getComputedStyle(icon).fontSize)));
 
 // A line whose parts go under each other when they do not fit side by side
 // (flexWrap) never does so on a phone while only one of them can both grow and
@@ -238,6 +239,11 @@ const OLD_TICK = { gap: 12, paddingVertical: 2 };
 //           stand in a field while it is empty
 //   low     what is pressed and is less than 44 points tall, counting the room around it
 //           that takes a press as well (hitSlop). Not a link within a sentence
+//   spoken  a text with an icon in it and no label: a phone reads the icon out with the words,
+//           though it says of itself that it is hidden
+//   uneven  an icon within a text that does not say how high the text's lines are now. On iOS
+//           all of them are as high as the first sign in the text says, and an icon takes that
+//           height over as it is before the text grows
 async function fitsAPhone(page) {
   // (A browser fetches a font with the first text that has it, and the page may have none.)
   await page.evaluate(() => document.fonts.load("17px Archivo-Bold"));
@@ -248,11 +254,13 @@ async function fitsAPhone(page) {
     const textsIn = (...places) => drawn('[dir="auto"]:not(input, textarea)', places).filter((text) => text.textContent.trim());
     const inWords = (text) => /\p{L}/u.test(text.textContent);
     const isOldTick = (element) => Object.entries(OLD_TICK).every(([key, value]) => __given(element).style[key] === value);
+    const isIcon = (element) => /^[\u{E000}-\u{F8FF}]+$/u.test(element.textContent.trim());
     // An icon alone has no name that can be read: then what it stands in.
     const nameOf = (element) => {
       const words = (element.ariaLabel || element.textContent || element.placeholder).trim();
       return /^[\u{E000}-\u{F8FF}]+$/u.test(words) ? `an icon in ${nameOf(element.parentElement)}` : words.slice(0, 60);
     };
+    const withIcon = textsIn(...pages).filter((text) => [...text.children].some(isIcon));
 
     const headings = drawn('[role="heading"]').flatMap((heading) => textsIn(heading).filter(inWords));
     const buttons = drawn('[role="button"], [role="radio"]').flatMap((button) => textsIn(button).filter(inWords).slice(0, 1));
@@ -334,6 +342,8 @@ async function fitsAPhone(page) {
       fixed: pressed.filter((part) => inWords(part) && ["height", "maxHeight"].some((key) => typeof __given(part).style[key] === "number")).map(nameOf),
       pale: inks.filter(([, much]) => !(much >= 4.5)).map(([part, much]) => `${much.toFixed(2)}: ${nameOf(part)}`),
       low: pressed.filter((part) => heightOf(part) < 43.99 && !isOldTick(part)).map((part) => `${heightOf(part).toFixed(1)}: ${nameOf(part)}`),
+      spoken: withIcon.filter((text) => !text.ariaLabel).map(nameOf),
+      uneven: withIcon.filter((text) => [...text.children].some((part) => isIcon(part) && !(Math.abs(__given(part).style.lineHeight - parseFloat(getComputedStyle(text).lineHeight)) < 0.1))).map(nameOf),
     };
     if (!written.length) found.unread = ["no text at all"];
     if (![...document.fonts].some(({ family, status }) => /^"?Archivo-Bold"?$/.test(family) && status === "loaded")) found.unread = ["the widest font is not there"];
@@ -349,6 +359,41 @@ async function fitsAPhone(page) {
   const told = Object.entries(found).map(([kind, names]) => `${kind}: ${names.slice(0, 8).join(" | ")}${names.length > 8 ? ` | and ${names.length - 8} more` : ""}`);
   assert.ok(!told.length, ["it does not fit a phone (see fitsAPhone)", ...told].join("\n"));
 }
+
+// The words of a page that an iPhone breaks in the middle, as they are longer than their line.
+// This asks all of its texts, fitsAPhone only the headings and what is pressed. A word may be
+// broken after a hyphen, and an address where the app lets it (addressToShow in src/format.js).
+// While this is asked the texts are laid out as on a phone. They get as narrow as their line,
+// where a browser lets a long word stick out of it. And they are as wide as in an iPhone's own
+// letters, which are narrower than those of this machine: `words` are that wide there, in parts
+// of the font's size. (In a simulator's picture they take 222 points at a size of 36.43. 25
+// lines were measured so, and these words came out widest next to this machine's.) Archivo and
+// the icons are the app's own fonts, and the same here and there.
+const IPHONE = { words: "that cannot be", wide: 222 / 36.43 };
+const brokenWords = (screen) =>
+  screen.evaluate((page, { words, wide }) => {
+    const pen = new OffscreenCanvas(1, 1).getContext("2d");
+    const sizeOf = ({ fontFamily, fontSize }) => {
+      if (/^"?(Archivo|ionicons)/.test(fontFamily)) return fontSize;
+      pen.font = `100px ${fontFamily}`;
+      const { actualBoundingBoxLeft: left, actualBoundingBoxRight: right } = pen.measureText(words);
+      return `${(parseFloat(fontSize) * wide * 100) / (left + right)}px`;
+    };
+    const texts = [...page.querySelectorAll("[dir=auto], [dir=auto] *")];
+    const styles = texts.map((text) => text.style.cssText);
+    const sizes = texts.map((text) => sizeOf(getComputedStyle(text)));
+    texts.forEach((text, index) => (text.style.cssText += `; min-width: 0 !important; font-size: ${sizes[index]} !important`));
+    const [nodes, word, broken] = [document.createTreeWalker(page, NodeFilter.SHOW_TEXT), document.createRange(), []];
+    while (nodes.nextNode()) {
+      for (const { 0: letters, index } of nodes.currentNode.data.matchAll(/[^\s\u200B-]+/g)) {
+        word.setStart(nodes.currentNode, index);
+        word.setEnd(nodes.currentNode, index + letters.length);
+        if (new Set([...word.getClientRects()].map(({ top }) => top)).size > 1) broken.push(letters);
+      }
+    }
+    texts.forEach((text, index) => (text.style.cssText = styles[index]));
+    return broken;
+  }, IPHONE);
 
 // Has the app draw its texts `size` times as large as they are, as on a phone whose person
 // wants them so, for as long as `work` takes (see src/text-size.js).
@@ -369,6 +414,9 @@ async function inWindows(page, widths, work, heights = {}) {
   try {
     for (const width of widths) {
       await page.setViewportSize({ width, height: heights[width] ?? before.height });
+      // The window takes this size a little later, and the app lays its page out anew after that.
+      await page.waitForFunction((wide) => document.documentElement.clientWidth === wide, width);
+      await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
       await work(width);
     }
   } finally {
@@ -849,7 +897,7 @@ const hurry = (page, ms) =>
   }, ms);
 
 module.exports = {
-  accountOf, accountRow, appHolds, appTab, awayAndBack, back, bar, bodyOf, camera, card, close, colorAt, connect, countLoads, day, dialog, filled, fillReview, forProfile,
+  accountOf, accountRow, appHolds, appTab, awayAndBack, back, bar, bodyOf, brokenWords, camera, card, close, colorAt, connect, countLoads, day, dialog, filled, fillReview, forProfile,
   forRequests, forReviews, fromStorage, goToLists, grounds, groupsShown, hurry, iconSizes, inFront, inWindows, isAt, isAtTheTop, isPulled, left, leftAtThat, lines, liteRead,
   loadsInVain, logIn, lose, measure, newAccount, notLoaded, offset, on, onScreen, openAccount, openPart, openReviews, pageShows, passTime, pullDown, quietly, readsSettled,
   reportButtons, rest, rgb, says, scrollTo, scrollView, searchField, sendReview, shown, showProps, sides, signIn, signOut, standsAlone, standsAt, tellPlaces, tellScroll, toast, toAssistant,

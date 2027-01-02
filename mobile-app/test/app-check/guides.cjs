@@ -12,7 +12,7 @@ const { copy } = require("../../src/web/content.js");
 const { serviceImage, serviceKeys } = require("../../src/web/data.js");
 const { guides } = require("../../src/web/guides.js");
 const {
-  appTab, back, bar, close, colorAt, grounds, iconSizes, inWindows, isAt, measure, offset, on, onScreen, rest, says, scrollTo, searchField, standsAlone,
+  appTab, back, bar, brokenWords, close, colorAt, grounds, iconSizes, inWindows, isAt, measure, offset, on, onScreen, rest, says, scrollTo, searchField, standsAlone,
   tellScroll, typeChosen, until, withTextSize,
 } = require("./page.cjs");
 
@@ -482,12 +482,7 @@ module.exports = {
     }],
 
     ["with text twice as large: one tile on a line, the marks grow too, no word is broken", async ({ page, shot }) => {
-      const inBoth = async (work) => {
-        for (const width of [390, 320]) {
-          await page.setViewportSize({ width, height: 844 });
-          await work(width);
-        }
-      };
+      const inBoth = (work) => inWindows(page, [390, 320], work);
       await goToGuides(page);
       try {
         await withTextSize(page, 2, async () => {
@@ -517,6 +512,14 @@ module.exports = {
           await inBoth((width) => shot(`guide-large-${width}`));
           // The ticks of the key points, then the chevrons: the checklist's and the five others'.
           assert.deepEqual(await iconSizes(on(page, "Guide")), [...guide.takeaways.map(() => 32), ...Array(6).fill(28.8)]);
+          const isWhole = () => inBoth(async (width) => assert.deepEqual(await brokenWords(on(page, "Guide")), [], `in a window of ${width}`));
+          await isWhole();
+          // The longest word of all the key points is in another guide.
+          await page.evaluate(() => globalThis.__app.open.guide("basement-suite"));
+          await isAt(page, "GuidesTab", ["Guides", "GuideType", "Guide", "Guide"]);
+          await isWhole();
+          await back(page).click();
+          await isAt(page, "GuidesTab", ["Guides", "GuideType", "Guide"]);
         });
       } finally {
         await page.setViewportSize({ width: 390, height: 844 });

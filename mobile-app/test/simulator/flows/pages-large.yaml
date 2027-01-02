@@ -1,11 +1,27 @@
-# Two long pages at the text size accessibility-large (see run.cjs). For contractors, down to
-# the types of work in its form, whose words once broke in the middle on a narrow phone. And
-# the Terms, which begin with what somebody agrees to: at their top, and over three screens
-# far down the page, where the words can be compared with the website's: an iPhone has left
-# out the last lines of texts there (withRoom in src/theme.js).
+# Four long pages at the text size accessibility-large (see run.cjs). How it works and the
+# Privacy Policy at the longest words of their lists: a phone breaks a word that is longer than
+# its line, so each point's sign stands in the point's first line here (Point in src/ui.js). For
+# contractors, down to the types of work in its form, whose words once broke in the middle on a
+# narrow phone. And the Terms, which begin with what somebody agrees to: at their top, and over
+# three screens far down the page, where the words can be compared with the website's: an iPhone
+# has left out the last lines of texts there (withRoom in src/theme.js).
 appId: com.topbuilderhome.app
 ---
 - runFlow: parts/start.yaml
+- tapOn:
+    id: tab-Account
+- scrollUntilVisible: # the row below the one that is pressed
+    element: "For contractors"
+    timeout: 60000
+- tapOn: "How it works"
+- extendedWaitUntil:
+    visible: "1\\. Plan the job"
+    timeout: 15000
+- scrollUntilVisible:
+    element: "Homeowners rate workmanship, communication,.*"
+    timeout: 120000
+- waitForAnimationToEnd
+- takeScreenshot: how-large-words
 - tapOn:
     id: tab-Account
 - scrollUntilVisible: # the row below the one that is pressed
@@ -55,3 +71,17 @@ appId: com.topbuilderhome.app
     duration: 3000
 - waitForAnimationToEnd
 - takeScreenshot: terms-large-words-3
+- tapOn:
+    id: tab-Account
+- scrollUntilVisible:
+    element: "TopBuilder .* \\(test\\)"
+    timeout: 60000
+- tapOn: "Privacy Policy"
+- extendedWaitUntil:
+    visible: "What personal information TopBuilder collects.*"
+    timeout: 15000
+- scrollUntilVisible: # the point below the one that ends with its longest word
+    element: "To review contractor applications\\."
+    timeout: 120000
+- waitForAnimationToEnd
+- takeScreenshot: privacy-large-words

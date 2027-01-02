@@ -37,7 +37,8 @@ final class SwipeTests: XCTestCase {
     let note = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "1, Wall removed")).firstMatch
     XCTAssertTrue(note.waitForExistence(timeout: 60), "the model does not come")
     let place = words.frame
-    draw(from: 0.3, to: 0.9, in: app)
+    // The finger goes up as well: a page that it can scroll would go along.
+    draw(from: 0.3, to: 0.9, at: 0.65, upTo: 0.5, in: app)
     stays(app, after: "a finger drawn across the model")
     XCTAssertEqual(words.frame, place, "the page moved with the finger that turned the model")
     draw(from: 0.3, to: 0.9, at: place.midY / app.frame.height, in: app)
@@ -593,12 +594,12 @@ final class SwipeTests: XCTestCase {
   }
 
   // Puts a finger down and draws it across, from and to a part of the screen's
-  // width, at a part of its height, and holds it still before it is lifted: so
-  // only how far it came counts, and not how fast.
+  // width, at a part of its height, or from there up to another, and holds it
+  // still before it is lifted: so only how far it came counts, and not how fast.
   @MainActor
-  private func draw(from: CGFloat, to: CGFloat, at height: CGFloat = 0.6, in app: XCUIApplication) {
+  private func draw(from: CGFloat, to: CGFloat, at height: CGFloat = 0.6, upTo end: CGFloat? = nil, in app: XCUIApplication) {
     let first = app.coordinate(withNormalizedOffset: CGVector(dx: from, dy: height))
-    let last = app.coordinate(withNormalizedOffset: CGVector(dx: to, dy: height))
+    let last = app.coordinate(withNormalizedOffset: CGVector(dx: to, dy: end ?? height))
     first.press(forDuration: 0.1, thenDragTo: last, withVelocity: .slow, thenHoldForDuration: 0.5)
   }
 

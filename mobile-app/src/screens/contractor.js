@@ -20,8 +20,8 @@ import { open } from "../nav/open";
 import { ReportButton, ScoreBars, Stars, useReportOrBlock } from "../review-parts";
 import { messages } from "../stores";
 import { useTextSize } from "../text-size";
-import { colors, fonts, LARGE_TEXT_SCALE, radius, type } from "../theme";
-import { BottomBar, Button, Group, Heading, Nothing, PageTitle, Row, Screen, Text, usePull } from "../ui";
+import { colors, fonts, LARGE_TEXT_SCALE, longestWord, radius, type } from "../theme";
+import { BottomBar, Button, Group, Heading, Nothing, PageTitle, Row, Screen, Text, useLine, usePull } from "../ui";
 import { copy } from "../web/content";
 import { summarize, toMillis } from "../web/reviews";
 
@@ -64,8 +64,10 @@ function shownFirst(uid) {
   return kept?.profile ? { profile: kept.profile, reloading: false } : loading;
 }
 
-// How wide the monogram is that stands beside the name, or above it with large text.
+// How wide the monogram is, and how far from it the name stands. With large text, and where the
+// longest word of the name has no room beside the monogram, the name is beneath it.
 const MONOGRAM = 64;
+const GAP = 16;
 
 // The contractor's initials, as the website's monogram shows them: the first
 // letters of the first two words of the name, once anything but A to Z, digits
@@ -176,8 +178,9 @@ export function ContractorScreen({ route }) {
 // its way, which `onRetry` starts when the reviews could not be loaded.
 // `onHead` is the `onLayout` of the part with the name, for the title in the bar.
 function Profile({ uid, profile, reloading, onRetry, onHead }) {
-  const large = useTextSize() > LARGE_TEXT_SCALE;
   const { contractor, reviews, reviewsError } = profile;
+  const room = useLine() - MONOGRAM - GAP;
+  const beneath = useTextSize() > LARGE_TEXT_SCALE || longestWord(contractor.name, type.pageTitle.fontSize) > room;
   const { hidden, canReport, reportOrBlock } = useReportOrBlock();
   // Null when there is nothing to average, and when the list could not be
   // loaded: then nothing but the "could not be loaded" line is shown. The
@@ -208,11 +211,11 @@ function Profile({ uid, profile, reloading, onRetry, onHead }) {
   }
   return (
     <>
-      <View style={[styles.head, large && styles.headLarge]} onLayout={onHead}>
+      <View style={[styles.head, beneath && styles.headBeneath]} onLayout={onHead}>
         <View style={[styles.monogram, { backgroundColor: toneOf(uid) }]} aria-hidden>
           <Text style={styles.monogramText} maxFontSizeMultiplier={LARGE_TEXT_SCALE}>{initials(contractor.name)}</Text>
         </View>
-        <PageTitle style={!large && styles.name} beside={large ? 0 : MONOGRAM + 16}>{contractor.name}</PageTitle>
+        <PageTitle style={!beneath && styles.name} beside={beneath ? 0 : MONOGRAM + GAP}>{contractor.name}</PageTitle>
       </View>
       {summary ? <Scores summary={summary} /> : null}
       {intro.length ? <View style={styles.intro}>{intro.map((text, index) => <Text key={index} style={type.body}>{text}</Text>)}</View> : null}
@@ -294,8 +297,8 @@ function Review({ review, onReport }) {
 
 const styles = StyleSheet.create({
   page: { gap: 28 },
-  head: { flexDirection: "row", alignItems: "center", gap: 16 },
-  headLarge: { flexDirection: "column", alignItems: "flex-start" },
+  head: { flexDirection: "row", alignItems: "center", gap: GAP },
+  headBeneath: { flexDirection: "column", alignItems: "flex-start" },
   monogram: { width: MONOGRAM, height: MONOGRAM, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line2, borderRadius: radius.lg, alignItems: "center", justifyContent: "center" },
   monogramText: { fontFamily: fonts.display, fontSize: 22, color: colors.ink, letterSpacing: -0.4 },
   name: { flex: 1 },

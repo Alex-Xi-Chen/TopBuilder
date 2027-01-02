@@ -13,8 +13,8 @@ const { copy } = require("../../src/web/content.js");
 const { serviceKeys } = require("../../src/web/data.js");
 const { all, at, BUSINESS, changeDocument, DAY, jobPlan, NOW, seed, texts } = require("./data.cjs");
 const {
-  appTab, awayAndBack, back, bar, bodyOf, close, forReviews, grounds, inWindows, isAt, isAtTheTop, isPulled, left, lines, measure, offset, on, onScreen, openPart, pullDown,
-  quietly, rest, says, scrollTo, searchField, sides, standsAlone, standsAt, toast, toFirestore, typeChosen, until, withTextSize,
+  appTab, awayAndBack, back, bar, bodyOf, brokenWords, close, forReviews, grounds, inWindows, isAt, isAtTheTop, isPulled, left, lines, lose, measure, offset, on, onScreen, openPart, pullDown,
+  quietly, readsSettled, rest, says, scrollTo, searchField, sides, standsAlone, standsAt, toast, toFirestore, typeChosen, until, withTextSize,
 } = require("./page.cjs");
 
 const live = copy.liveReviews;
@@ -103,24 +103,15 @@ const facts = ["A contractor made up for the app's end-to-end check.", "Services
 const scored = ["4.5", "From 2 reviews", "Scores from homeowners", ...copy.reviews.categories.flatMap((area) => [area, "4.5"])];
 const reviewed = [...review("job-published", "Test H.", texts.pairHomeowner), ...review("job-second-old", "Second T.", texts.secondOld)];
 const whoItIs = ["TC", BUSINESS, ...scored, ...facts, ...reviewed, ...asking];
+const notThere = "This profile could not be loaded. Check your connection and try again.";
+// What a load asks for: who it is, and then the reviews.
+const ofProfile = (request, url) => forReviews(request, url) && bodyOf(request).includes("/documents/contractors/");
+const ofReviews = (request, url) => forReviews(request, url) && bodyOf(request).includes('"reviews"');
 
-// The words of a page that stand in two lines, but for one that is broken after a hyphen, or an
-// address where the app lets it (addressToShow in src/format.js).
-const brokenWords = (screen) =>
-  screen.evaluate((page) => {
-    const [nodes, word, broken] = [document.createTreeWalker(page, NodeFilter.SHOW_TEXT), document.createRange(), []];
-    while (nodes.nextNode()) {
-      for (const { 0: letters, index } of nodes.currentNode.data.matchAll(/[^\s\u200B-]+/g)) {
-        word.setStart(nodes.currentNode, index);
-        word.setEnd(nodes.currentNode, index + letters.length);
-        if (new Set([...word.getClientRects()].map(({ top }) => top)).size > 1) broken.push(letters);
-      }
-    }
-    return broken;
-  });
-// The texts with an address that may break, each as it is spoken and as it is shown.
+// The texts with an address that may break, each as it is spoken and as it is shown, without the
+// sign that a point has in large text.
 const mayBreak = (screen) =>
-  screen.locator("[dir=auto]").evaluateAll((all) => all.filter((text) => text.textContent.includes("\u200B")).map((text) => [text.closest("[aria-label]")?.ariaLabel, text.textContent.replaceAll("\u200B", "")]));
+  screen.locator("[dir=auto]").evaluateAll((all) => all.filter((text) => text.textContent.includes("\u200B")).map((text) => [text.closest("[aria-label]")?.ariaLabel, text.textContent.replace(/^•\s|\u200B/g, "")]));
 
 // The 3D tour: its rooms, each with its sentence, and the frame that the model is drawn in.
 const tryIt = " Turn the model, step inside, or switch to before.";
@@ -147,6 +138,15 @@ async function isBuilt(page, room) {
   assert.deepEqual(notes.filter((_, index) => index % 3 === 0), Array.from({ length: notes.length / 3 }, (_, index) => String(index + 1)));
   return notes;
 }
+// A finger that is put down on a part of the page, or goes from it, and whether the page can be
+// scrolled.
+const touch = (part, type) =>
+  part.evaluate((target, kind) => {
+    const finger = new Touch({ identifier: 1, target });
+    const down = kind === "touchstart" ? [finger] : [];
+    target.dispatchEvent(new TouchEvent(kind, { bubbles: true, cancelable: true, touches: down, targetTouches: down, changedTouches: [finger] }));
+  }, type);
+const scrolls = (page) => on(page, "Tour").evaluate((element) => getComputedStyle(element).overflowY !== "hidden");
 // What the page in the frame says to the app. And that the app hears nothing of it for now:
 // begun while there is no model, or the app listens first.
 const tells = async (page, message) => (await (await model(page).elementHandle()).contentFrame()).evaluate((text) => parent.postMessage(text, "*"), JSON.stringify(message));
@@ -301,6 +301,13 @@ module.exports = {
       await says(page, how);
       assert.deepEqual(await grounds(page), pale);
       await shot("how");
+      // Each step's card ends as far below the last thing in it as it begins above the first,
+      // also without a button.
+      const around = await Promise.all(steps.map((step) => heading(page, "How", step.heading).evaluate(({ nextElementSibling: card }) => {
+        const [box, ...inside] = [card, ...card.querySelectorAll("[dir=auto], [role=button]")].map((part) => part.getBoundingClientRect());
+        return [Math.min(...inside.map(({ top }) => top)) - box.top, box.bottom - Math.max(...inside.map(({ bottom }) => bottom))].map(Math.round);
+      })));
+      assert.deepEqual(around, steps.map(() => [17, 17]), "above and below, in each card");
       const here = ["Account", "How"];
       const [link, press] = ["link", "button"].map((role) => (name) => screen.getByRole(role, { name, exact: true }));
       const leads = [
@@ -428,6 +435,16 @@ module.exports = {
         await until(async () => (await mayBreak(on(page, "Privacy"))).length, { timeout: 3000, what: "an address that may break" });
         assert.deepEqual((await mayBreak(on(page, "Privacy"))).map(([spoken]) => spoken), points);
       });
+      // Beyond that the sign stands in the text, and the address has a whole line again.
+      await withTextSize(page, 1.45, () => until(async () => !(await mayBreak(on(page, "Privacy"))).length, { timeout: 3000, what: "room for every address" }));
+      // On a phone where nothing can open a link the press is answered with a word.
+      await page.evaluate(() => {
+        window.open = () => {
+          throw new Error("No browser.");
+        };
+      });
+      await link("Privacy", latest).click();
+      await toast(page, "This phone could not open that link.");
     }],
 
     ["a contractor's name moves into the bar, Send a request opens the form, and a profile that is gone says so", async ({ page, uid, shot }) => {
@@ -486,7 +503,6 @@ module.exports = {
     }],
 
     ["a profile is there at once the second time, and loads again in view alone, without a word", async ({ page, net, uid, shot }) => {
-      const ofProfile = (request, url) => forReviews(request, url) && bodyOf(request).includes("/documents/contractors/");
       let asked = 0;
       net.watch = (request, url) => void (asked += Number(ofProfile(request, url)));
       const again = async (begin, what) => {
@@ -534,12 +550,75 @@ module.exports = {
       }
     }],
 
+    ["another contractor's profile shows nothing of the one before, and says so if there are no reviews", async ({ page, net, uid, own, shot }) => {
+      const [other, name] = [own("contractor-without-reviews"), "Another Testconstruction"];
+      await changeDocument("contractors", other, { name, services: ["kitchen"], area: "Another test area", intro: "Made up for this check as well.", active: true });
+      await openProfile(page, uid);
+      await says(page, whoItIs);
+      await leaveProfile(page);
+      // Neither while it loads nor if that fails.
+      net.hold = ofProfile;
+      await open(page, "contractor", other);
+      await says(page, "Loading the profile…");
+      await until(() => net.held.length, { timeout: 5000, what: "the profile to be asked for" });
+      await lose(net);
+      await says(page, notThere, "Try again");
+      await button(page, "Contractor", "Try again").click();
+      await says(
+        page, "AT", name, "Made up for this check as well.", "Services", "Kitchen remodel", "Area served", "Another test area",
+        "How reviews work", copy.reviews.howText, "More about reviews", "Reviews", "No reviews have been published yet.",
+        asking.map((words) => words.replace(BUSINESS, name)),
+      );
+      await shot("contractor-without-reviews");
+      // On a narrow phone its long word has no room beside the monogram: the name stands beneath.
+      await inWindows(page, [390, 320], async (width) => {
+        const [sign, words] = [profile(page).getByText("AT", { exact: true }).locator("xpath=.."), heading(page, "Contractor", name)];
+        const isBeneath = async () => (await words.boundingBox()).y >= (await sign.boundingBox()).y + 64;
+        await until(async () => (await isBeneath()) === (width === 320), { timeout: 3000, what: `the name to find its place in a window of ${width}` });
+        assert.deepEqual(await brokenWords(profile(page)), [], `in a window of ${width}`);
+      });
+      await leaveProfile(page);
+    }],
+
+    ["of two loads the newer one counts, and a profile without its reviews does not take the place of the whole one", async ({ page, net, uid }) => {
+      const isKept = async (words) => {
+        await leaveProfile(page);
+        await quietly({ page, net }, ofProfile, words, () => open(page, "contractor", uid.contractor));
+      };
+      await openProfile(page, uid);
+      await says(page, whoItIs);
+      // Asked for before a change and told of it late, when the page has the newer one already.
+      net.hold = ofProfile;
+      await awayAndBack(page);
+      await until(() => net.held.length, { timeout: 5000, what: "the profile to be asked for" });
+      net.hold = null;
+      const [late] = net.held.splice(0);
+      const response = await late.fetch();
+      await changeDocument("contractors", uid.contractor, { area: "Another test area" });
+      await pullDown(page);
+      const newer = whoItIs.map((line) => (line === "Test area" ? "Another test area" : line));
+      await says(page, newer);
+      await late.fulfill({ response });
+      await readsSettled(net);
+      await says(page, newer);
+      await isKept("Another test area");
+      await changeDocument("contractors", uid.contractor, { area: "Test area" });
+      await pullDown(page);
+      await says(page, whoItIs);
+      // And one that comes without its reviews.
+      net.fail = ofReviews;
+      await pullDown(page);
+      await toast(page, live.reviewsFailed);
+      net.fail = null;
+      await isKept(texts.secondOld);
+      await says(page, whoItIs);
+      await leaveProfile(page);
+    }],
+
     ["a profile pulled down loads again, and says so if it cannot; one that never came can be tried again", async ({ page, net, uid, shot }) => {
-      const failed = "This profile could not be loaded. Check your connection and try again.";
       const noReviews = live.reviewsFailed;
-      const ofReviews = (request, url) => forReviews(request, url) && bodyOf(request).includes('"reviews"');
       const said = () => page.evaluate(() => globalThis.__app.said().length);
-      await open(page, "contractor", uid.contractor);
+      await openProfile(page, uid);
       await says(page, whoItIs);
       // Quietly by itself, and with a word for whoever pulls.
       net.fail = toFirestore;
@@ -548,7 +627,7 @@ module.exports = {
       await page.waitForTimeout(1000);
       assert.equal(await said(), before);
       await pullDown(page);
-      await toast(page, failed);
+      await toast(page, notThere);
       await says(page, whoItIs);
       assert.equal(await isPulled(page), false);
       // The same if only its reviews did not come.
@@ -560,8 +639,29 @@ module.exports = {
       await seed({ homeowner: uid.homeowner, contractor: uid.contractor }, {});
       await pullDown(page);
       await says(page, whoItIs);
+      // But not to somebody who has left the page by then.
+      net.hold = ofProfile;
+      const told = await said();
+      await pullDown(page);
+      await until(() => net.held.length, { timeout: 5000, what: "the profile to be asked for" });
+      await leaveProfile(page);
+      await lose(net);
+      await page.waitForTimeout(1000);
+      assert.equal(await said(), told, "told on another page");
 
-      // Without one to go on showing: first the reviews alone are missing, then all of it.
+      // Without one to go on showing: first the reviews alone are missing, then all of it. Who
+      // presses the button once more while it loads does not make it load twice.
+      const again = button(page, "Contractor", "Try again");
+      const twice = async () => {
+        net.hold = ofProfile;
+        await again.click();
+        await until(() => net.held.length, { timeout: 5000, what: "the profile to be asked for" });
+        await again.click({ force: true });
+        await page.waitForTimeout(300);
+        assert.equal(net.held.length, 1, "one load");
+        net.hold = null;
+        await net.letGo();
+      };
       await page.reload();
       await appTab(page, copy.nav.account).waitFor();
       net.fail = ofReviews;
@@ -569,23 +669,23 @@ module.exports = {
       await says(page, "TC", BUSINESS, ...facts, noReviews, "Try again", ...asking);
       await shot("contractor-no-reviews");
       net.fail = toFirestore;
-      await button(page, "Contractor", "Try again").click();
-      await toast(page, failed);
+      await again.click();
+      await toast(page, notThere);
       net.fail = null;
-      await button(page, "Contractor", "Try again").click();
+      await twice();
       await says(page, whoItIs);
 
       await page.reload();
       await appTab(page, copy.nav.account).waitFor();
       net.fail = toFirestore;
       await openProfile(page, uid);
-      await says(page, failed, "Try again");
-      await standsAlone(page, failed, "Try again");
+      await says(page, notThere, "Try again");
+      await standsAlone(page, notThere, "Try again");
       await shot("contractor-failed");
-      await button(page, "Contractor", "Try again").click();
-      await toast(page, failed);
+      await again.click();
+      await toast(page, notThere);
       net.fail = null;
-      await button(page, "Contractor", "Try again").click();
+      await twice();
       await says(page, whoItIs);
       await back(page).click();
     }],
@@ -658,6 +758,12 @@ module.exports = {
       await says(page, ...inRoom("Kitchen"), "The 3D tour could not be started.", "Try again", ...notes);
       assert.equal(await models(page).count(), 0);
       await shot("tour-failed");
+      // Nothing is there to be turned: a finger on its box moves the page, as everywhere.
+      const box = on(page, "Tour").getByText("The 3D tour could not be started.", { exact: true });
+      await touch(box, "touchstart");
+      await page.waitForTimeout(200);
+      assert.equal(await scrolls(page), true);
+      await touch(box, "touchend");
       await button(page, "Tour", "Try again").click();
       await isBuilt(page, "Kitchen");
       await tells(page, { type: "unsupported" });
@@ -674,27 +780,19 @@ module.exports = {
     }],
 
     ["while a finger turns the model the page stays where it is, and however that ends it moves again", async ({ page }) => {
-      const screen = on(page, "Tour");
-      const scrolls = () => screen.evaluate((element) => getComputedStyle(element).overflowY !== "hidden");
-      const touch = (type) =>
-        model(page).evaluate((target, kind) => {
-          const finger = new Touch({ identifier: 1, target });
-          const down = kind === "touchstart" ? [finger] : [];
-          target.dispatchEvent(new TouchEvent(kind, { bubbles: true, cancelable: true, touches: down, targetTouches: down, changedTouches: [finger] }));
-        }, type);
-      const isHeld = (held) => until(async () => (await scrolls()) !== held, { timeout: 3000, what: held ? "the page to stay" : "the page to move again" });
+      const isHeld = (held) => until(async () => (await scrolls(page)) !== held, { timeout: 3000, what: held ? "the page to stay" : "the page to move again" });
       await open(page, "tab", "AccountTab");
       await open(page, "tour");
       await isBuilt(page, "Kitchen");
-      assert.equal(await scrolls(), true);
+      assert.equal(await scrolls(page), true);
       for (const end of ["touchend", "touchcancel"]) {
-        await touch("touchstart");
+        await touch(model(page), "touchstart");
         await isHeld(true);
-        await touch(end);
+        await touch(model(page), end);
         await isHeld(false);
       }
       // Left while a finger is on it, no end of that is told.
-      await touch("touchstart");
+      await touch(model(page), "touchstart");
       await isHeld(true);
       await open(page, "tab", "HomeTab");
       await until(async () => !(await models(page).count()), { timeout: 3000, what: "the model to stop" });
@@ -706,15 +804,19 @@ module.exports = {
 
     ["with text twice as large no word is broken, and the button at the foot stands at the page's end", async ({ page, uid, shot }) => {
       const inBoth = (work) => inWindows(page, [390, 320], work);
+      const isWhole = async (name, width) => assert.deepEqual(await brokenWords(on(page, name)), [], `${name} in a window of ${width}`);
       await withTextSize(page, 2, async () => {
         await openPart(page, "Help");
         for (const [question] of Object.values(helpItems)) await button(page, "Help", question).click();
-        await inBoth((width) => shot(`help-large-${width}`));
+        await inBoth(async (width) => {
+          await shot(`help-large-${width}`);
+          await isWhole("Help", width);
+        });
         for (const [name, top] of [["How", "3. Compare before you commit"], ["ForContractors", "Apply to join"], ["About"], ["HowWeReview"], ["Privacy"], ["Terms"]]) {
           await openPart(page, name);
           await inBoth(async (width) => {
             await shot(`${name}-large-${width}`);
-            assert.deepEqual(await brokenWords(on(page, name)), [], `${name} in a window of ${width}`);
+            await isWhole(name, width);
             // An address that is longer than a line may break, for the eye alone. (The one in the
             // Terms still has room in the wider window.)
             const addresses = await mayBreak(on(page, name));
@@ -727,7 +829,10 @@ module.exports = {
         }
         await open(page, "tour");
         await isBuilt(page, "Kitchen");
-        await inBoth((width) => shot(`tour-large-${width}`));
+        await inBoth(async (width) => {
+          await shot(`tour-large-${width}`);
+          await isWhole("Tour", width);
+        });
       });
       await openProfile(page, uid);
       await says(page, whoItIs);
@@ -745,6 +850,7 @@ module.exports = {
         await inBoth(async (width) => {
           await scrollTo(screen, 0);
           await shot(`contractor-large-${width}`);
+          await isWhole("Contractor", width);
           await toEnd(screen);
           assert.ok(await onScreen(request));
           await shot(`contractor-large-${width}-end`);

@@ -6,9 +6,8 @@ import { texts } from "../app-copy";
 import { countText, guidesOf, searchGuides, startHere } from "../guide-search";
 import { useOutcome, useSearch, useTitleOnceGone } from "../nav/header";
 import { open } from "../nav/open";
-import { useTextSize } from "../text-size";
-import { colors, markSize, radius, type } from "../theme";
-import { Button, Group, Heading, Icon, Nothing, NotThere, PageTitle, Photo, Point, Row, Screen, SmallPrint, Text, Tile, Tiles } from "../ui";
+import { colors, radius, type } from "../theme";
+import { Button, Group, Heading, Nothing, NotThere, PageTitle, Photo, Point, Row, Screen, SmallPrint, Text, Tile, Tiles } from "../ui";
 import { copy } from "../web/content";
 import { serviceImage, serviceKeys } from "../web/data";
 import { guides, guidesUpdated } from "../web/guides";
@@ -92,7 +91,6 @@ export function GuideScreen({ route }) {
 function Guide({ guide: { id, title, summary, category, sections, takeaways } }) {
   const onTitle = useTitleOnceGone(title);
   const others = guidesOf(category).filter((other) => other.id !== id);
-  const tick = markSize(20, useTextSize());
   return (
     <Screen>
       <PageTitle onLayout={onTitle}>{title}</PageTitle>
@@ -106,7 +104,7 @@ function Guide({ guide: { id, title, summary, category, sections, takeaways } })
       ))}
       <View style={styles.points}>
         <Heading>{copy.guides.takeaways}</Heading>
-        {takeaways.map((point) => <Point key={point} mark={<Icon name="checkmark" size={tick} color={colors.ink} />}>{point}</Point>)}
+        {takeaways.map((point) => <Point key={point}>{point}</Point>)}
       </View>
       <SmallPrint>{texts.guides.noteOf(guidesUpdated)}</SmallPrint>
       <Button block onPress={() => open.request(category)}>{copy.nav.match}</Button>
