@@ -706,9 +706,10 @@ module.exports = {
           await inBoth(async (width) => {
             await shot(`${name}-large-${width}`);
             assert.deepEqual(await brokenWords(on(page, name)), [], `${name} in a window of ${width}`);
-            // That an address is longer than a line is for the eye alone.
+            // That an address is longer than a line is for the eye alone. (The one in the Terms
+            // still has room on a wider phone's.)
             const addresses = await mayBreak(on(page, name));
-            assert.equal(addresses.length > 0, ["Privacy", "Terms"].includes(name));
+            assert.equal(addresses.length > 0, name === "Privacy" || (name === "Terms" && width === 320), `${name} in a window of ${width}`);
             for (const [spoken, shown] of addresses) assert.equal(spoken, shown);
             if (!top) return;
             await heading(page, name, top).evaluate((element) => element.scrollIntoView());

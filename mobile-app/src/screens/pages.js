@@ -440,11 +440,12 @@ export function LegalScreen({ route }) {
   const name = route.name === "Privacy" ? "privacy" : "terms";
   const { lead, updated, sections } = copy.legal[name];
   // An address goes to the next line as a whole, as every word does, and may break only in text
-  // so large that it is longer than a line: one of a point's, beside its sign. (The letters of
-  // the phone's own font are at most 0.87 times as wide as those that wholeWords knows.)
+  // so large that it is longer than a line, which is shorter beside a point's sign. (The letters
+  // of the phone's own font are at most 0.87 times as wide as those that wholeWords knows.)
   const [size, line] = [useTextSize(), useLine()];
   const { fontSize } = type.body;
-  const shown = (text) => (wholeWords(text, 0.87 * fontSize, line - 10 - fontSize * size) < size ? addressToShow(text) : text);
+  const shown = (text, room = line) => (wholeWords(text, 0.87 * fontSize, room) < size ? addressToShow(text) : text);
+  const beside = line - 10 - fontSize * size;
   return (
     <Screen>
       <Text accessibilityLabel={lead} style={type.lead}>{shown(lead)}</Text>
@@ -456,7 +457,7 @@ export function LegalScreen({ route }) {
         <View key={heading} style={styles.section}>
           <Heading>{heading}</Heading>
           {items.length > 1
-            ? items.map((item) => <Point key={item} accessibilityLabel={item} mark={<Text style={type.body}>•</Text>}>{shown(item)}</Point>)
+            ? items.map((item) => <Point key={item} accessibilityLabel={item} mark={<Text style={type.body}>•</Text>}>{shown(item, beside)}</Point>)
             : <Text accessibilityLabel={items[0]} style={type.body}>{shown(items[0])}</Text>}
         </View>
       ))}
