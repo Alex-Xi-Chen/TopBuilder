@@ -4,8 +4,8 @@
 // across, as a person does it.
 //
 // Every page left here is opened from Home. It is open as long as Home's bar, with the
-// title "Your renovation", is not there. The other tests measure Home, Guides and Ask, for
-// what the pictures of the flows do not tell.
+// title "Your renovation", is not there. The other tests measure Home, Guides, Help and Ask,
+// for what the pictures of the flows do not tell.
 //
 // run.cjs starts this after the flows, on their simulator, with the app that is
 // on it: the project has no app of its own. Nothing is stored in the app at
@@ -109,10 +109,10 @@ final class SwipeTests: XCTestCase {
 
   // Guides has its search in the bar, where a phone does what the web build does not. On an
   // iPhone the title goes while the search is open, on an iPad it stays. What it finds begins
-  // right beneath the field, wherever the page was before. The page ends where the keyboard
-  // begins, for whoever scrolls it without a finger. That one closes the keyboard, and so does
-  // its Search key. And iOS corrects no word that is typed there, but makes a full stop of two
-  // spaces.
+  // right beneath the field, wherever the page was before. A finger that drags that closes the
+  // keyboard, and the page goes along with the finger, no further. The Search key closes it too.
+  // Without a finger the page's end comes above the keyboard. And iOS corrects no word that is
+  // typed there, but makes a full stop of two spaces.
   @MainActor
   func testTheSearchBeginsAtTheTop() throws {
     let app = start()
@@ -129,18 +129,41 @@ final class SwipeTests: XCTestCase {
     // somebody searches, as long as the field is empty.
     let cancel = app.navigationBars.buttons.matching(NSPredicate(format: "label IN {'Cancel', 'Close', 'close'}")).firstMatch
     let first = app.staticTexts["Start here"].firstMatch
+    let count = app.staticTexts["9 of 36 guides"].firstMatch
     XCTAssertTrue(first.waitForExistence(timeout: 15), "Guides did not open")
     sleep(1) // here and below: until nothing moves any more
     var atFirst = first.frame
-    // (An iPad on its side has the middle of its page behind the bar while the keyboard is open.)
+    var top: CGFloat = 0 // where what was found begins
+    // (Beside the middle, and above what the keyboard proposes: the page goes on beneath it.)
     @MainActor func drag(_ distance: CGFloat, _ speed: XCUIGestureVelocity) {
-      let finger = page.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.8))
+      let end = keyboard.exists ? keyboard.frame.minY - 60 : page.frame.maxY
+      let finger = page.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: page.frame.width / 4, dy: end * 0.8))
       finger.press(forDuration: 0.1, thenDragTo: finger.withOffset(CGVector(dx: 0, dy: distance)), withVelocity: speed, thenHoldForDuration: speed == .slow ? 0.5 : 0)
     }
     @MainActor func turn(_ orientation: UIDeviceOrientation) {
       XCUIDevice.shared.orientation = orientation
       sleep(2)
       atFirst = first.frame
+    }
+    @MainActor func find() {
+      field.tap()
+      field.typeText("wall")
+      XCTAssertTrue(count.waitForExistence(timeout: 15), "nine guides have a wall")
+      sleep(1)
+      top = count.frame.minY
+    }
+    // By the button in the field. An iPad's search ends with that, an iPhone's goes on without a
+    // word.
+    @MainActor func empty(_ after: String) {
+      clear.tap()
+      XCTAssertTrue(first.waitForExistence(timeout: 5), "\(after) the field's own button does not clear the search")
+      sleep(1)
+      if cancel.exists {
+        XCTAssertEqual(first.frame.minY, top, accuracy: 1, "\(after) the page without a word does not begin at its top")
+        cancel.tap()
+        sleep(1)
+      }
+      XCTAssertEqual(first.frame.minY, atFirst.minY, accuracy: 1, "\(after) the page is not as it was before the search")
     }
 
     // A search without a word: an iPhone ends it with its button, an iPad by itself, once a
@@ -152,8 +175,9 @@ final class SwipeTests: XCTestCase {
     let ways: [(String, CGFloat, XCUIGestureVelocity)] = [("pulled down", 180, .fast), ("pulled down slowly", 180, .slow), ("pushed up", -150, .slow)]
     for onItsSide in isPad ? [false, true] : [false] {
       if onItsSide { turn(.landscapeLeft) }
+      let side = onItsSide ? "on its side, " : ""
       for (how, distance, speed) in isPad ? ways : Array(ways.prefix(1)) {
-        let then = "\(onItsSide ? "on its side, " : "")after a search without a word, the page \(how),"
+        let then = "\(side)after a search without a word, the page \(how),"
         field.tap()
         XCTAssertTrue(keyboard.waitForExistence(timeout: 5), "the field opens no keyboard")
         if isPad {
@@ -175,33 +199,30 @@ final class SwipeTests: XCTestCase {
         sleep(1)
         XCTAssertEqual(first.frame, atFirst, "\(then) the tab does not go to its top")
       }
+
+      // What was found from the top, dragged and given up. An iPad's large title is gone by then
+      // and comes back.
+      find()
+      drag(-100, .slow)
+      XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5), "\(side)the keyboard stays while the page is dragged")
+      sleep(1)
+      XCTAssertEqual(count.frame.minY, top - 100, accuracy: 25, "\(side)the page does not go along with the finger that closes the keyboard")
+      empty("\(side)found from the top,")
     }
 
     // From further down, for which an iPad still lies on its side.
     page.swipeUp()
     XCTAssertLessThan(first.frame.minY, atFirst.minY - 100, "the page does not scroll")
-    field.tap()
-    field.typeText("wall")
-    let count = app.staticTexts["9 of 36 guides"].firstMatch
-    XCTAssertTrue(count.waitForExistence(timeout: 15), "nine guides have a wall")
-    sleep(1)
-    let top = count.frame.minY
+    find()
     try takePicture("search-from-below")
     XCTAssertEqual(top - field.frame.maxY, 30, accuracy: 15, "what was found does not begin beneath the field")
-    // The keyboard's frame begins at its keys. What it proposes stands in a bar above them.
-    XCTAssertLessThanOrEqual(page.frame.maxY, keyboard.frame.minY + 1, "the page goes on beneath the keyboard")
-    XCTAssertGreaterThanOrEqual(page.frame.maxY, keyboard.frame.minY - 60, "the page ends well above the keyboard")
-
     drag(-150, .fast)
     XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5), "the keyboard stays while the page is dragged")
     XCTAssertEqual(field.value as? String, "wall", "dragging the page changes what was typed")
     tab.tap()
     sleep(1)
     XCTAssertEqual(count.frame.minY, top, accuracy: 1, "the tab does not go to the top of what was found")
-    clear.tap()
-    XCTAssertTrue(first.waitForExistence(timeout: 5), "the field's own button does not clear the search")
-    sleep(1)
-    XCTAssertEqual(first.frame.minY, cancel.exists ? top : atFirst.minY, accuracy: 1, "without a word the page does not begin at its top")
+    empty("found from further down,")
     if isPad { turn(.portrait) }
 
     // In a field of the app's own iOS corrects a word once a space follows it. In the bar it
@@ -218,7 +239,7 @@ final class SwipeTests: XCTestCase {
       field.tap()
       XCTAssertTrue(search.waitForExistence(timeout: 5), "no Search key, only \(keyboard.buttons.allElementsBoundByIndex.map(\.label))")
       pressKeys(pressed, of: keyboard)
-      if dragged { page.swipeUp() } else { search.tap() }
+      if dragged { drag(-150, .fast) } else { search.tap() }
       XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5), "the keyboard stays after \"\(pressed)\"")
       XCTAssertEqual(field.value as? String, kept, "\"\(pressed)\" has become something else")
       let outcome = found == 0 ? "No guides match that search." : "\(found) of 36 guides"
@@ -232,6 +253,16 @@ final class SwipeTests: XCTestCase {
     tab.tap()
     sleep(1)
     XCTAssertEqual(first.frame, atFirst, "after the search the tab does not go to the top of the page")
+
+    // The last of what was found lies far below the keyboard. XCTest has the page bring it into
+    // sight before it presses it, as VoiceOver does, without a finger that would close the
+    // keyboard. Beneath that the press would reach a key, or nothing.
+    find()
+    let last = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Accessibility in small commercial spaces")).firstMatch
+    last.tap()
+    let guide = app.descendants(matching: .any)["screen-Guide"].firstMatch
+    XCTAssertTrue(guide.waitForExistence(timeout: 15), "the last of what was found does not come above the keyboard, \(last.frame) and \(keyboard.frame)")
+    XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5), "the keyboard of the search stays over the guide")
 
     // That iOS does correct on this phone, or the words above would prove nothing.
     app.buttons["tab-Ask"].tap()

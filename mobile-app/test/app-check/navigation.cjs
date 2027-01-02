@@ -158,7 +158,7 @@ module.exports = {
         await shot(`tab-${first.toLowerCase()}`);
       }
       // Nothing of the app's own lies around what scrolls in them, or a phone draws the large title
-      // over the page's words (see `titled` in src/nav/navigator.js). The web build shows nothing of
+      // over the page's words (see `largeTitle` in src/nav/header.js). The web build shows nothing of
       // it, but there is a box more then around that one page. (Home and Account have one: with it
       // they are pulled down to be refreshed.)
       const boxesAround = (first) =>

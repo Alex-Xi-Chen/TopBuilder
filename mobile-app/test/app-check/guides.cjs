@@ -256,18 +256,29 @@ module.exports = {
           return scroll.call(this, to);
         };
       });
-      const sent = () => page.evaluate(() => globalThis.__sent.splice(0));
+      // All that it has asked for since the last time, and will ask for by itself a moment later.
+      const sent = async () => {
+        await page.waitForTimeout(400);
+        return page.evaluate(() => globalThis.__sent.splice(0));
+      };
       const { bar: end } = await measure(page);
       for (const isPad of [false, true]) {
         const begin = async () => {
-          await page.evaluate(() => globalThis.__app.open.tab("GuidesTab")); // anew, without a search
+          // Anew, without a search, and scrolled the moment it is there. There it stays. (Until
+          // that has come to rest it would close the field again.)
+          await page.evaluate(async () => {
+            const guides = () => document.querySelector('[data-testid="screen-Guides"]');
+            const old = guides();
+            globalThis.__app.open.tab("GuidesTab");
+            while (!guides() || guides() === old) await new Promise(requestAnimationFrame);
+            guides().scrollTop = 25;
+          });
           await says(page, overview);
-          await scrollTo(screen, 25);
-          await rest(page); // the end of this scrolling would close the field again
+          assert.deepEqual(await sent(), []);
+          assert.equal(await offset(screen), 25);
           const field = await search(page);
           await field.click();
-          await sent();
-          return [field, (name) => field.evaluate((input, name) => __given(input)[name]?.({ nativeEvent: {} }), name)];
+          return [field, (name) => field.evaluate((input, name) => __given(input)[name]?.({ nativeEvent: { text: "" } }), name)];
         };
         if (isPad) await page.evaluate(() => Object.defineProperty(Object.prototype, "isPad", { configurable: true, value: true }));
         try {
@@ -276,28 +287,83 @@ module.exports = {
           await field.fill("wall");
           await says(page, found(searchGuides("wall")));
           assert.deepEqual(await sent(), [[-end, "auto"]]);
-          // Without a word an iPad's search is over, if nobody types. Its title comes back only
-          // as the page slides. An iPhone's goes on until "Cancel", and then brings it along.
+          // Without a word an iPad's search is over, if nobody types. Its bar gets the large title
+          // back as the page goes to its top, and moves the page by that: so it slides there once
+          // more. An iPhone's search goes on until "Cancel", and then brings the title along.
+          const atTheTop = [[0, "auto"], ...(isPad ? [[0, "smooth"]] : [])];
           await field.fill("");
           await says(page, overview);
-          assert.deepEqual(await sent(), [isPad ? [0, "smooth"] : [-end, "auto"]]);
+          assert.deepEqual(await sent(), isPad ? atTheTop : [[-end, "auto"]]);
+          // Whoever types on meanwhile has nothing slide away.
           await field.fill("wall");
-          await says(page, found(searchGuides("wall")));
           await sent();
+          await field.evaluate(async (input) => {
+            input.select();
+            document.execCommand("delete");
+            await new Promise((later) => setTimeout(later, 50));
+            document.execCommand("insertText", false, "wall");
+          });
+          await says(page, found(searchGuides("wall")));
+          assert.deepEqual(await sent(), [[isPad ? 0 : -end, "auto"], [-end, "auto"]]);
           await tell("onCancelButtonPress");
           await field.fill("");
           await says(page, overview);
-          assert.deepEqual(await sent(), [[0, isPad ? "smooth" : "auto"]]);
+          assert.deepEqual(await sent(), atTheTop);
           // And if nothing was typed the page stays where it is, however iOS tells it.
-          for (const told of [["onCancelButtonPress", "onBlur"], ["onBlur", "onCancelButtonPress"], ["onCancelButtonPress", "onCancelButtonPress"]]) {
+          for (const told of [["onCancelButtonPress", "onChangeText", "onBlur"], ["onBlur", "onCancelButtonPress"], ["onCancelButtonPress", "onCancelButtonPress"]]) {
             const [, tell] = await begin();
             for (const name of told) await tell(name);
-            await page.waitForTimeout(300);
             assert.deepEqual(await sent(), [], told.join(" and "));
           }
         } finally {
           await page.evaluate(() => delete Object.prototype.isPad);
         }
+      }
+    }],
+
+    // Dragging the page closes the keyboard. One that was as much shorter as the keyboard is high
+    // would get taller under the finger then, and iOS lets it jump (see useKeyboardInset in
+    // src/keyboard.js).
+    ["the page stays as tall as it is beneath the keyboard, and its end can be brought above that", async ({ page }) => {
+      await goToGuides(page);
+      const screen = on(page, "Guides");
+      const place = await screen.boundingBox();
+      const tabs = page.viewportSize().height - place.y - place.height;
+      assert.ok(tabs > 40, "the page ends where the tabs begin");
+      const keyboard = (height) => page.evaluate((to) => globalThis.__app.keyboard(to), height);
+      // (The page of Guides itself, also while another covers it.)
+      const beyond = () =>
+        page.getByTestId("screen-Guides").evaluate((element) => {
+          const { contentInset, scrollIndicatorInsets } = __given(element);
+          return [contentInset, scrollIndicatorInsets];
+        });
+      const isBeyond = async (bottom, when) => {
+        const wanted = [{ bottom }, { bottom }];
+        let is;
+        await until(async () => JSON.stringify((is = await beyond())) === JSON.stringify(wanted), { timeout: 3000 }).catch(() => assert.deepEqual(is, wanted, when));
+      };
+      try {
+        await isBeyond(0, "closed");
+        assert.equal(await keyboard(300), false, "nothing of it is moved along with the keyboard");
+        await isBeyond(300 - tabs, "open");
+        assert.deepEqual(await screen.boundingBox(), place);
+        await keyboard(tabs - 10); // no more than a bar, as with a keyboard of one's own
+        await isBeyond(0, "as low as the tabs");
+        // A page that is left meanwhile stays as it is until the keyboard has closed: then it has
+        // nothing to do with it any more.
+        await keyboard(300);
+        await isBeyond(300 - tabs, "open again");
+        await button(page, "Guides", startHere[0]).click();
+        await isAt(page, "GuidesTab", ["Guides", "Guide"]);
+        await page.waitForTimeout(300);
+        await isBeyond(300 - tabs, "left while it is open");
+        await keyboard(0);
+        await isBeyond(0, "closed on the next page");
+        await keyboard(300);
+        await page.waitForTimeout(300);
+        await isBeyond(0, "opened on the next page");
+      } finally {
+        await keyboard(0);
       }
     }],
 

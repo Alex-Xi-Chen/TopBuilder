@@ -57,9 +57,9 @@ appId: com.topbuilderhome.app
     notVisible: "Close"
     timeout: 15000
 
-# The guides found while one types: the page ends where the keyboard begins. The keyboard
-# goes as they are dragged, and the last of them can be scrolled up to above the tab bar.
-# Under either, the press would type a letter or open another tab, and no guide.
+# The guides found while one types. The keyboard, which lies over the end of the page, goes as
+# they are dragged, and the last of them can be scrolled up to above the tab bar. Under either,
+# the press would type a letter or open another tab, and no guide.
 - tapOn:
     id: tab-Guides
 - runFlow:

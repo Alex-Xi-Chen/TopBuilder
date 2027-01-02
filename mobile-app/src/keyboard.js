@@ -49,39 +49,56 @@ if (emulatorHost) {
 // shows just a bar there, the rest would be below the screen.)
 const covered = (keyboard, end) => (keyboard && keyboard.screenY + keyboard.height > end - 1 ? Math.max(0, end - keyboard.screenY) : 0);
 
-// How high the keyboard stands above the window's lower end, for a part of a page that stands
-// on it, 0 while it is closed. `lift` makes of that how far the part is lifted.
-//
-// Only the page in front has to do with the keyboard. One that is left while it is open, for
-// a guide or the sheet, stays as it is until the keyboard has closed: it goes together with
-// that page.
-export function useKeyboardHeight(lift = (height) => height) {
+// How high the keyboard stands above the window's lower end, 0 while it is closed, and whether
+// the page it is asked for has to do with it (`moves`). Only the page in front has. One that is
+// left while it is open, for a guide or the sheet, stays as it is until the keyboard has closed:
+// it goes together with that page.
+function useStanding() {
   const inFront = useIsFocused();
   const { height: end } = useWindowDimensions();
   const height = covered(useStore(standing), end);
   const lifted = useRef(false);
   lifted.current = height > 0 && (inFront || lifted.current);
-  const moves = inFront || lifted.current;
+  return { height: lifted.current ? height : 0, moves: inFront || lifted.current, end };
+}
+
+// The same for a part of a page that stands on the keyboard, and moves along with it. `lift`
+// makes of the height how far the part is lifted.
+export function useKeyboardHeight(lift = (height) => height) {
+  const { height, moves, end } = useStanding();
   useLayoutEffect(() => {
     if (!moves) return undefined;
     const mover = (keyboard) => lift(covered(keyboard, end));
     movers.add(mover);
     return () => void movers.delete(mover);
   });
-  return lift(lifted.current ? height : 0);
+  return lift(height);
 }
 
 // How far above the window's lower end the sheet ends, for its pages (see SheetScreen in
-// nav/navigator.js).
+// nav/navigator.js). A page of a tab ends where the tab bar begins, which stays where it is,
+// beneath the keyboard, and has the room for the bar by which an iPhone is left in itself.
 export const SheetFoot = createContext(0);
-
-// What a page leaves free below the part that stands at its foot: as much of it as the
-// keyboard covers, or the room for the bar by which an iPhone is left. A page of a tab ends
-// where the tab bar begins, which has that room in itself and stays where it is, beneath the
-// keyboard.
-export function useFootRoom() {
-  const { bottom } = useSafeAreaInsets();
+function useBelow() {
   const tabBar = useContext(TabBarLayoutContext);
   const sheet = useContext(SheetFoot);
-  return useKeyboardHeight((keyboard) => Math.max(0, Math.max(keyboard, bottom) - (tabBar?.height ?? sheet)));
+  return tabBar?.height ?? sheet;
 }
+
+// What a page leaves free below the part that stands at its foot: as much of it as the
+// keyboard covers, or the room for the bar by which an iPhone is left.
+export function useFootRoom() {
+  const { bottom } = useSafeAreaInsets();
+  const below = useBelow();
+  return useKeyboardHeight((keyboard) => Math.max(0, Math.max(keyboard, bottom) - below));
+}
+
+// How much of a page the keyboard covers, for one that has nothing at its foot but its own end,
+// as its `contentInset`: it can be scrolled by that much further.
+//
+// (Such a page must not get shorter instead, if it begins beneath a bar and a finger that drags
+// it closes the keyboard. React Native gives a page that gets taller its new middle first, and
+// only then its new height. So for a moment it begins further down, with less of it beneath the
+// bar, and iOS moves a page that stands at its top along with that, but not back again while the
+// finger is on it. It jumped up by 70 to 180 points.)
+export const useKeyboardInset = () => Math.max(0, useStanding().height - useBelow());

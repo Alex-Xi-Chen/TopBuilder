@@ -201,6 +201,9 @@ module.exports = {
       await button(page, "Help", "Clear search").click();
       await says(page, help({ opened }));
       assert.equal(await field.count(), 0, "the field is closed");
+      // Its end can be brought above the keyboard, as that of Guides (see guides.cjs).
+      await page.evaluate(() => globalThis.__app.keyboard(300));
+      await until(() => screen.evaluate((element) => __given(element).contentInset?.bottom > 200), { timeout: 3000, what: "Help to reach beyond its end" }).finally(() => page.evaluate(() => globalThis.__app.keyboard(0)));
 
       // Pressed again a question closes, and no other.
       await question("what").click();

@@ -51,26 +51,10 @@ const today = (Screen) =>
     );
   };
 
-// The same with a search in the bar, and with a large title. iOS shrinks that only
-// while the page's ScrollView is the very first view of the screen: any view around
-// it, and the title stays large and lies over the text. So what keeps this page
-// above the keyboard stands under it, empty: as the keyboard opens it grows by as
-// much as that covers, and the page gets as much shorter. Such a page begins at the
-// very top of the screen, under the bar.
-const titled = (Screen) =>
-  function Page({ route }) {
-    return (
-      <>
-        <Screen route={route} />
-        <KeyboardAvoidingView behavior={behavior} />
-      </>
-    );
-  };
-
 const Auth = today(AuthScreen);
 const screens = {
   Home: HomeScreen,
-  Guides: titled(GuidesScreen),
+  Guides: GuidesScreen,
   Checklists: ChecklistsScreen,
   Ask: AskScreen,
   Account: AccountScreen,
@@ -82,7 +66,7 @@ const screens = {
   Requests: RequestsScreen,
   Reviews: ReviewsScreen,
   Profile: today(ProfileScreen),
-  Help: titled(HelpScreen),
+  Help: HelpScreen,
   How: HowScreen,
   ForContractors: today(ProsScreen), // for the form at its end, until Task 15
   HowWeReview: ReviewScreen,

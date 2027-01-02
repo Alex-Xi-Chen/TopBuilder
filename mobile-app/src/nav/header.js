@@ -8,6 +8,7 @@ import { Platform, Pressable, StyleSheet } from "react-native";
 import { HeaderBackButton, useHeaderHeight } from "@react-navigation/elements";
 import { DefaultTheme, StackActions, useNavigation, useRoute } from "@react-navigation/native";
 import { texts } from "../app-copy";
+import { useKeyboardInset } from "../keyboard";
 import { colors, fonts, type } from "../theme";
 import { announce, Icon, Text, watchPlace } from "../ui";
 import { open } from "./open";
@@ -42,8 +43,10 @@ export const bar = ({ navigation, route }) => ({
 export const ground = (color) => ({ contentStyle: { backgroundColor: color }, headerStyle: { backgroundColor: color } });
 
 // The title begins large above the page and shrinks into the bar as the page is
-// scrolled. The page has to begin with its ScrollView for that. Behind the small
-// title lies the page's colour, or the words of the page can be read through it.
+// scrolled. The page has to begin with its ScrollView for that: with any view
+// around it the title stays large and lies over the page's words. Such a page
+// begins at the very top of the screen, beneath its bar. Behind the small title
+// lies the page's colour, or the words of the page can be read through it.
 // Nothing lies behind the large one: with a colour there it is not to be seen
 // from iOS 26 on.
 export const largeTitle = (color) => ({
@@ -79,8 +82,9 @@ export function useTitleOnceGone(title) {
 //
 // An iPhone takes the title out of its bar while a search is open: `onOpen(true)` is called
 // once somebody has pressed the field, and `onOpen(false)` after Cancel, when the title is
-// back. An iPad has room for both, and no Cancel: it ends a search by itself, does not always
-// tell, and then left the page anywhere but at its place. So its title stays where it is.
+// back. An iPad has room for both, and no Cancel: it ends a search by itself, once its keyboard
+// is closed and nothing is typed. Where its title went and came back with that the page was
+// left anywhere but at its place. So there it stays.
 export const searchOptions = ({ placeholder, onChange, onOpen = () => {}, ref }) => ({
   ref,
   placeholder,
@@ -94,26 +98,46 @@ export const searchOptions = ({ placeholder, onChange, onOpen = () => {}, ref })
   onSearchButtonPress: () => ref.current?.blur(),
 });
 
+// How long iOS may take to bring an iPad's large title back into the bar after a search (see
+// useSearch). On the simulators it took a tenth of a second at most.
+const TITLE_BACK = 250;
+
 // For a page that shows what its search finds in the place of all else. Gives what is
 // `typed`, what empties the field (`clear`), and what goes to the page's Screen (`page`):
-// it begins at its top at every letter, and dragging it closes the keyboard. The search
-// goes with the page: a link that opens it anew has none. An iPad's page that was scrolled
-// has a small title, and what is found begins right beneath that; the large one comes back
-// with the page, once the field is empty, but only if this slides to its top.
+// it begins at its top at every letter, dragging it closes the keyboard, and its end can be
+// brought above that. The search goes with the page: a link that opens it anew has none.
+//
+// An iPad's page that was scrolled has a small title, and what is found begins right beneath
+// that. Once the field is empty the large one comes back into the bar as the page goes to its
+// top, and iOS moves the page down by as much again. So it slides to its top once more after
+// that.
 export function useSearch(placeholder) {
   const navigation = useNavigation();
   const barHeight = useHeaderHeight();
+  const bottom = useKeyboardInset();
   const field = useRef(null);
   const scrollRef = useRef(null);
   const [typed, setTyped] = useState("");
+  const before = useRef(typed);
   const [isOpen, setOpen] = useState(false);
   const searching = Platform.isPad ? typed !== "" : isOpen;
   useLayoutEffect(() => {
     const options = { placeholder, onChange: setTyped, onOpen: setOpen, ref: field };
     navigation.setOptions({ headerSearchBarOptions: searchOptions(options) });
   }, [navigation, placeholder]);
-  useEffect(() => scrollRef.current?.scrollToTop({ animated: Platform.isPad ? !typed : false }), [typed]);
-  return { typed, clear: () => field.current?.cancelSearch(), page: { scrollRef, searchBar: searching ? barHeight : undefined, keyboardDismissMode: "on-drag" } };
+  useEffect(() => {
+    scrollRef.current?.scrollToTop({ animated: false });
+    const emptied = before.current && !typed;
+    before.current = typed;
+    if (!emptied || !Platform.isPad) return undefined;
+    const timer = setTimeout(() => scrollRef.current?.scrollToTop(), TITLE_BACK);
+    return () => clearTimeout(timer);
+  }, [typed]);
+  return {
+    typed,
+    clear: () => field.current?.cancelSearch(),
+    page: { scrollRef, searchBar: searching ? barHeight : undefined, keyboardDismissMode: "on-drag", contentInset: { bottom }, scrollIndicatorInsets: { bottom } },
+  };
 }
 
 // Has VoiceOver say what a search has come to (`outcome`, nothing for ""), such as how much it
