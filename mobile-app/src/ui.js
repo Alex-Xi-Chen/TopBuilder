@@ -71,6 +71,12 @@ export const useLine = () => Math.min(useWindowDimensions().width, PAGE_WIDTH) -
 // In a search the page's top is where the bar ends just then: that is `searchBar` points high
 // (see useSearch in nav/header.js).
 //
+// A page that is shorter than the screen an iPad leaves half a point below its top, once
+// somebody has pushed it up: its large title comes back with it, and where the two meet the
+// movement ends. Nobody can see that. But iOS takes it for a page that was scrolled: after a
+// page that is opened from it it has its small title, and all of it stands 52 points further
+// up. So the app sends it to its top as soon as it rests.
+//
 // Behind all of it lies `Behind`, as a page has to be moved also beside its words.
 const TOP = 20; // the room above the first part of a page
 export function Screen({ children, bottom, wide, scrollRef, searchBar, contentStyle, onLayout, onContentSizeChange, ...rest }) {
@@ -81,6 +87,7 @@ export function Screen({ children, bottom, wide, scrollRef, searchBar, contentSt
   const view = useRef(null);
   const seen = useRef({ rest: 0, scrolled: false, height: 0, content: 0 }).current;
   seen.searchBar = searchBar;
+  const top = () => (seen.searchBar === undefined ? seen.rest : -seen.searchBar);
   // Where a page that was opened at a place has been moved to (`openedAt`) it stays as long as
   // it is found there. How high the page and its content are may be told after the place.
   const openAgain = () => {
@@ -95,7 +102,6 @@ export function Screen({ children, bottom, wide, scrollRef, searchBar, contentSt
   const hold = useCallback(
     (element) => {
       if (element) {
-        const top = () => (seen.searchBar === undefined ? seen.rest : -seen.searchBar);
         const go = (y, animated) => {
           seen.scrolled = true;
           if (!animated) seen.y = y;
@@ -148,6 +154,9 @@ export function Screen({ children, bottom, wide, scrollRef, searchBar, contentSt
       onScrollEndDrag={() => {
         seen.held = false;
         openAgain();
+      }}
+      onMomentumScrollEnd={({ nativeEvent: { contentOffset: { y } } }) => {
+        if (y > top() && y < top() + 1) view.current?.scrollToTop({ animated: false });
       }}
       onLayout={(event) => {
         seen.height = event.nativeEvent.layout.height;

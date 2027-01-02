@@ -54,7 +54,9 @@ final class SwipeTests: XCTestCase {
   // A page that is left while it stands at its very top has its large title again
   // once a swipe has gone back to it, and a small one once it is scrolled. For
   // that a list is begun: its row is on Home's first screen, on every phone. (All of Home
-  // fits on an iPad held upright, and nothing scrolls there. On its side it does not.)
+  // fits on an iPad held upright, and nothing scrolls there. On its side it does not.
+  // Somebody may push it up all the same: then it goes back to its top by itself, and
+  // has to be left as one that stands there.)
   @MainActor
   func testTheLargeTitleComesBack() throws {
     let app = start()
@@ -66,6 +68,11 @@ final class SwipeTests: XCTestCase {
     let title = app.navigationBars[home].staticTexts[home].firstMatch
     XCTAssertTrue(title.waitForExistence(timeout: 15), "Home did not open again")
     let large = title.frame
+    if app.frame.width > 700 {
+      app.swipeUp()
+      sleep(2)
+      XCTAssertEqual(title.frame.minY, large.minY, accuracy: 1, "pushed up, the page does not go back to its top")
+    }
     visit("Whole home checklist", in: app)
     leave(app)
     sleep(1) // until nothing moves any more

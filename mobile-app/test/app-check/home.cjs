@@ -16,8 +16,8 @@ const { REVIEW_DAYS } = require("../../src/web/reviews.js");
 const { BUSINESS, DAY, deadlineOf, drafts, jobPlan, NOW, requestPlan, seed, seedRequests, titleOf } = require("./data.cjs");
 const {
   appTab, back, bodyOf, close, countLoads, day, filled, fillReview, forRequests, forReviews, hurry, iconSizes, isAt, isPulled, leftAtThat, lines, liteRead,
-  loadsInVain, lose, passTime, pullDown, quietly, readsSettled, says, scrollView, sendReview, shown, signIn, signOut, standsAt, toast, toAuth, toFirestore,
-  until, withTextSize,
+  loadsInVain, lose, offset, passTime, pullDown, quietly, readsSettled, rest, says, scrollTo, scrollView, sendReview, shown, signIn, signOut, standsAt, toast,
+  toAuth, toFirestore, until, withTextSize,
 } = require("./page.cjs");
 
 const { home } = texts;
@@ -203,6 +203,21 @@ module.exports = {
         }
       } finally {
         await page.setViewportSize({ width: 390, height: 844 });
+      }
+    }],
+
+    // Only iOS does this, so the page is told of it: that it begins at -138, beneath the bar with
+    // its large title, and then where it has come to rest (see Screen in src/ui.js).
+    ["a page that iOS leaves half a point below its top is put there, any other stays", async ({ page }) => {
+      const tell = async (event, y) => (await scrollView(onHome(page))).evaluate(({ props }, [name, to]) => props[name]?.({ nativeEvent: { contentOffset: { x: 0, y: to } } }), [event, y]);
+      await page.reload();
+      await says(page, home.lead, match, noList, general, tour);
+      await tell("onScroll", -138);
+      for (const [rests, place] of [[-137.5, 0], [-137, 40], [-198, 40], [0, 40]]) {
+        await scrollTo(onHome(page), 40);
+        await tell("onMomentumScrollEnd", rests);
+        await rest(page);
+        assert.equal(await offset(onHome(page)), place, `told that it rests at ${rests}`);
       }
     }],
 
